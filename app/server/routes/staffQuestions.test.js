@@ -45,7 +45,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: null, draft: null, checks: null, return_reason: null, knowledge_id: null, merged_into: null, answered_at: null, ...extra })
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
-async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve } = {}) {
+async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {} } = {}) {
   const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy } }
   const app = await buildApp({
     logger: false,
@@ -74,10 +74,17 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         return structuredClone(moved)
       }
       if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
-      if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'cho-dan', 'cho-duyet'].includes(r.status)))
+      if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'lam-ro', 'cho-dan', 'cho-duyet'].includes(r.status)))
       if (path.startsWith('/data/questions?knowledge_id=')) return []
       if (path.startsWith('/data/question_messages') && method === 'POST') { state.messages.push(body); return [body] }
-      if (path.startsWith('/data/question_messages')) return []
+      if (path.startsWith('/data/question_messages')) {
+        const ids = decodeURIComponent(/question_id=(?:eq\.([^&]+)|in\.\(([^)]*)\))/.exec(path)?.slice(1).find(Boolean) ?? '').split(',')
+        return structuredClone(stored.filter((m) => ids.includes(m.question_id) && (!path.includes('sender=eq.so') || m.sender === 'so')))
+      }
+      if (path.startsWith('/data/service_rules?service_code=eq.')) {
+        const body = ruleSets[decodeURIComponent(path.split('service_code=eq.')[1].split('&')[0])]
+        return body ? [{ body }] : []
+      }
       if (path.startsWith('/data/knowledge_items?id=eq.')) return items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
       if (path.startsWith('/data/knowledge_items')) return items
       if (path.startsWith('/data/laws')) return LAWS
@@ -332,19 +339,31 @@ test('draft-ai stores only the AI text on the question', async (t) => {
   assert.deepEqual(body.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(body.checks, GOOD)
   assert.deepEqual(Object.keys(body).sort(), ['checks', 'citations', 'text'], 'the response is the draft, nothing more')
-  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
+  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan&process_instance_id=eq.pi-1`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
   assert.equal(state.rows[0].ai_draft, 'Đăng ký khai sinh trong 60 ngày.')
   assert.equal(state.rows[0].draft, null)
 })
 
 test('ask-citizen sends a message from the department and waits for the citizen', async (t) => {
-  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], tasks: { 'pi-1': 'soan' } })
+  const { state, call } = await start(t, { rows: [row({ status: 'lam-ro', wait_no: 0, wait_expired: false })], tasks: { 'pi-1': 'lam-ro' } })
   assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: '  Bạn đã có giấy chứng sinh chưa?  ' })).statusCode, 200)
   assert.equal(state.rows[0].status, 'cho-dan')
   assert.equal(state.messages[0].sender, 'so')
   assert.equal(state.messages[0].body, 'Bạn đã có giấy chứng sinh chưa?')
-  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Lần hai' })).statusCode, 409)
-  assert.equal(state.messages.length, 1)
+  // A second message during the wait is added without starting the wait again.
+  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Lần hai' })).statusCode, 200)
+  assert.equal(state.messages.length, 2)
+  assert.equal(state.rows[0].wait_no, 1)
+  assert.equal(state.completed.length, 1)
+  assert.equal(state.completed[0].id, 'task-lam-ro')
+})
+
+test('ask-citizen is refused while drafting: the officer clarifies first', async (t) => {
+  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], tasks: { 'pi-1': 'soan' } })
+  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đã có giấy chứng sinh chưa?' })).statusCode, 409)
+  assert.equal(state.rows[0].status, 'dang-soan')
+  assert.deepEqual(state.messages, [])
+  assert.deepEqual(state.completed, [])
 })
 
 test('the queue lists open questions with source and overdue flag, for both staff roles', async (t) => {
@@ -392,6 +411,42 @@ test('approvals list the questions waiting for the leader, with no drafts yet', 
   assert.equal(res.json().answers[0].draftedBy, 'chuyenvien.an')
   assert.equal(res.json().answers[0].aiDraft, null, 'an answer written by hand has no AI draft')
   assert.deepEqual(res.json().drafts, [])
+})
+
+test('approvals carry the exchange with the citizen and the facts it recorded, never the address', async (t) => {
+  const ruleSet = { facts: [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }] }
+  const stored = [
+    { question_id: ID, sender: 'so', body: 'Trước đây bạn đã từng kết hôn chưa?', at: '2026-11-12T15:05:00Z', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] },
+    { question_id: ID, sender: 'dan', body: 'Đã ly hôn', at: '2026-11-12T15:10:00Z', options: null },
+    { question_id: OTHER, sender: 'so', body: 'Câu của người khác', at: '2026-11-12T16:00:00Z', options: null },
+  ]
+  const { call, state } = await start(t, {
+    user: LD, stored, ruleSets: { '1.000001': ruleSet },
+    rows: [
+      row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an', notify_email: 'dan@example.vn', context: { serviceCode: '1.000001', facts: { 'tinh-trang': 'ly-hon' } } }),
+      row({ id: OTHER, code: 'HD-AAAA-BBBB', status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an' }),
+    ],
+  })
+  const res = await call('GET', '/api/approvals')
+  assert.equal(res.statusCode, 200)
+  const [first, second] = res.json().answers
+  assert.deepEqual(first.messages, [
+    { from: 'so', text: 'Trước đây bạn đã từng kết hôn chưa?', at: '2026-11-12T15:05:00Z', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] },
+    { from: 'dan', text: 'Đã ly hôn', at: '2026-11-12T15:10:00Z' },
+  ])
+  assert.deepEqual(first.facts, [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', label: 'Đã ly hôn' }])
+  assert.deepEqual(second.messages, [{ from: 'so', text: 'Câu của người khác', at: '2026-11-12T16:00:00Z' }])
+  assert.deepEqual(second.facts, [])
+  assert.equal(first.notifies, true)
+  assert.doesNotMatch(res.body, /dan@example\.vn/)
+  assert.equal(state.calls.filter((c) => c.path.startsWith('/data/question_messages')).length, 1, 'one read for every answer waiting')
+})
+
+test('approvals with nothing waiting do not read any exchange', async (t) => {
+  const { call, state } = await start(t, { user: LD, rows: [] })
+  const res = await call('GET', '/api/approvals')
+  assert.deepEqual(res.json().answers, [])
+  assert.equal(state.calls.some((c) => c.path.startsWith('/data/question_messages')), false)
 })
 
 test('approvals carry the AI draft next to the answer submitted', async (t) => {

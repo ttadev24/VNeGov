@@ -97,6 +97,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi cán bộ under the question box: its sent line and error take the whole row. */
   .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .composer-officer .error { flex-basis: 100%; margin: 0; }
+  /* The optional address of a question sent to the Sở (DESIGN.md section 5, Ask-officer e-mail box): a row of its own above the button. */
+  .officer-mail { display: grid; gap: 4px; flex-basis: 100%; }
+  .officer-mail label { font-size: 14px; font-weight: 600; }
+  .officer-mail input { width: 100%; max-width: 360px; }
 
   /* Answer card (DESIGN.md section 5): the short answer and its chips, one facts line, folded groups, the actions; one column. */
   .answer-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }

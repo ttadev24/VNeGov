@@ -26,11 +26,17 @@ import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
-  submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
-  staffRow, loadQuestion, claim, moveAndComplete, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+  submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
+  staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+  setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
+import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
+import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
+import { ruleSuggestion } from '../clarifySuggest.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
+const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
+const givesAddress = (email) => (typeof email === 'string' ? email.trim() !== '' : email !== undefined && email !== null)
 
 const questionCode = (raw) => {
   const code = normalizeCode(raw)
@@ -40,11 +46,33 @@ const questionCode = (raw) => {
 
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
+
+// A stored message as staff read it: who wrote, the text, when, and the choices the department offered.
+const messageView = (m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })
+
+// When the reminder goes and when the wait ends, counted from the start of the wait; only a waiting question has them.
+const waitClock = (row) => {
+  if (row.status !== 'cho-dan' || !row.waiting_since) return { remindAt: null, expiresAt: null }
+  const since = new Date(row.waiting_since).getTime()
+  const { remindAfter, waitLimit } = clarifyClock()
+  return { remindAt: new Date(since + durationMs(remindAfter)).toISOString(), expiresAt: new Date(since + durationMs(waitLimit)).toISOString() }
+}
+
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
-export default async function questionRoutes(app, { gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts }) {
+export default async function questionRoutes(app, {
+  gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts,
+  env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
+}) {
   const similar = createSimilar({ embed, log: app.log })
+  // The server decides what may be spoken; the browser only asks for it. The answer, and the Sở's question while it waits for the
+  // citizen, which Chữ lớn reads aloud; every route that returns the view signs them, so no reply takes the reading away.
+  const spoken = (view) => {
+    if (!view || !signer) return view
+    const sign = (part) => ({ ...part, speech: speechFor(part.text, signer) })
+    return { ...view, ...(view.answer && { answer: sign(view.answer) }), ...(view.ask && { ask: sign(view.ask) }) }
+  }
 
   // A usage count is not worth losing the citizen's question over.
   async function countUse(req, svc, serviceCode) {
@@ -55,28 +83,52 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     }
   }
 
+  // A question with an address sends a mail, so it also counts against five an hour from one IP, as setting the address on the
+  // track page does: the day's mails cannot be spent from one place. A question without an address, or without SMTP, does not count.
+  const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
+
   app.post('/public/questions', { bodyLimit: 8192, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
-    const { question, context } = req.body ?? {}
+    const { question, context, email } = req.body ?? {}
+    if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
-    const made = await submitQuestion({ gw, token: svc, question, context, now, log: req.log })
+    const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)
     return made
   })
 
-  app.get('/public/questions/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code) })
+  // The tracking page reads every 5 seconds while open (12 a minute); 120 leaves room for several tabs or a shared address. The
+  // read changes nothing and codes cannot be guessed, so a higher limit opens nothing.
+  app.get('/public/questions/:code', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code), env })
     if (!view) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
-    // The server decides what may be spoken; the browser only asks for it.
-    return view.answer && signer ? { ...view, answer: { ...view.answer, speech: speechFor(view.answer.text, signer) } } : view
+    return spoken(view)
   })
 
   app.post('/public/questions/:code/reply', { bodyLimit: 4096, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = questionCode(req.params.code)
     const svc = await bffToken()
-    await citizenReply({ gw, token: svc, code, text: req.body?.text, now, log: req.log })
+    await citizenMessage({ gw, token: svc, code, text: req.body?.text, choice: req.body?.choice, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return publicView({ gw, token: svc, code })
+    return spoken(await publicView({ gw, token: svc, code, env }))
+  })
+
+  // The address lives only in the body and the notify_email column: never in a path, a log or an answer, which says only whether
+  // there is one. Five an hour from one IP, as for the checklist mail.
+  app.put('/public/questions/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const code = questionCode(req.params.code)
+    const svc = await bffToken()
+    await setNotifyEmail({ gw, token: svc, code, email: req.body?.email, mailer, budget, env, log: req.log })
+    reply.header('Cache-Control', 'no-store')
+    return spoken(await publicView({ gw, token: svc, code, env }))
+  })
+
+  app.delete('/public/questions/:code/email', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const code = questionCode(req.params.code)
+    const svc = await bffToken()
+    await clearNotifyEmail({ gw, token: svc, code })
+    reply.header('Cache-Control', 'no-store')
+    return spoken(await publicView({ gw, token: svc, code, env }))
   })
 
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
@@ -111,23 +163,28 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     // Closeness is counted among every open question, not only the filtered ones.
     const counts = await similar.counts(open)
     const at = now()
+    const asked = await lastAskedAt(gw, svc, rows)
     // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card).
-    return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
+    return rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
   })
 
   app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     const [messages, open] = await Promise.all([
-      gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at&order=at.asc,id.asc`),
+      gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`),
       openRows(svc),
     ])
-    const [knowledge, near] = await Promise.all([
+    const [knowledge, near, ruleSet] = await Promise.all([
       suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
       similar.near(row, open),
+      ruleSetFor(gw, svc, row.context?.serviceCode, req.log),
     ])
     return {
-      ...staffRow(row, now()),
+      ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
+      ...waitClock(row),
+      facts: readableFacts(row.context?.facts, ruleSet),
+      suggestion: ruleSuggestion({ ruleSet, facts: row.context?.facts }),
       context: row.context ?? {},
       createdAt: row.created_at,
       draftedBy: row.drafted_by ?? null,
@@ -136,7 +193,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       returnReason: row.return_reason ?? null,
       knowledgeId: row.knowledge_id ?? null,
       mergedInto: row.merged_into ?? null,
-      messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at })),
+      messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
     }
   })
@@ -161,6 +218,8 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
       const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
       await run({ status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() })
+    } else if (action === 'clarify') {
+      await enterClarify({ gw, token: svc, row, username: req.user.username, from: 'moi', log: req.log })
     } else if (action === 'merge') {
       const { into } = req.body
       if (typeof into !== 'string' || into === row.id) throw new HttpError(400, 'Câu hỏi để gộp vào không hợp lệ')
@@ -197,18 +256,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   app.post('/api/questions/:id/ask-citizen', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
-    if (!text || text.length > 1000) throw new HttpError(400, 'Câu hỏi thêm cần từ 1 đến 1000 ký tự')
-    if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
-    // The status moves first: a second request that arrives together is refused before it can add a second message.
-    await claim(gw, svc, row, 'dang-soan', { status: 'cho-dan' })
-    try {
-      await gw(svc, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'so', body: text, at: now().toISOString() } })
-    } catch (err) {
-      await gw(svc, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { status: 'dang-soan' } }).catch((e) => req.log.error({ err: e, detail: e.detail }, 'could not put the question back'))
-      throw err
-    }
-    return { status: 'cho-dan' }
+    const { text, options, factId } = req.body ?? {}
+    // Only a rule question needs the rule set: its options are taken from there.
+    const ruleSet = factId === undefined || factId === null ? null : await ruleSetFor(gw, svc, row.context?.serviceCode, req.log)
+    return askCitizen({ gw, token: svc, row, text, options, factId, ruleSet, env, now, log: req.log, mailer, budget })
   })
 
   app.post('/api/questions/:id/submit', { preHandler: cvOnly }, async (req) => {
@@ -217,7 +268,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
     const checks = row.checks
     if (!row.draft || !checks || typeof checks !== 'object' || !Object.values(checks).length || Object.values(checks).includes(false)) throw new HttpError(422, NOT_CHECKED)
-    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, extra: PASSED, taskKey: 'soan', variables: {}, log: req.log })
+    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, extra: PASSED, taskKey: 'soan', variables: { next: 'submit' }, log: req.log })
     return { status: 'cho-duyet' }
   })
 
@@ -237,13 +288,30 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     return { status: 'dang-soan' }
   })
 
-  app.get('/api/approvals', { preHandler: ldOnly }, async () => {
+  app.get('/api/approvals', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const at = now()
     const [rows, drafts] = await Promise.all([
       gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks,ai_draft&order=due_at.asc,created_at.asc`),
       listDrafts({ gw, token: svc, status: 'cho-duyet' }),
     ])
-    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null })), drafts }
+    // The leader reads what the answer rests on: the exchange with the citizen (one read for every answer) and the facts it set.
+    const codes = [...new Set(rows.map((r) => r.context?.serviceCode).filter(Boolean))]
+    const [asked, messages, ruleSets] = await Promise.all([
+      lastAskedAt(gw, svc, rows),
+      rows.length
+        ? gw(svc, `/data/question_messages?question_id=in.${enc(`(${rows.map((r) => r.id).join(',')})`)}&select=question_id,sender,body,at,options&order=at.asc,id.asc`)
+        : [],
+      Promise.all(codes.map(async (code) => [code, await ruleSetFor(gw, svc, code, req.log)])).then((pairs) => new Map(pairs)),
+    ])
+    return {
+      answers: rows.map((r) => ({
+        ...staffRow(r, at, asked.get(r.id)),
+        draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null,
+        messages: messages.filter((m) => m.question_id === r.id).map(messageView),
+        facts: readableFacts(r.context?.facts, ruleSets.get(r.context?.serviceCode) ?? null),
+      })),
+      drafts,
+    }
   })
 }

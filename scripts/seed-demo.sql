@@ -29,7 +29,7 @@ UPDATE api.questions
 SET due_at = now() - make_interval(days => 1 + (abs(hashtext(code)) % 3)),
     created_at = now() - make_interval(days => 3 + (abs(hashtext(code)) % 3))
 WHERE code = ANY (string_to_array(:'overdue', ','))
-  AND status IN ('moi', 'dang-soan', 'cho-dan', 'cho-duyet');
+  AND status IN ('moi', 'lam-ro', 'dang-soan', 'cho-dan', 'cho-duyet');
 
 -- 30 Vietnam days, today included. Per day each kind gets base + (day * step) % spread events, so the chart moves
 -- without a random source and the same run always gives the same shape.

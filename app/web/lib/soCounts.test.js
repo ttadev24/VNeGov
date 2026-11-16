@@ -21,12 +21,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { countsFrom } from './soCounts.js'
 
-const questions = [{ status: 'moi' }, { status: 'dang-soan' }, { status: 'cho-dan' }, { status: 'cho-duyet' }]
+const questions = [{ status: 'moi' }, { status: 'lam-ro' }, { status: 'dang-soan' }, { status: 'cho-dan' }, { status: 'cho-duyet' }]
 
-test('the queue badge counts the officer own work, not what waits for the citizen or the leader', () => {
-  assert.deepEqual(countsFrom(questions, null), { '/so/hang-viec': 2 })
+test('the queue badge counts the officer own work, the clarification stage included, not what waits for the citizen or the leader', () => {
+  assert.deepEqual(countsFrom(questions, null), { '/so/hang-viec': 3 })
 })
 
 test('the approval badge adds answers and drafts, and only for someone who can see them', () => {
-  assert.deepEqual(countsFrom(questions, { answers: [{}, {}], drafts: [{}] }), { '/so/hang-viec': 2, '/so/duyet': 3 })
+  assert.deepEqual(countsFrom(questions, { answers: [{}, {}], drafts: [{}] }), { '/so/hang-viec': 3, '/so/duyet': 3 })
 })

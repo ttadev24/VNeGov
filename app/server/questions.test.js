@@ -19,8 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import nodemailer from 'nodemailer'
 import { HttpError } from './forms.js'
-import { submitQuestion, publicView, citizenReply, cleanContext, dueDays, staffRow } from './questions.js'
+import { createMailer, mailBudget } from './mail.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete, fitExchange } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -49,6 +51,12 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
       if (failPatch) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'PATCH -> 500' })
       const row = state.rows.find((r) => r.id === path.split('id=eq.')[1].split('&')[0])
       if (path.includes('status=eq.cho-dan') && row.status !== 'cho-dan') return []
+      // The guards of the mail mark and of an address change, applied as PostgREST would.
+      const q = new URLSearchParams(path.split('?')[1])
+      if (q.has('mails') && q.get('mails') !== `eq.${JSON.stringify(row.mails ?? [])}`) return []
+      if (q.has('email_changes') && q.get('email_changes') !== `eq.${row.email_changes ?? 0}`) return []
+      if (q.get('notify_email') === 'not.is.null' && !row.notify_email) return []
+      if (q.has('process_instance_id') && q.get('process_instance_id') !== `eq.${row.process_instance_id}`) return []
       Object.assign(row, body)
       return [row]
     }
@@ -56,8 +64,10 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
     if (path.startsWith('/data/questions?id=eq.') && method === 'DELETE') { state.rows = state.rows.filter((r) => r.id !== path.split('id=eq.')[1]); return null }
     if (path.startsWith('/data/question_messages?') && method === 'GET') {
       const list = state.messages.filter((m) => m.question_id === path.split('question_id=eq.')[1].split('&')[0])
+      if (path.includes('sender=eq.dan')) return list.filter((m) => m.sender === 'dan')
       return path.includes('sender=eq.so') ? list.filter((m) => m.sender === 'so').slice(-1) : list
     }
+    if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items')) return []
     if (path === '/data/question_messages' && method === 'POST') {
       const saved = { id: state.messages.length + 100, ...body }
       state.messages.push(saved)
@@ -89,6 +99,35 @@ test('submit creates the row, starts the process with the row id and stores the 
   assert.equal(start.processDefinitionKey, 'vong-tra-loi')
   assert.equal(start.businessKey, 'q-1')
   assert.deepEqual(state.calls.find((c) => c.method === 'PATCH').body, { process_instance_id: 'pi-1' })
+})
+
+// A migration may move the row to a new instance between the officer's read and the claim: the step of the old instance is then
+// not completed for it, so the row never points at an instance that sits at an earlier step.
+test('a move claims the row only on the process instance it was read with', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, status: 'moi', process_instance_id: 'pi-2' }] })
+  const read = { ...question, status: 'moi', process_instance_id: 'pi-1' }
+  await assert.rejects(moveAndComplete({ gw, token: 't', row: read, from: 'moi', patch: { status: 'dang-soan' }, taskKey: 'phan-loai', variables: { action: 'draft' } }),
+    (e) => e.status === 409)
+  assert.equal(state.rows[0].status, 'moi')
+  assert.ok(state.calls.find((c) => c.method === 'PATCH').path.includes('process_instance_id=eq.pi-1'))
+  assert.ok(!state.calls.some((c) => c.path.startsWith('/workflow/')), 'no step of the old instance is touched')
+})
+
+// gw ends the detail of a refused write to a question at the status, so a code that is taken is still read as one and tried again.
+test('a code already taken is tried again with a new one', async () => {
+  const { gw: inner, state } = platform()
+  let refusals = 1
+  const gw = async (t, path, options = {}) => {
+    if (path === '/data/questions' && options.method === 'POST' && refusals-- > 0) {
+      state.calls.push({ method: 'POST', path, body: options.body })
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/questions -> 409' })
+    }
+    return inner(t, path, options)
+  }
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, now: () => NOW })
+  const tried = state.calls.filter((c) => c.path === '/data/questions' && c.method === 'POST').map((c) => c.body.code)
+  assert.equal(tried.length, 2)
+  assert.equal(made.code, tried[1])
 })
 
 test('submit removes the row when Flowable fails', async () => {
@@ -130,14 +169,24 @@ test('public view hides staff names', async () => {
   assert.equal(view.answer.approverLabel, 'Lãnh đạo Sở Tư pháp')
   assert.deepEqual(view.answer.citations, [{ id: 'article:nd-123/22', uri: '/id/x', label: 'NĐ 123/2015 · Điều 22' }])
   assert.deepEqual(view.messages, [{ from: 'so', text: 'Bản án do toà nào cấp?', at: '2026-11-13T05:00:00Z' }])
-  assert.deepEqual(view.steps.map((s) => [s.key, s.done]), [['da-gui', true], ['soan', true], ['duyet', true], ['da-tra-loi', true]])
+  assert.deepEqual(view.steps.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['lam-ro', 'done'], ['soan', 'done'], ['duyet', 'done'], ['da-tra-loi', 'done']])
 })
 
-test('public view of an unanswered question has no answer and an open third step', async () => {
+test('the Làm rõ step stays once the exchange of a closed question is purged', async () => {
+  const row = { ...question, status: 'da-tra-loi', wait_no: 1, answered_at: '2026-11-14T08:40:00.000Z', draft: { text: 'Trả lời.' } }
+  const { gw, state } = platform({ rows: [row], messages: [] })
+  const view = await publicView({ gw, token: 't', code: row.code })
+  assert.deepEqual(view.steps.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['lam-ro', 'done'], ['soan', 'done'], ['duyet', 'done'], ['da-tra-loi', 'done']])
+  assert.ok(state.calls[0].path.split('select=')[1].split(',').includes('wait_no'), 'the row is read with its wait count')
+  const never = await publicView({ gw: platform({ rows: [{ ...row, wait_no: 0 }] }).gw, token: 't', code: row.code })
+  assert.ok(!never.steps.some((s) => s.key === 'lam-ro'), 'a question never asked about has no Làm rõ step')
+})
+
+test('public view of an unanswered question has no answer and is on the approval step', async () => {
   const { gw } = platform({ rows: [{ ...question, status: 'cho-duyet', draft: { text: 'bản nháp chưa duyệt' } }] })
   const view = await publicView({ gw, token: 't', code: question.code })
   assert.equal(view.answer, undefined)
-  assert.deepEqual(view.steps.map((s) => s.done), [true, true, false, false])
+  assert.deepEqual(view.steps.map((s) => s.state), ['done', 'done', 'now', 'todo'])
 })
 
 test('public view answers null for an unknown code', async () => {
@@ -188,31 +237,6 @@ test('a merge cycle ends without looping and shows the question as being drafted
   assert.ok(state.calls.filter((c) => c.path.startsWith('/data/questions?id=eq.')).length <= 2)
 })
 
-test('reply is refused unless waiting for the citizen', async () => {
-  for (const status of ['moi', 'dang-soan', 'cho-duyet', 'da-tra-loi', 'da-gop']) {
-    const { gw, state } = platform({ rows: [{ ...question, status }] })
-    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
-    assert.equal(state.messages.length, 0)
-  }
-})
-
-test('reply extends the due time by the waiting time', async () => {
-  const asked = '2026-11-13T05:00:00.000Z'
-  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], messages: [{ question_id: 'q-1', sender: 'so', body: 'Bản án do toà nào cấp?', at: asked }] })
-  await citizenReply({ gw, token: 't', code: question.code, text: 'Toà án Pháp, đã ghi chú.', now: () => new Date('2026-11-13T09:30:00Z') })
-  const row = state.rows[0]
-  assert.equal(row.status, 'dang-soan')
-  assert.equal(row.due_at, '2026-11-15T06:30:00.000Z') // 4.5 hours waited
-  assert.deepEqual(state.messages.at(-1), { id: 101, question_id: 'q-1', sender: 'dan', body: 'Toà án Pháp, đã ghi chú.', at: '2026-11-13T09:30:00.000Z' })
-})
-
-test('reply refuses an empty or oversized text', async () => {
-  const { gw } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  for (const text of ['', '   ', 'x'.repeat(1001), 5]) {
-    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text, now: () => NOW }), (e) => e.status === 400)
-  }
-})
-
 test('submit stops the started process and removes the row when linking it fails', async () => {
   const { gw, state } = platform({ failPatch: true })
   await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW }), (e) => e.status === 503)
@@ -229,39 +253,24 @@ test('submit still removes the row when stopping the process also fails', async 
   assert.ok(logs.length >= 2)
 })
 
-test('reply takes its message back when the status cannot move, so the status never flips without it', async () => {
-  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], failPatch: true })
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 502)
-  assert.equal(state.messages.length, 0)
-  assert.equal(state.rows[0].status, 'cho-dan')
-})
-
-test('reply that loses the race keeps no message', async () => {
-  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  // Another reply moves the status between the read and the guarded update.
-  const gw = (t, path, o = {}) => { if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'; return inner(t, path, o) }
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
-  assert.equal(state.messages.length, 0)
-})
-
-test('reply that loses the race still answers 409 when taking the message back fails', async () => {
-  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  const gw = (t, path, o = {}) => {
-    if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'
-    if (o.method === 'DELETE' && path.startsWith('/data/question_messages?')) return Promise.reject(new Error('db down'))
-    return inner(t, path, o)
-  }
-  const logs = []
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW, log: { error: (...a) => logs.push(a) } }), (e) => e.status === 409)
-  assert.equal(logs.length, 1)
-})
-
 // Spec 7.2: the clock stops while the department waits for the citizen, and the reply moves due_at by the time waited.
 test('a question waiting for the citizen is not overdue, an open one past its due time is', () => {
   const late = { ...question, due_at: '2026-11-12T00:00:00.000Z' }
   assert.equal(staffRow({ ...late, status: 'cho-dan' }, NOW).overdue, false)
-  for (const status of ['moi', 'dang-soan', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
-  assert.equal(staffRow({ ...late, status: 'da-tra-loi' }, NOW).overdue, false)
+  for (const status of ['moi', 'dang-soan', 'lam-ro', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
+  for (const status of ['da-tra-loi', 'da-dong']) assert.equal(staffRow({ ...late, status }, NOW).overdue, false, status)
+})
+
+test('a staff row marks an expired wait, a citizen message newer than the department\'s, and mail without the address', () => {
+  const row = { ...question, status: 'lam-ro', wait_expired: true, citizen_wrote_at: '2026-11-13T06:00:00.000Z', notify_email: 'nguoidan@example.com' }
+  const shown = staffRow(row, NOW, '2026-11-13T05:00:00.000Z')
+  assert.equal(shown.waitExpired, true)
+  assert.equal(shown.citizenWrote, true)
+  assert.equal(shown.notifies, true)
+  assert.ok(!JSON.stringify(shown).includes('nguoidan@example.com'))
+  assert.equal(staffRow(row, NOW, '2026-11-13T07:00:00.000Z').citizenWrote, false, 'the department wrote after')
+  assert.equal(staffRow(row, NOW).citizenWrote, true, 'the department never wrote')
+  assert.deepEqual([staffRow(question, NOW).waitExpired, staffRow(question, NOW).citizenWrote, staffRow(question, NOW).notifies], [false, false, false])
 })
 
 // Spec 6.2/6.4: only answers to the procedure's own questions are kept, so a name or an ID number sent as a fact is never stored.
@@ -283,4 +292,167 @@ test('context facts are kept only against a rule set', () => {
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }), { serviceCode: '1.001' })
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }, RULES), { serviceCode: '1.001', facts: { vo: 'co' } })
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: ['co'] }, RULES), { serviceCode: '1.001' })
+})
+
+test('the staff draft is asked with the facts and the citizen\'s replies', async () => {
+  const row = { ...question, context: { serviceCode: '1.001', facts: { vo: 'khong' } } }
+  const messages = [
+    { question_id: 'q-1', sender: 'so', body: 'Bạn đã có vợ chưa?', at: '2026-11-13T03:00:00.000Z' },
+    { question_id: 'q-1', sender: 'dan', body: 'Tôi đăng ký kết hôn ở Hàn Quốc năm 2019', at: '2026-11-13T04:00:00.000Z' },
+    ...[1, 2, 3, 4, 5].map((n) => ({ question_id: 'q-1', sender: 'dan', body: `Trả lời số ${n}`, at: `2026-11-13T05:0${n}:00.000Z` })),
+  ]
+  const { gw } = platform({ rows: [row], messages, ruleSets: { '1.001': RULES } })
+  const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-37', text: 'Ghi vào Sổ hộ tịch việc ly hôn đã được giải quyết ở nước ngoài.' }
+  let query = null
+  let sent = null
+  const retrieve = async (_t, q) => { query = q; return [chunk] }
+  const chat = async (m) => { sent = m; return { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Bạn ghi chú ly hôn.', citations: ['article:luat-ho-tich-2014/dieu-37'] }) } }] } }
+  await draftWithAi({ gw, token: 's', row, chat, retrieve, now: NOW })
+  const user = sent.find((m) => m.role === 'user').content
+  for (const text of [query, user]) {
+    assert.ok(text.startsWith(row.question), 'the question comes first')
+    assert.ok(text.includes('Đã có vợ?: Không'), 'the fact as "question: label"')
+    assert.ok(text.includes('Tôi đăng ký kết hôn ở Hàn Quốc năm 2019'), 'the citizen\'s first reply, before five more')
+    assert.ok(text.includes('Trả lời số 5'), 'the citizen\'s last reply')
+    assert.ok(!text.includes('Bạn đã có vợ chưa?'), 'only the citizen\'s messages')
+  }
+  assert.ok(!sent.find((m) => m.role === 'system').content.includes('Hàn Quốc'), 'nothing the citizen wrote goes in the system prompt')
+})
+
+// Prod pays the model per token: a long thread is cut to about 8000 characters, dropping whole messages from the middle.
+test('the staff draft of a long thread keeps the question, the facts, the first and the newest replies within 8000 characters', async () => {
+  const row = { ...question, context: { serviceCode: '1.001', facts: { vo: 'khong' } } }
+  const long = (n) => `Trả lời số ${n} ${'x'.repeat(980)}`
+  const messages = [
+    { question_id: 'q-1', sender: 'so', body: 'Bạn đã có vợ chưa?', at: '2026-11-13T03:00:00.000Z' },
+    ...Array.from({ length: 30 }, (_, i) => ({ question_id: 'q-1', sender: 'dan', body: long(i + 1), at: `2026-11-13T04:${String(i).padStart(2, '0')}:00.000Z` })),
+  ]
+  const { gw } = platform({ rows: [row], messages, ruleSets: { '1.001': RULES } })
+  const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-37', text: 'Ghi vào Sổ hộ tịch việc ly hôn đã được giải quyết ở nước ngoài.' }
+  let query = null
+  let sent = null
+  const retrieve = async (_t, q) => { query = q; return [chunk] }
+  const chat = async (m) => { sent = m; return { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Bạn ghi chú ly hôn.', citations: ['article:luat-ho-tich-2014/dieu-37'] }) } }] } }
+  await draftWithAi({ gw, token: 's', row, chat, retrieve, now: NOW })
+  const user = sent.find((m) => m.role === 'user').content
+  for (const text of [query, user]) {
+    assert.ok(text.length <= 8000, `${text.length} characters`)
+    assert.ok(text.startsWith(row.question), 'the question comes first')
+    assert.ok(text.includes('Đã có vợ?: Không'), 'the facts')
+    assert.ok(text.includes(long(1)), 'the first reply, whole')
+    assert.ok(text.includes(long(30)) && text.includes(long(29)), 'the newest replies, whole')
+    assert.ok(!text.includes('Trả lời số 10 '), 'a reply from the middle is left out')
+    assert.ok(text.includes('(Một số tin ở giữa đã được lược bớt.)'), 'and the gap is said')
+  }
+})
+
+test('a head longer than the limit with no messages is cut to the limit', () => {
+  const head = ['x'.repeat(30), 'y'.repeat(30)]
+  assert.equal(fitExchange(head, [], { max: 40 }), head.join('\n').slice(0, 40))
+  assert.equal(fitExchange(['ngắn'], [], { max: 40 }), 'ngắn')
+})
+
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
+const ADDRESS = 'nguoidan@example.com'
+
+// The mails go after the call has answered: mailed(n) waits until n of them went out, and settled() lets pending work run, so
+// a check that nothing was sent does not pass only because the send had not happened yet.
+function capture() {
+  const sent = []
+  const waiting = []
+  const transport = nodemailer.createTransport({ jsonTransport: true })
+  const real = transport.sendMail.bind(transport)
+  transport.sendMail = async (message) => {
+    sent.push(message)
+    const info = await real(message)
+    waiting.filter((w) => sent.length >= w.n).forEach((w) => w.resolve())
+    return info
+  }
+  const mailed = (n) => (sent.length >= n ? Promise.resolve() : new Promise((resolve) => waiting.push({ n, resolve })))
+  return { sent, mailed, settled, mail: { mailer: createMailer({ env: SMTP, transport }), budget: mailBudget({ dailyMax: 100 }) } }
+}
+const settled = () => new Promise((resolve) => setImmediate(resolve))
+
+test('without SMTP the address given with a question is not stored and the public view says there is none', async () => {
+  const { gw, state } = platform()
+  const { sent, mail } = capture()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ADDRESS, now: () => NOW, env: {}, ...mail })
+  await settled()
+  assert.ok(!JSON.stringify(state.calls).includes(ADDRESS))
+  const view = await publicView({ gw, token: 't', code: made.code, env: {} })
+  assert.equal(view.hasEmail, false)
+  assert.equal(view.canEmail, false)
+  assert.equal(sent.length, 0)
+})
+
+test('with SMTP a bad address is a 400 before any question is made', async () => {
+  const { gw, state } = platform()
+  for (const email of ['a@b', 'a@b.c, d@e.f', 42]) {
+    await assert.rejects(submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email, now: () => NOW, env: SMTP, ...capture().mail }),
+      (e) => e.status === 400 && e.message === 'Địa chỉ email không hợp lệ.')
+  }
+  assert.equal(state.rows.length, 0)
+  assert.ok(!state.calls.some((c) => c.method === 'POST'))
+})
+
+test('with SMTP a good address is stored and gets the mail that the question was received', { timeout: 2000 }, async () => {
+  const { gw, state } = platform()
+  const { sent, mailed, mail } = capture()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ` ${ADDRESS} `, now: () => NOW, env: SMTP, ...mail })
+  await mailed(1)
+  assert.equal(state.rows[0].notify_email, ADDRESS)
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'nhan', wait: 0 }])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, ADDRESS)
+  assert.ok(sent[0].text.includes(`/theo-doi?ma=${made.code}`))
+  assert.ok(!sent[0].text.includes('Ly hôn ở nước ngoài thì làm gì?'), 'the mail never quotes the question')
+  const view = await publicView({ gw, token: 't', code: made.code, env: SMTP })
+  assert.equal(view.hasEmail, true)
+  assert.equal(view.canEmail, true)
+  assert.ok(!JSON.stringify(view).includes(ADDRESS))
+})
+
+// A slow SMTP server must not hold the citizen's request: the question is stored and the code goes back while the mail waits.
+test('submitting with an address and setting one answer without waiting for the mail', { timeout: 2000 }, async () => {
+  const stalled = { send: () => new Promise(() => {}) }
+  const budget = mailBudget({ dailyMax: 100 })
+  const { gw, state } = platform()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ADDRESS, now: () => NOW, env: SMTP, mailer: stalled, budget })
+  assert.match(made.code, /^HD-/)
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'nhan', wait: 0 }], 'the mark is written before the send')
+  await setNotifyEmail({ gw, token: 't', code: made.code, email: 'lan@example.com', env: SMTP, mailer: stalled, budget })
+  assert.equal(state.rows[0].notify_email, 'lan@example.com')
+})
+
+test('an address can be changed three times, each new one gets a received mail, and the fourth change is a 429', { timeout: 2000 }, async () => {
+  const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 0, mails: [{ kind: 'nhan', wait: 0 }] }] })
+  const { sent, mailed, mail } = capture()
+  for (const n of [1, 2, 3]) {
+    await setNotifyEmail({ gw, token: 't', code: question.code, email: `lan${n}@example.com`, env: SMTP, ...mail })
+    await mailed(n)
+  }
+  assert.equal(state.rows[0].notify_email, 'lan3@example.com')
+  assert.deepEqual(sent.map((m) => m.to), ['lan1@example.com', 'lan2@example.com', 'lan3@example.com'])
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: 'lan4@example.com', env: SMTP, ...mail }),
+    (e) => e.status === 429 && e.message === 'Bạn đã đổi địa chỉ quá số lần cho phép')
+  await settled()
+  assert.equal(state.rows[0].notify_email, 'lan3@example.com')
+  assert.equal(sent.length, 3)
+})
+
+test('an address is refused on a closed question, when it is bad, and when the server sends no mail', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, status: 'da-tra-loi', email_changes: 0, mails: [] }] })
+  const { mail } = capture()
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: ADDRESS, env: SMTP, ...mail }), (e) => e.status === 409)
+  state.rows[0].status = 'lam-ro'
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: 'a@b', env: SMTP, ...mail }), (e) => e.status === 400)
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: ADDRESS, env: {}, ...mail }), (e) => e.status === 503)
+  assert.equal(state.rows[0].notify_email, undefined)
+})
+
+test('removing the address clears the column', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 1, mails: [] }] })
+  await clearNotifyEmail({ gw, token: 't', code: question.code })
+  assert.equal(state.rows[0].notify_email, null)
+  assert.equal((await publicView({ gw, token: 't', code: question.code })).hasEmail, false)
 })

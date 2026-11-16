@@ -23,6 +23,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
+import { startPolling } from '../../../../lib/polling.js'
 import { byDue, LANES, lanesOf, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
 import { useNow } from '../../../../lib/useNow.js'
 import { staffMe } from '../../../../lib/staffMe.js'
@@ -34,9 +35,11 @@ import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
+const REFRESH_MS = 15_000
+
 const matches = (row, query) => !query || `${row.question} ${row.code}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))
 
-// On a phone the three lanes are one column: the filter picks the lane shown (DESIGN.md section 5, Queue card).
+// On a phone the four lanes are one column: the filter picks the lane shown (DESIGN.md section 5, Queue card).
 function LaneFilter({ lanes, shown, onShow }) {
   return (
     <div className="so-filters so-lane-filter" role="group" aria-label="Lọc theo trạng thái">
@@ -82,7 +85,7 @@ function Lanes({ lanes, now, me, shown, selectedId, onOpen }) {
   )
 }
 
-/** Screen 8: the queue as one table sorted by deadline (the default) or three columns by status, the clock on each card, and a pane that opens on a new question with its ways to deal with it. */
+/** Screen 8: the queue as one table sorted by deadline (the default) or four columns by status, the clock on each card, and a pane that opens on a new question with its ways to deal with it. */
 export default function Board() {
   const router = useRouter()
   const params = useSearchParams()
@@ -101,15 +104,23 @@ export default function Board() {
   useEffect(() => { setView(queueView()) }, [])
   const pickView = (next) => { setView(next); saveQueueView(next) }
 
+  const path = status ? `/questions?status=${status}` : '/questions'
   const load = useCallback(async () => {
     setError('')
     try {
-      setRows(await api(status ? `/questions?status=${status}` : '/questions'))
+      setRows(await api(path))
     } catch (e) {
       if (!e.superseded) setError(e.message)
     }
-  }, [status])
+  }, [path])
   useEffect(() => { load() }, [load])
+  // The queue reads itself again while the tab is in view, so a citizen's answer shows without a reload. It replaces only the
+  // rows: the open classify pane keeps what it loaded, and a failed read leaves the rows shown for the next tick to retry.
+  useEffect(() => startPolling(async () => {
+    if (document.visibilityState !== 'visible') return
+    setRows(await api(path))
+    setError('')
+  }, REFRESH_MS, { immediate: false }), [path])
 
   const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matches(r, query))), [rows, query])
   const tableRows = useMemo(() => byDue(filter === 'all' ? lanes.flatMap((l) => l.rows) : lanes.find((l) => l.key === filter).rows), [lanes, filter])
@@ -120,7 +131,7 @@ export default function Board() {
 
   function classified(action) {
     setSelected(null)
-    if (action === 'draft') router.push(`/so/hang-viec?id=${selected.id}`)
+    if (action === 'draft' || action === 'clarify') router.push(`/so/hang-viec?id=${selected.id}`)
     else load()
   }
 

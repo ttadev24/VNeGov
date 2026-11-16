@@ -77,13 +77,13 @@ Dòng mới nhất chỉ có mã thủ tục, sự kiện hoàn cảnh và `conf
 - Nếu stack của bạn vẫn trả lời được một câu bạn chọn, đổi sang câu khác. Mẹo dự phòng: mọi câu trả lời đều có nút **Hỏi cán bộ**, nên có thể bấm nó để đi tiếp.
 - Tránh ba câu mà dữ liệu minh hoạ đã trả lời sẵn (`seed-demo.py` tạo mục tri thức cho: con sinh ở nước ngoài và đăng ký khai sinh; đăng ký kết hôn cho người đã ly hôn ở nước ngoài; chứng thực bản sao giấy tờ tiếng nước ngoài): chúng sẽ trả lời ngay từ kho tri thức.
 
-**2.2 Hỏi cán bộ.** Bấm **Hỏi cán bộ**. Không đăng nhập, không để lại số điện thoại. Hệ thống trả mã theo dõi `HD-XXXX-XXXX` và mở trang `/theo-doi` với bốn bước: đã gửi, Chuyên viên Sở đang soạn, Lãnh đạo Sở duyệt, đã trả lời. Ghi lại mã.
+**2.2 Hỏi cán bộ.** Bấm **Hỏi cán bộ**. Không đăng nhập, không để lại số điện thoại. Hệ thống trả mã theo dõi `HD-XXXX-XXXX`. Mở trang `/theo-doi` với mã đó: đầu trang ghi **Sở đã nhận câu hỏi**, dưới là tiến độ (đã gửi, Chuyên viên Sở soạn, Lãnh đạo Sở duyệt, đã trả lời). Ghi lại mã.
 
-**2.3 Chuyên viên soạn.** Ở cửa sổ đã đăng nhập `chuyenvien.an`, mở **Hàng việc** (`/so/hang-viec`): câu mới nằm ở cột **Mới**, có đồng hồ hạn (mặc định 2 ngày lịch). Bấm thẻ:
+**2.3 Chuyên viên soạn.** Ở cửa sổ đã đăng nhập `chuyenvien.an`, mở **Hàng việc** (`/so/hang-viec`): câu mới có trạng thái **Mới** và đồng hồ hạn (mặc định 2 ngày lịch). Bấm câu đó:
 - Ngăn phân loại cho thấy mục tri thức gần nhất và các câu gần giống. Với câu này không có mục phù hợp: bấm **Soạn trả lời mới**.
 - Màn **Soạn trả lời** có sẵn **bản nháp AI** (chip «Bản nháp AI») kèm các đoạn nguồn có tô sáng. Sửa câu trả lời, viết lại **câu hỏi dạng chung** không có thông tin cá nhân (nó thành tiêu đề của mục tri thức), bấm **Lưu và kiểm**. Ba chip kiểm (trích dẫn, con số, luật còn hiệu lực) phải đạt thì nút **Trình Lãnh đạo Sở** mới bật. Thử thêm một con số không có trong nguồn để cho thấy máy kiểm chặn.
-- (Tuỳ chọn, 1 phút) Bấm **Hỏi thêm người dân** và gửi một câu. Ở cửa sổ người dân, trang theo dõi hiện câu hỏi thêm; trả lời ngay trong trang. Câu về lại trạng thái soạn.
-- Bấm **Trình Lãnh đạo Sở**. Thẻ sang cột **Chờ duyệt**.
+- (Tuỳ chọn) Câu thiếu thông tin thì bấm **Cần làm rõ** để hỏi lại người dân ngay trên trang theo dõi; kịch bản riêng cho chặng này ở [kich-ban-lam-ro.md](kich-ban-lam-ro.md).
+- Bấm **Trình Lãnh đạo Sở**. Câu sang trạng thái **Chờ duyệt**.
 
 **2.4 Bốn mắt.** Chỉ ra rằng tài khoản Chuyên viên không có mục **Chờ duyệt** ở thanh bên. Nói: *người duyệt phải khác người soạn; máy chủ trả 409 và cơ sở dữ liệu cũng chặn, không chỉ giao diện*. Đăng xuất, đăng nhập `lanhdao.so`.
 
@@ -92,7 +92,7 @@ Dòng mới nhất chỉ có mã thủ tục, sự kiện hoàn cảnh và `conf
 - (Tuỳ chọn) Cho thấy **Trả về kèm lý do** (5 đến 500 ký tự) rồi trình lại.
 - Bấm **Duyệt và phát hành**. Mục tri thức `KT-NNNN` được tạo.
 
-**2.6 Người dân nhận câu trả lời.** Ở cửa sổ người dân mở lại `/theo-doi` với mã đã ghi (hoặc làm mới trang): bốn bước hoàn tất, câu trả lời mang dấu **«đã được Lãnh đạo Sở duyệt»** kèm căn cứ.
+**2.6 Người dân nhận câu trả lời.** Ở cửa sổ người dân mở lại `/theo-doi` với mã đã ghi (trang tự đọc lại mỗi 5 giây): đầu trang ghi **Đã có câu trả lời**, mọi bước hoàn tất, câu trả lời mang dấu **«đã được Lãnh đạo Sở duyệt»** kèm căn cứ.
 
 **2.7 Hỏi lại được trả lời ngay.** Hỏi lại đúng câu ở bước 2.1 ở trang Hỏi đáp. Lần này trợ lý trả lời ngay, trích mục tri thức vừa tạo (chip `KT-NNNN`, ghi «theo trả lời của Sở Tư pháp»). Đó là vòng khép kín. Mở địa chỉ của mục để cho thấy dữ liệu mở:
 

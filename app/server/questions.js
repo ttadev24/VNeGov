@@ -26,6 +26,8 @@ import { sourceIdOf } from './rag.js'
 import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
 import { cleanFacts } from './checklists.js'
+import { mailOn, validAddress } from './mail.js'
+import { publicUrlOf, sendOnce } from './questionMail.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -35,6 +37,7 @@ const MAX_QUESTION = 1000
 export const APPROVER_LABEL = 'Lãnh đạo Sở Tư pháp'
 export const PROCESS_KEY = 'vong-tra-loi'
 const NOT_ACCEPTING = 'Hệ thống chưa nhận được câu hỏi, bạn thử gửi lại sau ít phút'
+const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ.'
 
 // Calendar days, not working days: the promise to the citizen is in days on the calendar.
 export function dueDays(env = process.env) {
@@ -42,7 +45,13 @@ export function dueDays(env = process.env) {
   return Number.isFinite(n) && n > 0 ? n : 2
 }
 
-const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
+const isDuplicate = (err) => /-> 409\b/.test(err?.detail ?? '')
+// A refused write of a row with the address may quote that row in the platform's answer, which the error log would carry: only the
+// method, the path and the status are kept.
+export const withoutBody = (err) => {
+  if (typeof err?.detail === 'string') err.detail = err.detail.replace(/(-> \d+) [\s\S]*$/, '$1')
+  return err
+}
 const isRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
 /**
@@ -63,8 +72,14 @@ export function cleanContext(context, ruleSet) {
   return out
 }
 
+// The facts as the officer reads them: the rule question and the label of the answer, in the rule set's order.
+export const readableFacts = (facts, ruleSet) => (ruleSet?.facts ?? []).flatMap((f) => {
+  const option = facts && Object.hasOwn(facts, f.id) ? (f.options ?? []).find((o) => o.value === facts[f.id]) : null
+  return option ? [{ id: f.id, question: f.question, label: option.label }] : []
+})
+
 // A question is worth more than its facts: rules that cannot be read mean no facts are kept, never a lost question.
-async function ruleSetFor(gw, token, serviceCode, log) {
+export async function ruleSetFor(gw, token, serviceCode, log) {
   if (!serviceCode) return null
   try {
     const [rules] = await gw(token, `/data/service_rules?service_code=eq.${enc(serviceCode)}&select=body`)
@@ -75,11 +90,25 @@ async function ruleSetFor(gw, token, serviceCode, log) {
   }
 }
 
-export async function submitQuestion({ gw, token, question, context, now = () => new Date(), log, env = process.env }) {
+// The address a citizen gives, or null for none. Without SMTP it is dropped unread: the page shows no box for it and nothing could
+// reach it. Otherwise a bad one is refused before anything is stored.
+function notifyAddress(email, env) {
+  if (!mailOn(env)) return null
+  const address = typeof email === 'string' ? email.trim() : email
+  if (address === undefined || address === null || address === '') return null
+  if (!validAddress(address)) throw new HttpError(400, MAIL_ADDRESS)
+  return address
+}
+
+export async function submitQuestion({ gw, token, question, context, email, now = () => new Date(), log, env = process.env, mailer, budget }) {
   const text = typeof question === 'string' ? question.trim() : ''
   if (text.length < MIN_QUESTION || text.length > MAX_QUESTION) throw new HttpError(400, `Câu hỏi cần từ ${MIN_QUESTION} đến ${MAX_QUESTION} ký tự`)
+  const address = notifyAddress(email, env)
   const serviceCode = cleanContext(context).serviceCode
-  const row = { question: text, context: cleanContext(context, await ruleSetFor(gw, token, serviceCode, log)), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString() }
+  const row = {
+    question: text, context: cleanContext(context, await ruleSetFor(gw, token, serviceCode, log)), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString(),
+    ...(address ? { notify_email: address } : {}),
+  }
   let made
   for (let attempt = 1; !made; attempt++) {
     const code = newCode('HD', [4, 4])
@@ -87,7 +116,7 @@ export async function submitQuestion({ gw, token, question, context, now = () =>
       const [created] = await gw(token, '/data/questions', { method: 'POST', body: { code, ...row } })
       made = { ...created, code }
     } catch (err) {
-      if (!isDuplicate(err) || attempt === ATTEMPTS) throw err
+      if (!isDuplicate(err) || attempt === ATTEMPTS) throw withoutBody(err)
     }
   }
   // Without a running process nobody would ever see the question, so the row goes and the citizen is asked to try again.
@@ -95,6 +124,7 @@ export async function submitQuestion({ gw, token, question, context, now = () =>
   try {
     instanceId = (await startProcess({ gw, token, key: PROCESS_KEY, businessKey: made.id, variables: { code: made.code, serviceCode: row.context.serviceCode } })).id
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'PATCH', body: { process_instance_id: instanceId } })
+      .catch((err) => { throw withoutBody(err) })
   } catch (err) {
     log?.error({ err, detail: err.detail }, 'question not started in Flowable')
     // A process that started but could not be linked to its row would wait for a question nobody can see.
@@ -102,11 +132,10 @@ export async function submitQuestion({ gw, token, question, context, now = () =>
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'DELETE' }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not remove the question that did not start'))
     throw new HttpError(503, NOT_ACCEPTING)
   }
+  // Not awaited: a slow mail server must not hold the answer that gives the citizen the code. sendOnce never rejects.
+  if (address) void sendOnce({ gw, token, row: { ...made, notify_email: address }, kind: 'nhan', wait: 0, mailer, budget, publicUrl: publicUrlOf(env), env, log })
   return { code: made.code }
 }
-
-// The four steps the citizen sees; a question the department drafts again stays on the second.
-const STAGE = { moi: 1, 'dang-soan': 1, 'cho-dan': 1, 'cho-duyet': 2, 'da-tra-loi': 3 }
 
 const answerOf = (row) => {
   const draft = row.draft ?? {}
@@ -120,7 +149,9 @@ const answerOf = (row) => {
   }
 }
 
-const VIEW_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into'
+const MAIN_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into,closed_reason,closed_at'
+// Only the citizen's own row is read with its address, to say whether mail is on; the main question's address is never read here.
+const VIEW_COLUMNS = `${MAIN_COLUMNS},notify_email,wait_no`
 const MAX_MERGE_HOPS = 10
 
 /**
@@ -128,76 +159,126 @@ const MAX_MERGE_HOPS = 10
  * then has the main question's status but no draft of its own. A chain is followed to its end; a cycle, a missing row or a chain
  * too long ends as "being drafted", never as an answer.
  */
-async function mainQuestion(gw, token, row) {
+export async function mainQuestion(gw, token, row) {
   const seen = new Set([row.id])
   let current = row
   while (current.merged_into) {
     if (seen.has(current.merged_into) || seen.size > MAX_MERGE_HOPS) return { ...row, status: 'dang-soan' }
     seen.add(current.merged_into)
-    const [next] = await gw(token, `/data/questions?id=eq.${enc(current.merged_into)}&select=${VIEW_COLUMNS}`)
+    const [next] = await gw(token, `/data/questions?id=eq.${enc(current.merged_into)}&select=${MAIN_COLUMNS}`)
     if (!next) return { ...row, status: 'dang-soan' }
     current = next
   }
   return current.status === 'da-gop' ? { ...row, status: 'dang-soan' } : current
 }
 
-// What the citizen may see. No column that names a person is selected, so none can leak: drafted_by stays in the database.
-export async function publicView({ gw, token, code }) {
+const HOLDER = { moi: 'so-nhan', 'cho-dan': 'cho-ban', 'lam-ro': 'so-doc', 'dang-soan': 'so-soan', 'cho-duyet': 'so-duyet', 'da-tra-loi': 'da-tra-loi', 'da-dong': 'da-dong' }
+const IN_CLARIFY = ['lam-ro', 'cho-dan']
+const CITIZEN_WRITES = ['moi', 'lam-ro', 'cho-dan', 'dang-soan']
+// How far each status has come on the steps after "sent": the step it is on, or past all of them.
+const REACHED = { moi: 0, 'lam-ro': 1, 'cho-dan': 1, 'dang-soan': 2, 'cho-duyet': 3, 'da-tra-loi': 4, 'da-dong': 4 }
+
+const optionsOf = (m) => (Array.isArray(m.options) && m.options.length ? m.options.map((o) => ({ value: o.value, label: o.label })) : null)
+
+/**
+ * The steps the citizen sees. Làm rõ is one of them only once the question has been in that stage; a closed question ends on
+ * da-dong, with the steps it never reached left to do. A count of waits says so after the exchange is purged; a message from the
+ * department says so for a question asked before the count existed.
+ */
+function stepsOf(row, shown, asked) {
+  const reached = REACHED[shown.status] ?? 2
+  const closed = shown.status === 'da-dong'
+  const state = (at) => (closed ? 'todo' : reached > at ? 'done' : reached === at ? 'now' : 'todo')
+  const withAt = (step, at) => (step.state !== 'todo' && at ? { ...step, at } : step)
+  const clarify = (row.wait_no ?? 0) > 0 || Boolean(asked) || IN_CLARIFY.includes(shown.status)
+  const last = closed ? withAt({ key: 'da-dong', state: 'done' }, shown.closed_at) : withAt({ key: 'da-tra-loi', state: reached >= 4 ? 'done' : 'todo' }, shown.answered_at)
+  return [
+    { key: 'da-gui', state: 'done', at: row.created_at },
+    ...(clarify ? [withAt({ key: 'lam-ro', state: closed ? 'done' : reached > 1 ? 'done' : reached === 1 ? 'now' : 'todo' }, asked?.at)] : []),
+    { key: 'soan', state: state(2) },
+    { key: 'duyet', state: state(3) },
+    last,
+  ]
+}
+
+/**
+ * What the citizen may see. No column that names a person is selected, so none can leak: drafted_by stays in the database. The
+ * exchange, the box to write in and the email mark are always of the citizen's own row: a merged question never shows the
+ * main question's exchange, which is someone else's words.
+ */
+export async function publicView({ gw, token, code, env = process.env }) {
   const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${VIEW_COLUMNS}`)
   if (!row) return null
   const shown = await mainQuestion(gw, token, row)
-  const messages = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at&order=at.asc,id.asc`)
-  const stage = STAGE[shown.status] ?? 1
+  const messages = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`)
+  const asked = messages.filter((m) => m.sender === 'so').at(-1)
+  const merged = row.status === 'da-gop' || Boolean(row.merged_into)
+  const holder = merged && IN_CLARIFY.includes(shown.status) ? 'gop-lam-ro' : HOLDER[shown.status] ?? 'so-soan'
   return {
     code: row.code,
     question: row.question,
     status: shown.status,
+    holder,
     dueAt: shown.due_at,
-    steps: [
-      { key: 'da-gui', done: true, at: row.created_at },
-      { key: 'soan', done: stage >= 2 },
-      { key: 'duyet', done: stage >= 3 },
-      { key: 'da-tra-loi', done: stage >= 3, ...(stage >= 3 && shown.answered_at ? { at: shown.answered_at } : {}) },
-    ],
-    messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at })),
+    steps: stepsOf(row, shown, asked),
+    ...(holder === 'cho-ban' && asked ? { ask: { text: asked.body, options: optionsOf(asked) ?? [] } } : {}),
+    messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(optionsOf(m) ? { options: optionsOf(m) } : {}) })),
+    canWrite: CITIZEN_WRITES.includes(row.status),
+    hasEmail: Boolean(row.notify_email),
+    // The page hides every mention of e-mail unless the server can send it.
+    canEmail: mailOn(env),
+    ...(shown.status === 'da-dong' ? { closedReason: shown.closed_reason ?? '' } : {}),
     ...(shown.status === 'da-tra-loi' && shown.draft ? { answer: answerOf(shown) } : {}),
   }
 }
 
-// The time the question spent waiting for the citizen is not the department's time, so the due date moves by it.
-export async function citizenReply({ gw, token, code, text, now = () => new Date(), log }) {
-  const body = typeof text === 'string' ? text.trim() : ''
-  if (!body || body.length > 1000) throw new HttpError(400, 'Câu trả lời cần từ 1 đến 1000 ký tự')
-  const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=id,status,due_at`)
-  if (!row) throw new HttpError(404, 'Không tìm thấy câu hỏi với mã này')
-  if (row.status !== 'cho-dan') throw new HttpError(409, 'Sở chưa cần bạn trả lời thêm')
-  const [asked] = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.so&select=at&order=at.desc,id.desc&limit=1`)
-  const at = now()
-  const waited = asked ? Math.max(0, at.getTime() - new Date(asked.at).getTime()) : 0
-  // The message goes in first, so the status never moves without it; if the status cannot move, the message is taken back.
-  const [saved] = await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString() } })
-  const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
-  let changed
-  try {
-    // The status in the filter makes a second reply that arrives at the same moment change nothing.
-    changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.cho-dan`, {
-      method: 'PATCH', prefer: 'return=representation', body: { status: 'dang-soan', due_at: new Date(new Date(row.due_at).getTime() + waited).toISOString() },
-    })
-  } catch (err) {
-    await undo().catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the reply'))
-    throw err
-  }
-  if (!changed.length) {
-    await undo().catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the reply'))
-    throw new HttpError(409, 'Sở chưa cần bạn trả lời thêm')
-  }
+const PUBLIC_NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
+const MAIL_OFF = 'Máy chủ chưa bật gửi email.'
+const MAX_EMAIL_CHANGES = 3
+const TOO_MANY_CHANGES = 'Bạn đã đổi địa chỉ quá số lần cho phép'
+const NO_MAIL_WHEN_ENDED = 'Câu hỏi đã có kết quả nên không nhận thư báo nữa'
+// The question is over for the citizen once the question shown to them (the main one, for a merged question) is answered or closed.
+const ENDED = ['da-tra-loi', 'da-dong']
+const EMAIL_COLUMNS = 'id,code,status,merged_into,notify_email,email_changes,mails'
+
+async function emailRow(gw, token, code) {
+  const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${EMAIL_COLUMNS}`)
+  if (!row) throw new HttpError(404, PUBLIC_NOT_FOUND)
+  return row
+}
+
+/**
+ * Sets or changes the address from the track page: anyone with the code may, as anyone with the code may read the question. Every
+ * address set counts toward the three changes; the filter on email_changes keeps two requests at once from passing that. The new
+ * address gets its own received mail, marked with the number of the change so it is not taken for the first one.
+ */
+export async function setNotifyEmail({ gw, token, code, email, mailer, budget, env = process.env, log }) {
+  if (!mailOn(env)) throw new HttpError(503, MAIL_OFF)
+  const address = typeof email === 'string' ? email.trim() : email
+  if (!validAddress(address)) throw new HttpError(400, MAIL_ADDRESS)
+  const row = await emailRow(gw, token, code)
+  if (ENDED.includes((await mainQuestion(gw, token, row)).status)) throw new HttpError(409, NO_MAIL_WHEN_ENDED)
+  const changes = row.email_changes ?? 0
+  if (changes >= MAX_EMAIL_CHANGES) throw new HttpError(429, TOO_MANY_CHANGES)
+  const [saved] = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(row.status)}&email_changes=eq.${changes}`, {
+    method: 'PATCH', prefer: 'return=representation', body: { notify_email: address, email_changes: changes + 1 },
+  }).catch((err) => { throw withoutBody(err) })
+  if (!saved) throw new HttpError(409, QUESTION_BUSY)
+  void sendOnce({ gw, token, row: { ...row, ...saved }, kind: 'nhan', wait: changes + 1, mailer, budget, publicUrl: publicUrlOf(env), env, log })
+}
+
+/** "Ngừng nhận email": removes the address, whatever the state of the question, and does not count as a change. */
+export async function clearNotifyEmail({ gw, token, code }) {
+  const row = await emailRow(gw, token, code)
+  await gw(token, `/data/questions?id=eq.${enc(row.id)}&notify_email=not.is.null`, { method: 'PATCH', body: { notify_email: null } })
+    .catch((err) => { throw withoutBody(err) })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Staff side: the department queue, the AI-drafted answer and the four-eyes approval.
 // ---------------------------------------------------------------------------------------------------------------------
 
-export const OPEN = ['moi', 'dang-soan', 'cho-dan', 'cho-duyet']
+export const OPEN = ['moi', 'dang-soan', 'lam-ro', 'cho-dan', 'cho-duyet']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SERVICE_CODE = /^\d\.\d{6}$/
 const MAX_ANSWER = 2000
@@ -210,10 +291,11 @@ const NOT_FOUND = 'Không tìm thấy câu hỏi'
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
 export const NOT_CHECKED = 'Câu trả lời chưa qua máy kiểm'
 
-export const STAFF_COLUMNS = 'id,code,question,context,status,due_at,created_at'
+export const STAFF_COLUMNS = 'id,code,question,context,status,due_at,created_at,wait_expired,citizen_wrote_at,notify_email'
 const isOpen = (row) => OPEN.includes(row.status)
 
-export const staffRow = (row, now) => ({
+// lastAskedAt: when the department last wrote to the citizen; the citizen's message counts as new only after it.
+export const staffRow = (row, now, lastAskedAt = null) => ({
   id: row.id,
   code: row.code,
   question: row.question,
@@ -223,7 +305,19 @@ export const staffRow = (row, now) => ({
   overdue: isOpen(row) && row.status !== 'cho-dan' && new Date(row.due_at).getTime() < now.getTime(),
   // A question the assistant handed over carries the reason it had no basis to answer; one typed on the page does not.
   source: row.context?.reason ? 'tro-ly' : 'nguoi-dan',
+  waitExpired: Boolean(row.wait_expired),
+  citizenWrote: Boolean(row.citizen_wrote_at) && (!lastAskedAt || new Date(row.citizen_wrote_at) > new Date(lastAskedAt)),
+  // Staff never see the address, only whether the citizen gets mail.
+  notifies: Boolean(row.notify_email),
 })
+
+/** Map question id -> when the department last wrote to it, read in one call for the rows the citizen wrote on. */
+export async function lastAskedAt(gw, token, rows) {
+  const ids = rows.filter((r) => r.citizen_wrote_at).map((r) => r.id)
+  if (!ids.length) return new Map()
+  const asked = await gw(token, `/data/question_messages?question_id=in.${enc(`(${ids.join(',')})`)}&sender=eq.so&select=question_id,at&order=at.asc,id.asc`)
+  return new Map(asked.map((m) => [m.question_id, m.at]))
+}
 
 export async function loadQuestion(gw, token, id) {
   if (!UUID.test(id)) throw new HttpError(404, NOT_FOUND)
@@ -236,9 +330,11 @@ const QUESTION_BUSY = 'Câu hỏi đã được xử lý ở bước khác, hãy
 const QUESTION_NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
 
 // The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
-// `table` and `busy` let other approval tables (drafts) share the pattern with their own message.
+// `table` and `busy` let other approval tables (drafts) share the pattern with their own message. The instance in the filter keeps
+// a row that a migration moved to a new instance meanwhile from being moved on for a step of the old one.
 export async function claim(gw, token, row, from, patch, extra = '', { table = 'questions', busy = QUESTION_BUSY } = {}) {
-  const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
+  const instance = row.process_instance_id ? `&process_instance_id=eq.${enc(row.process_instance_id)}` : ''
+  const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${instance}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
   if (!changed.length) throw new HttpError(409, busy)
   return changed[0]
 }
@@ -258,7 +354,7 @@ export async function moveAndComplete({ gw, token, row, from, patch, taskKey, va
     // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
     if (task && await find().then((t) => !t, () => false)) return
     await gw(token, `/data/${table}?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
-      .catch((e) => log?.error({ err: e, detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
+      .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
     throw err
   }
 }
@@ -354,19 +450,62 @@ const staffSystemPrompt = (retrieved) => [
   retrieved.map((c, i) => `[${i + 1}] ${citationId(c)}\n${c.text}`).join('\n\n'),
 ].join('\n')
 
+export const PROMPT_MAX = 8000
+const LEFT_OUT = '(Một số tin ở giữa đã được lược bớt.)'
+const sizeOf = (lines) => lines.reduce((n, l) => n + l.length + 1, 0)
+
+/**
+ * The text a model reads about a question, within about PROMPT_MAX characters, as the model is paid per token. `head` (the question,
+ * the facts) always stays, and so do the line at `first` (the citizen's first message; -1 for none) and the newest line. Lines
+ * between them go first, the oldest first, and each gap is said. A line is dropped whole, never cut: half a number could slip past
+ * the redaction that reads the text after. Only a head over the limit with no line to drop is cut.
+ */
+export function fitExchange(head, lines, { first = -1, max = PROMPT_MAX } = {}) {
+  if (sizeOf(head) + sizeOf(lines) <= max) return [...head, ...lines].join('\n')
+  // Nothing to drop: the head alone is over the limit, so it is cut there.
+  if (!lines.length) return head.join('\n').slice(0, max)
+  const kept = new Set(first >= 0 && first < lines.length ? [first, lines.length - 1] : [lines.length - 1])
+  let room = max - sizeOf(head) - sizeOf([...kept].map((i) => lines[i])) - 2 * (LEFT_OUT.length + 1)
+  for (let i = lines.length - 2; i >= 0; i--) {
+    if (kept.has(i)) continue
+    if (lines[i].length + 1 > room) break
+    kept.add(i)
+    room -= lines[i].length + 1
+  }
+  const out = [...head]
+  lines.forEach((line, i) => {
+    if (kept.has(i)) out.push(line)
+    else if (i === 0 || kept.has(i - 1)) out.push(LEFT_OUT)
+  })
+  return out.join('\n')
+}
+
+// The question, then what the Làm rõ stage brought: each fact as "question: label" and the citizen's own messages.
+async function clarifiedQuestion(gw, token, row) {
+  const [ruleSet, replies] = await Promise.all([
+    ruleSetFor(gw, token, row.context?.serviceCode),
+    gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.dan&select=body&order=at.asc,id.asc`),
+  ])
+  const facts = readableFacts(row.context?.facts, ruleSet).map((f) => `${f.question}: ${f.label}`)
+  const said = replies.map((m) => m.body)
+  const head = [row.question, ...(facts.length ? ['', 'Điều đã làm rõ với người dân:', ...facts] : []), ...(said.length ? ['', 'Người dân nói thêm:'] : [])]
+  return fitExchange(head, said, { first: 0 })
+}
+
 /**
  * A draft for the officer to edit: the assistant's own sources, model and checks, without the question back to the citizen.
- * Nothing is written. A draft that fails a check is still returned, with that check false, so the officer sees why.
+ * What was clarified goes in the user turn, which chat() redacts, never in the system prompt. Nothing is written. A draft that
+ * fails a check is still returned, with that check false, so the officer sees why.
  */
 export async function draftWithAi({ gw, token, row, chat, retrieve, now = new Date() }) {
   const today = todayVN(now)
-  const { laws, itemLaws } = await loadLawMaps(gw, token)
-  const retrieved = await retrieve(token, row.question, 6, gw, laws, today, undefined, { itemLaws })
+  const [{ laws, itemLaws }, question] = await Promise.all([loadLawMaps(gw, token), clarifiedQuestion(gw, token, row)])
+  const retrieved = await retrieve(token, question, 6, gw, laws, today, undefined, { itemLaws })
   if (!retrieved.length) throw new HttpError(422, 'Chưa tìm được căn cứ để soạn nháp, hãy tự soạn')
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   let result
   try {
-    result = toolArgs(await chat([{ role: 'system', content: staffSystemPrompt(retrieved) }, { role: 'user', content: row.question }], [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
+    result = toolArgs(await chat([{ role: 'system', content: staffSystemPrompt(retrieved) }, { role: 'user', content: question }], [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
   } catch (err) {
     if (err instanceof HttpError) throw err
     throw new HttpError(502, 'Máy chưa soạn được nháp, hãy tự soạn')

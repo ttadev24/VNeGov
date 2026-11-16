@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose'
-import { bffToken, createClientVerifier, ensureBucket, getFile, putFile, setCredentials } from './platform.js'
+import { bffToken, createClientVerifier, ensureBucket, getFile, gw, putFile, setCredentials } from './platform.js'
 
 test('verifyClient: 401 without or with a bad token, 403 for another client, the payload for vnegov-mcp', async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256')
@@ -72,4 +72,21 @@ test('storage calls are signed with the S3 identity and the key is escaped in th
     assert.ok(!JSON.stringify(s.headers).includes('SK'))
   }
   assert.equal(sent[0].headers['Content-Type'], 'application/pdf')
+})
+
+// A refused write to a question may quote the row it was given, address included: its error keeps the method, the path and the
+// status, never the platform's answer. Reads and other tables keep the start of the answer, which says why.
+test('a refused write to a question carries no part of the platform\'s answer; reads and other tables still do', async (t) => {
+  const answer = '{"message":"new row for relation \\"questions\\" violates check constraint","details":"Failing row contains (q-1, nguoidan@example.com)."}'
+  t.mock.method(globalThis, 'fetch', async () => new Response(answer, { status: 400 }))
+  const refused = async (path, options) => { try { await gw('t', path, options) } catch (err) { return err } assert.fail(`${path} was not refused`) }
+  for (const [path, method] of [['/data/questions', 'POST'], ['/data/questions?id=eq.q-1&status=eq.moi', 'PATCH'], ['/data/questions?id=eq.q-1', 'DELETE']]) {
+    const err = await refused(path, { method, body: {} })
+    assert.equal(err.status, 502)
+    assert.equal(err.message, 'Nền tảng từ chối yêu cầu')
+    assert.equal(err.detail, `${method} ${path} -> 400`, `${method} ${path}`)
+  }
+  assert.ok((await refused('/data/questions?code=eq.HD-4F9K-2M0A')).detail.endsWith(answer), 'a read keeps the answer')
+  assert.ok((await refused('/data/checklists?code=eq.PCB-1', { method: 'PATCH', body: {} })).detail.endsWith(answer), 'another table keeps the answer')
+  assert.ok((await refused('/data/question_messages', { method: 'POST', body: {} })).detail.endsWith(answer), 'a table whose name starts the same keeps the answer')
 })
