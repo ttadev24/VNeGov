@@ -18,41 +18,57 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import Link from 'next/link'
 import { CheckCircle, DownloadSimple, Question, Circle } from '@phosphor-icons/react'
 import { formButtonText, itemDetail } from '../../lib/checklistView.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CiteLink from '../ui/CiteLink.js'
+import Disclosure from '../answer/Disclosure.js'
 
 export const STATUS = {
   have: { label: 'Đã có', tone: 'ok', Icon: CheckCircle },
-  missing: { label: 'Còn thiếu', tone: 'warn', Icon: Circle },
+  missing: { label: 'Chưa có', tone: 'muted', Icon: Circle },
   maybe: { label: 'Có thể cần', tone: 'info', Icon: Question },
 }
 
 /**
- * One row for each paper the procedure asks for; the state is a word and a symbol, the colour only repeats it. prefilled says
- * whether confirmed values will fill the declaration form, so its row never promises a prefilled form that comes out blank.
+ * One row for each paper the procedure asks for (DESIGN.md section 5, Paper row): the short title first, the state as a word and a
+ * symbol, and the verbatim rule with its basis folded under "Xem quy định". A row has at most two buttons: photograph or download
+ * the form, and tick it by hand (or take the tick back). prefilled says whether confirmed values will fill the declaration form,
+ * so its row never promises a prefilled form that comes out blank; busy shuts the buttons while the sheet is being changed.
  */
-export default function ChecklistItems({ items, onPrefill, prefilling, prefilled = false }) {
+export default function ChecklistItems({ items, serviceCode, onPrefill, onTick, onUntick, onLeave, prefilling = false, prefilled = false, busy = false }) {
   const labels = useLawLabels()
   return (
     <ul className="check-items">
       {items.map((item) => {
         const { label, tone, Icon } = STATUS[item.status] ?? STATUS.missing
         const detail = itemDetail(item, { prefilled })
+        const have = item.status === 'have'
+        const isForm = item.docType === 'to-khai'
         return (
           <li key={item.key} className="check-item" data-status={item.status}>
             <span className="chip check-state" data-tone={tone}><Icon aria-hidden="true" />{label}</span>
             <div className="check-text">
-              <b>{item.name}</b>
+              <b>{item.title ?? item.name}</b>
               {detail && <span className="check-detail">{detail}</span>}
-              {item.basis?.article && <CiteLink slug={item.basis.article} labels={labels} />}
+              <Disclosure title="Xem quy định">
+                <p className="check-rule">{item.name}</p>
+                {item.basis?.article && <CiteLink slug={item.basis.article} labels={labels} />}
+              </Disclosure>
             </div>
-            {item.docType === 'to-khai' && (
-              <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}>
-                <DownloadSimple aria-hidden="true" />{formButtonText({ prefilled, prefilling })}
-              </button>
-            )}
+            <div className="check-row-actions">
+              {isForm && (
+                <button type="button" className="btn" disabled={prefilling || busy} onClick={onPrefill}>
+                  <DownloadSimple aria-hidden="true" />{formButtonText({ prefilled, prefilling })}
+                </button>
+              )}
+              {!have && item.canPhoto && (
+                <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${encodeURIComponent(serviceCode)}`} onClick={onLeave}>Chụp<span className="sr-only"> {item.title ?? item.name}</span></Link>
+              )}
+              {!have && <button type="button" className="btn" disabled={busy} onClick={() => onTick(item.key)}>Tôi có sẵn<span className="sr-only"> {item.title ?? item.name}</span></button>}
+              {item.source === 'tu-danh-dau' && <button type="button" className="btn" disabled={busy} onClick={() => onUntick(item.key)}>Bỏ đánh dấu<span className="sr-only"> {item.title ?? item.name}</span></button>}
+            </div>
           </li>
         )
       })}

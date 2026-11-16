@@ -146,6 +146,14 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       # Days a saved preparation checklist (PCB-xxxx-xx) is kept before the hourly purge deletes it.
       CHECKLIST_TTL_DAYS: ${CHECKLIST_TTL_DAYS:-30}
+      # Optional e-mail of a checklist (ADR 0032): an empty SMTP_HOST turns it off. MAIL_FROM defaults to SMTP_USER.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      # Most mails the server sends in a day, counted in memory and reset at midnight in Vietnam.
+      MAIL_DAILY_MAX: ${MAIL_DAILY_MAX:-200}
       # Calendar days the department has to answer a citizen's question (HD-xxxx-xxxx).
       ANSWER_DUE_DAYS: ${ANSWER_DUE_DAYS:-2}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}

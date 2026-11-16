@@ -38,6 +38,16 @@ export function withOptional(s, key, value) {
   return rest
 }
 
+/**
+ * The paper with its new full name. A short name was written against the old text, so it goes when the name changes
+ * (the row falls back to the type name) and stays when the name is the same.
+ */
+export function renameDocument(doc, name) {
+  if (name === doc.name) return { ...doc }
+  const { 'x:shortName': _, ...rest } = doc
+  return { ...rest, name }
+}
+
 /** The tab a key leads to in a tab row (Tabs pattern: arrows wrap, Home and End jump), or null for any other key. */
 export function tabAfter(tabs, tab, key) {
   if (key === 'Home') return tabs[0]

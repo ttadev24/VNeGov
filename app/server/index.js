@@ -39,7 +39,7 @@ import draftRoutes from './routes/drafts.js'
 import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
-import { purgeChecklists } from './checklists.js'
+import { checklistTtlDays, purgeChecklists } from './checklists.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -192,11 +192,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Not awaited: public pages work while Flowable is down, and the deployment is tried again every 30 seconds.
   deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
   warmSpeech(app)
-  const ttl = Number(process.env.CHECKLIST_TTL_DAYS)
-  const ttlDays = Number.isFinite(ttl) && ttl > 0 ? ttl : 30
   const purge = async () => {
     try {
-      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays })
+      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays: checklistTtlDays() })
     } catch (err) {
       app.log.error({ err }, 'checklist purge failed')
     }

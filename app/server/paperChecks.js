@@ -22,6 +22,13 @@ import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
 import { FORM_PREFIX, GENERIC } from './paperCatalog.js'
 
+const MAX_VALUE = 200
+const MAX_FIELDS = 20
+// The caps paperVision.js puts on a generic paper's title and labels.
+const MAX_NAME = 120
+const MAX_LABEL = 80
+const SOURCE = /^[\w-]{1,20}$/
+const FIELD_ID = /^[\w.-]{1,64}$/
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
 
@@ -185,4 +192,19 @@ export function procedureCandidates(readings, services) {
     .sort((a, b) => b.hits - a.hits)
     .slice(0, MAX_CANDIDATES)
     .map(({ s }) => ({ code: s.identifier, name: s.name }))
+}
+
+// Whitespace collapsed, so a title or label from the browser cannot pass for a line of its own in the model's user message.
+export const tidy = (text) => text.replace(/\s+/g, ' ').trim()
+const printed = (text, max) => typeof text === 'string' && tidy(text) !== '' && text.length <= max
+
+/** Whether a reading sent by the browser has the shape the checks expect: bounded, with plain ids and string values. */
+export function validReading(r) {
+  if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
+  if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
+  // A generic paper means nothing without its title and labels, which the reader gave it.
+  const generic = r.docType === GENERIC.code
+  if (generic && !printed(r.name, MAX_NAME)) return false
+  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean')
+    && (!generic || printed(f.label, MAX_LABEL)))
 }

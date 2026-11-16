@@ -22,12 +22,14 @@
   "documentsRequired": [
     {
       "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)",
+      "x:shortName": "Tờ khai đăng ký kết hôn",
       "key": "to-khai",
       "docType": "to-khai",
       "required": true
     },
     {
       "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng (của hai bên)",
+      "x:shortName": "Căn cước của hai bên nam, nữ (bản chính)",
       "key": "can-cuoc",
       "docType": "can-cuoc",
       "required": true

@@ -21,17 +21,19 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
+import { Warning } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, checklistBody, fillsForm, formBody, namedExtras, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
+import { useFoldsOpenOnPrint } from '../../../lib/useFoldsOpenOnPrint.js'
+import { addPaper, fillsForm, formBody, namedExtras, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
+import NextStep from '../../../components/checklist/NextStep.js'
+import KeepSheet from '../../../components/checklist/KeepSheet.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeChecklist from '../../../components/large/LargeChecklist.js'
-import ActionBar from '../../../components/ui/ActionBar.js'
 
 const enc = encodeURIComponent
 
@@ -45,31 +47,58 @@ export default function ChecklistPage() {
   const [prefilling, setPrefilling] = useState(false)
   const [prefilled, setPrefilled] = useState(false) // a confirmed value lands in this sheet's form; read from this tab's sessionStorage after mount
   const created = useRef(false) // StrictMode runs effects twice; one visit makes one sheet
+  useFoldsOpenOnPrint()
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     setStart({ ma: params.get('ma'), thuTuc: params.get('thu-tuc') })
   }, [])
 
-  // The answers and the ward settled in Hỏi đáp go with the request, so the sheet does not ask again what the person already said.
-  const make = (serviceCode) => publicApi('/checklists', { method: 'POST', body: checklistBody(serviceCode) })
+  const patch = (code, body) => publicApi(`/checklists/${enc(code)}`, { method: 'PATCH', body })
+
+  // One code serves the whole life of a sheet: a procedure this tab already made a sheet for updates that sheet with the answers
+  // and papers held now, and only a procedure with none (or a sheet that expired) makes a new one. Values read from papers travel
+  // in the body of these calls only.
+  async function sync(serviceCode, code) {
+    let found = null
+    if (code) {
+      const { serviceCode: _, ...changes } = sheetBody(serviceCode)
+      found = await patch(code, changes).catch((e) => { if (e.status !== 404) throw e; return null })
+    }
+    found ??= await publicApi('/checklists', { method: 'POST', body: sheetBody(serviceCode) })
+    rememberSheet({ serviceCode, code: found.code })
+    setSheet(found)
+    if (found.code !== start?.ma) router.replace(`/phieu?ma=${found.code}`)
+  }
 
   async function open() {
     const { ma, thuTuc } = start
     await run('Đang mở phiếu…', async () => {
-      if (ma) {
-        setSheet(await publicApi(`/checklists/${enc(ma)}`))
-        return
-      }
-      // Coming back to the same procedure with the same papers reopens this tab's sheet instead of making another.
-      const earlier = rememberedSheet(thuTuc)
-      const reused = earlier && await publicApi(`/checklists/${enc(earlier)}`).catch(() => null)
-      const found = reused || await make(thuTuc)
-      rememberSheet({ serviceCode: thuTuc, code: found.code })
-      setSheet(found)
-      router.replace(`/phieu?ma=${found.code}`)
+      // A code this tab made: update it, so coming back (Back after confirming a paper in Hỏi đáp) shows the new papers.
+      // Any other code (a mailed link, another device) is only read: opening it never changes the sheet.
+      const own = ma && rememberedProcedure(ma)
+      if (own) return sync(own, ma)
+      if (ma) return setSheet(await publicApi(`/checklists/${enc(ma)}`))
+      return sync(thuTuc, rememberedSheet(thuTuc))
     })
   }
+
+  // Opening a code only reads it; acting on it (a tick, a photo of a paper) makes it this tab's sheet for its procedure, so the
+  // way back from Hỏi đáp ("?thu-tuc=") finds this sheet instead of starting a second one with another code.
+  const adopt = (found) => rememberSheet({ serviceCode: found.checklist.serviceCode, code: found.code })
+  const leave = () => adopt(sheet)
+
+  // A change of the sheet itself: the server answers with the sheet as it is now.
+  const change = (label, body) => run(label, async () => {
+    const changed = await patch(sheet.code, body)
+    adopt(changed)
+    setSheet(changed)
+  })
+  const tick = (key) => change('Đang cập nhật phiếu…', { tick: [key] })
+  const untick = (key) => change('Đang cập nhật phiếu…', { untick: [key] })
+  const markSeen = () => change('Đang cập nhật phiếu…', { seen: true })
+  // Resolves { sent: true }; rejects with the server's own message, which the component shows next to its form.
+  const sendMail = (email) => publicApi(`/checklists/${enc(sheet.code)}/email`, { method: 'POST', body: { email } })
 
   useEffect(() => {
     if (!start || created.current || !(start.ma || start.thuTuc)) return
@@ -93,11 +122,8 @@ export default function ChecklistPage() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       addPaper({ docType: 'to-khai', source: 'tai-xuong' })
-      // The server holds the papers of a sheet, so the sheet is made again with the form in it: the screen, the QR and the printout then agree.
-      const made = await make(serviceCode)
-      rememberSheet({ serviceCode, code: made.code })
-      setSheet(made)
-      router.replace(`/phieu?ma=${made.code}`)
+      // The form joins the same sheet as a paper, so the screen, the QR and the printout agree.
+      await sync(serviceCode, sheet.code)
     })
     setPrefilling(false)
   }
@@ -143,7 +169,7 @@ export default function ChecklistPage() {
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   if (large) {
-    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} error={error} busy={busy} />
+    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} onTick={tick} onUntick={untick} onSeen={markSeen} onSend={sendMail} onLeave={leave} error={error} busy={busy} />
   }
 
   return (
@@ -158,24 +184,34 @@ export default function ChecklistPage() {
         </div>
       </header>
 
-      {/* Above the papers: the portal is where the sheet leads, so on a wide screen it is in the first view (on a phone the bar holds it). */}
-      <div className="check-actions">
-        {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
-        <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
-        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
-      </div>
-
       {error && <p className="check-error" role="alert">{error}</p>}
       {busy && <p className="check-status" role="status">{busy}</p>}
 
+      {view.notes.length > 0 && (
+        <section className="check-notes" aria-labelledby="check-notes-label">
+          <p className="check-label" id="check-notes-label">Lưu ý</p>
+          <ul>{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>
+        </section>
+      )}
+
+      <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+
+      {view.issues.length > 0 && (
+        <section className="check-issues" aria-labelledby="check-issues-title">
+          <h2 id="check-issues-title"><Warning aria-hidden="true" weight="fill" />Cần xem lại</h2>
+          <ul>
+            {view.issues.map((issue) => (
+              <li key={issue.text} data-seen={issue.seen ? '' : undefined}>
+                {issue.text}{issue.seen && <span className="check-issue-seen"> (đã xem lại)</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="check-grid">
         <div className="check-main">
-          <ChecklistItems items={view.items} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} />
-          {view.notes.length > 0 && (
-            <ul className="check-notes" aria-label="Lưu ý">
-              {view.notes.map((n) => <li key={n.text}>{n.text}</li>)}
-            </ul>
-          )}
+          <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
           {view.extraPapers?.length > 0 && (
             <section className="check-extra" aria-labelledby="check-extra-title">
               <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
@@ -186,9 +222,11 @@ export default function ChecklistPage() {
           {view.missingFacts.length > 0 && (
             <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
           )}
-          {!view.portalUrl && <p className="check-more">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công để nộp hồ sơ.</p>}
         </div>
-        <ChecklistAside checklist={view} code={sheet.code} />
+        <div className="check-side">
+          <ChecklistAside checklist={view} />
+          <KeepSheet code={sheet.code} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onSend={sendMail} busy={Boolean(busy)} />
+        </div>
       </div>
     </div>
   )

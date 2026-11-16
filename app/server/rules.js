@@ -79,10 +79,15 @@ function placeOf(service, ward) {
 /** A documentsRequired entry that is a note to read ("x:kind": "note"), not a paper to bring. A paper without a type is still a paper. */
 export const isNote = (d) => d?.['x:kind'] === 'note'
 
-export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = [], ward }) {
+// The paper's name on a sheet row: the entry's own short name, else the name of its paper type, else the full text.
+const titleOf = (d, typeNames) => d['x:shortName'] ?? typeNames.get(d.docType) ?? d.name
+// A photo can be read only for a paper with a type in the catalogue; the declaration form is filled in, not photographed.
+const canPhotoOf = (docType, typeNames) => typeNames.has(docType) && docType !== 'to-khai'
+
+export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = [], ticked = [], ward, typeNames = new Map() }) {
   const docs = service.documentsRequired ?? []
   const items = docs.filter((d) => !isNote(d)).map((d) => {
-    const item = { key: d.key, name: d.name, docType: d.docType ?? null, required: d.required ? 'yes' : 'maybe' }
+    const item = { key: d.key, name: d.name, title: titleOf(d, typeNames), docType: d.docType ?? null, canPhoto: canPhotoOf(d.docType, typeNames), required: d.required ? 'yes' : 'maybe' }
     if (!d.required) item.condition = conditionOf(d.name)
     return item
   })
@@ -100,7 +105,7 @@ export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = []
     for (const op of rule.then) {
       if (op.op === 'add-doc') {
         const at = items.findIndex((i) => i.key === op.doc.key)
-        const item = { key: op.doc.key, name: op.doc.name, docType: op.doc.docType ?? null, required: 'yes', basis: rule.basis }
+        const item = { key: op.doc.key, name: op.doc.name, title: titleOf(op.doc, typeNames), docType: op.doc.docType ?? null, canPhoto: canPhotoOf(op.doc.docType, typeNames), required: 'yes', basis: rule.basis }
         if (at >= 0) items[at] = item
         else items.push(item)
       } else if (op.op === 'require-doc') {
@@ -125,6 +130,9 @@ export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = []
     if (hit) {
       item.status = 'have'
       item.source = hit.source
+    } else if (ticked.includes(item.key)) {
+      item.status = 'have'
+      item.source = 'tu-danh-dau'
     } else {
       item.status = item.required === 'yes' ? 'missing' : 'maybe'
     }
