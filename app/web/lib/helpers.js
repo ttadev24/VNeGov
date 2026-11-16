@@ -66,39 +66,69 @@ export function moved(list, from, to) {
 const AREA = /\/id\/area\//
 const LEGACY = /\/id\/legacy-area\//
 const MAX_WARDS = 10
-const fold = (s) => String(s ?? '').normalize('NFC').toLocaleLowerCase('vi').trim()
+// Accents and case do not count: people type ward names on a phone, often without accents.
+const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').replace(/\s+/g, ' ').trim()
+const WARD_KIND = /^(phuong|xa|thi tran|dac khu) /
+// The same name with its accents kept: "Thạnh An" typed with accents is not "Thanh An".
+const spelt = (s) => String(s ?? '').normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim()
+const SPELT_KIND = /^(phường|xã|thị trấn|đặc khu) /
 const asList = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]).map((x) => (typeof x === 'string' ? x : x?.['@id'])).filter(Boolean)
+const lawOf = (id) => /\/id\/law\/([^/]+)\//.exec(id)?.[1] ?? id
 
 /**
- * The chain shown by the graph page, from /id/graph.jsonld: legacy ward(s) -> new ward(s) -> published services -> their articles.
- * A legacy name shows the new wards it became; a new name shows the legacy wards it replaces. Every service serves all of TP.HCM.
- * Exact name matches win over partial ones. Returns { columns: [[{ id, name, note }]] x4, edges: [[fromId, toId]] }.
+ * What the graph page shows for a ward name, from /id/graph.jsonld. A name matches an old ward (legacy-area) or a new one (area),
+ * case aside: the whole name as typed wins, then the whole name without accents, then a part of a name; at most ten old and ten
+ * new names are kept (`total` says how many matched, `shown` how many were kept).
+ * `merges` holds one entry per new ward: the new ward and every old ward it took in, marking the ones asked for and those split
+ * between several new wards. `services` are the published services, the same for every ward of TP.HCM, each with its articles
+ * grouped by the document they belong to; there are none when no ward matched.
  */
-export function wardChain(graph, query) {
+export function wardView(graph, query) {
   const nodes = graph?.['@graph'] ?? []
   const byId = new Map(nodes.map((n) => [n['@id'], n]))
   const q = fold(query)
-  const find = (re) => {
+  const typed = spelt(query)
+  // The whole name as typed wins, then the whole name without accents, then any name that holds the query.
+  const match = (re) => {
     const all = q ? nodes.filter((n) => re.test(n['@id'] ?? '') && fold(n.name).includes(q)) : []
-    const exact = all.filter((n) => fold(n.name) === q || fold(n.name).replace(/^(phường|xã|thị trấn|đặc khu) /, '') === q)
-    // shortcut: at most 10 wards per column; a broad query ("Phường 1") is cut, the user types more to narrow it.
-    return (exact.length ? exact : all).slice(0, MAX_WARDS)
+    const asTyped = all.filter((n) => spelt(n.name) === typed || spelt(n.name).replace(SPELT_KIND, '') === typed)
+    const exact = all.filter((n) => fold(n.name) === q || fold(n.name).replace(WARD_KIND, '') === q)
+    return asTyped.length ? asTyped : exact.length ? exact : all
   }
-  const legacyHit = find(LEGACY)
-  const areaHit = find(AREA)
-  const areaIds = new Set([...areaHit.map((n) => n['@id']), ...legacyHit.flatMap((n) => asList(n.isReplacedBy))])
-  const legacy = legacyHit.length ? legacyHit : areaHit.flatMap((n) => asList(n.replaces)).map((id) => byId.get(id)).filter(Boolean)
-  const areas = [...areaIds].map((id) => byId.get(id)).filter(Boolean)
-  const services = areas.length ? nodes.filter((n) => n['@type'] === 'GovernmentService') : []
-  const articleIds = new Set(services.flatMap((s) => asList(s.legislation)).filter((id) => byId.has(id)))
-  const articles = [...articleIds].map((id) => byId.get(id))
-  const note = (n) => n.containedInPlace?.name ?? n.legislationIdentifier ?? n.identifier ?? ''
-  const edges = [
-    ...legacy.flatMap((l) => asList(l.isReplacedBy).filter((id) => areaIds.has(id)).map((id) => [l['@id'], id])),
-    ...areas.flatMap((a) => services.map((s) => [a['@id'], s['@id']])),
-    ...services.flatMap((s) => asList(s.legislation).filter((id) => articleIds.has(id)).map((id) => [s['@id'], id])),
-  ]
-  return { columns: [legacy, areas, services, articles].map((col) => col.map((n) => ({ id: n['@id'], name: n.name ?? n['@id'], note: note(n) }))), edges }
+  const legacyAll = match(LEGACY)
+  const areaAll = match(AREA)
+  const legacyHit = legacyAll.slice(0, MAX_WARDS)
+  const areaHit = areaAll.slice(0, MAX_WARDS)
+  const hits = new Set([...legacyHit, ...areaHit].map((n) => n['@id']))
+  const areaIds = [...new Set([...areaHit.map((n) => n['@id']), ...legacyHit.flatMap((n) => asList(n.isReplacedBy))])]
+  const ward = (n) => ({ id: n['@id'], name: n.name ?? n['@id'], href: citationHref(n['@id']), hit: hits.has(n['@id']) })
+  const merges = areaIds.map((id) => byId.get(id)).filter(Boolean).map((a) => ({
+    area: { ...ward(a), code: a.identifier ?? '' },
+    olds: asList(a.replaces).map((id) => byId.get(id)).filter(Boolean)
+      .map((o) => ({ ...ward(o), district: o.containedInPlace?.name ?? '', splitInto: asList(o.isReplacedBy).length || 1 })),
+  }))
+  const services = merges.length ? nodes.filter((n) => n['@type'] === 'GovernmentService').map((s) => {
+    const documents = new Map()
+    for (const id of asList(s.legislation)) {
+      const article = byId.get(id)
+      if (!article) continue
+      const key = lawOf(id)
+      if (!documents.has(key)) {
+        const part = article.isPartOf ?? {}
+        documents.set(key, { id: key, code: part.legislationIdentifier ?? String(article.legislationIdentifier ?? '').split(' - ')[0], title: part.name ?? '', articles: [] })
+      }
+      documents.get(key).articles.push({ id, name: article.name ?? id, href: citationHref(id) })
+    }
+    const docs = [...documents.values()]
+    return { id: s['@id'], name: s.name ?? s['@id'], code: s.identifier ?? '', href: citationHref(s['@id']), articleCount: docs.reduce((n, d) => n + d.articles.length, 0), documents: docs }
+  }) : []
+  const articles = new Set(services.flatMap((s) => s.documents.flatMap((d) => d.articles.map((a) => a.id))))
+  const documents = new Set(services.flatMap((s) => s.documents.map((d) => d.id)))
+  return {
+    merges, services,
+    total: legacyAll.length + areaAll.length, shown: legacyHit.length + areaHit.length,
+    counts: { olds: new Set(merges.flatMap((m) => m.olds.map((o) => o.id))).size, areas: merges.length, services: services.length, articles: articles.size, documents: documents.size },
+  }
 }
 
 const LD_LABELS = {

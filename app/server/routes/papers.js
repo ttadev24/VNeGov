@@ -62,7 +62,7 @@ const hasText = (pages) => pages.some((p) => p.lines.length)
  * With PAPER_PROVIDER=anthropic the photo goes to a vision model whose answer is checked against the OCR lines (ADR 0031);
  * when that gives nothing, or the provider is local, the text is read with the local model, from the pages already read.
  */
-export default async function paperRoutes(app, { gw, bffToken, chat = agentChat, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, areaIndex, fetch }) {
+export default async function paperRoutes(app, { gw, bffToken, chat = agentChat, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, areaIndex, fetch, now = () => new Date() }) {
   // The forms depend on the published procedures, so they are read per request and only when a reader or the reply needs them.
   // Unreadable, a photo is still read, only without the forms.
   const readServices = async () => (await catalog.publishedServices(await bffToken())).map((r) => r.jsonld)
@@ -113,9 +113,11 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     // The papers confirmed before come from the tab: one whose type is gone (a withdrawn form) is left out, and this turn's copy of a source wins.
     const turn = new Set(readings.map((r) => r.source))
     const before = earlier.filter((r) => papers.some((t) => t.code === r.docType) && !turn.has(r.source) && turn.add(r.source)).map(clean)
-    const reply = await replyToPapers({ message: message.trim(), readings: readings.map(clean), earlier: before, serviceCode, services, catalog: papers, index: await places(req.log), chat, log: req.log })
+    // Whether the model's lead was shown and why not: the reason, never the text.
+    const note = {}
+    const reply = await replyToPapers({ message: message.trim(), readings: readings.map(clean), earlier: before, serviceCode, services, catalog: papers, index: await places(req.log), chat, log: req.log, now: now(), note })
     const warnings = reply.blocks.find((b) => b.type === 'paper-issues')?.items.length ?? 0
-    req.log.info({ papers: readings.length, earlier: before.length, warnings, ms: Math.round(performance.now() - started) }, 'paper reply')
+    req.log.info({ papers: readings.length, earlier: before.length, warnings, ...note, ms: Math.round(performance.now() - started) }, 'paper reply')
     return reply
   })
 

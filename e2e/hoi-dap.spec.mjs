@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { LLM_MS, MARRIED_BEFORE, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, openFold, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
@@ -281,4 +282,137 @@ test('the typed reply to a question asked back is sent with "Gửi"', async ({ p
   await page.goto('/hoi-dap')
   const reply = await ask(page, `Câu hỏi được hỏi lại (kiểm thử ${Date.now()})`)
   await expect(reply.locator('.blk-choice-type').getByRole('button', { name: 'Gửi', exact: true })).toBeVisible()
+})
+
+// Sample papers marked MẪU (app/data/sample-papers), attached through the question box as a citizen does.
+const READ_MS = 120_000 // OCR, then the model picks the lines
+const REPLY_MS = 180_000 // then the server checks the papers and the model writes the lead
+const paper = (name) => fileURLToPath(new URL(`../app/data/sample-papers/${name}`, import.meta.url))
+const composer = (page) => page.locator('.composer')
+const attached = (page) => page.getByRole('list', { name: 'Tệp gửi kèm' })
+
+async function attach(page, ...files) {
+  const chooser = page.waitForEvent('filechooser')
+  await composer(page).getByRole('button', { name: 'Tải giấy tờ' }).click()
+  await (await chooser).setFiles(files.map(paper))
+}
+
+// Fix of 2026-11-16 (ADR 0031): a question sent with photos is answered after the paper reply, every paper read on the page rides
+// with the questions after it whether confirmed or not, and the turn of photos survives a reload of the tab.
+const ANSWER_MS = READ_MS + REPLY_MS + LLM_MS
+const paperReply = (page) => page.locator('.paper-reply')
+const answers = (page) => chat(page).locator('.answer-card:not(.paper-reply)') // the paper reply is built like an answer card
+
+/** Attaches the files, types `message` and sends them together, as a citizen asks about the photos they attach. */
+async function sendPhotosWith(page, message, ...files) {
+  await attach(page, ...files)
+  await expect(attached(page).getByRole('listitem')).toHaveCount(files.length)
+  await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(message)
+  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await expect(attached(page)).toHaveCount(0)
+}
+
+// The suite asks from one address, past the 10 questions a minute of /public/ask: a refused question is asked again with the
+// page's own "Thử lại" until the minute has passed, as citizen.mjs does for typed questions.
+const RATE_LIMITED = 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.'
+async function answerAfter(page, before) {
+  await expect(async () => {
+    await expect(chat(page)).toHaveAttribute('aria-busy', 'false', { timeout: LLM_MS })
+    const last = chat(page).locator('.msg.ai:not([role=status])').last()
+    if (await last.getByText(RATE_LIMITED).count()) {
+      await last.getByRole('button', { name: 'Thử lại' }).click()
+      await expect(chat(page)).toHaveAttribute('aria-busy', 'false', { timeout: LLM_MS })
+    }
+    expect(await answers(page).count(), 'the answer card arrived').toBe(before + 1)
+  }).toPass({ intervals: [20_000], timeout: 150_000 + LLM_MS })
+  return answers(page).last()
+}
+
+/** Taps one of the paper reply's own questions and waits for the answer card after it. */
+async function tapPaperChip(page, question) {
+  const before = await answers(page).count()
+  await paperReply(page).getByRole('list', { name: 'Câu hỏi gợi ý' }).getByRole('button', { name: question }).click()
+  return answerAfter(page, before)
+}
+
+test('a diploma sent with "is it still valid" gets the paper reply, then the server\'s answer; later questions stay on the diploma', async ({ page }) => {
+  test.setTimeout(ANSWER_MS + 3 * LLM_MS + 3 * 150_000)
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'giấy tờ của tôi còn hiệu lực không', 'van-bang.png')
+  await expect(page.locator('.msg-photos')).toContainText('giấy tờ của tôi còn hiệu lực không')
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible({ timeout: READ_MS })
+  await expect(paperReply(page)).toBeVisible({ timeout: REPLY_MS })
+  const valid = await answerAfter(page, 0)
+  await expect(valid).toContainText('Bằng tốt nghiệp/Văn bằng: trên giấy không ghi thời hạn sử dụng.', { timeout: LLM_MS })
+  await expect(page.locator('.msg.me')).toHaveCount(1) // the question was shown above the photo, not asked again in a bubble
+
+  // Not confirmed: the diploma still rides with the next question, which is about it, never about another procedure's paper.
+  await expect(page.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' })).toBeVisible()
+  const typed = await ask(page, 'Giấy này dùng để làm thủ tục gì?')
+  await expect(typed).toContainText('Văn bằng')
+  await expect(typed).not.toContainText('tình trạng hôn nhân')
+  const tapped = await tapPaperChip(page, 'Bằng tốt nghiệp này dùng làm được thủ tục gì?')
+  await expect(tapped).toContainText('Văn bằng')
+  await expect(tapped).not.toContainText('tình trạng hôn nhân')
+})
+
+test('a card sent with "còn hạn không?" is answered from the date printed on it', async ({ page }) => {
+  test.setTimeout(ANSWER_MS + 150_000)
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'còn hạn không?', 'can-cuoc.png')
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: 'Căn cước/Căn cước công dân' })).toBeVisible({ timeout: READ_MS })
+  await expect(paperReply(page)).toBeVisible({ timeout: REPLY_MS })
+  const answer = await answerAfter(page, 0)
+  await expect(answer).toContainText('Có giá trị đến 14/03/2030')
+  await expect(answer).toContainText(/còn hạn|hết hạn/)
+  await expect(answer).toContainText('cơ quan tiếp nhận hồ sơ quyết định')
+})
+
+test('"giấy này để làm gì" with a photo is answered about the paper, and the turn survives a reload', async ({ page }) => {
+  test.setTimeout(ANSWER_MS + 2 * LLM_MS + 2 * 150_000)
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'giấy này để làm gì', 'van-bang.png')
+  const card = page.locator('.paper-card').first()
+  await expect(card.getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible({ timeout: READ_MS })
+  await expect(paperReply(page)).toBeVisible({ timeout: REPLY_MS })
+  await expect(await answerAfter(page, 0)).toContainText('Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng')
+  const lead = await paperReply(page).locator('.answer-text').textContent()
+
+  // A reload keeps the words, the card as read, the reply and the answer; the photo itself is gone, its name stands in for it.
+  await page.reload()
+  await expect(page.locator('.msg-photos')).toContainText('giấy này để làm gì')
+  await expect(page.locator('.msg-photos')).toContainText('van-bang.png')
+  await expect(page.locator('.msg-photos img')).toHaveCount(0)
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible()
+  await expect(paperReply(page)).toContainText(lead.trim())
+  await expect(answers(page).last()).toContainText('Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng')
+  await expect(answers(page)).toHaveCount(1) // the question is not asked again on the reload
+
+  // The paper read before the reload still rides with a follow-up.
+  const after = await ask(page, 'Giấy này dùng để làm thủ tục gì?')
+  await expect(after).toContainText('Văn bằng')
+  await expect(after).not.toContainText('tình trạng hôn nhân')
+  const local = await page.evaluate(() => JSON.stringify({ ...localStorage }))
+  expect(local, 'nothing read from the photo reaches localStorage').not.toContain('PHAN GIA BẢO')
+})
+
+test('in Chữ lớn the words sent with a photo are asked when the citizen leaves the paper screen with "Hỏi tiếp"', async ({ page }) => {
+  test.setTimeout(ANSWER_MS + 2 * 150_000)
+  await page.goto('/?chu-lon=1')
+  const asking = page.getByRole('region', { name: 'Bác cần làm giấy tờ gì?' })
+  await asking.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill('giấy này để làm gì')
+  const chooser = page.waitForEvent('filechooser')
+  await asking.getByRole('button', { name: 'Chụp giấy tờ' }).click()
+  await (await chooser).setFiles(paper('van-bang.png'))
+  const papers = page.getByRole('region', { name: 'Giấy bác vừa gửi' })
+  await expect(papers.getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible({ timeout: READ_MS })
+  await expect(papers.locator('.paper-reply')).toBeVisible({ timeout: REPLY_MS })
+  // The cards stay to be confirmed: nothing is asked until the citizen moves on.
+  await expect(papers.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' })).toBeVisible()
+  await papers.getByRole('button', { name: 'Hỏi tiếp' }).click()
+  await expect(async () => {
+    const failed = page.getByRole('region', { name: 'Chưa hỏi được' })
+    if (await failed.getByText(RATE_LIMITED).count()) await failed.getByRole('button', { name: 'Thử lại' }).click()
+    await expect(page.getByRole('region', { name: 'Câu trả lời' })).toContainText('Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng', { timeout: LLM_MS })
+  }).toPass({ intervals: [20_000], timeout: 150_000 + LLM_MS })
 })

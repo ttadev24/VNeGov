@@ -352,6 +352,8 @@ test('reply answers from the server checks with the assistant model, writes noth
   assert.match(logged, /paper reply/)
   assert.match(logged, /"papers":2/)
   assert.match(logged, /"warnings":0/)
+  assert.match(logged, /"lead":"model"/)
+  assert.ok(!logged.includes('Tôi đã đọc căn cước'), 'the lead is logged as its source, never its text')
   assert.ok(!logged.includes(ID_NUMBER) && !logged.includes('PHƯỢNG') && !logged.includes('độc thân'), 'a value reached the log')
 })
 
