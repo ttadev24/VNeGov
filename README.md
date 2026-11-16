@@ -235,7 +235,7 @@ Xem [docs/demo/kich-ban-luong-moi.md](docs/demo/kich-ban-luong-moi.md): hai kị
 
 ### Bốn kịch bản ảnh giấy tờ trong khung hỏi đáp
 
-Mở `/hoi-dap`, bấm «Tải giấy tờ» và chọn các giấy mẫu (giấy giả do nhóm tự dựng, chữ «MẪU» chéo, tên và số bịa) trong `app/data/sample-papers/`. Mỗi kịch bản chạy được cả khi chưa có khoá Anthropic, trừ chữ viết tay và nhận ra ảnh không phải giấy tờ bằng mắt:
+Mở `/hoi-dap`, bấm «Tải giấy tờ» và chọn các giấy mẫu (giấy giả do nhóm tự dựng, chữ «MẪU» chéo, tên và số bịa) trong `app/data/sample-papers/`. Khi chưa có khoá Anthropic, đường `local` (Tesseract và Ollama) chạy kịch bản 2 và 3 trọn vẹn; kịch bản 1 cần `PAPER_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY`, vì đường `local` chưa nhận ra tờ khai, và kịch bản 4 trên đường `local` chỉ báo không đọc được chữ. Chữ viết tay cũng chỉ đọc được trên đường `anthropic`:
 
 1. **Tờ khai điền thiếu và sai dạng:** `to-khai-1.004873-thieu.png` (tờ khai in của thủ tục 1.004873, ô «Số định danh cá nhân» bỏ trống, ngày sinh `30/02/1990` không có thật). Trợ lý báo ô bắt buộc còn trống và ngày sai dạng. Chỉ đường `anthropic` đọc được tờ khai này; đường `local` chưa nhận ra tờ khai.
 2. **Căn cước và giấy khai sinh lệch ngày sinh:** gửi cùng lúc `can-cuoc.png` (sinh `14/03/1985`) và `giay-khai-sinh-lech.png` (cùng họ tên, sinh `14/03/1986`). Trợ lý báo «Ngày sinh ghi khác nhau» và nêu hai giấy.
