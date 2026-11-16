@@ -215,3 +215,14 @@ test('sendOnce never throws, even when the platform does', async () => {
   assert.equal(budget.takeDaily(), true, 'the unit went back')
   assert.ok(!lines.join('').includes(ADDRESS))
 })
+
+// The routes call sendOnce without waiting for it, so a rejection would be unhandled: it resolves false whatever goes wrong.
+test('sendOnce resolves false on a platform that throws before it answers, a mailer that throws and a missing budget', async () => {
+  const { lines, log } = logger()
+  const throwsAtOnce = () => { throw new Error('no connection') }
+  const refuses = { send: () => { throw new Error(`550 ${ADDRESS} unknown`) } }
+  assert.equal(await send(throwsAtOnce, ROW, 'nhan', 0, { mailer: mailer().mailer, budget: mailBudget({ dailyMax: 5 }), log }), false)
+  assert.equal(await send(store(ROW).gw, ROW, 'nhan', 0, { mailer: refuses, budget: mailBudget({ dailyMax: 5 }), log }), false)
+  assert.equal(await send(store(ROW).gw, ROW, 'nhan', 0, { mailer: mailer().mailer, budget: undefined, log }), false)
+  assert.ok(!lines.join('').includes(ADDRESS))
+})

@@ -239,19 +239,30 @@ test('choosing the procedure writes it with the facts its rules declare', async 
 const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test', PUBLIC_URL: 'http://example.test/' }
 const ADDRESS = 'nguoidan@example.com'
 
+// The mails go after the request has answered: mailed(n) waits until n of them went out, and settled() lets pending work run, so
+// a check that nothing more was sent does not pass only because the send had not happened yet.
 function capture() {
   const sent = []
+  const waiting = []
   const transport = nodemailer.createTransport({ jsonTransport: true })
   const real = transport.sendMail.bind(transport)
-  transport.sendMail = async (message) => { sent.push(message); return real(message) }
-  return { sent, mailer: createMailer({ env: SMTP, transport }) }
+  transport.sendMail = async (message) => {
+    sent.push(message)
+    const info = await real(message)
+    waiting.filter((w) => sent.length >= w.n).forEach((w) => w.resolve())
+    return info
+  }
+  const mailed = (n) => (sent.length >= n ? Promise.resolve() : new Promise((resolve) => waiting.push({ n, resolve })))
+  return { sent, mailed, mailer: createMailer({ env: SMTP, transport }) }
 }
+const settled = () => new Promise((resolve) => setImmediate(resolve))
 
 test('the first message of a wait mails the citizen the question and its options; a second message in the wait does not', async (t) => {
-  const { sent, mailer } = capture()
+  const { sent, mailed, mailer } = capture()
   const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer })
   const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Trước đây bạn đã từng kết hôn chưa?', factId: 'tinh-trang' })
   assert.equal(res.statusCode, 200)
+  await mailed(1)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].to, ADDRESS)
   for (const part of ['Trước đây bạn đã từng kết hôn chưa?', '- Chưa từng', '- Đã ly hôn', 'http://example.test/theo-doi?ma=HD-4F9K-2M0A']) assert.ok(sent[0].text.includes(part), part)
@@ -260,25 +271,38 @@ test('the first message of a wait mails the citizen the question and its options
 
   state.task = 'cho-nguoi-dan'
   assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn ly hôn ở đâu?' })).statusCode, 200)
+  await settled()
   assert.equal(sent.length, 1)
+})
+
+test('the department\'s message answers without waiting for the mail to the citizen', { timeout: 2000 }, async (t) => {
+  const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer: { send: () => new Promise(() => {}) } })
+  const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đã ly hôn chưa?' })
+  assert.deepEqual(res.json(), { status: 'cho-dan' })
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'hoi-them', wait: 1 }])
 })
 
 test('a mail that cannot be sent does not stop the department\'s message, and the log has no address', async (t) => {
   const lines = []
+  // The failure is logged after the request has answered; the test waits for that line.
+  let logged
+  const failureLogged = new Promise((resolve) => { logged = resolve })
+  const write = (line) => { lines.push(line); if (line.includes('"kind":"hoi-them","sent":false')) logged() }
   const mailer = { send: async ({ to }) => { throw Object.assign(new Error(`550 ${to} unknown`), { code: 'EENVELOPE' }) } }
-  const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer, logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+  const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer, logger: { level: 'trace', stream: { write } } })
   const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đã ly hôn chưa?' })
   assert.deepEqual(res.json(), { status: 'cho-dan' })
   assert.equal(state.rows[0].status, 'cho-dan')
-  assert.ok(lines.join('').includes('"kind":"hoi-them","sent":false'))
+  await failureLogged
   assert.ok(!lines.join('').includes(ADDRESS))
 })
 
 test('the track page sets, changes and removes the address, and only says whether there is one', async (t) => {
-  const { sent, mailer } = capture()
+  const { sent, mailed, mailer } = capture()
   const { state, app } = await start(t, { rows: [row()], env: SMTP, mailer })
   const put = (email) => app.inject({ method: 'PUT', url: '/public/questions/hd-4f9k-2m0a/email', payload: { email } })
   const first = await put(ADDRESS)
+  await mailed(1)
   assert.equal(first.statusCode, 200)
   assert.equal(first.headers['cache-control'], 'no-store')
   assert.equal(first.json().hasEmail, true)

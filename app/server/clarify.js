@@ -179,7 +179,8 @@ export async function askCitizen({ gw, token, row, text, options, factId, ruleSe
   }
   if (startsWait) {
     const ask = { text: body, options: chosen.options.map((o) => o.label) }
-    await sendOnce({ gw, token, row: { ...row, wait_no: waitNo + 1 }, kind: 'hoi-them', wait: waitNo + 1, mailer, budget, publicUrl: publicUrlOf(env), extra: { ask }, env, log })
+    // Not awaited, as on submit: the officer's request does not wait on the mail server. sendOnce never rejects.
+    void sendOnce({ gw, token, row: { ...row, wait_no: waitNo + 1 }, kind: 'hoi-them', wait: waitNo + 1, mailer, budget, publicUrl: publicUrlOf(env), extra: { ask }, env, log })
   }
   return { status: 'cho-dan' }
 }

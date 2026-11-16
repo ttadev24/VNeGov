@@ -125,7 +125,8 @@ export async function submitQuestion({ gw, token, question, context, email, now 
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'DELETE' }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not remove the question that did not start'))
     throw new HttpError(503, NOT_ACCEPTING)
   }
-  if (address) await sendOnce({ gw, token, row: { ...made, notify_email: address }, kind: 'nhan', wait: 0, mailer, budget, publicUrl: publicUrlOf(env), env, log })
+  // Not awaited: a slow mail server must not hold the answer that gives the citizen the code. sendOnce never rejects.
+  if (address) void sendOnce({ gw, token, row: { ...made, notify_email: address }, kind: 'nhan', wait: 0, mailer, budget, publicUrl: publicUrlOf(env), env, log })
   return { code: made.code }
 }
 
@@ -256,7 +257,7 @@ export async function setNotifyEmail({ gw, token, code, email, mailer, budget, e
     method: 'PATCH', prefer: 'return=representation', body: { notify_email: address, email_changes: changes + 1 },
   })
   if (!saved) throw new HttpError(409, QUESTION_BUSY)
-  await sendOnce({ gw, token, row: { ...row, ...saved }, kind: 'nhan', wait: changes + 1, mailer, budget, publicUrl: publicUrlOf(env), env, log })
+  void sendOnce({ gw, token, row: { ...row, ...saved }, kind: 'nhan', wait: changes + 1, mailer, budget, publicUrl: publicUrlOf(env), env, log })
 }
 
 /** "Ngừng nhận email": removes the address, whatever the state of the question, and does not count as a change. */

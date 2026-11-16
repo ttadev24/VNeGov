@@ -305,18 +305,29 @@ test('the staff draft is asked with the facts and the citizen\'s replies', async
 const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
 const ADDRESS = 'nguoidan@example.com'
 
+// The mails go after the call has answered: mailed(n) waits until n of them went out, and settled() lets pending work run, so
+// a check that nothing was sent does not pass only because the send had not happened yet.
 function capture() {
   const sent = []
+  const waiting = []
   const transport = nodemailer.createTransport({ jsonTransport: true })
   const real = transport.sendMail.bind(transport)
-  transport.sendMail = async (message) => { sent.push(message); return real(message) }
-  return { sent, mail: { mailer: createMailer({ env: SMTP, transport }), budget: mailBudget({ dailyMax: 100 }) } }
+  transport.sendMail = async (message) => {
+    sent.push(message)
+    const info = await real(message)
+    waiting.filter((w) => sent.length >= w.n).forEach((w) => w.resolve())
+    return info
+  }
+  const mailed = (n) => (sent.length >= n ? Promise.resolve() : new Promise((resolve) => waiting.push({ n, resolve })))
+  return { sent, mailed, settled, mail: { mailer: createMailer({ env: SMTP, transport }), budget: mailBudget({ dailyMax: 100 }) } }
 }
+const settled = () => new Promise((resolve) => setImmediate(resolve))
 
 test('without SMTP the address given with a question is not stored and the public view says there is none', async () => {
   const { gw, state } = platform()
   const { sent, mail } = capture()
   const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ADDRESS, now: () => NOW, env: {}, ...mail })
+  await settled()
   assert.ok(!JSON.stringify(state.calls).includes(ADDRESS))
   const view = await publicView({ gw, token: 't', code: made.code, env: {} })
   assert.equal(view.hasEmail, false)
@@ -336,8 +347,9 @@ test('with SMTP a bad address is a 400 before any question is made', async () =>
 
 test('with SMTP a good address is stored and gets the mail that the question was received', async () => {
   const { gw, state } = platform()
-  const { sent, mail } = capture()
+  const { sent, mailed, mail } = capture()
   const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ` ${ADDRESS} `, now: () => NOW, env: SMTP, ...mail })
+  await mailed(1)
   assert.equal(state.rows[0].notify_email, ADDRESS)
   assert.deepEqual(state.rows[0].mails, [{ kind: 'nhan', wait: 0 }])
   assert.equal(sent.length, 1)
@@ -350,14 +362,30 @@ test('with SMTP a good address is stored and gets the mail that the question was
   assert.ok(!JSON.stringify(view).includes(ADDRESS))
 })
 
+// A slow SMTP server must not hold the citizen's request: the question is stored and the code goes back while the mail waits.
+test('submitting with an address and setting one answer without waiting for the mail', { timeout: 2000 }, async () => {
+  const stalled = { send: () => new Promise(() => {}) }
+  const budget = mailBudget({ dailyMax: 100 })
+  const { gw, state } = platform()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ADDRESS, now: () => NOW, env: SMTP, mailer: stalled, budget })
+  assert.match(made.code, /^HD-/)
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'nhan', wait: 0 }], 'the mark is written before the send')
+  await setNotifyEmail({ gw, token: 't', code: made.code, email: 'lan@example.com', env: SMTP, mailer: stalled, budget })
+  assert.equal(state.rows[0].notify_email, 'lan@example.com')
+})
+
 test('an address can be changed three times, each new one gets a received mail, and the fourth change is a 429', async () => {
   const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 0, mails: [{ kind: 'nhan', wait: 0 }] }] })
-  const { sent, mail } = capture()
-  for (const n of [1, 2, 3]) await setNotifyEmail({ gw, token: 't', code: question.code, email: `lan${n}@example.com`, env: SMTP, ...mail })
+  const { sent, mailed, mail } = capture()
+  for (const n of [1, 2, 3]) {
+    await setNotifyEmail({ gw, token: 't', code: question.code, email: `lan${n}@example.com`, env: SMTP, ...mail })
+    await mailed(n)
+  }
   assert.equal(state.rows[0].notify_email, 'lan3@example.com')
   assert.deepEqual(sent.map((m) => m.to), ['lan1@example.com', 'lan2@example.com', 'lan3@example.com'])
   await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: 'lan4@example.com', env: SMTP, ...mail }),
     (e) => e.status === 429 && e.message === 'Bạn đã đổi địa chỉ quá số lần cho phép')
+  await settled()
   assert.equal(state.rows[0].notify_email, 'lan3@example.com')
   assert.equal(sent.length, 3)
 })
