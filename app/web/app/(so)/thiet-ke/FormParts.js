@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
 import { FIELD_TYPES, durationText } from '../../../lib/helpers.js'
 import { isNote } from '../../../lib/paperProcedures.js'
-import { DURATION_UNITS, durationIso, durationParts, fieldIdFromLabel } from '../../../lib/workshop.js'
+import { DURATION_UNITS, durationIso, durationParts, fieldIdFromLabel, renameDocument } from '../../../lib/workshop.js'
 
 export const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 /** The required mark: seen as a star, heard as words in the label's name. */
@@ -140,7 +140,7 @@ export function DocumentList({ s, docTypes, move, remove, patch, add, locked }) 
               {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>}
               <div className="field grow">
                 <label htmlFor={`doc-${keyOf(d)}`}>{isNote(d) ? `Lưu ý (dòng ${i + 1})` : `Giấy tờ ${i + 1}`}</label>
-                <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
+                <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, (x) => renameDocument(x, e.target.value))} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
                 {isNote(d) && <p id={`note-${keyOf(d)}`} className="help-line">Dòng này là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý.</p>}
               </div>
               {!isNote(d) && <div className="field">

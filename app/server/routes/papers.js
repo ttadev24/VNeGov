@@ -21,7 +21,8 @@ import { HttpError } from '../forms.js'
 import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
-import { DOC_TYPES as docTypes, FORM_CODES as formCodes, GENERIC, paperCatalog } from '../paperCatalog.js'
+import { DOC_TYPES as docTypes, GENERIC, catalogOf } from '../paperCatalog.js'
+import { tidy, validReading } from '../paperChecks.js'
 import { readWithVision } from '../paperVision.js'
 import { replyToPapers } from '../paperReply.js'
 
@@ -29,13 +30,6 @@ const SERVICE_CODE = /^[\w.-]{1,40}$/
 const REPLY_SERVICE_CODE = /^\d\.\d{6}$/
 const MAX_MESSAGE = 500
 const MAX_READINGS = 10
-const MAX_VALUE = 200
-const MAX_FIELDS = 20
-// The caps paperVision.js puts on a generic paper's title and labels.
-const MAX_NAME = 120
-const MAX_LABEL = 80
-const SOURCE = /^[\w-]{1,20}$/
-const FIELD_ID = /^[\w.-]{1,64}$/
 
 export const NOT_PAPER = 'Ảnh này không phải giấy tờ, nên tôi không đọc thông tin gì trên ảnh.'
 export const UNREADABLE = 'Tôi chưa đọc được chữ trên giấy này. Bạn chụp lại thẳng, đủ sáng, không loá rồi gửi lại nhé.'
@@ -89,7 +83,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
       throw new HttpError(503, CHECKS_DOWN)
     }
   }
-  const visionCatalog = async () => paperCatalog(docTypes, await publishedServices(), formCodes)
+  const visionCatalog = async () => catalogOf(await publishedServices())
 
   // Without the ward lookup the reply still goes out, only without old-place labels.
   async function places(log) {
@@ -111,7 +105,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     if (!readings.every(validReading) || !earlier.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !REPLY_SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const services = await replyServices()
-    const papers = paperCatalog(docTypes, services, formCodes)
+    const papers = catalogOf(services)
     if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
     const clean = ({ source, docType, name, fields }) => (docType === GENERIC.code
       ? { source, docType, name: tidy(name), fields: fields.map(({ id, label, value, checked }) => ({ id, label: tidy(label), value, checked: checked !== false })) }
@@ -186,18 +180,4 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
 function messageFor(reading) {
   if (reading.kind === 'unreadable') return UNREADABLE
   return reading.unknown ? UNKNOWN : NOT_PAPER
-}
-
-// Whitespace collapsed, so a title or label from the browser cannot pass for a line of its own in the model's user message.
-const tidy = (text) => text.replace(/\s+/g, ' ').trim()
-const printed = (text, max) => typeof text === 'string' && tidy(text) !== '' && text.length <= max
-
-function validReading(r) {
-  if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
-  if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
-  // A generic paper means nothing without its title and labels, which the reader gave it.
-  const generic = r.docType === GENERIC.code
-  if (generic && !printed(r.name, MAX_NAME)) return false
-  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean')
-    && (!generic || printed(f.label, MAX_LABEL)))
 }

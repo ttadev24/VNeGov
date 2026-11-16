@@ -18,7 +18,8 @@
         "properties": {
           "name": { "type": "string" },
           "required": { "type": "boolean" },
-          "x:kind": { "const": "note", "description": "Dòng là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý; vắng thì dòng là giấy tờ" }
+          "x:kind": { "const": "note", "description": "Dòng là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý; vắng thì dòng là giấy tờ" },
+          "x:shortName": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Tên ngắn của giấy cho phiếu chuẩn bị; vắng thì phiếu dùng tên loại giấy, rồi tên đầy đủ" }
         }
       }
     },

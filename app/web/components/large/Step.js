@@ -23,10 +23,10 @@ import { useEffect, useRef } from 'react'
 /**
  * One screen of a large-text flow: a large title, the task, and one row of buttons (DESIGN.md section 7, "Chữ lớn").
  * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
- * forward button, so a screen never has two red buttons. `after` goes below the buttons: the other ways out of a screen, which
- * must not push its primary button below a phone's first screen.
+ * forward button, so a screen never has two red buttons; a screen whose own task holds the primary button passes nextPrimary={false}.
+ * `after` goes below the buttons: the other ways out of a screen, which must not push its primary button below a phone's first screen.
  */
-export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, after, children }) {
+export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, nextPrimary = true, notice, after, children }) {
   const heading = useRef(null)
   useEffect(() => { heading.current?.focus() }, [title])
   return (
@@ -38,7 +38,7 @@ export default function Step({ title, position, total, onBack, backLabel = 'Quay
       {(onBack || onNext) && (
         <div className="step-actions">
           {onBack ? <button type="button" className="btn" onClick={onBack}>{backLabel}</button> : <span />}
-          {onNext && <button type="button" className="btn btn-primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
+          {onNext && <button type="button" className={nextPrimary ? 'btn btn-primary' : 'btn'} disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
         </div>
       )}
       {after}

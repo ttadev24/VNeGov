@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* The preparation sheet (/phieu), DESIGN.md sections 5 to 7: progress ring, one row for each paper, fee and deadline beside, code and QR. */
+  /* The preparation sheet (/phieu), DESIGN.md sections 5 to 7: progress ring, notes, the next step, warnings, one row for each paper, fee and deadline beside, then the code, the QR and the e-mail box. */
   .check-page { display: grid; gap: 16px; min-width: 0; }
   .check-head { display: flex; align-items: center; gap: 16px; }
   .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
@@ -44,9 +44,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-grid { display: grid; gap: 16px; min-width: 0; }
   .check-main { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .check-items { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .check-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+  .check-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 12px 16px; }
   .check-item + .check-item { border-top: 1px solid var(--line); }
   .check-state { flex: none; }
+  .check-row-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 8px; }
+  .check-rule { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
+  .check-text .fold { width: 100%; border-bottom: 0; }
+  .check-text .fold summary { min-height: 44px; font-size: 14px; }
+  .check-text .fold-body { padding: 0 0 8px; }
   .check-text { display: grid; flex: 1 1 200px; justify-items: start; gap: 2px; min-width: 0; font-size: 15px; }
   .check-detail { color: var(--ink-3); font-size: 13px; }
   .check-extra { display: grid; gap: 8px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); }
@@ -55,10 +60,23 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-extra ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .check-extra li { display: grid; gap: 2px; }
   .check-extra b { color: var(--ink); font-size: 15px; font-weight: 600; }
-  .check-notes { display: grid; gap: 8px; margin: 0; padding: 12px 16px 12px 32px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: 14px; }
+  .check-label { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 600; }
+  .check-notes { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .check-notes ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: 15px; }
+
+  .check-next { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .check-next-text { margin: 0; font: 700 17px/1.3 var(--font-heading); }
+  .check-next-detail { margin: 0; color: var(--ink); font-size: 15px; }
+  .check-next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+
+  .check-issues { display: grid; gap: 8px; }
+  .check-issues h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 15px/1.2 var(--font-body); }
+  .check-issues h2 svg { flex: none; width: 18px; height: 18px; color: var(--warn); }
+  .check-issues ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .check-issues li { padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); font-size: 14px; }
+  .check-issues li[data-seen] { border-color: var(--line); border-left-color: var(--line-2); background: var(--surface-2); }
+  .check-issue-seen { color: var(--ink-3); }
   .check-more { margin: 0; color: var(--ink-2); font-size: 14px; }
-  .check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .check-actions .btn-primary { flex: 1 1 240px; }
 
   .check-aside { display: grid; align-content: start; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
   .check-facts { display: grid; gap: 16px; margin: 0; }
@@ -70,15 +88,30 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-legal dt { color: var(--ink-2); font-size: 13px; font-weight: 600; }
   .check-legal dd { margin: 0; }
   .check-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .check-code { display: flex; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .check-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  .check-keep { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .check-keep h2 { margin: 0; font: 700 17px/1.2 var(--font-heading); }
+  .check-keep-help { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .check-keep-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .check-mail { display: grid; gap: 8px; }
+  .check-mail label { font-size: 15px; font-weight: 600; }
+  .check-mail-row { display: flex; gap: 8px; }
+  .check-mail-row input { flex: 1 1 auto; min-width: 0; }
+  .check-mail-result { margin: 0; font-size: 14px; }
+  .check-mail-error { padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
+  .check-code { display: flex; align-items: center; gap: 12px; }
   .check-code img { flex: none; padding: 6px; border-radius: var(--r-sm); background: var(--surface); }
   .check-code > div { display: grid; gap: 2px; min-width: 0; }
+  .check-code-line { margin: 0; }
   .check-code-text { font-size: 17px; }
 
   @media (min-width: 1024px) {
     .check-grid { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 24px; }
   }
   @media print {
-    .top-bar, .bottom-bar, .check-actions, .check-item .btn { display: none; }
+    /* The sheet on paper: no controls, the e-mail box and the action bar; the folded rules are opened by useFoldsOpenOnPrint. */
+    .top-bar, .bottom-bar, .action-bar, .check-next-actions, .check-row-actions, .check-keep-actions, .check-mail, .check-mail-result, .fold-caret { display: none; }
+    .check-grid { grid-template-columns: minmax(0, 1fr); }
+    .check-item, .check-issues li, .check-notes, .check-next, .check-keep { break-inside: avoid; }
   }
 }
