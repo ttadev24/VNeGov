@@ -69,6 +69,10 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
         if (method === 'PATCH') found.forEach((r) => Object.assign(r, body))
         return structuredClone(found)
       }
+      // Submitting a question: the row, then its process (the cases that refuse the link of the two need both).
+      if (path === '/data/questions' && method === 'POST') { const made = { id: '33333333-3333-4333-8333-333333333333', ...body }; state.rows.push(made); return [structuredClone(made)] }
+      if (path === '/workflow/runtime/process-instances' && method === 'POST') return { id: 'pi-9' }
+      if (path.startsWith('/workflow/runtime/process-instances/') && method === 'DELETE') return null
       if (path.startsWith('/data/question_messages') && method === 'POST') { const saved = { id: state.messages.length + 1, ...body }; state.messages.push(saved); return [saved] }
       if (path.startsWith('/data/question_messages?question_id=in.')) {
         const ids = decodeURIComponent(/question_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(path))[1]).split(',')
@@ -359,17 +363,21 @@ test('the assistant flags and the track page say whether the server sends mail',
 // A refused write may quote the row it was given, address included; the log of the failed request keeps only the method, the path
 // and the status.
 test('a refused write of the address logs no address', async (t) => {
+  const asked = { question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', email: ADDRESS }
+  // [method, url, body, the refused write, status, the log line of the failure]
   const cases = [
-    ['POST', '/public/questions', { question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', email: ADDRESS }, (m, p) => m === 'POST' && p === '/data/questions'],
-    ['PUT', '/public/questions/HD-4F9K-2M0A/email', { email: ADDRESS }, (m, p) => m === 'PATCH' && p.includes('email_changes=')],
-    ['DELETE', '/public/questions/HD-4F9K-2M0A/email', undefined, (m, p) => m === 'PATCH' && p.includes('notify_email=not.is.null')],
+    ['POST', '/public/questions', asked, (m, p) => m === 'POST' && p === '/data/questions', 502, 'request failed'],
+    // The link of the row to its process: the row then holds the address, and the question is taken back (503).
+    ['POST', '/public/questions', asked, (m, p) => m === 'PATCH' && p.startsWith('/data/questions?id=eq.33333333-'), 503, 'question not started in Flowable'],
+    ['PUT', '/public/questions/HD-4F9K-2M0A/email', { email: ADDRESS }, (m, p) => m === 'PATCH' && p.includes('email_changes='), 502, 'request failed'],
+    ['DELETE', '/public/questions/HD-4F9K-2M0A/email', undefined, (m, p) => m === 'PATCH' && p.includes('notify_email=not.is.null'), 502, 'request failed'],
   ]
-  for (const [method, url, payload, refuse] of cases) {
+  for (const [method, url, payload, refuse, status, message] of cases) {
     const lines = []
     const { app } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer: capture().mailer, refuse, logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
     const res = await app.inject({ method, url, ...(payload ? { payload } : {}) })
-    assert.equal(res.statusCode, 502, url)
-    const failed = lines.find((l) => l.includes('request failed'))
+    assert.equal(res.statusCode, status, url)
+    const failed = lines.find((l) => l.includes(message))
     assert.ok(failed, `${method} ${url}: the failure is logged`)
     assert.ok(failed.includes('-> 400'), `${method} ${url}: the log still says which write failed and how`)
     assert.ok(!lines.join('').includes(ADDRESS), `${method} ${url}: no address in the log`)

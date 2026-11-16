@@ -124,6 +124,7 @@ export async function submitQuestion({ gw, token, question, context, email, now 
   try {
     instanceId = (await startProcess({ gw, token, key: PROCESS_KEY, businessKey: made.id, variables: { code: made.code, serviceCode: row.context.serviceCode } })).id
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'PATCH', body: { process_instance_id: instanceId } })
+      .catch((err) => { throw withoutBody(err) })
   } catch (err) {
     log?.error({ err, detail: err.detail }, 'question not started in Flowable')
     // A process that started but could not be linked to its row would wait for a question nobody can see.
