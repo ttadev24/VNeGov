@@ -246,6 +246,16 @@ test('a confirmed paper sent again replaces the stored one of the same type', as
   assert.equal(updated.checklist.items.find((i) => i.key === 'can-cuoc').source, 'anh-3')
 })
 
+test('confirmed papers cannot grow past the cap through repeated updates', async () => {
+  const { gw, db } = fakeGw()
+  const types = (from) => Array.from({ length: 40 }, (_, i) => ({ docType: `giay-${from + i}`, source: 'anh-1' }))
+  const made = await createChecklist({ gw, ...base, confirmed: types(0) })
+  await assert.rejects(updateChecklist({ gw, ...base, code: made.code, confirmed: types(40) }), (err) => err.status === 400 && err.message === 'Danh sách giấy tờ đã có không hợp lệ')
+  assert.equal(db.checklists[0].confirmed.length, 40)
+  const again = await updateChecklist({ gw, ...base, code: made.code, confirmed: [{ docType: 'giay-0', source: 'anh-2' }] })
+  assert.ok(again, 'replacing a stored type does not grow the list')
+})
+
 test('ticking a paper the sheet does not have is refused', async () => {
   const { gw, db } = fakeGw()
   const made = await createChecklist({ gw, ...base })

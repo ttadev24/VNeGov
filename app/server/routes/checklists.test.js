@@ -136,6 +136,16 @@ test('papers of the wrong shape are refused on both POST and PATCH', async () =>
   }
 })
 
+test('a PATCH that would push the stored papers past the cap gives 400 and writes nothing', async () => {
+  const { gw, writes, row } = sheetGw()
+  row.confirmed = Array.from({ length: 40 }, (_, i) => ({ docType: `giay-${i}`, source: 'anh-1' }))
+  const app = await build(gw)
+  const res = await patch(app, { confirmed: [{ docType: 'giay-moi', source: 'anh-1' }] })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Danh sách giấy tờ đã có không hợp lệ')
+  assert.deepEqual(writes, [])
+})
+
 test('tick lists, seen and the ward are checked before anything is written', async () => {
   const { gw, writes } = sheetGw()
   const app = await build(gw)

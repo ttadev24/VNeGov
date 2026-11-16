@@ -30,6 +30,7 @@ const DOC_TYPE_NAMES = new Map(JSON.parse(readFileSync(new URL('../data/doc-type
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40
+const BAD_CONFIRMED = 'Danh sách giấy tờ đã có không hợp lệ'
 const ATTEMPTS = 3
 const DAY = 86_400_000
 const SHEET_COLUMNS = 'service_code,ward_code,facts,confirmed,ticked,issues,updated_at,created_at'
@@ -48,7 +49,7 @@ const expiryOf = (row, ttlDays) => {
 
 // Only {docType, source} survives: a stored row must never carry a value read from a paper.
 export function cleanConfirmed(confirmed) {
-  if (!Array.isArray(confirmed) || confirmed.length > MAX_CONFIRMED) throw new HttpError(400, 'Danh sách giấy tờ đã có không hợp lệ')
+  if (!Array.isArray(confirmed) || confirmed.length > MAX_CONFIRMED) throw new HttpError(400, BAD_CONFIRMED)
   return confirmed.filter((c) => {
     const keys = c && typeof c === 'object' ? Object.keys(c) : []
     return keys.length === 2 && keys.includes('docType') && keys.includes('source') && typeof c.docType === 'string' && DOC_TYPE.test(c.docType) && typeof c.source === 'string' && SOURCE.test(c.source)
@@ -183,6 +184,8 @@ export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, con
   if (!loaded) return null
   const mergedFacts = { ...(row.facts ?? {}), ...cleanFacts(facts, loaded.ruleSet) }
   const mergedConfirmed = [...new Map([...(row.confirmed ?? []), ...sent].map((c) => [c.docType, c])).values()]
+  // The cap holds for the stored list, not only for one request, or repeated updates would grow the row without end.
+  if (mergedConfirmed.length > MAX_CONFIRMED) throw new HttpError(400, BAD_CONFIRMED)
   const ward = wardCode ?? row.ward_code
   const gathered = await gather({ gw, svc, serviceCode: row.service_code, wardCode: ward, loaded, layoutOf, log })
   const computed = mergeIssues(row.issues ?? [], sheetIssues(papers, catalog), papers.map((p) => p.docType))
