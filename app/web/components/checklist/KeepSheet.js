@@ -61,7 +61,7 @@ export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, b
         </form>
       )}
       {canEmail && <div role="status">{sentTo && <p className="check-mail-result">{`Đã gửi tới ${sentTo}. Chưa thấy thư thì xem hộp thư rác.`}</p>}</div>}
-      {canEmail && failure && <p className="check-mail-result check-mail-error" role="alert">{failure} Bạn có thể thử lại hoặc bấm In phiếu.</p>}
+      {canEmail && failure && <p className="check-mail-result check-mail-error" role="alert">{failure}</p>}
     </section>
   )
 }

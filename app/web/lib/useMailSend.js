@@ -55,5 +55,11 @@ export function useMailSend(onSend) {
     }
   }
 
-  return { open, setOpen, email, setEmail, sending, sentTo, failure, input, toggle, send }
+  // Opening the box again starts clean: the last attempt's failure is not the answer to the next one.
+  const toggleOpen = (value) => {
+    if (value) setFailure('')
+    setOpen(value)
+  }
+
+  return { open, setOpen: toggleOpen, email, setEmail, sending, sentTo, failure, input, toggle, send }
 }

@@ -100,8 +100,8 @@ test('a call that does not depend on the day survives a change of day', async (t
 })
 
 test('a 429 with the message the server wrote for it is shown as written', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => json({ message: 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã' }, 429))
-  await assert.rejects(publicApi('/checklists/PCB-AAAA-BB/email', { method: 'POST', body: { email: 'a@b.vn' } }), (e) => e.status === 429 && e.message === 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã')
+  t.mock.method(globalThis, 'fetch', async () => json({ message: 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.' }, 429))
+  await assert.rejects(publicApi('/checklists/PCB-AAAA-BB/email', { method: 'POST', body: { email: 'a@b.vn' } }), (e) => e.status === 429 && e.message === 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.')
 })
 
 test('the rate limiter 429, or one with no message, keeps the "too fast" text', async (t) => {
