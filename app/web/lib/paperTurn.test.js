@@ -254,7 +254,10 @@ test('pagePapers carries every paper read on the page as corrected, then the con
 
 test('asksSomething tells a question from a plain message', () => {
   for (const q of ['giấy tờ của tôi còn hiệu lực không', 'giấy tờ của tôi còn hiệu lực không á', 'giấy này để làm gì', 'giấy này dùng để làm gì?', 'còn hạn không?', 'nộp ở đâu', 'bao giờ hết hạn', 'đây có phải giấy khai sinh', 'làm sao để sửa', 'cái này dùng được không', 'đã đủ chưa']) assert.ok(asksSomething(q), q)
-  for (const q of ['đây là giấy khai sinh của con tôi', 'tôi gửi bản sao căn cước', 'tôi không có bản chính nên gửi bản này', '', '   ']) assert.ok(!asksSomething(q), q)
+  for (const q of ['giấy tờ của tôi còn hiệu lực ko', 'còn hạn k', 'còn hiệu lực hông', 'giấy này còn dùng được chứ', 'giấy này còn xài được hok', 'giay nay con han khong',
+    'giay nay de lam gi', 'giay to cua toi con hieu luc ko', 'giấy này dùng để làm gì?']) assert.ok(asksSomething(q), q)
+  for (const q of ['đây là giấy khai sinh của con tôi', 'tôi gửi bản sao căn cước', 'tôi không có bản chính nên gửi bản này', 'giấy này đã sao y', 'có gì sai thì báo giúp tôi',
+    'gửi giấy của chú', 'chụp bằng máy ảnh', 'giay khai sinh cua con toi', '', '   ']) assert.ok(!asksSomething(q), q)
 })
 
 test('storedType files a declaration form under the procedure row\'s name, other papers keep theirs', () => {

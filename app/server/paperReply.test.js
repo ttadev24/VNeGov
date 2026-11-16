@@ -223,7 +223,8 @@ test('a generic paper reaches the model under its printed title and labels, and 
 })
 
 test('replyToPapers keeps a lead that quotes a date from the paper, and still drops a deadline or a fee', async () => {
-  for (const said of ['Đây là bằng tốt nghiệp cấp ngày 20 tháng 09 năm 2019.', 'Giấy ghi Thái Bình, 20 tháng 9 năm 2019.', 'Bằng cấp tháng 9 năm 2019, tốt nghiệp năm 2019.', 'Căn cước cấp ngày 02/08/2022.']) {
+  for (const said of ['Đây là bằng tốt nghiệp cấp ngày 20 tháng 09 năm 2019.', 'Giấy ghi Thái Bình, 20 tháng 9 năm 2019.', 'Bằng cấp tháng 9 năm 2019, tốt nghiệp năm 2019.', 'Căn cước cấp ngày 02/08/2022.',
+    'Giấy cấp ngày 20 tháng 9, năm 2019.', 'Bằng cấp tháng 09/2019.']) {
     assert.equal((await reply({ chat: replies({ text: said }) })).text, said, said)
   }
   for (const said of ['Giấy này có giá trị 6 tháng.', 'Hồ sơ giải quyết trong 30 ngày.', 'Trả kết quả sau 15 ngày làm việc.', 'Lệ phí 50.000đ.', 'Theo Điều 5, bạn cần nộp tờ khai.']) {
@@ -246,9 +247,11 @@ test('replyToPapers tells the model to only sum up the papers when the message a
   const chat = async (messages) => { seen.push(messages); return replies({ text: 'Đây là căn cước của bạn.' })() }
   await reply({ message: 'giấy tờ của tôi còn hiệu lực không', chat })
   await reply({ message: 'đây là căn cước của tôi', chat })
-  const [asked, told] = seen.map((m) => m.find((x) => x.role === 'system').content)
+  await reply({ message: 'giay nay con han ko', chat })
+  const [asked, told, plain] = seen.map((m) => m.find((x) => x.role === 'system').content)
   assert.match(asked, /không trả lời câu hỏi/)
   assert.doesNotMatch(told, /không trả lời câu hỏi/)
+  assert.match(plain, /không trả lời câu hỏi/, 'a question typed without marks is one too')
   assert.ok(!asked.includes('hiệu lực'), 'the message stays out of the system prompt')
 })
 

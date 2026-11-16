@@ -132,12 +132,20 @@ export function pagePapers(messages, earlier) {
   return toAsk([...before, ...onPage]).slice(-MAX_READINGS)
 }
 
-// A question mark, a question word, or "không"/"chưa" ending the sentence with any particle after it. "bản sao" is a copy, and a
-// "không" inside the sentence is a negation ("tôi không có bản chính"). The same rule as app/server/paperReply.js.
-const ASKS = /\?|(?<!\p{L})(gì|nào|(?<!bản\s)sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
+// The same rule as app/server/paperReply.js. A question mark, a question word, or a "không" ending the message with any particle after it. "bản sao", "sao y" (a certified
+// copy) and "có gì … thì" (a condition) ask nothing, and a "không" inside the sentence is a negation ("tôi không có bản chính").
+const ASKS = /\?|(?<!\p{L})(gì|nào|sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa|ko|k|hông|hok|hem|chứ)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
+// The same, for text typed without marks: only words that fold into no common other word ("dau" is also "đầu", "may" "máy").
+const ASKS_FOLDED = /(^|[^a-z0-9])(gi|nao|bao nhieu|bao gio|co phai|duoc khong|lam sao|tai sao|vi sao|o dau)([^a-z0-9]|$)|(^|[^a-z0-9])(khong|chua|ko|k|hong|hok|hem)(\s+(a|vay|nhi|nhe|ha|ho|the))*[\s.!]*$/
+const NOT_ASKING = /(?<!\p{L})(bản sao|sao y)(?!\p{L})|(?<!\p{L})có gì(?=.*(?<!\p{L})thì(?!\p{L}))/giu
+const NOT_ASKING_FOLDED = /(^|[^a-z0-9])(ban sao|sao y)(?=[^a-z0-9]|$)|(^|[^a-z0-9])co gi(?=.*[^a-z0-9]thi([^a-z0-9]|$))/g
+const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').toLowerCase()
 
 /** Whether the words sent with photos ask something, so the page asks them as a question once the papers are read. */
-export const asksSomething = (text) => ASKS.test(String(text ?? '').normalize('NFC').trim())
+export const asksSomething = (text) => {
+  const said = String(text ?? '').normalize('NFC').trim()
+  return ASKS.test(said.replace(NOT_ASKING, ' ')) || ASKS_FOLDED.test(fold(said).replace(NOT_ASKING_FOLDED, ' '))
+}
 
 const CUT_OFF = 'Trang đã tải lại trước khi đọc xong ảnh này.'
 const REPLY_CUT_OFF = 'Trang đã tải lại trước khi kiểm xong các giấy.'

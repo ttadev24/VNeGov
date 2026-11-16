@@ -23,7 +23,7 @@ import { norm } from './paperReader.js'
 import { inSentence } from './paperCatalog.js'
 import { fieldIssues, crossCheck, oldPlaces, procedureCandidates, sourceLabel } from './paperChecks.js'
 import { expiredIssues, printsExpiry } from './paperValidity.js'
-import { asksValidity } from './paperQuestions.js'
+import { asksValidity, fold } from './paperQuestions.js'
 
 const TOOL_NAME = 'paper_reply'
 const MAX_SUGGESTIONS = 4
@@ -35,11 +35,20 @@ const LEAD_MAX = 300
 const STATES_LAW_OR_FEE = /\d[\d.,]*\s*(đồng|đ|VNĐ|VND|nghìn|ngàn|triệu)(?!\p{L})|Điều\s+\d+|khoản\s+\d+|\d+\s*(ngày|tháng|năm)(\s+làm\s+việc)?(?!\p{L})/iu
 // A date copied from the paper ("cấp ngày 20 tháng 09 năm 2019") is no deadline, yet its "20 tháng" reads as one: dates are taken
 // out before the test. A duration ("6 tháng", "30 ngày") has no year after it, so it is still caught.
-const DATES = /(?<!\p{L})((ngày\s+)?\d{1,2}\s+)?(tháng\s+\d{1,2}\s+)?năm\s+\d{4}(?!\p{N})|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/giu
+const DATES = /(?<!\p{L})((ngày\s+)?\d{1,2}\s+)?(tháng\s+\d{1,2},?\s+)?năm\s+\d{4}(?!\p{N})|(?<!\p{L})tháng\s+\d{1,2}\/\d{4}(?!\p{N})|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/giu
 const statesLawOrFee = (text) => STATES_LAW_OR_FEE.test(text.normalize('NFC').replace(DATES, ' '))
 // The same rule as the page's asksSomething (web/lib/paperTurn.js): the page then asks the message as a question of its own.
-const ASKS = /\?|(?<!\p{L})(gì|nào|(?<!bản\s)sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
-const asksSomething = (text) => ASKS.test(text.normalize('NFC').trim())
+// A question mark, a question word, or a "không" ending the message with any particle after it. "bản sao", "sao y" (a certified
+// copy) and "có gì … thì" (a condition) ask nothing, and a "không" inside the sentence is a negation ("tôi không có bản chính").
+const ASKS = /\?|(?<!\p{L})(gì|nào|sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa|ko|k|hông|hok|hem|chứ)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
+// The same, for text typed without marks: only words that fold into no common other word ("dau" is also "đầu", "may" "máy").
+const ASKS_FOLDED = /(^|[^a-z0-9])(gi|nao|bao nhieu|bao gio|co phai|duoc khong|lam sao|tai sao|vi sao|o dau)([^a-z0-9]|$)|(^|[^a-z0-9])(khong|chua|ko|k|hong|hok|hem)(\s+(a|vay|nhi|nhe|ha|ho|the))*[\s.!]*$/
+const NOT_ASKING = /(?<!\p{L})(bản sao|sao y)(?!\p{L})|(?<!\p{L})có gì(?=.*(?<!\p{L})thì(?!\p{L}))/giu
+const NOT_ASKING_FOLDED = /(^|[^a-z0-9])(ban sao|sao y)(?=[^a-z0-9]|$)|(^|[^a-z0-9])co gi(?=.*[^a-z0-9]thi([^a-z0-9]|$))/g
+const asksSomething = (text) => {
+  const said = String(text ?? '').normalize('NFC').trim()
+  return ASKS.test(said.replace(NOT_ASKING, ' ')) || ASKS_FOLDED.test(fold(said).replace(NOT_ASKING_FOLDED, ' '))
+}
 const NOTHING_READ = 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.'
 
 export const REPLY_TOOL = (serviceCodes) => ({
