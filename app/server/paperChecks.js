@@ -29,10 +29,16 @@ const lower = (s) => norm(s).toLowerCase()
 const stripMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 const empty = (value) => value === undefined || value === null || norm(value) === ''
 
-// One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between.
-// Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong), otherwise null.
+// Administrative papers often print a date in words after the place it was signed: "Thái Bình, ngày 20 tháng 09 năm 2019".
+// Matched on the text without marks, so "ngay 20 thang 9 nam 2019" counts too; the date must end the value.
+const WORDS_DATE = /(?:^|[\s,])ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})$/
+
+// One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between,
+// or the words form above. Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong),
+// otherwise null.
 function parseDate(value) {
-  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(norm(value))
+  const text = norm(value)
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text) ?? WORDS_DATE.exec(stripMarks(text.toLowerCase()))
   if (!m) return null
   const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])]
   const date = new Date(Date.UTC(y, mo - 1, d))
@@ -57,7 +63,7 @@ export function fieldIssues(reading, catalog) {
     const def = labels.get(f.id) ?? { id: f.id, label: f.id }
     // Dates are typed in doc-types.json and in a form's x:fields; an expiry stays text, since a card may read "Không thời hạn".
     if (def.type === 'date' && !parseDate(f.value)) {
-      issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy.`)
+      issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy hay "ngày … tháng … năm …".`)
     }
     if (f.id === 'id_number' && !/^\d{12}$/.test(idDigits(f.value))) {
       issue('format', def, `${def.label}: "${norm(f.value)}" chưa đủ 12 chữ số.`)
@@ -102,7 +108,7 @@ export const sourceLabel = (source) => String(source).replace(/^anh-/, 'ảnh ')
 const HOLDER_LABEL = /^họ (và )?tên$/u
 const BIRTH_LABEL = /^ngày sinh$/u
 
-// The people a paper was issued to: one on most papers, two on a marriage certificate (no birth date there).
+// The people a paper was issued to: one on most papers, two on a marriage certificate, each spouse with their own birth date.
 function holders(reading) {
   if (reading.docType === GENERIC.code) {
     const labelled = (re) => (reading.fields ?? []).find((f) => re.test(lower(f.label ?? '')) && !empty(f.value))
@@ -110,11 +116,11 @@ function holders(reading) {
     return name ? [{ source: reading.source, docType: reading.docType, name, birth: labelled(BIRTH_LABEL) }] : []
   }
   const get = (id) => (reading.fields ?? []).find((f) => f.id === id && !empty(f.value))
-  const birth = get('holderBirthDate')
+  const births = { holderName: get('holderBirthDate'), husbandName: get('husbandBirthDate'), wifeName: get('wifeBirthDate') }
   const out = []
   for (const id of ['holderName', 'husbandName', 'wifeName']) {
     const name = get(id)
-    if (name) out.push({ source: reading.source, docType: reading.docType, name, birth: id === 'holderName' ? birth : undefined })
+    if (name) out.push({ source: reading.source, docType: reading.docType, name, birth: births[id] })
   }
   return out
 }

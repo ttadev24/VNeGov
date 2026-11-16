@@ -190,6 +190,31 @@ test('fieldIssues takes 1-2 digit days and months and the separators / - .', () 
   }
 })
 
+test('fieldIssues takes a date written in words, with a place before it and with or without marks, and still refuses one that does not exist', () => {
+  for (const date of ['ngày 15 tháng 6 năm 2025', 'Thái Bình, ngày 20 tháng 09 năm 2019', 'Ngày  5  tháng 3  năm 2024.', 'ngay 15 thang 6 nam 2025', 'TP. Hồ Chí Minh, ngày 01 tháng 01 năm 2000']) {
+    assert.deepEqual(fieldIssues(reading('anh-1', 'van-bang', [f('issuedAt', date)]), catalog), [], date)
+  }
+  for (const date of ['ngày 30 tháng 02 năm 2020', 'ngày 15 tháng 13 năm 2025', 'ngày 15 tháng 6', 'tháng 6 năm 2025', 'ngày 15 tháng 6 năm 2025 và ngày 1 tháng 1 năm 2026x']) {
+    assert.deepEqual(fieldIssues(reading('anh-1', 'van-bang', [f('issuedAt', date)]), catalog).map((i) => i.fieldId), ['issuedAt'], date)
+  }
+})
+
+test('crossCheck takes a date in words and in figures as the same day', () => {
+  const out = crossCheck([
+    reading('anh-1', 'can-cuoc', [f('holderName', 'PHAN GIA BẢO'), f('holderBirthDate', '11/02/2007')]),
+    reading('anh-2', 'van-bang', [f('holderName', 'PHAN GIA BẢO'), f('holderBirthDate', 'ngày 11 tháng 2 năm 2007')]),
+  ])
+  assert.deepEqual(out, [])
+})
+
+test('crossCheck compares the birth date of a spouse on a marriage certificate', () => {
+  const out = crossCheck([
+    reading('anh-1', 'can-cuoc', [f('holderName', 'LÊ THỊ HOA'), f('holderBirthDate', '01/02/1990')]),
+    reading('anh-2', 'giay-chung-nhan-ket-hon', [f('husbandName', 'NGUYỄN VĂN AN'), f('husbandBirthDate', '01/02/1990'), f('wifeName', 'LÊ THỊ HOA'), f('wifeBirthDate', '02/02/1990')]),
+  ])
+  assert.deepEqual(out.map((m) => [m.fieldId, m.b.value]), [['holderBirthDate', '02/02/1990']])
+})
+
 test('crossCheck reads dates the way fieldIssues does', () => {
   const pair = (a, b) => crossCheck([
     reading('anh-1', 'can-cuoc', [f('holderName', 'A B'), f('holderBirthDate', a)]),
