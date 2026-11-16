@@ -112,6 +112,7 @@ Reads lines of text with boxes from images and PDFs. Python packages are pinned 
 | pdf-lib | 1.17.1 | MIT | Builds the pre-filled declaration (tờ khai) PDF and the blank form of each procedure | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
 | qrcode | 1.5.4 | MIT | QR code on the preparation checklist (`PCB-…`) that opens it again | https://github.com/soldair/node-qrcode |
+| nodemailer | 10.6.0 | MIT-0 | Sends the preparation checklist by e-mail over SMTP, only when `SMTP_HOST` is set (ADR 0032) | https://github.com/nodemailer/nodemailer |
 | Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | 1.8.0 | Apache-2.0 (versions before 1.0.0 were MIT, see the package's `LICENSE-MIT`) | Calls Claude for the assistant only when `LLM_PROVIDER=anthropic` and a key are set (ADR 0030). Claude itself is a hosted Anthropic service, not shipped and not open source; the default install never calls it | https://github.com/anthropics/anthropic-sdk-typescript |
 | @opentelemetry/api | 1.10.0 | Apache-2.0 | Tracing API; pulled in by `@anthropic-ai/sdk` | https://github.com/open-telemetry/opentelemetry-js |
 | json-schema-to-ts | 3.1.1 | MIT | JSON Schema type helpers; pulled in by `@anthropic-ai/sdk` | https://github.com/ThomasAribart/json-schema-to-ts |
@@ -200,6 +201,6 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 153 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
+`app/package-lock.json` locks 153 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, MIT-0 (`nodemailer`), and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

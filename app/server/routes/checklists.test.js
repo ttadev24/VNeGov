@@ -103,7 +103,7 @@ function sheetGw() {
   const row = { code: 'PCB-7K2Q-9M', service_code: 'S1', ward_code: null, facts: {}, confirmed: [], ticked: [], issues: [], updated_at: '2026-12-01T00:00:00.000Z' }
   const gw = async (_svc, path, { method = 'GET', body } = {}) => {
     if (method !== 'GET') writes.push({ method, path, body })
-    if (path.startsWith('/data/services')) return [{ jsonld: { identifier: 'S1', provider: 'UBND', documentsRequired: [{ key: 'cc', name: 'Căn cước', required: true, docType: 'can-cuoc' }] } }]
+    if (path.startsWith('/data/services')) return [{ code: 'S1', name: 'Đăng ký kết hôn', jsonld: { identifier: 'S1', provider: 'UBND', documentsRequired: [{ key: 'cc', name: 'Căn cước', required: true, docType: 'can-cuoc' }] } }]
     if (path.startsWith('/data/service_rules')) return []
     if (path.startsWith('/data/checklists') && method === 'PATCH') return Object.assign(row, body) && null
     if (path.startsWith('/data/checklists') && method === 'GET') return [row]
@@ -197,4 +197,109 @@ test('values sent for the checks reach neither a gateway write nor the log', asy
     assert.ok(!text.includes(ID_NUMBER))
   }
   assert.ok(lines.length > 0, 'the log was captured')
+})
+
+const ADDRESS = 'lan.nguyen@example.test'
+const ON = { SMTP_HOST: 'smtp.example.test' }
+const email = (app, payload, code = 'PCB-7K2Q-9M') => app.inject({ method: 'POST', url: `/public/checklists/${code}/email`, payload })
+// A mailer that records what it is asked to send, or fails with a message that names the address like a real SMTP error would.
+const fakeMailer = (fail) => {
+  const sent = []
+  return { sent, send: async (message) => { sent.push(message); if (fail) throw Object.assign(new Error(`550 rejected ${message.to}`), { name: 'SmtpError' }) } }
+}
+const open = () => ({ take: () => true })
+
+test('sending is refused with 503 when the server has no SMTP host', async () => {
+  const { gw } = sheetGw()
+  const mailer = fakeMailer()
+  const res = await email(await build(gw, { env: {}, mailer, budget: open() }), { email: ADDRESS })
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Máy chủ chưa bật gửi email')
+  assert.equal(mailer.sent.length, 0)
+})
+
+test('a bad address gives 400 and the mailer is not called', async () => {
+  const { gw } = sheetGw()
+  const mailer = fakeMailer()
+  const app = await build(gw, { env: ON, mailer, budget: open() })
+  for (const payload of [{}, { email: 'lan' }, { email: 'a@b.c, d@e.f' }, { email: `a@b.c\nBcc: x@y.z` }, undefined]) {
+    const res = await email(app, payload)
+    assert.equal(res.statusCode, 400)
+    assert.equal(res.json().message, 'Địa chỉ email không hợp lệ')
+  }
+  assert.equal(mailer.sent.length, 0)
+})
+
+test('an unknown sheet gives 404 and takes nothing from the budget', async () => {
+  const mailer = fakeMailer()
+  let taken = 0
+  const app = await build(async () => [], { env: ON, mailer, budget: { take: () => { taken += 1; return true } } })
+  const res = await email(app, { email: ADDRESS })
+  assert.equal(res.statusCode, 404)
+  assert.equal(res.json().message, 'Không tìm thấy phiếu, có thể phiếu đã hết hạn')
+  assert.equal((await email(app, { email: ADDRESS }, 'nonsense')).statusCode, 404)
+  assert.equal(taken, 0)
+  assert.equal(mailer.sent.length, 0)
+})
+
+test('an exhausted allowance gives 429 and nothing is sent', async () => {
+  const { gw } = sheetGw()
+  const mailer = fakeMailer()
+  const res = await email(await build(gw, { env: ON, mailer, budget: { take: () => false } }), { email: ADDRESS })
+  assert.equal(res.statusCode, 429)
+  assert.equal(res.json().message, 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã')
+  assert.equal(mailer.sent.length, 0)
+})
+
+test('a failing mail server gives 502 and the address reaches neither the answer, the gateway nor the log', async () => {
+  const { gw, writes } = sheetGw()
+  const lines = []
+  const app = await build(gw, { env: ON, mailer: fakeMailer(true), budget: open() }, { logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+  const res = await email(app, { email: ADDRESS })
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu')
+  assert.ok(lines.length > 0, 'the log was captured')
+  for (const text of [res.body, JSON.stringify(writes), lines.join('')]) assert.ok(!text.includes(ADDRESS))
+  assert.ok(lines.join('').includes('"sent":false'))
+})
+
+test('a mail that goes out gives { sent: true }, one usage event, and keeps the address out of every record', async () => {
+  const { gw, writes } = sheetGw()
+  const lines = []
+  const mailer = fakeMailer()
+  const app = await build(gw, { env: ON, mailer, budget: open() }, { logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+  const res = await email(app, { email: ADDRESS })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { sent: true })
+  assert.equal(mailer.sent.length, 1)
+  assert.equal(mailer.sent[0].to, ADDRESS)
+  assert.equal(mailer.sent[0].subject, 'Phiếu chuẩn bị PCB-7K2Q-9M: Đăng ký kết hôn')
+  assert.ok(mailer.sent[0].text.includes('/phieu?ma=PCB-7K2Q-9M'))
+  assert.ok(!mailer.sent[0].text.includes(ADDRESS))
+  const events = writes.filter((w) => w.path === '/data/usage_events')
+  assert.deepEqual(events.map((e) => e.body), [{ kind: 'gui-phieu-email', service_code: 'S1' }])
+  assert.ok(lines.length > 0, 'the log was captured')
+  for (const text of [JSON.stringify(writes), lines.join('')]) assert.ok(!text.includes(ADDRESS))
+  assert.ok(lines.join('').includes('"sent":true'))
+})
+
+test('a usage event that cannot be written does not spoil a mail that went out', async () => {
+  const { gw } = sheetGw()
+  const broken = async (svc, path, options) => {
+    if (path.startsWith('/data/usage_events')) throw new Error('down')
+    return gw(svc, path, options)
+  }
+  const res = await email(await build(broken, { env: ON, mailer: fakeMailer(), budget: open() }), { email: ADDRESS })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { sent: true })
+})
+
+test('every sheet result says whether e-mail is on', async () => {
+  const { gw } = sheetGw()
+  for (const [env, canEmail] of [[ON, true], [{}, false]]) {
+    const app = await build(gw, { env })
+    assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json().canEmail, canEmail)
+    assert.equal((await patch(app, { seen: true })).json().canEmail, canEmail)
+    assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {} } })).json().canEmail, canEmail)
+  }
 })

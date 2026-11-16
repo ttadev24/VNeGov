@@ -25,6 +25,7 @@ import { createCatalog } from '../catalog.js'
 import { catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
 import { speechFor } from '../speech.js'
+import { createMailer, mailBudget, mailOn, sheetMail, validAddress } from '../mail.js'
 
 const NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
 const CHECKS_DOWN = 'Chưa kiểm được giấy tờ lúc này, bạn hãy thử lại sau'
@@ -32,6 +33,10 @@ const MAX_READINGS = 10
 const MAX_KEYS = 40
 const KEY = /^[\w.-]{1,64}$/
 const BODY_LIMIT = 65536
+const MAIL_OFF = 'Máy chủ chưa bật gửi email'
+const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ'
+const MAIL_NO_QUOTA = 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã'
+const MAIL_FAILED = 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu'
 
 const checklistCode = (raw) => {
   const code = normalizeCode(raw)
@@ -56,9 +61,18 @@ const shapedPapers = (papers) => {
   return papers
 }
 
-export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw) }) {
+const dailyMax = (env) => {
+  const max = Number(env.MAIL_DAILY_MAX)
+  return Number.isFinite(max) && max > 0 ? max : 200
+}
+
+export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }) }) {
+  // The page hides every mention of e-mail unless the server can send it.
+  const withMail = (sheet) => ({ ...sheet, canEmail: mailOn(env) })
   // The summary is read aloud by the large-text screen: the server signs the sentences, the browser only asks for them.
-  const spoken = (sheet) => (signer ? { ...sheet, speech: speechFor(sheet.checklist.summary, signer) } : sheet)
+  const spoken = (sheet) => withMail(signer ? { ...sheet, speech: speechFor(sheet.checklist.summary, signer) } : sheet)
+  let smtp
+  const mailerOf = () => mailer ?? (smtp ??= createMailer({ env }))
 
   // The catalogue names the papers and fields in the warnings. A request that sends readings cannot be checked without it;
   // one that only reads or ticks still works, its warnings then name the papers by their codes.
@@ -118,6 +132,36 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     if (!updated) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(updated)
+  })
+
+  // The address lives only in this handler: it goes to the mailer and is never logged, stored or put in an error.
+  app.post('/public/checklists/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!mailOn(env)) throw new HttpError(503, MAIL_OFF)
+    const to = req.body?.email
+    if (!validAddress(to)) throw new HttpError(400, MAIL_ADDRESS)
+    const code = checklistCode(req.params.code)
+    const svc = await bffToken()
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    if (!found) throw new HttpError(404, NOT_FOUND)
+    if (!budget.take(code)) throw new HttpError(429, MAIL_NO_QUOTA)
+    const { serviceCode } = found.checklist
+    const [service] = await catalog.publishedServices(svc, `&code=eq.${encodeURIComponent(serviceCode)}`)
+    const message = sheetMail({ code, name: service?.name ?? serviceCode, checklist: found.checklist, expiresAt: found.expiresAt, publicUrl: (process.env.PUBLIC_URL || 'http://localhost:8000').replace(/\/+$/, '') })
+    try {
+      await mailerOf().send({ to, ...message })
+    } catch (err) {
+      // Only the class of the error: its message may quote the address.
+      req.log.warn({ sent: false, errClass: err?.name }, 'checklist mail not sent')
+      throw new HttpError(502, MAIL_FAILED)
+    }
+    req.log.info({ sent: true }, 'checklist mail sent')
+    try {
+      await gw(svc, '/data/usage_events', { method: 'POST', body: { kind: 'gui-phieu-email', service_code: serviceCode } })
+    } catch (err) {
+      req.log.warn({ err, detail: err.detail }, 'usage event not recorded')
+    }
+    reply.header('Cache-Control', 'no-store')
+    return { sent: true }
   })
 
   app.get('/public/checklists/:code/qr.svg', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
