@@ -26,7 +26,7 @@ const VALIDITY = /hiệu lực|hết hạn|còn hạn|hạn (sử dụng|dùng)|
 const PROCEDURE = /(dùng|làm|nộp) (được )?(cho |vào )?(thủ tục|việc) (gì|nào)|(dùng|để) (để )?làm gì|dùng (vào|cho) việc gì|cần cho thủ tục nào/iu
 const REFERS = /(?<!\p{L})(giấy (này|đó|tờ (này|của tôi|tôi))|(bằng|thẻ|sổ) này|của tôi)(?!\p{L})/iu
 // A word that names some paper: a short question with one may be about a paper not in the chat, so it is not taken as about them.
-const PAPER_WORD = /(?<!\p{L})(giấy|thẻ|sổ|bằng|hộ chiếu|căn cước|văn bản|tờ khai|trích lục|quyết định|bản án)(?!\p{L})/iu
+const PAPER_WORD = /(?<!\p{L})(giấy|thẻ|sổ|bằng|hộ chiếu|căn cước|cccd|cmnd|chứng minh|hộ khẩu|khai sinh|chứng chỉ|học bạ|văn bản|tờ khai|trích lục|quyết định|bản án|visa|thị thực|bhyt|bảo hiểm)(?!\p{L})/iu
 const SHORT_QUESTION = 8
 const NAME_MIN = 4
 

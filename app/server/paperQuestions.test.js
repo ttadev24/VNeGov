@@ -49,6 +49,7 @@ test('aboutPapers keeps a question about another paper with retrieval, even with
   assert.ok(aboutPapers('Căn cước còn hạn đến bao giờ vậy bạn?', [CCCD]), 'the paper is named')
   assert.ok(!aboutPapers('Giấy xác nhận tình trạng hôn nhân có hiệu lực bao lâu?', [CCCD]))
   assert.ok(!aboutPapers('Giấy xác nhận độc thân hiệu lực bao lâu?', [CCCD]), 'short, but it names another paper')
+  for (const q of ['CMND còn dùng được không?', 'Hộ khẩu còn hiệu lực không?', 'Visa còn hạn không?']) assert.ok(!aboutPapers(q, [CCCD]), q)
   assert.ok(!aboutPapers('còn hạn không?', []))
 })
 
