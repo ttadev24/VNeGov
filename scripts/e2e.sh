@@ -295,6 +295,37 @@ else
   fail=1
 fi
 
+# Scenario 2, the Làm rõ stage (design 2026-11-16-lam-ro-voi-nguoi-dan): the Sở asks the citizen the rule question of the
+# procedure, the citizen taps a choice on the tracking page, the choice becomes a fact and the officer drafts. No model on this path.
+# POST /public/questions takes 5 a minute from one IP and this is the third of the run: a 429 waits out the minute once.
+cq_body=$(jq -nc --arg q "Xin giấy xác nhận tình trạng hôn nhân cần chuẩn bị gì? (đợt thử $(date +%s))" --arg s "$SERVICE" '{question: $q, context: {reason: "no-basis", serviceCode: $s}}')
+send_cq() { curl -s -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "$cq_body" "$PUB/public/questions"; }
+cq_sent=$(send_cq || true)
+if [ "$(tail -n1 <<<"$cq_sent")" = 429 ]; then sleep 60; cq_sent=$(send_cq || true); fi
+cq_code=$(sed '$d' <<<"$cq_sent" | jq -r '.code // empty' 2>/dev/null || true)
+if [ -z "$cq_code" ]; then
+  echo "FAIL clarify: the question was not sent (HTTP $(tail -n1 <<<"$cq_sent")), so the Làm rõ checks are skipped"
+  fail=1
+else
+  cq=$(call chuyenvien.an /questions | jq -r --arg c "$cq_code" '.[] | select(.code == $c) | .id')
+  check "clarify: classified into Làm rõ" lam-ro "$(post chuyenvien.an "/questions/$cq/classify" '{"action":"clarify"}' | jq -r .status)"
+  check "clarify: the rule suggestion names the earlier-marriage fact" tinh-trang-truoc "$(call chuyenvien.an "/questions/$cq" | jq -r '.suggestion.factId')"
+  check "clarify: the rule question goes to the citizen" cho-dan \
+    "$(post chuyenvien.an "/questions/$cq/ask-citizen" '{"text":"Trước đây bạn đã từng kết hôn chưa?","factId":"tinh-trang-truoc"}' | jq -r .status)"
+  seen=$(curl -s "$PUB/public/questions/$cq_code")
+  check "clarify: the tracking page says the Sở waits, with the three choices of the rule" "cho-ban 3" "$(jq -r '"\(.holder) \(.ask.options | length)"' <<<"$seen")"
+  reply_code() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "$1" "$PUB/public/questions/$cq_code/reply"; } # body
+  check "clarify: a choice that is no option of the Sở's message is refused" 400 "$(reply_code '{"choice":"khong-co"}')"
+  check "clarify: the refused choice left no message" 1 "$(curl -s "$PUB/public/questions/$cq_code" | jq '.messages | length')"
+  check "clarify: closing before the wait ran out is refused" 409 "$(code chuyenvien.an "/questions/$cq/close" -X POST -d '{"reason":"Người dân không trả lời trong hạn chờ."}')"
+  check "clarify: the citizen taps Đã ly hôn" so-doc "$(curl -s -X POST -H 'Content-Type: application/json' -d '{"choice":"ly-hon"}' "$PUB/public/questions/$cq_code/reply" | jq -r .holder)"
+  clarified=$(call chuyenvien.an "/questions/$cq")
+  check "clarify: the choice is a fact of the question" ly-hon "$(jq -r '.context.facts["tinh-trang-truoc"]' <<<"$clarified")"
+  check "clarify: the officer reads the answer in Làm rõ" "lam-ro true" "$(jq -r '"\(.status) \(.citizenWrote)"' <<<"$clarified")"
+  check "clarify: Đã rõ opens drafting" dang-soan "$(post chuyenvien.an "/questions/$cq/clear" '{}' | jq -r .status)"
+  check "clarify: the exchange stays with the question" "so dan" "$(call chuyenvien.an "/questions/$cq" | jq -r '[.messages[].from] | join(" ")')"
+fi
+
 # M06: legal data. The Luật Hộ tịch 2026 is in the store but takes effect on 2027-03-01, so nothing may use it as a basis yet.
 evidence=$(curl -s "$PUB/public/evidence")
 check "M06 evidence: the register is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/evidence")"

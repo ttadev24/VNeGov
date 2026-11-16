@@ -42,6 +42,7 @@ Chọn một mục để đọc. Bạn thấy:
 - **Nội dung** sắp được công bố: câu trả lời (kèm câu hỏi dạng chung), bộ quy tắc (kết quả và căn cứ của từng quy tắc), hoặc thông tin thủ tục (JSON-LD mở được trong khung gập).
 - **Trạng thái các phép kiểm** của máy: trích dẫn hợp lệ, con số khớp nguồn, điều luật còn hiệu lực. Máy kiểm chạy lại khi bạn bấm Duyệt; nếu không qua, mục không được duyệt và hiện danh sách lỗi.
 - **Căn cứ**: các chip điều luật và thủ tục đã trích; mở ra để đọc đoạn nguồn.
+- **Trao đổi với người dân** (chỉ với câu trả lời, khi Chuyên viên đã làm rõ với người dân): khung gập sẵn, ghi số tin. Mở ra để đọc từng tin của Sở và của người dân kèm giờ, các lựa chọn Sở đưa ra, và các **dữ kiện** đã ghi từ lựa chọn người dân bấm (ví dụ «Trước đây bạn đã từng kết hôn chưa?: Đã ly hôn»). Câu trả lời dựa trên các dữ kiện này; đọc chúng để biết câu trả lời có đúng hoàn cảnh của người hỏi không. Chỉ đọc: bạn không gửi tin cho người dân.
 - **Ba việc sẽ xảy ra khi bấm Duyệt**, tuỳ loại. Với câu trả lời: nó thành một mục tri thức có địa chỉ cố định (trợ lý dùng từ lần hỏi sau), người hỏi nhận ngay câu trả lời qua mã theo dõi, và một dòng sổ được ghi. Với quy tắc: bộ quy tắc của thủ tục có hiệu lực thay bộ đang dùng, câu trả lời và phiếu dùng quy tắc mới, và ghi sổ. Với thủ tục: thành một bản theo ngày hiệu lực (xuất bản ngay nếu đã đến ngày, chưa đến thì máy tự xuất bản đúng ngày), và ghi sổ.
 
 Hai nút:
@@ -58,7 +59,7 @@ Lưu ý khi duyệt:
 
 ## 2. Hàng việc và Kho tri thức
 
-Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ.
+Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Cột **Làm rõ** gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
 
 **Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN`, bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay**, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD của từng mục. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
 
@@ -67,7 +68,7 @@ Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại
 Trang `/so/dieu-hanh` có nút chọn **7 ngày** hoặc **30 ngày**. Nó cho thấy:
 
 - **Số câu hỏi theo ngày** và tỉ lệ **trả lời ngay** so với **không có căn cứ** (chuyển cán bộ).
-- **Câu đang chờ Sở** và **quá hạn**.
+- **Câu đang chờ Sở** và **quá hạn** (gồm cả câu đang làm rõ; câu đang chờ người dân không bao giờ quá hạn, câu Sở đã đóng không tính).
 - **Phiếu chuẩn bị đã lập** và tỉ lệ có dùng ảnh giấy tờ.
 - **Thủ tục** và **phường** được hỏi nhiều nhất.
 - **Thủ tục thiếu quy tắc**: ba thủ tục mẫu ngoài `1.004873` hiện chưa có bộ quy tắc.

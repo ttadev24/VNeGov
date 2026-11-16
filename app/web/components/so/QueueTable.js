@@ -18,11 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { Sparkle, User, UsersThree } from '@phosphor-icons/react'
-import { SOURCE_LABEL, STATUS_FILTER, waitLabel } from '../../lib/queue.js'
+import { rowNote, SOURCE_LABEL, STATUS_FILTER, waitLabel, wroteNote } from '../../lib/queue.js'
 import DueChip from './DueChip.js'
 
-// The words carry the status; the tone only repeats it (DESIGN.md section 5, Queue table).
-const STATUS_TONE = { moi: 'info', 'dang-soan': undefined, 'cho-dan': 'warn', 'cho-duyet': 'ok' }
+// The words carry the status; the tone only repeats it (DESIGN.md section 5, Queue table). A question in the clarification stage
+// reads where it stands there, and its tone follows those words, not the status.
+const STATUS_TONE = { moi: 'info', 'cho-duyet': 'ok' }
+const NOTE_TONE = { 'Người dân đã trả lời': 'info', 'Hết hạn chờ': 'warn', 'Chờ người dân trả lời': 'warn' }
 
 /**
  * The queue as one table (DESIGN.md section 5, Queue table): `rows` already sorted and filtered. The title is the row's one button
@@ -57,7 +59,14 @@ export default function QueueTable({ rows, now, me, selectedId, onOpen, empty })
                   </span>
                   {row.similarCount > 0 && <span className="chip" data-tone="info"><UsersThree aria-hidden="true" />{row.similarCount} câu giống</span>}
                 </td>
-                <td role="cell" data-label="Trạng thái"><span className="chip" data-tone={STATUS_TONE[row.status]}>{STATUS_FILTER[row.status]}</span></td>
+                <td role="cell" data-label="Trạng thái">
+                  <span className="queue-table-chips">
+                    {rowNote(row)
+                      ? <span className="chip" data-tone={NOTE_TONE[rowNote(row)]}>{rowNote(row)}</span>
+                      : <span className="chip" data-tone={STATUS_TONE[row.status]}>{STATUS_FILTER[row.status]}</span>}
+                    {wroteNote(row) && <span className="chip">{wroteNote(row)}</span>}
+                  </span>
+                </td>
                 <td role="cell" data-label="Hạn trả lời">{row.status === 'cho-dan' ? <span className="queue-table-none">Tạm dừng</span> : <DueChip dueAt={row.dueAt} now={now} />}</td>
                 <td role="cell" data-label="Người soạn">{row.draftedBy ? (mine ? 'Bạn' : row.draftedBy) : <span className="queue-table-none">Chưa có</span>}</td>
                 <td role="cell" data-label="Đã chờ" className="queue-table-num">{waitLabel(row.createdAt, now).replace(/^Chờ /, '') || <span className="queue-table-none">Không rõ</span>}</td>

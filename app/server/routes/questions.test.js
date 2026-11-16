@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], signer, log = [] } = {}) {
+async function build({ rows = [ROW], messages = [], signer, log = [], env, mailer } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -36,13 +36,13 @@ async function build({ rows = [ROW], signer, log = [] } = {}) {
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     if (method === 'POST') posts.push({ path, body })
     if (path.startsWith('/data/questions?code=eq.')) return rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
-    if (path.startsWith('/data/question_messages?')) return []
+    if (path.startsWith('/data/question_messages?')) return messages
     if (path.startsWith('/data/service_rules?')) return []
     if (path === '/workflow/runtime/process-instances') return { id: 'pi-1' }
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
     return null
   }
-  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer })
+  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer, env, ...(mailer ? { mailer } : {}) })
   return { app, posts, log }
 }
 
@@ -84,8 +84,16 @@ test('sending questions is limited to 5 a minute', async () => {
   assert.equal((await send()).statusCode, 429)
 })
 
-test('reply on a question that does not wait for the citizen is a 409', async () => {
+// The tracking page reads every 5 seconds while open; two tabs or a shared address must stay under the limit.
+test('reading a question is limited to 120 a minute', async () => {
   const { app } = await build()
+  const read = () => app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
+  for (let i = 0; i < 120; i++) assert.equal((await read()).statusCode, 200, `read ${i + 1}`)
+  assert.equal((await read()).statusCode, 429)
+})
+
+test('reply on a question that no longer takes messages is a 409', async () => {
+  const { app } = await build({ rows: [{ ...ROW, status: 'cho-duyet' }] })
   const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Đã ghi chú' } })
   assert.equal(res.statusCode, 409)
 })
@@ -96,4 +104,69 @@ test('an approved answer carries signed sentences to read aloud', async () => {
   const res = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
   assert.ok(res.json().answer.speech.length >= 1)
   assert.ok(res.json().answer.speech[0].token)
+})
+
+// Chữ lớn reads the Sở's question aloud on the holder screen; every route that returns the view signs it, so saving an address does
+// not take the reading away.
+test('the question the Sở waits on carries signed sentences to read aloud', async () => {
+  const waiting = { ...ROW, status: 'cho-dan' }
+  const asked = [{ sender: 'so', body: 'Bác đăng ký kết hôn ở đâu? Ở Việt Nam hay ở nước ngoài?', at: '2026-11-14T08:00:00.000Z', options: null }]
+  const signer = createSigner()
+  const { app } = await build({ rows: [waiting], messages: asked, signer })
+  const read = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
+  assert.equal(read.json().holder, 'cho-ban')
+  const [first] = read.json().ask.speech
+  // The token says what the server wrote, and what it wrote is the Sở's own message, from its first word.
+  const words = signer.verify(first.token)
+  assert.ok(words, 'the token verifies with the server key')
+  assert.ok(asked[0].body.startsWith(words), words)
+  assert.equal(asked[0].body.slice(first.start, first.end).trim(), words)
+  const off = await app.inject({ method: 'DELETE', url: '/public/questions/HD-4F9K-2M0A/email' })
+  assert.equal(off.statusCode, 200)
+  assert.ok(asked[0].body.startsWith(signer.verify(off.json().ask.speech[0].token)))
+})
+
+test('the address sent with a question is dropped without SMTP and refused when bad with SMTP', async () => {
+  const off = await build({ env: {} })
+  assert.equal((await off.app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: 'lan@example.com' } })).statusCode, 200)
+  assert.ok(!JSON.stringify(off.posts).includes('lan@example.com'))
+  const on = await build({ env: { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' } })
+  const bad = await on.app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: 'a@b' } })
+  assert.equal(bad.statusCode, 400)
+  assert.equal(bad.json().message, 'Địa chỉ email không hợp lệ.')
+  assert.ok(!on.posts.some((p) => p.path === '/data/questions'))
+})
+
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
+
+// A question with an address sends a mail, so one IP sends at most five such questions an hour (spec 6.6, as for setting the
+// address later): the day's mails cannot be spent from one place. The clock moves a minute between sends, past the 5 a minute.
+test('questions that give an address are limited to 5 an hour from one IP; questions without one are not counted', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-13T02:00:00Z') })
+  const { app, posts } = await build({ env: SMTP, mailer: { send: async () => {} } })
+  const send = (email) => app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', ...(email === undefined ? {} : { email }) } })
+  const stored = () => posts.filter((p) => p.path === '/data/questions').length
+  for (const email of [undefined, '', '   ', undefined]) assert.equal((await send(email)).statusCode, 200)
+  for (let i = 1; i <= 5; i++) {
+    t.mock.timers.tick(61_000)
+    assert.equal((await send(`lan${i}@example.com`)).statusCode, 200, `question ${i} with an address`)
+  }
+  t.mock.timers.tick(61_000)
+  const before = stored()
+  const refused = await send('lan6@example.com')
+  assert.equal(refused.statusCode, 429)
+  assert.equal(refused.json().message, 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ')
+  assert.equal(stored(), before, 'nothing is stored for the refused question')
+  assert.equal((await send()).statusCode, 200, 'a question without an address still goes')
+  t.mock.timers.tick(3_600_000)
+  assert.equal((await send('lan7@example.com')).statusCode, 200, 'an hour later an address is taken again')
+})
+
+test('without SMTP the address of a question is dropped unread and does not count', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-13T02:00:00Z') })
+  const { app } = await build({ env: {} })
+  for (let i = 1; i <= 6; i++) {
+    t.mock.timers.tick(61_000)
+    assert.equal((await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: `lan${i}@example.com` } })).statusCode, 200)
+  }
 })

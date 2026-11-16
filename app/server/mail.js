@@ -38,7 +38,7 @@ export function validAddress(value) {
   return parts.length === 2 && parts[0].length >= 1 && parts[0].length <= 64 && /^[^.]+(\.[^.]+)+$/.test(parts[1])
 }
 
-const dateOf = (iso) => (iso ? new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)) : null)
+export const dateOf = (iso) => (iso ? new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)) : null)
 
 const progressOf = ({ requiredDone, requiredTotal }) => requiredTotal === 0 ? 'Thủ tục này không có giấy bắt buộc.'
   : requiredDone >= requiredTotal ? `Đã đủ ${requiredTotal} giấy bắt buộc.`
@@ -110,19 +110,31 @@ export function createMailer({ env = process.env, transport } = {}) {
 
 const dayOf = (date) => new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10)
 
-/** Counts mails in memory per day in Vietnam: at most dailyMax in all and perCode for one sheet. A refused mail is not counted, and a failed one is released. */
+/** The most mails a day, sheets and questions together (MAIL_DAILY_MAX, default 200). */
+export const dailyMax = (env = process.env) => {
+  const max = Number(env.MAIL_DAILY_MAX)
+  return Number.isFinite(max) && max > 0 ? max : 200
+}
+
+/**
+ * Counts mails in memory per day in Vietnam: at most dailyMax in all and perCode for one sheet. A refused mail is not counted, and a
+ * failed one is released. A question keeps its own cap in its row, so its mails take only from the day (takeDaily).
+ */
 export function mailBudget({ dailyMax, perCode = 3, now = () => new Date() }) {
   let day = null
   let total = 0
   const perSheet = new Map()
+  const startDay = () => {
+    const today = dayOf(now())
+    if (today !== day) {
+      day = today
+      total = 0
+      perSheet.clear()
+    }
+  }
   return {
     take(code) {
-      const today = dayOf(now())
-      if (today !== day) {
-        day = today
-        total = 0
-        perSheet.clear()
-      }
+      startDay()
       const used = perSheet.get(code) ?? 0
       if (total >= dailyMax || used >= perCode) return false
       total += 1
@@ -136,6 +148,16 @@ export function mailBudget({ dailyMax, perCode = 3, now = () => new Date() }) {
       if (dayOf(now()) !== day || used === 0) return
       total -= 1
       perSheet.set(code, used - 1)
+    },
+    takeDaily() {
+      startDay()
+      if (total >= dailyMax) return false
+      total += 1
+      return true
+    },
+    releaseDaily() {
+      if (dayOf(now()) !== day || total === 0) return
+      total -= 1
     },
   }
 }

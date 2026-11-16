@@ -19,13 +19,40 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byDue, lanesOf, queueView, reasonText, saveQueueView, waitLabel } from './queue.js'
+import { byDue, lanesOf, queueView, reasonText, rowNote, saveQueueView, STATUS_FILTER, waitLabel, wroteNote } from './queue.js'
 
 const row = (id, status) => ({ id, status })
 
-test('questions go to the lane of their status; waiting for the citizen stays in Đang soạn', () => {
-  const lanes = lanesOf([row('a', 'moi'), row('b', 'dang-soan'), row('c', 'cho-dan'), row('d', 'cho-duyet'), row('e', 'moi')])
-  assert.deepEqual(lanes.map((l) => [l.key, l.rows.map((r) => r.id)]), [['moi', ['a', 'e']], ['soan', ['b', 'c']], ['duyet', ['d']]])
+test('questions go to the lane of their status; the clarification stage has its own lane between Mới and Đang soạn', () => {
+  const lanes = lanesOf([row('a', 'moi'), row('b', 'dang-soan'), row('c', 'cho-dan'), row('d', 'cho-duyet'), row('e', 'moi'), row('f', 'lam-ro')])
+  assert.deepEqual(lanes.map((l) => [l.key, l.title, l.rows.map((r) => r.id)]), [
+    ['moi', 'Mới', ['a', 'e']], ['lam-ro', 'Làm rõ', ['f', 'c']], ['soan', 'Đang soạn', ['b']], ['duyet', 'Chờ duyệt', ['d']],
+  ])
+})
+
+test('the Làm rõ lane puts the questions the officer can act on before those waiting for the citizen, each in its own order', () => {
+  const lane = lanesOf([row('w1', 'cho-dan'), row('r1', 'lam-ro'), row('w2', 'cho-dan'), row('r2', 'lam-ro')]).find((l) => l.key === 'lam-ro')
+  assert.deepEqual(lane.rows.map((r) => r.id), ['r1', 'r2', 'w1', 'w2'])
+})
+
+test('the status filter knows the clarification stage', () => {
+  assert.equal(STATUS_FILTER['lam-ro'], 'Làm rõ')
+})
+
+test('a question in the clarification stage says where it stands', () => {
+  assert.equal(rowNote({ status: 'lam-ro', citizenWrote: true, waitExpired: false }), 'Người dân đã trả lời')
+  assert.equal(rowNote({ status: 'lam-ro', citizenWrote: false, waitExpired: true }), 'Hết hạn chờ')
+  assert.equal(rowNote({ status: 'cho-dan', citizenWrote: false, waitExpired: false }), 'Chờ người dân trả lời')
+  assert.equal(rowNote({ status: 'lam-ro', citizenWrote: false, waitExpired: false }), '')
+  assert.equal(rowNote({ status: 'dang-soan', citizenWrote: true, waitExpired: false }), '')
+})
+
+test('a citizen who wrote to a question nobody waits on is marked, outside the clarification stage', () => {
+  assert.equal(wroteNote({ status: 'moi', citizenWrote: true }), 'Người dân vừa viết')
+  assert.equal(wroteNote({ status: 'dang-soan', citizenWrote: true }), 'Người dân vừa viết')
+  assert.equal(wroteNote({ status: 'dang-soan', citizenWrote: false }), '')
+  assert.equal(wroteNote({ status: 'lam-ro', citizenWrote: true }), '')
+  assert.equal(wroteNote({ status: 'cho-dan', citizenWrote: true }), '')
 })
 
 test('a status no lane knows is dropped, not shown in the wrong lane', () => {

@@ -60,6 +60,11 @@ add PAPER_MAX_FILES 4
 for name in SMTP_HOST SMTP_USER SMTP_PASS MAIL_FROM; do grep -q "^$name=" .env || echo "$name=" >> .env; done
 add SMTP_PORT 587
 add MAIL_DAILY_MAX 200
+# Clarifying a question with the citizen (ADR 0033): the two clocks of a wait and the sweep that acts on them.
+add CLARIFY_REMIND_AFTER P2D
+add CLARIFY_WAIT_LIMIT P7D
+add QUESTION_SWEEP_SECONDS 60
+add QUESTION_MESSAGES_TTL_DAYS 30
 
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""

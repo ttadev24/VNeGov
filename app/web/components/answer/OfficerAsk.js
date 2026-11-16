@@ -22,7 +22,29 @@ import { useId, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleDots, Check } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { NO_ID_NUMBERS, officerAskProblem } from '../../lib/askParam.js'
+import { MAIL_NOTE, NO_ID_NUMBERS, officerAskProblem } from '../../lib/askParam.js'
+import { rememberCode } from '../../lib/recentCodes.js'
+import { useMailOn } from '../../lib/useMailOn.js'
+
+const MAX_EMAIL = 254
+
+/**
+ * "Email (không bắt buộc)" under a question about to go to the Sở. The caller draws it only when the server sends e-mail, and
+ * sends the address only when the box is not blank.
+ */
+export function OfficerEmail({ id, value, onChange, disabled }) {
+  return (
+    <div className="officer-mail">
+      <label htmlFor={id}>Email (không bắt buộc)</label>
+      <input id={id} type="text" inputMode="email" autoComplete="email" spellCheck={false} maxLength={MAX_EMAIL} value={value} disabled={disabled} aria-describedby={`${id}-note`}
+        onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+      <p id={`${id}-note`} className="help-line">{MAIL_NOTE}</p>
+    </div>
+  )
+}
+
+/** The body of POST /public/questions: the e-mail goes along only when one was typed. */
+export const questionBody = (question, context, email) => ({ question, context, ...(email.trim() && { email: email.trim() }) })
 
 /** The line after a question reached the Sở: its tracking code and where to follow it. children go first (a live region). */
 export function OfficerSent({ code, children }) {
@@ -40,15 +62,20 @@ export function OfficerSent({ code, children }) {
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
  * serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions accepts.
  * reminder false leaves out the line about ID numbers, for a screen that already shows it at its input.
+ * When the server sends e-mail, an optional address box comes before the button; the code sent is remembered on this device.
  */
 export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false, reminder = true }) {
   const helpId = useId()
+  const mailId = useId()
+  const mailOn = useMailOn()
+  const [email, setEmail] = useState('')
   const context = { ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason }
   const [state, setState] = useState({ phase: 'idle' }) // idle | sending | sent { code } | failed { message }
   async function send() {
     setState({ phase: 'sending' })
     try {
-      const made = await publicApi('/questions', { method: 'POST', body: { question, context } })
+      const made = await publicApi('/questions', { method: 'POST', body: questionBody(question, context, email) })
+      rememberCode(made.code, new Date().toISOString())
       setState({ phase: 'sent', code: made.code })
     } catch (e) {
       // A refusal of the question itself (400) does not pass on a retry; a busy or unreachable server may.
@@ -67,6 +94,7 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
   return (
     <>
       {live}
+      {mailOn && <OfficerEmail id={mailId} value={email} onChange={setEmail} disabled={state.phase === 'sending'} />}
       <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} disabled={state.phase === 'sending'} aria-busy={state.phase === 'sending'} aria-describedby={reminder ? helpId : undefined} onClick={send}>
         <ChatCircleDots aria-hidden="true" />{state.phase === 'sending' ? 'Đang gửi…' : 'Hỏi cán bộ'}
       </button>

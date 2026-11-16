@@ -33,6 +33,9 @@ export function officerAskProblem(question) {
 /** Shown wherever a citizen types a question that may reach an officer: the question is stored and read by staff (spec 6.4). */
 export const NO_ID_NUMBERS = 'Không ghi số căn cước, số giấy tờ hay số điện thoại vào câu hỏi.'
 
+/** Under every e-mail box of a question sent to the Sở (DESIGN.md section 5); shown only when the server sends e-mail. */
+export const MAIL_NOTE = 'Sở chỉ dùng địa chỉ này để báo cho bạn về câu hỏi này và xoá nó khi câu hỏi đóng.'
+
 /** The address of Hỏi đáp that asks `question` once (D37). */
 export const askHref = (question) => `/hoi-dap?hoi=${encodeURIComponent(question)}`
 

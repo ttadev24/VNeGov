@@ -29,9 +29,9 @@ Bấm **Cán bộ Sở** ở góc trên bên phải của cổng để đăng nh
 
 ## 1. Hàng việc
 
-Trang `/so/hang-viec` có ba cột: **Mới**, **Đang soạn** (gồm cả câu đang chờ người dân trả lời) và **Chờ duyệt**. Mỗi thẻ ghi câu hỏi và một đồng hồ hạn; hạn là số ngày lịch đặt bằng `ANSWER_DUE_DAYS` (mặc định 2), không tính giờ làm việc. Câu quá hạn có màu cảnh báo. Ô tìm lọc theo chữ trong câu hỏi.
+Trang `/so/hang-viec` mặc định là một bảng xếp theo hạn; nút **Cột** chia nó thành bốn cột: **Mới**, **Làm rõ** (câu người dân đã trả lời trước, câu đang chờ người dân sau), **Đang soạn** và **Chờ duyệt**. Trang tự đọc lại mỗi 15 giây, nên câu trả lời của người dân hiện mà không cần tải lại. Mỗi dòng ghi câu hỏi, trạng thái và một đồng hồ hạn; hạn là số ngày lịch đặt bằng `ANSWER_DUE_DAYS` (mặc định 2), không tính giờ làm việc. Câu quá hạn có màu cảnh báo; câu đang chờ người dân ghi hạn «Tạm dừng». Câu ở chặng Làm rõ mang nhãn **Người dân đã trả lời**, **Hết hạn chờ** hoặc **Chờ người dân trả lời**; câu mới hay đang soạn mà người dân vừa viết thêm mang nhãn **Người dân vừa viết**. Ô tìm lọc theo chữ trong câu hỏi.
 
-Câu hỏi đến từ nút **Hỏi cán bộ** của người dân. Nó kèm ngữ cảnh: thủ tục, phường, hoàn cảnh đã trả lời và lý do trợ lý không trả lời. Người dân không để lại tên hay số điện thoại; bạn không liên lạc được với họ ngoài khung trao đổi trong trang theo dõi. Nội dung câu hỏi có thể chứa thông tin cá nhân họ tự gõ: đừng chép nó vào câu trả lời.
+Câu hỏi đến từ nút **Hỏi cán bộ** của người dân. Nó kèm ngữ cảnh: thủ tục, phường, hoàn cảnh đã trả lời và lý do trợ lý không trả lời. Người dân không để lại tên hay số điện thoại; bạn chỉ liên lạc được với họ qua cuộc trao đổi trên trang theo dõi. Nếu họ để lại email, màn Làm rõ ghi «Người dân nhận thông báo qua email»; bạn không bao giờ thấy địa chỉ. Nội dung câu hỏi có thể chứa thông tin cá nhân họ tự gõ: đừng chép nó vào câu trả lời.
 
 ### Phân loại một câu mới
 
@@ -40,20 +40,34 @@ Bấm thẻ ở cột Mới để mở ngăn phân loại. Máy chủ đã tìm 
 - **Mục tri thức gần nhất** đã được duyệt. Nếu mục đó trả lời đúng câu hỏi, bấm **Gắn mục này**. Người hỏi nhận ngay câu trả lời của mục, không cần Lãnh đạo duyệt lại vì mục đã được duyệt.
 - **Các câu đang chờ giống câu này.** Nếu cùng một câu hỏi, bấm **Gộp vào câu này**. Câu mới nhận câu trả lời khi câu chính được duyệt, và bạn chỉ soạn một lần.
 
-Không có gì phù hợp thì bấm **Soạn trả lời mới**.
+Không có gì phù hợp thì bấm **Soạn trả lời mới**. Câu hỏi còn thiếu thông tin để trả lời đúng (ví dụ chưa biết người dân đã từng kết hôn chưa) thì bấm **Cần làm rõ với người dân**: câu sang màn Làm rõ (mục dưới) và bạn thành người soạn của nó.
 
 ### Soạn trả lời
 
-Câu mới được phân loại "soạn" (hoặc bạn mở thẻ ở cột Đang soạn) thì vào màn **Soạn trả lời**. Bên trái là câu hỏi, khung trao đổi với người dân và lý do trả về nếu có. Bạn có:
+Câu mới được phân loại "soạn" (hoặc bạn mở thẻ ở cột Đang soạn) thì vào màn **Soạn trả lời**. Bên trái là câu hỏi, cuộc trao đổi với người dân và các dữ kiện đã làm rõ (chỉ đọc), và lý do trả về nếu có. Bạn có:
 
-1. **Bản nháp AI.** Hệ thống soạn sẵn một nháp bằng cùng bộ truy xuất và cùng máy kiểm của trợ lý; chip «Bản nháp AI» cho biết phần nào do máy soạn. Nháp chỉ là điểm xuất phát: AI có thể sai, đọc lại từng câu. Bấm **Soạn lại** để máy soạn lại (nếu bạn đã sửa, hộp xác nhận hỏi có bỏ phần đã sửa không).
+1. **Bản nháp AI.** Hệ thống soạn sẵn một nháp bằng cùng bộ truy xuất và cùng máy kiểm của trợ lý, có dùng các dữ kiện đã làm rõ và các tin của người dân; chip «Bản nháp AI» cho biết phần nào do máy soạn. Nháp chỉ là điểm xuất phát: AI có thể sai, đọc lại từng câu. Bấm **Soạn lại** để máy soạn lại (nếu bạn đã sửa, hộp xác nhận hỏi có bỏ phần đã sửa không).
 2. **Câu hỏi dạng chung.** Viết lại câu hỏi không có thông tin cá nhân (không tên, không số giấy tờ). Nó thành tiêu đề của mục tri thức và người sau sẽ thấy nó.
 3. **Câu trả lời.** Sửa tự do. Mọi con số (lệ phí, thời hạn, số ngày) phải có trong đoạn nguồn được trích; bên phải là các đoạn nguồn, phần bạn lặp lại được tô sáng. Bạn có thể bỏ một trích dẫn nhưng không thêm trích dẫn mới ở màn này.
 4. **Ba phép kiểm**, hiện thành ba chip và chạy lại mỗi lần bấm **Lưu và kiểm**: trích dẫn hợp lệ (đoạn nằm trong nguồn), con số khớp nguồn, và điều luật được trích còn hiệu lực. Chip ghi rõ phép nào chưa qua.
-5. **Hỏi thêm người dân.** Cần thêm thông tin thì bấm **Hỏi thêm người dân**, gõ câu hỏi (tối đa 1000 ký tự) rồi **Gửi cho người dân**. Câu chuyển sang cột Đang soạn với trạng thái chờ người dân; họ trả lời ngay trong trang theo dõi, và câu về lại trạng thái soạn. Thời gian họ chờ được cộng vào hạn.
+5. **Cần làm rõ.** Đang soạn mà thấy thiếu thông tin thì bấm **Cần làm rõ** ở thanh nút: phần bạn đã gõ được lưu, câu về màn Làm rõ.
 6. **Trình Lãnh đạo Sở.** Chỉ bật khi nháp đã lưu và qua đủ ba phép kiểm. Bấm nó thì câu sang cột Chờ duyệt.
 
 Nếu Lãnh đạo Sở **trả về**, câu quay lại Soạn kèm một dải ghi lý do. Sửa theo lý do rồi lưu và trình lại.
+
+### Làm rõ với người dân
+
+Màn **Làm rõ với người dân** mở cho câu ở cột Làm rõ. Từ trên xuống: câu hỏi, mã và hạn («tạm dừng» khi đang chờ người dân), một dòng nói câu đang ở đâu, **Thủ tục liên quan**, **Trao đổi với người dân**, **Gợi ý câu hỏi** và ô soạn.
+
+1. **Thủ tục liên quan.** Câu chưa gắn thủ tục thì chọn thủ tục trong danh sách. Có thủ tục và thủ tục có quy tắc thì máy gợi ý câu hỏi từ quy tắc; đổi thủ tục thì dữ kiện nào thủ tục mới không có bị bỏ.
+2. **Gợi ý câu hỏi.** Gợi ý mang nhãn **Từ quy tắc** là câu hỏi kế tiếp mà quy tắc của thủ tục cần, kèm các lựa chọn của nó; không gọi AI. Bấm **Dùng** để đổ nó vào ô soạn. Bạn sửa được câu chữ, nhưng không sửa được các lựa chọn của quy tắc: lựa chọn người dân bấm sẽ được ghi thành **dữ kiện** của câu hỏi, và dữ kiện đi theo câu hỏi sang bản nháp AI. Bấm **AI gợi ý câu hỏi** để AI đề xuất tối đa hai câu (nhãn **AI gợi ý**); gợi ý của AI không gắn dữ kiện. AI tắt thì màn báo «Không có gợi ý AI» và bạn tự viết.
+3. **Ô soạn.** Gõ câu hỏi (tối đa 1000 ký tự) và, nếu muốn, 2 đến 4 lựa chọn (mỗi dòng một lựa chọn, tối đa 80 ký tự). Người dân bấm một lựa chọn hoặc tự gõ câu trả lời. Chữ người dân tự gõ, và lựa chọn bạn tự đặt, không bao giờ thành dữ kiện. Không gõ số giấy tờ hay thông tin cá nhân của người dân vào câu hỏi.
+4. **Gửi cho người dân.** Câu sang trạng thái chờ người dân; màn ghi «Đang chờ người dân trả lời», ngày sẽ nhắc và ngày hết hạn chờ. Hạn trả lời của Sở dừng trong lúc chờ và lùi đúng thời gian đã chờ khi câu rời lần chờ đó. Bạn vẫn gửi thêm tin được trong lúc chờ; đồng hồ chờ không chạy lại. Không gì máy gợi ý tới người dân nếu bạn không bấm gửi.
+5. **Người dân trả lời** trên trang theo dõi. Màn đang mở tự hiện câu trả lời trong vòng vài giây và ghi «Người dân đã trả lời.»; lựa chọn của một câu hỏi từ quy tắc hiện thêm ở mục «Dữ kiện đã ghi từ lựa chọn của người dân». Hỏi tiếp nếu cần.
+6. **Đã rõ, soạn trả lời.** Đủ thông tin thì bấm nút này, kể cả khi còn đang chờ: câu sang màn Soạn trả lời và AI soạn nháp với các dữ kiện và tin đã có. Khi ô soạn có chữ thì **Gửi cho người dân** là nút chính; khi ô trống thì nút chính là **Đã rõ, soạn trả lời**.
+7. **Hết hạn chờ.** Người dân không trả lời sau `CLARIFY_WAIT_LIMIT` (mặc định 7 ngày; họ đã nhận một thư nhắc sau `CLARIFY_REMIND_AFTER` nếu có để lại email) thì câu về lại bạn kèm nhãn **Hết hạn chờ**. Bạn hỏi lại, soạn với thông tin đang có, hoặc bấm **Đóng câu hỏi** và ghi lý do (10 đến 500 ký tự); người dân đọc lý do đó trên trang theo dõi. Chỉ đóng được khi dấu «Hết hạn chờ» còn: người dân trả lời muộn hay bạn hỏi lại thì dấu mất.
+
+Màn báo «Câu hỏi vừa đổi ở nơi khác nên màn đã tải lại» khi người dân, đồng nghiệp hoặc việc đối soát vừa chuyển câu hỏi; xem lại rồi làm tiếp. Lãnh đạo Sở mở được màn này nhưng chỉ xem.
 
 **Bốn mắt.** Người soạn là tài khoản bấm lưu sau cùng. Đừng sửa nháp của đồng nghiệp rồi nhờ họ duyệt thay: người duyệt phải khác người lưu cuối. Ngược lại, nếu bạn lưu một nháp thì chính bạn không duyệt được, và máy chủ từ chối kể cả khi bạn có quyền khác.
 
