@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
@@ -243,6 +244,26 @@ test('generic papers are kept one per photo with their title and labels, and onl
   const extras = [{ docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-2' }, { docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-7' }, { docType: 'can-cuoc', name: 'Căn cước', source: 'anh-3' }]
   assert.deepEqual(namedExtras(extras, s).map((p) => p.name), ['Bằng tốt nghiệp', 'Giấy tờ khác', 'Căn cước'], 'a sheet opened elsewhere keeps the type name')
   assert.deepEqual(namedExtras(undefined, s), [])
+})
+
+test('formBody keeps the form\'s fields however many fields the confirmed papers hold', () => {
+  const s = memory()
+  const types = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8'))
+  let n = 1
+  for (const code of ['giay-chung-nhan-ket-hon', 'van-ban-uy-quyen', 'giay-chung-nhan-quyen-su-dung-dat', 'the-bao-hiem-y-te', 'giay-phep-lai-xe', 'can-cuoc']) {
+    const fields = types.find((t) => t.code === code).fields.map((f) => ({ id: f.id, value: `${code}-${f.id}` }))
+    addPaper({ docType: code, source: `anh-${n++}`, fields }, s)
+  }
+  assert.deepEqual(formBody(['holderName', 'holderBirthDate', 'id_number'], s), { holderName: 'can-cuoc-holderName', holderBirthDate: 'can-cuoc-holderBirthDate', id_number: 'can-cuoc-id_number' })
+})
+
+test('the form takes the applicant from the căn cước, then the passport, before any other paper confirmed earlier', () => {
+  const s = memory()
+  addPaper({ docType: 'giay-khai-sinh', source: 'anh-1', fields: [{ id: 'holderName', value: 'Con' }, { id: 'id_number', value: '079220000001' }] }, s)
+  addPaper({ docType: 'ho-chieu', source: 'anh-2', fields: [{ id: 'id_number', value: '079190000002' }] }, s)
+  assert.equal(formBody(['id_number'], s).id_number, '079190000002')
+  addPaper({ docType: 'can-cuoc', source: 'anh-3', fields: [{ id: 'holderName', value: 'Mẹ' }, { id: 'id_number', value: '079190000003' }] }, s)
+  assert.deepEqual(formBody(['holderName', 'id_number', 'giay-khai-sinh.holderName'], s), { holderName: 'Mẹ', id_number: '079190000003', 'giay-khai-sinh.holderName': 'Con' })
 })
 
 test('a generic paper never fills the declaration form: its ids are the server\'s f1, f2...', () => {

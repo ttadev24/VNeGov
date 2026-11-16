@@ -109,20 +109,29 @@ const fillable = (storage) => load(storage).filter((p) => !isGeneric(p))
 /** Ids of every field read so far: the declaration form takes the ones it knows. */
 export const fieldIds = (storage = globalThis.sessionStorage) => [...new Set(fillable(storage).flatMap((p) => p.fields.map((f) => f.id)))]
 
-/**
- * The values for the declaration form: a requested field id takes the value of the first paper that has that id, and every
- * field is also offered as `docType.field` for layouts that name the paper (can-cuoc.holderName).
- */
-export function valuesFor(ids, storage = globalThis.sessionStorage) {
+// The applicant of a declaration form is the holder of an identity paper: a child's birth certificate confirmed first must not
+// give the form its ID number or name. Other papers keep the order they were confirmed in.
+const IDENTITY_FIRST = ['can-cuoc', 'ho-chieu']
+const rank = (p) => (IDENTITY_FIRST.includes(p.docType) ? IDENTITY_FIRST.indexOf(p.docType) : IDENTITY_FIRST.length)
+
+function allValues(ids, storage) {
   const papers = fillable(storage)
+  const ordered = [...papers].sort((a, b) => rank(a) - rank(b))
   const values = {}
   for (const id of ids) {
-    const hit = papers.flatMap((p) => p.fields).find((f) => f.id === id)
+    const hit = ordered.flatMap((p) => p.fields).find((f) => f.id === id)
     if (hit) values[id] = hit.value
   }
   for (const p of papers) for (const f of p.fields) values[`${p.docType}.${f.id}`] = f.value
-  return Object.fromEntries(Object.entries(values).slice(0, MAX_KEYS))
+  return values
 }
+
+/**
+ * The values for the declaration form: a requested field id takes the value of the căn cước, then the passport, then the first
+ * other paper that has that id, and every field is also offered as `docType.field` for layouts that name the paper
+ * (can-cuoc.holderName). At most MAX_KEYS keys.
+ */
+export const valuesFor = (ids, storage = globalThis.sessionStorage) => Object.fromEntries(Object.entries(allValues(ids, storage)).slice(0, MAX_KEYS))
 
 /** What the declaration form would be prefilled with now; empty when no confirmed paper holds a value, so the form is blank. */
 export const formValues = (storage = globalThis.sessionStorage) => valuesFor(fieldIds(storage), storage)
@@ -133,11 +142,14 @@ export const formValues = (storage = globalThis.sessionStorage) => valuesFor(fie
  */
 export const fillsForm = (formFields, storage = globalThis.sessionStorage) => Object.keys(formBody(formFields, storage)).length > 0
 
-/** The values POST /public/forms/:code/prefill needs: only those of the form's own fields, so no other read value leaves the tab. */
+/**
+ * The values POST /public/forms/:code/prefill needs: only those of the form's own fields, so no other read value leaves the tab.
+ * The form's fields are picked before the MAX_KEYS cap, so papers with many fields cannot push one of them out.
+ */
 export function formBody(formFields, storage = globalThis.sessionStorage) {
-  const values = formValues(storage)
+  const values = allValues(fieldIds(storage), storage)
   const fields = Array.isArray(formFields) ? formFields : []
-  return Object.fromEntries(fields.filter((f) => values[f]).map((f) => [f, values[f]]))
+  return Object.fromEntries(fields.filter((f) => values[f]).map((f) => [f, values[f]]).slice(0, MAX_KEYS))
 }
 
 function loadConversations(storage) {
