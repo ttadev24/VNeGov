@@ -130,6 +130,14 @@ test('anthropic reading returns not-paper with its message', async () => {
   assert.ok(!('fields' in body))
 })
 
+test('anthropic reading of a paper type outside the catalogue gets the unknown message', async () => {
+  for (const args of [{ kind: 'paper', docType: 'hoa-don', fields: [] }, { kind: 'paper', fields: [] }]) {
+    const { app } = await build({ provider: 'anthropic', fetch: ocrPages(page([])), visionChat: visionSays(args) })
+    const body = (await post(app, Buffer.from('png'))).json()
+    assert.deepEqual({ kind: body.kind, message: body.message, provider: body.provider }, { kind: 'not-paper', message: UNKNOWN, provider: 'anthropic' }, JSON.stringify(args))
+  }
+})
+
 test('anthropic reading returns unreadable with its message', async () => {
   const { app } = await build({ provider: 'anthropic', fetch: ocrPages(page([])), visionChat: visionSays({ kind: 'unreadable' }) })
   const body = (await post(app, Buffer.from('png'))).json()

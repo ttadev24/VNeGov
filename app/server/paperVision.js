@@ -79,7 +79,8 @@ export function checkReading(result, { lines, docTypes }) {
   const summary = typeof result.summary === 'string' && result.summary.trim() ? { summary: redact(result.summary.trim()) } : {}
   if (result.kind !== 'paper') return { kind: result.kind, ...summary }
   const type = docTypes.find((t) => t.code === result.docType)
-  if (!type) return { kind: 'not-paper' }
+  // A paper the catalogue has no type for: the citizen is told it was not recognised, not that it is no paper.
+  if (!type) return { kind: 'not-paper', unknown: true }
 
   const labels = new Map(type.fields.map((f) => [f.id, f.label]))
   const byId = new Map(lines.map((l) => [l.id, l]))

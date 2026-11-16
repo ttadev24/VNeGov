@@ -103,8 +103,8 @@ test('checkReading cuts a long value to 200 characters and leaves it unchecked',
   assert.equal('box' in field, false)
 })
 
-test('checkReading turns an unknown docType into not-paper', () => {
-  assert.deepEqual(checkReading({ kind: 'paper', docType: 'hoa-don', summary: 'Hoá đơn.', fields: [] }, { lines, docTypes }), { kind: 'not-paper' })
+test('checkReading turns an unknown docType into a not-paper of unknown type', () => {
+  assert.deepEqual(checkReading({ kind: 'paper', docType: 'hoa-don', summary: 'Hoá đơn.', fields: [] }, { lines, docTypes }), { kind: 'not-paper', unknown: true })
 })
 
 test('checkReading hides an id number in the summary', () => {
