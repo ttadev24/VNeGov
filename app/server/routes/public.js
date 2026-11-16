@@ -183,21 +183,22 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
   }
 
   // The papers as the model reads them: the catalogue's name and field labels in place of the codes. A field the catalogue does not
-  // list, or with nothing in it, is left out. A declaration whose procedure is no longer published counts as an unknown type.
+  // list, or with nothing in it, is left out. A declaration whose procedure is no longer published is left out too: the tab kept it
+  // from before, and the question is still answered with the other papers.
   async function namedPapers(svc, sent) {
     const forms = [...new Set(sent.map((p) => p.docType).filter((c) => c.startsWith(FORM_PREFIX)).map((c) => c.slice(FORM_PREFIX.length)))]
     const services = (await Promise.all(forms.map((code) => serviceFor(svc, code)))).filter(Boolean)
     const catalogue = paperCatalog(docTypes, services, formCodes)
-    return sent.map((p) => {
+    return sent.flatMap((p) => {
       const type = catalogue.find((t) => t.code === p.docType)
-      if (!type) throw new HttpError(400, 'Giấy tờ đã đọc không hợp lệ')
+      if (!type) return []
       const fields = p.fields.flatMap(({ id, value }) => {
         const label = type.fields.find((f) => f.id === id)?.label
         // Whitespace collapsed, so a value cannot pass for a line of its own in the user message.
         const text = value.replace(/\s+/g, ' ').trim()
         return label && text ? [{ label, value: text }] : []
       })
-      return { name: type.name, fields }
+      return [{ name: type.name, fields }]
     })
   }
 

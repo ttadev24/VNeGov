@@ -37,6 +37,7 @@ const FIELD_ID = /^[\w.-]{1,64}$/
 export const NOT_PAPER = 'Ảnh này không phải giấy tờ, nên tôi không đọc thông tin gì trên ảnh.'
 export const UNREADABLE = 'Tôi chưa đọc được chữ trên giấy này. Bạn chụp lại thẳng, đủ sáng, không loá rồi gửi lại nhé.'
 export const UNKNOWN = 'Tôi chưa nhận ra đây là giấy tờ nào. Bạn chụp lại rõ hơn hoặc chọn tệp khác nhé.'
+const CHECKS_DOWN = 'Chưa kiểm được giấy tờ lúc này, bạn hãy thử lại sau'
 // The sentence readPaper throws when the text model picks no type from the catalogue.
 const UNRECOGNIZED = 'Chưa nhận ra loại giấy tờ này'
 
@@ -66,13 +67,23 @@ const hasText = (pages) => pages.some((p) => p.lines.length)
  */
 export default async function paperRoutes(app, { gw, bffToken, chat = agentChat, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, areaIndex, fetch }) {
   // The forms depend on the published procedures, so they are read per request and only when a reader or the reply needs them.
-  // Unreadable, the papers are read and checked without forms and no procedure is offered.
+  // Unreadable, a photo is still read, only without the forms.
+  const readServices = async () => (await catalog.publishedServices(await bffToken())).map((r) => r.jsonld)
   async function publishedServices() {
     try {
-      return (await catalog.publishedServices(await bffToken())).map((r) => r.jsonld)
+      return await readServices()
     } catch (err) {
       app.log.warn({ err, detail: err.detail }, 'published procedures unreadable; papers are handled without their forms')
       return []
+    }
+  }
+  // The reply cannot go without them: the forms' required cells and the procedures to offer both come from there.
+  async function replyServices() {
+    try {
+      return await readServices()
+    } catch (err) {
+      app.log.warn({ err, detail: err.detail }, 'published procedures unreadable; the paper reply is refused')
+      throw new HttpError(503, CHECKS_DOWN)
     }
   }
   const visionCatalog = async () => paperCatalog(docTypes, await publishedServices(), formCodes)
@@ -95,7 +106,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     if (!Array.isArray(readings) || !readings.length || readings.length > MAX_READINGS) throw new HttpError(400, `Cần từ 1 đến ${MAX_READINGS} giấy đã đọc`)
     if (!readings.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !REPLY_SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
-    const services = await publishedServices()
+    const services = await replyServices()
     const papers = paperCatalog(docTypes, services, formCodes)
     if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
     const clean = readings.map(({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) }))

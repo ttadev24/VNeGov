@@ -282,6 +282,14 @@ test('reply refuses an unknown docType with 400', async () => {
   assert.match(res.json().message, /Loại giấy/)
 })
 
+test('reply answers 503 in Vietnamese when the published procedures cannot be read', async () => {
+  const catalog = { publishedServices: async () => { throw Object.assign(new Error('gateway down'), { status: 502 }) } }
+  const { app } = await build({ catalog, assistant: replySays({ text: 'Đây là căn cước của bạn.' }) })
+  const res = await postReply(app, { readings: [cardReading()] })
+  assert.equal(res.statusCode, 503)
+  assert.match(res.json().message, /^Chưa kiểm được giấy tờ lúc này/)
+})
+
 test('reply refuses 11 readings with 400', async () => {
   const { app } = await build()
   const res = await postReply(app, { readings: Array.from({ length: 11 }, (_, i) => cardReading(`anh-${i + 1}`)) })

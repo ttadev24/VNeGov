@@ -196,7 +196,7 @@ test('ask passes the papers read in the chat to the model as user content, with 
   assert.ok(!seen[0].find((m) => m.role === 'system').content.includes('TRẦN THỊ BÍCH PHƯỢNG'))
 })
 
-test('ask names a declaration form from its published procedure, and refuses one whose procedure is not published', async (t) => {
+test('ask names a declaration form from its published procedure, and leaves out one whose procedure is not published', async (t) => {
   const form = { identifier: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân', 'x:fields': [{ id: 'fullName', label: 'Họ và tên người khai', type: 'text', required: true }] }
   const paper = { docType: 'to-khai-1.004873', fields: [{ id: 'fullName', value: 'LÊ VĂN\nAN' }, { id: 'ghost', value: 'bị bỏ' }, { id: 'fullName', value: '  ' }] }
   const seen = []
@@ -205,8 +205,13 @@ test('ask names a declaration form from its published procedure, and refuses one
   const user = seen[0].find((m) => m.role === 'user').content
   assert.match(user, /- Tờ khai cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN$/)
   assert.ok(!user.includes('bị bỏ'))
-  const unpublished = await start(t, { ruleBody: null })
-  assert.equal((await unpublished.ask({ question: 'cần gì?', papers: [paper] })).statusCode, 400)
+  // A form kept in the tab while its procedure was withdrawn: the question is still answered, with the other papers.
+  const later = []
+  const unpublished = await start(t, { ruleBody: null, chat: async (messages) => { later.push(messages); return answerCall } })
+  assert.equal((await unpublished.ask({ question: 'cần gì?', papers: [paper, CCCD] })).statusCode, 200)
+  const asked = later[0].find((m) => m.role === 'user').content
+  assert.ok(!asked.includes('Tờ khai') && !asked.includes('LÊ VĂN AN'), 'the unpublished form is left out')
+  assert.match(asked, /Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
 })
 
 test('ask refuses a paper of unknown type', async (t) => {
