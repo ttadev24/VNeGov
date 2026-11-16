@@ -60,6 +60,7 @@ Thước đo thành công: giám khảo thấy được một vòng khép kín n
 - Nhân vật 3D.
 - Lưu ảnh giấy tờ của người dân dưới bất kỳ hình thức nào.
 - Gửi SMS hoặc email báo có câu trả lời (người hỏi tự mở bằng mã).
+  *Sửa đổi 2026-11-16:* dòng này vẫn đúng cho việc báo có câu trả lời của Hỏi cán bộ. Riêng phiếu chuẩn bị thì được gửi vào email khi chính người dân yêu cầu, theo [spec phiếu việc cần làm](2026-11-16-phieu-viec-can-lam-design.md) mục 6.6; địa chỉ không được lưu ở VNeGov.
 
 **Phản mục tiêu** (làm xong mà dính một điều dưới đây là hỏng)
 
@@ -169,6 +170,7 @@ Trình tự xử lý một câu hỏi giữ năm bước hiện có (tìm địa
 - **Tờ khai điền sẵn:** trình duyệt gửi giá trị đã xác nhận lên một route sinh PDF tờ khai từ mẫu (dùng `pdf-lib` đã có), trả tệp về ngay, không lưu. Thủ tục 1.004873 dùng bố cục đúng mẫu tờ khai chính thức của nó; thủ tục chưa có mẫu thì sinh tờ khai chung từ `x:fields`, tiêu đề ghi rõ "Bản nháp, chép sang mẫu chính thức khi nộp".
 - **Mã phiếu và QR:** phiếu được lưu ở máy chủ để mở lại bằng mã (dạng `PCB-XXXX-XX`, sinh ngẫu nhiên, khó đoán). Bản lưu chỉ chứa thủ tục, phường, sự kiện hoàn cảnh, trạng thái từng dòng và nhãn nguồn ("ảnh 1"), **không** chứa họ tên, số giấy tờ hay giá trị đọc từ ảnh. Phiếu tự xoá sau một thời hạn đặt bằng biến môi trường (mặc định 30 ngày).
 - Phiếu ghi rõ "chỉ để chuẩn bị, không thay hồ sơ nộp". Nút chính là "Nộp trên Cổng Dịch vụ công".
+  *Sửa đổi 2026-11-16:* phiếu có một mã và được cập nhật tại chỗ thay vì lập lại mã mỗi lần giấy đổi; người dân tự đánh dấu "Tôi có sẵn" cho giấy chưa chụp; phiếu nêu một "Việc tiếp theo" với nút chính của bước đó (nút "Nộp trên Cổng Dịch vụ công" là nút chính chỉ khi đã đủ giấy); cảnh báo từ các giấy đã xác nhận (không lưu giá trị) hiện trên phiếu. Chi tiết trong [spec phiếu việc cần làm](2026-11-16-phieu-viec-can-lam-design.md) mục 6.1 đến 6.5.
 
 ### 6.4 Hỏi cán bộ và theo dõi bằng mã
 
