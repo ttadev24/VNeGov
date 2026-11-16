@@ -42,6 +42,7 @@ import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { checklistTtlDays, purgeChecklists } from './checklists.js'
 import { oneAtATime, purgeQuestionMessages, sweepQuestions, sweepSeconds } from './questionSweep.js'
+import { migrateOpenQuestions } from './questionMigrate.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -198,7 +199,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   // Not awaited: public pages work while Flowable is down, and the deployment is tried again every 30 seconds.
-  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  // Open questions move to the new definition only once it is deployed; done resolves on that success.
+  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log }).done.then(async () => {
+    const done = await migrateOpenQuestions({ gw: platform.gw, token: await platform.bffToken(), env: app.mail.env, log: app.log })
+    if (done.moved || done.skipped) app.log.info(done, 'open questions moved to the new process')
+  }).catch((err) => app.log.error({ errName: err?.name, status: err?.status }, 'moving open questions failed'))
   warmSpeech(app)
   const purge = async () => {
     try {
