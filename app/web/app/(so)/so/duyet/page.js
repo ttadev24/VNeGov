@@ -139,7 +139,7 @@ function Detail({ item, me, reveal, listRef, onChanged }) {
       <h2 id="h-detail" ref={headingRef} tabIndex={-1} className="so-question">{item.title}</h2>
       {item.question && item.question !== item.title && <p className="so-note">Câu hỏi: {item.question}</p>}
       <Body item={item} />
-      {/* What the answer rests on, read-only and folded: the leader opens it when she wants to know (DESIGN.md section C). */}
+      {/* What the answer rests on, read-only and folded: the leader opens it when they want to know (DESIGN.md section C). */}
       {item.kind === 'answer' && (item.messages.length > 0 || item.facts.length > 0) && (
         <Disclosure title="Trao đổi với người dân" count={item.messages.length}>
           <Exchange messages={item.messages} facts={item.facts} />
