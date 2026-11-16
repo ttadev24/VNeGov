@@ -19,13 +19,13 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowClockwise, FilePdf } from '@phosphor-icons/react'
+import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, earlierPapers, followUpPapers, rememberConversation } from '../../../lib/paperSession.js'
-import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, takeSource } from '../../../lib/paperTurn.js'
+import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
+import { asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -57,15 +57,16 @@ const DEFAULT_MAX_FILES = 4
 // cannot be asked, the line makes no promise that the photo stays on this server.
 const CLOUD_NOTE = 'Ảnh được gửi tới dịch vụ AI để đọc và không được lưu lại.'
 const LOCAL_NOTE = 'Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.'
-const ASK_TOO_BIG = 'Câu hỏi kèm các giấy bạn đã xác nhận quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
+const ASK_TOO_BIG = 'Câu hỏi kèm các giấy đã đọc trên trang này quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
 
 export default function AskPage() {
   const large = useLargeText()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
   // { id, role: 'user', text, choice?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
-  // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError? }
+  // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError?, followUp?: { question, bubble } }
   const [messages, setMessages] = useState(readChat)
+  const [restored] = useState(() => restoredCounters(messages)) // a reload brings back turns of photos: new keys and photos go past theirs
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [micNote, setMicNote] = useState('')
@@ -86,8 +87,8 @@ export default function AskPage() {
   const fileInput = useRef(null)
   const cameraInput = useRef(null)
   const urls = useRef(new Set()) // the object URLs of the photos, freed when the person leaves
-  const fileKey = useRef(0)
-  const lastSource = useRef(0)
+  const fileKey = useRef(restored.key)
+  const lastSource = useRef(restored.source)
   const pageService = useRef(null) // the procedure named by ?thu-tuc=
   const services = useRef(null)
   const edits = useRef(new Map()) // key -> values of each paper card as corrected so far, read when a turn's reply is asked for
@@ -142,8 +143,8 @@ export default function AskPage() {
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
-    // Only the papers the citizen confirmed ride along (spec 6.4, 6.6); they go in the request only, never into the saved chat.
-    const papers = askPapers(followUpPapers())
+    // Every paper read on the page rides along as corrected, confirmed or not, and the confirmed ones from before (spec 6.4, 6.6).
+    const papers = pagePapers(messages, earlierPapers())
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     try {
@@ -264,7 +265,9 @@ export default function AskPage() {
     scrollTo.current = userId
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
-      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items }])
+      // Words that ask something are asked as a question once the papers are read (followUp). Chữ lớn keeps one task per screen:
+      // there the paper cards stay on screen to be confirmed.
+      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(!large && asksSomething(message) && { followUp: { question: message, bubble: userId } }) }])
     setInput('')
     setAttached([])
     setRefused([])
@@ -339,7 +342,8 @@ export default function AskPage() {
     patchItem(m.id, item.key, { values })
   }
 
-  // Only a confirmed paper is kept for the sheet, the declaration form and the follow-up questions (sessionStorage, this tab only).
+  // Only a confirmed paper is kept for the sheet and the declaration form (sessionStorage, this tab only); a follow-up question
+  // carries every paper of the page, confirmed or not.
   function confirmItem(m, item) {
     addPaper(confirmedPaper(item))
     patchItem(m.id, item.key, { confirmed: true })
@@ -361,20 +365,34 @@ export default function AskPage() {
     return ask(text)
   }
 
-  function ask(text, byVoice = heard.current) {
+  // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
+  // stays out of the history so the question is not sent twice.
+  function ask(text, byVoice = heard.current, shown) {
     const question = text.trim()
     if (!question || busy) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
     getPlayer().stop()
     heard.current = false
     // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
-    // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions.
+    // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions. A paper
+    // reply that chose a procedure after the last answer gives the hint instead.
     const prev = messages.findLast((m) => m.role === 'bot' && m.result)
-    const history = askHistory(messages.filter((m) => !(m.files && !m.text))) // a turn of photos alone has no words to recall
-    setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
-    setInput('')
-    return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode }, byVoice)
+    const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
+    const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
+    const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
+    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
+    if (shown === undefined) setInput('')
+    return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint }, byVoice)
   }
+
+  // The words sent with photos that ask something are asked once the turn is done, so the answer follows the paper reply. Read
+  // here, after the render, so the question carries the papers this turn read.
+  useEffect(() => {
+    const m = busy ? null : messages.find((x) => x.followUp)
+    if (!m) return
+    patchTurn(m.id, { followUp: undefined })
+    if (m.items.some((i) => i.state === 'paper')) ask(m.followUp.question, false, m.followUp.bubble)
+  }, [messages, busy])
 
   // The person answered the assistant's question back, with a button or typed words: the answer is shown as their reply, and the
   // same question goes again with it (followUp). An answer is not a question, so it stays out of the history sent to the server.
@@ -434,6 +452,8 @@ export default function AskPage() {
     )
   }
 
+  const photosRunning = (m) => m?.kind === 'papers' && (m.replying || m.items.some((i) => i.state === 'reading'))
+
   // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
 
@@ -469,7 +489,8 @@ export default function AskPage() {
     <div key={m.id} id={`m-${m.id}`} className="msg me msg-photos">
       {m.files.length > 0 && (
         <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
-          {m.files.map((f) => <li key={f.key}>{f.url ? <img src={f.url} alt={f.name} /> : <span className="msg-thumb-file"><FilePdf aria-hidden="true" />{f.name}</span>}</li>)}
+          {/* After a reload the photo is gone (its object URL died with the page): the file's name stands in its place. */}
+          {m.files.map((f) => <li key={f.key}>{f.url ? <img src={f.url} alt={f.name} /> : <span className="msg-thumb-file">{/\.pdf$/i.test(f.name) ? <FilePdf aria-hidden="true" /> : <FileImage aria-hidden="true" />}{f.name}</span>}</li>)}
         </ul>
       )}
       {m.text && <p>{m.text}</p>}
@@ -511,8 +532,8 @@ export default function AskPage() {
         {messages.map((m) => (m.role === 'user'
           ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
           : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-        {/* A turn of photos shows its own progress on each card. */}
-        {busy && messages.at(-1)?.kind !== 'papers' && (
+        {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+        {busy && !photosRunning(messages.at(-1)) && (
           <div className="msg ai" role="status">
             <div className="skeleton" style={{ '--sk-w': '70%' }} />
             <div className="skeleton" style={{ '--sk-w': '45%' }} />

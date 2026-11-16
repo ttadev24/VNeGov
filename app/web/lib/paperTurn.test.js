@@ -19,7 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, storedType, takeSource } from './paperTurn.js'
+import { askPapers, asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
+import { readChat, saveChat } from './intent.js'
 
 const MB = 1024 * 1024
 const file = (name, type, size = 1000) => ({ name, type, size })
@@ -171,13 +172,89 @@ test('askPapers is empty without papers and keeps within 10 papers of 20 fields 
   assert.equal(papers[0].fields[0].value.length, 200)
 })
 
-test('chatToSave leaves out every message of a turn of photos, so no value read and no photo address is saved', () => {
+// A tab's sessionStorage, for the round trip through readChat and saveChat.
+function tabStorage() {
+  const data = new Map()
+  globalThis.sessionStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) }
+  return data
+}
+
+const photoTurn = () => [
+  { id: 2, role: 'user', text: 'giấy này để làm gì', files: [{ key: 0, name: 'cc.png', url: 'blob:x' }, { key: 1, name: 'bang.pdf', url: null }, { key: 2, name: 'mo.png', url: 'blob:y' }] },
+  { id: 3, role: 'bot', kind: 'papers', message: 'giấy này để làm gì', serviceCode: '1.004873', followUp: { question: 'giấy này để làm gì', bubble: 2 }, items: [
+    { key: 0, source: 'anh-1', name: 'cc.png', url: 'blob:x', file: { name: 'cc.png' }, state: 'paper', confirmed: true,
+      reading: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước', provider: 'local', summary: 'x', pages: [{ preview: 'data:image/png;base64,AAAA' }],
+        fields: [{ id: 'holderName', label: 'Họ và tên', value: 'TRẦN B', checked: true, box: [1, 2, 3, 4], page: 0 }, { id: 'id_number', label: 'Số định danh', value: '079123456789', checked: true, box: [5, 6, 7, 8] }] },
+      values: { holderName: 'TRẦN BÌNH', id_number: '079123456789' } },
+    { key: 1, source: 'anh-2', name: 'bang.pdf', file: { name: 'bang.pdf' }, state: 'none', reading: { kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.', pages: [{ preview: 'data:image/png;base64,BBBB' }] } },
+    { key: 2, source: 'anh-3', name: 'mo.png', url: 'blob:y', file: { name: 'mo.png' }, state: 'error', error: 'Chưa đọc được ảnh này.', retry: true },
+    { key: 3, source: 'anh-4', name: 'dang.png', url: 'blob:z', file: { name: 'dang.png' }, state: 'reading' },
+  ], reply: { text: 'Tôi đã đọc 1 giấy.', serviceCode: '1.004873', blocks: [{ type: 'actions', items: [{ kind: 'upload' }] }], suggestions: ['Căn cước này còn hạn không?'] } },
+]
+
+test('chatToSave keeps a turn of photos without the photos: names, corrected fields, the reply, never a file, an address or an image', () => {
   const question = { id: 0, role: 'user', text: 'khai sinh' }
   const answer = { id: 1, role: 'bot', result: { kind: 'answer', text: 'Cần tờ khai.' } }
-  const photos = { id: 2, role: 'user', text: 'kiểm giúp tôi', files: [{ key: 0, name: 'cc.png', url: 'blob:x' }] }
-  const turn = { id: 3, role: 'bot', kind: 'papers', items: [{ key: 0, state: 'paper', reading: { fields: [{ id: 'idNumber', value: '079123456789' }] } }] }
-  assert.deepEqual(chatToSave([question, answer, photos, turn]), [question, answer])
-  assert.doesNotMatch(JSON.stringify(chatToSave([question, answer, photos, turn])), /079123456789|blob:/)
+  const [bubble, turn] = chatToSave([question, answer, ...photoTurn()]).slice(2)
+  assert.deepEqual(bubble, { id: 2, role: 'user', text: 'giấy này để làm gì', files: [{ key: 0, name: 'cc.png' }, { key: 1, name: 'bang.pdf' }, { key: 2, name: 'mo.png' }] })
+  assert.equal(turn.followUp, undefined, 'a question still to ask is not asked again after a reload')
+  assert.deepEqual(turn.items[0], { key: 0, source: 'anh-1', name: 'cc.png', state: 'paper', confirmed: true,
+    reading: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'TRẦN BÌNH', checked: false }, { id: 'id_number', label: 'Số định danh', value: '079123456789', checked: true }] },
+    values: { holderName: 'TRẦN BÌNH', id_number: '079123456789' } })
+  assert.deepEqual(turn.items[1], { key: 1, source: 'anh-2', name: 'bang.pdf', state: 'none', reading: { kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.' } })
+  assert.deepEqual(turn.items[2], { key: 2, source: 'anh-3', name: 'mo.png', state: 'error', error: 'Chưa đọc được ảnh này.', retry: false })
+  assert.equal(turn.items[3].state, 'error', 'a card still reading is cut off by the reload')
+  assert.equal(turn.items[3].retry, false, 'its file is gone, so it cannot be read again')
+  assert.deepEqual(turn.reply, photoTurn()[1].reply)
+  assert.doesNotMatch(JSON.stringify(chatToSave(photoTurn())), /blob:|data:image|"box"|"file"|"url"|"pages"|provider|summary/)
+})
+
+test('chatToSave keeps a turn whose reply was still coming as one that can ask for it again', () => {
+  const [, turn] = photoTurn()
+  const [saved] = chatToSave([{ ...turn, reply: undefined, replying: true }])
+  assert.equal(saved.replying, undefined)
+  assert.match(saved.replyError, /tải lại/)
+})
+
+test('a turn of photos comes back from the tab\'s sessionStorage as the page left it, minus what cannot be kept', () => {
+  tabStorage()
+  saveChat(chatToSave(photoTurn()))
+  const back = readChat()
+  assert.equal(back.length, 2)
+  assert.deepEqual(back, chatToSave(photoTurn()))
+  assert.deepEqual(corrected(back[1].items[0]).fields.map((f) => f.value), ['TRẦN BÌNH', '079123456789'])
+})
+
+test('readChat drops a saved turn of photos that is not the shape the page draws', () => {
+  tabStorage()
+  const [bubble, turn] = chatToSave(photoTurn())
+  saveChat([bubble, { ...turn, items: 'x' }, { ...turn, id: 4, items: [{ key: 0, state: 'paper', reading: {} }] }, { id: 5, role: 'user', text: 'a', files: 'x' }])
+  assert.deepEqual(readChat(), [bubble])
+})
+
+test('restoredCounters starts the next file key and photo number past those of the restored chat', () => {
+  assert.deepEqual(restoredCounters(chatToSave(photoTurn())), { key: 4, source: 4 })
+  assert.deepEqual(restoredCounters([]), { key: 0, source: 0 })
+})
+
+test('pagePapers carries every paper read on the page as corrected, then the confirmed ones not on it, the newest ten', () => {
+  const turn = photoTurn()[1]
+  const earlier = [{ source: 'anh-1', docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'CŨ' }] }, { source: 'anh-9', docType: 'van-bang', fields: [{ id: 'holderName', value: 'PHAN GIA BẢO' }] }]
+  const papers = pagePapers([turn], earlier)
+  assert.deepEqual(papers, [
+    { docType: 'van-bang', fields: [{ id: 'holderName', value: 'PHAN GIA BẢO' }] },
+    { docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'TRẦN BÌNH' }, { id: 'id_number', value: '079123456789' }] },
+  ], 'the page\'s copy of anh-1 wins, a paper not on the page comes first')
+  const many = Array.from({ length: 12 }, (_, i) => ({ key: i, source: `anh-${i + 1}`, state: 'paper', values: {}, reading: { kind: 'paper', docType: 'can-cuoc', fields: [{ id: 'holderName', value: `N${i + 1}` }] } }))
+  const kept = pagePapers([{ id: 1, role: 'bot', kind: 'papers', items: many }], [])
+  assert.equal(kept.length, 10)
+  assert.equal(kept[0].fields[0].value, 'N3', 'the oldest two are left out')
+  assert.deepEqual(pagePapers([], []), [])
+})
+
+test('asksSomething tells a question from a plain message', () => {
+  for (const q of ['giấy tờ của tôi còn hiệu lực không', 'giấy tờ của tôi còn hiệu lực không á', 'giấy này để làm gì', 'giấy này dùng để làm gì?', 'còn hạn không?', 'nộp ở đâu', 'bao giờ hết hạn', 'đây có phải giấy khai sinh', 'làm sao để sửa', 'cái này dùng được không', 'đã đủ chưa']) assert.ok(asksSomething(q), q)
+  for (const q of ['đây là giấy khai sinh của con tôi', 'tôi gửi bản sao căn cước', 'tôi không có bản chính nên gửi bản này', '', '   ']) assert.ok(!asksSomething(q), q)
 })
 
 test('storedType files a declaration form under the procedure row\'s name, other papers keep theirs', () => {
