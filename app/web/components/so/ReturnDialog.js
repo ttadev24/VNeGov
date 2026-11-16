@@ -22,6 +22,7 @@ import { useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { ArrowUUpLeft } from '@phosphor-icons/react'
 import { REASON_MAX, reasonProblem } from '../../lib/approvals.js'
+import ErrorBlock from '../ui/ErrorBlock.js'
 
 /**
  * Trả về kèm lý do: the reason is required (5 to 500 characters) before the button works. `onSubmit(reason)` returns a promise; the
@@ -32,8 +33,7 @@ export default function ReturnDialog({ open, onOpenChange, subject, onSubmit }) 
   const [state, setState] = useState({ busy: false, error: '' })
   const problem = reasonProblem(reason)
 
-  async function send(event) {
-    event.preventDefault()
+  async function send() {
     if (problem) return
     setState({ busy: true, error: '' })
     try {
@@ -53,13 +53,13 @@ export default function ReturnDialog({ open, onOpenChange, subject, onSubmit }) 
         <Dialog.Content className="so-dialog">
           <Dialog.Title>Trả về kèm lý do</Dialog.Title>
           <Dialog.Description>Chuyên viên sẽ thấy lý do này khi mở lại: {subject}.</Dialog.Description>
-          <form onSubmit={send} className="so-dialog-form">
+          <form onSubmit={(event) => { event.preventDefault(); send() }} className="so-dialog-form">
             <div className="so-field">
               <label htmlFor="return-reason">Lý do trả về</label>
               <textarea id="return-reason" rows={4} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} aria-describedby="return-hint" required />
               <small id="return-hint">{reason.trim().length}/{REASON_MAX} ký tự. {problem}</small>
             </div>
-            {state.error && <p className="error" role="alert">Chưa trả về được: {state.error}</p>}
+            {state.error && <ErrorBlock message={`Chưa trả về được: ${state.error}`} kept="Lý do vẫn còn trong ô." onRetry={send} />}
             <div className="so-actions-row so-actions-end">
               <Dialog.Close asChild><button type="button" className="btn" disabled={state.busy}>Hủy</button></Dialog.Close>
               <button type="submit" className="btn btn-primary" disabled={Boolean(problem) || state.busy}><ArrowUUpLeft aria-hidden="true" />{state.busy ? 'Đang trả về…' : 'Trả về'}</button>

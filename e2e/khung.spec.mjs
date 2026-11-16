@@ -196,7 +196,7 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
     test.skip(test.info().project.name === 'phone', 'a computer screen; the phone project would only send one more question')
     const { code } = await sendQuestion(`Câu hỏi đo thanh nút của màn soạn (kiểm thử ${Date.now()})`)
     await page.goto('/so/hang-viec')
-    await page.getByRole('region', { name: /^Mới/ }).getByRole('button').filter({ hasText: code }).click()
+    await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: code }).getByRole('button').click()
     await page.getByRole('button', { name: 'Soạn trả lời mới' }).click()
     await expect(page.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
     const submit = page.getByRole('button', { name: 'Trình Lãnh đạo Sở' })
