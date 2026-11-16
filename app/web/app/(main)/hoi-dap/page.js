@@ -25,7 +25,7 @@ import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
-import { asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
+import { asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -69,6 +69,8 @@ export default function AskPage() {
   const [restored] = useState(() => restoredCounters(messages)) // a reload brings back turns of photos: new keys and photos go past theirs
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  // Set at once, while `busy` only changes with the next render: a tap in between must not send a second question.
+  const inFlight = useRef(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
   const [readMode, setReadMode] = useState('voice')
@@ -140,11 +142,13 @@ export default function AskPage() {
 
   // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, prevServiceCode, facts and clarifyRounds.
   async function send(req, askedByVoice = false) {
+    inFlight.current = true
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
-    // Every paper read on the page rides along as corrected, confirmed or not, and the confirmed ones from before (spec 6.4, 6.6).
-    const papers = pagePapers(messages, earlierPapers())
+    // Every paper read on the page rides along as corrected, confirmed or not, and the confirmed ones from before (spec 6.4, 6.6),
+    // the newest that keep the body within the limit of /public/ask.
+    const papers = fitPapers(body, pagePapers(messages, earlierPapers()))
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     try {
@@ -152,6 +156,7 @@ export default function AskPage() {
     } catch (e) {
       bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
     }
+    inFlight.current = false
     setBusy(false)
     // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
     if (bot.result?.serviceCode) rememberConversation({ serviceCode: bot.result.serviceCode, wardCode: bot.result.ward?.code ?? bot.wardCode, facts: bot.facts })
@@ -250,7 +255,8 @@ export default function AskPage() {
   // A turn of photos: each file is read in turn while its card shows how it goes, then the server checks what was read and
   // replies. The values read stay in this page; the reply gets types and fields only, never a photo.
   async function sendPapers(entries, text, out = []) {
-    if (busy || (!entries.length && !out.length)) return
+    if (busy || inFlight.current || (!entries.length && !out.length)) return
+    inFlight.current = true
     getPlayer().unlock()
     getPlayer().stop()
     heard.current = false // the words sent with the photos are spent, like a question's
@@ -265,9 +271,9 @@ export default function AskPage() {
     scrollTo.current = userId
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
-      // Words that ask something are asked as a question once the papers are read (followUp). Chữ lớn keeps one task per screen:
-      // there the paper cards stay on screen to be confirmed.
-      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(!large && asksSomething(message) && { followUp: { question: message, bubble: userId } }) }])
+      // Words that ask something are asked as a question once the papers are read (followUp): at once in the normal mode, and in
+      // Chữ lớn, which keeps one task per screen, when the person leaves the screen of the papers with "Hỏi tiếp".
+      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(asksSomething(message) && { followUp: { question: message, bubble: userId } }) }])
     setInput('')
     setAttached([])
     setRefused([])
@@ -280,6 +286,7 @@ export default function AskPage() {
         ? { ...m, replying: false, replyError: replyFailure(e), items: m.items.map((i) => (i.state === 'reading' ? { ...i, state: 'error', ...readFailure(e) } : i)) }
         : m)))
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
@@ -366,10 +373,10 @@ export default function AskPage() {
   }
 
   // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
-  // stays out of the history so the question is not sent twice.
-  function ask(text, byVoice = heard.current, shown) {
+  // stays out of the history so the question is not sent twice. `withPhotos` tells the server the question is about those photos.
+  function ask(text, byVoice = heard.current, shown, withPhotos) {
     const question = text.trim()
-    if (!question || busy) return
+    if (!question || busy || inFlight.current) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
     getPlayer().stop()
     heard.current = false
@@ -382,22 +389,29 @@ export default function AskPage() {
     const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
     if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
     if (shown === undefined) setInput('')
-    return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint }, byVoice)
+    return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
   }
 
-  // The words sent with photos that ask something are asked once the turn is done, so the answer follows the paper reply. Read
-  // here, after the render, so the question carries the papers this turn read.
-  useEffect(() => {
-    const m = busy ? null : messages.find((x) => x.followUp)
-    if (!m) return
+  // The words sent with the photos of turn `m`, asked once. Without a paper read in the turn there is nothing they can be about, so
+  // they are dropped. Returns whether the question went.
+  function askFollowUp(m) {
     patchTurn(m.id, { followUp: undefined })
-    if (m.items.some((i) => i.state === 'paper')) ask(m.followUp.question, false, m.followUp.bubble)
-  }, [messages, busy])
+    if (!pagePapers([m], []).length) return false
+    ask(m.followUp.question, false, m.followUp.bubble, true)
+    return true
+  }
+
+  // In the normal mode the words sent with photos that ask something are asked once the turn is done, so the answer follows the
+  // paper reply. Read here, after the render, so the question carries the papers this turn read.
+  useEffect(() => {
+    const m = busy || inFlight.current || large ? null : messages.find((x) => x.followUp && !x.replying)
+    if (m) askFollowUp(m)
+  }, [messages, busy, large])
 
   // The person answered the assistant's question back, with a button or typed words: the answer is shown as their reply, and the
   // same question goes again with it (followUp). An answer is not a question, so it stays out of the history sent to the server.
   function respond(m, text, pick) {
-    if (busy) return
+    if (busy || inFlight.current) return
     getPlayer().unlock()
     getPlayer().stop()
     setMessages((list) => [...list, { id: nextId.current++, role: 'user', text, choice: true }])
@@ -459,7 +473,7 @@ export default function AskPage() {
 
   function reply(m) {
     if (m.kind === 'papers') return paperTurn(m)
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply, withPhotos: m.withPhotos }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
     if (choices) {
@@ -514,7 +528,7 @@ export default function AskPage() {
       <>
         {pickers}
         <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-          ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+          ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
       </>
     )
   }
