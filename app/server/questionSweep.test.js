@@ -187,6 +187,19 @@ test('a question whose platform call fails does not stop the others, and its err
   assert.ok(lines.map((l) => JSON.parse(l)).some((l) => l.code === 'HD-C-0000' && l.level === 'warn'))
 })
 
+test('a wait from before the clock marks, with no start, still expires when its timer has fired', async () => {
+  const { gw, state } = world({ questions: [waiting('a', { waiting_since: null })], flows: { 'pi-a': expired } })
+  const { sent, mailer } = outbox()
+  const result = await sweep(gw, { now: at(7 * DAY + 10_000), mailer })
+  assert.equal(state.questions[0].status, 'lam-ro')
+  assert.equal(state.questions[0].wait_expired, true)
+  assert.equal(state.questions[0].due_at, '2026-11-12T02:00:00.000Z', 'a wait with no start moves the due time by nothing')
+  assert.equal(result.expired, 1)
+  const reminder = world({ questions: [waiting('b', { waiting_since: null })], flows: { 'pi-b': remindDue } })
+  await sweep(reminder.gw, { now: at(3 * DAY), mailer })
+  assert.equal(sent.length, 0, 'no reminder without an end date to give')
+})
+
 test('a citizen who answers between the read and the expiry keeps the question in lam-ro without the mark', async () => {
   const reply = { id: 1, question_id: 'a', sender: 'dan', body: 'Đã ly hôn', at: at(7 * DAY).toISOString() }
   const { gw, state } = world({
@@ -221,34 +234,44 @@ test('the last mail goes out and the address is deleted', async () => {
     // Merged into a question still open: nothing yet.
     closed('e', { status: 'da-gop', merged_into: 'm3' }),
     closed('m3', { status: 'dang-soan', notify_email: null }),
+    // Merged into a question already answered (attach): the merged row stays da-gop with no answered_at of its own.
+    closed('g', { status: 'da-gop', merged_into: 'm4' }),
+    closed('m4', { status: 'da-tra-loi', answered_at: START, notify_email: null }),
     closed('f', { status: 'moi' }),
   ]
   const { gw, state } = world({ questions })
   const { sent, mailer } = outbox()
   const result = await sweep(gw, { now, mailer })
   const byTo = Object.fromEntries(sent.map((m) => [m.to, m]))
-  assert.deepEqual(Object.keys(byTo).sort(), ['a@example.test', 'b@example.test', 'c@example.test', 'd@example.test'])
+  assert.deepEqual(Object.keys(byTo).sort(), ['a@example.test', 'b@example.test', 'c@example.test', 'd@example.test', 'g@example.test'])
+  assert.ok(byTo['g@example.test'].subject.includes('HD-G-0000') && byTo['g@example.test'].subject.includes('đã có câu trả lời'))
   assert.ok(byTo['a@example.test'].subject.includes('đã có câu trả lời'))
   assert.ok(byTo['b@example.test'].text.includes('Lý do: Người dân không bổ sung thông tin'))
   assert.ok(byTo['c@example.test'].subject.includes('HD-C-0000'))
   assert.ok(byTo['d@example.test'].subject.includes('HD-D-0000'))
   assert.ok(byTo['d@example.test'].text.includes('Lý do: Câu hỏi không thuộc thẩm quyền của Sở'))
   const address = Object.fromEntries(state.questions.map((r) => [r.id, r.notify_email]))
-  assert.deepEqual(address, { a: null, b: null, c: null, m1: null, d: null, m2: null, e: 'e@example.test', m3: null, f: 'f@example.test' })
-  assert.equal(result.finalMails, 4)
+  assert.deepEqual(address, { a: null, b: null, c: null, m1: null, d: null, m2: null, e: 'e@example.test', m3: null, g: null, m4: null, f: 'f@example.test' })
+  assert.equal(result.finalMails, 5)
   assert.equal((await sweep(gw, { now: at(2 * HOUR), mailer })).finalMails, 0)
-  assert.equal(sent.length, 4)
+  assert.equal(sent.length, 5)
 })
 
 test('an address whose last mail keeps failing is deleted 24 hours after closing', async () => {
-  const questions = [closed('a', { status: 'da-tra-loi', answered_at: START })]
+  const questions = [
+    closed('a', { status: 'da-tra-loi', answered_at: START }),
+    // A merged question with no answered_at of its own counts from the answer of its main question.
+    closed('g', { status: 'da-gop', merged_into: 'm' }),
+    closed('m', { status: 'da-tra-loi', answered_at: START, notify_email: null }),
+  ]
   const { gw, state } = world({ questions })
-  const { sent, mailer } = outbox({ failFor: ['a@example.test'] })
+  const { sent, mailer } = outbox({ failFor: ['a@example.test', 'g@example.test'] })
+  const address = () => state.questions.map((r) => r.notify_email)
   await sweep(gw, { now: at(23 * HOUR), mailer })
-  assert.equal(state.questions[0].notify_email, 'a@example.test', 'tried again later')
-  assert.deepEqual(state.questions[0].mails, [])
+  assert.deepEqual(address(), ['a@example.test', 'g@example.test', null], 'tried again later')
+  assert.ok(state.questions.every((r) => r.mails.length === 0))
   await sweep(gw, { now: at(DAY + HOUR), mailer })
-  assert.equal(state.questions[0].notify_email, null)
+  assert.deepEqual(address(), [null, null, null])
   assert.equal(sent.length, 0)
 })
 

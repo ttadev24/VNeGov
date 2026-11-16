@@ -74,10 +74,11 @@ async function variablesOf({ gw, token, row, log }) {
 /**
  * What the clocks of ADR 0033 say for one waiting question. Both actions also check the start of the wait: the row moves to cho-dan
  * before the lam-ro step completes, so for a moment Flowable is still at lam-ro with the marks of the wait before, and a timer of
- * this wait cannot have fired before its own duration has passed.
+ * this wait cannot have fired before its own duration has passed. A wait from before the start was kept has no such moment (the
+ * start is written with the status), so it can expire; it gets no reminder, which would have no end date to give.
  */
 async function checkWait({ gw, token, row, mailer, budget, env, publicUrl, now, log }) {
-  if (!row.process_instance_id || !row.waiting_since) return null
+  if (!row.process_instance_id) return null
   const key = await activeTaskKey({ gw, token, processInstanceId: row.process_instance_id })
   if (key !== 'cho-nguoi-dan' && key !== 'lam-ro') {
     log?.warn({ code: row.code, step: key }, 'a waiting question is not waiting in its process')
@@ -86,14 +87,14 @@ async function checkWait({ gw, token, row, mailer, budget, env, publicUrl, now, 
   const vars = await variablesOf({ gw, token, row, log })
   if (!vars) return null
   const clock = clarifyClock(env)
-  const started = Date.parse(row.waiting_since)
-  const waited = now().getTime() - started
+  const started = row.waiting_since ? Date.parse(row.waiting_since) : null
+  const waited = started === null ? Infinity : now().getTime() - started
   const waitLimit = durationOr(vars.waitLimit, clock.waitLimit)
   if (key === 'lam-ro') {
     if (vars.waitExpired !== true || waited < durationMs(waitLimit)) return null
     return (await expireWait({ gw, token, row, now })) ? 'expired' : null
   }
-  if (vars.remindDue !== true || waited < durationMs(durationOr(vars.remindAfter, clock.remindAfter))) return null
+  if (started === null || vars.remindDue !== true || waited < durationMs(durationOr(vars.remindAfter, clock.remindAfter))) return null
   const expiresAt = new Date(started + durationMs(waitLimit)).toISOString()
   const sent = await sendOnce({ gw, token, row, kind: 'nhac', wait: row.wait_no ?? 0, mailer, budget, publicUrl, extra: { expiresAt }, env, log })
   return sent ? 'reminded' : null
@@ -149,7 +150,7 @@ async function purgeMessages({ gw, token, env, now }) {
   let purged = 0
   for (const ids of chunks(await closedBefore(gw, token, cutoff))) {
     const gone = await gw(token, `/data/question_messages?question_id=in.${inList(ids)}&select=id`, { method: 'DELETE', prefer: 'return=representation' })
-    purged += gone.length
+    purged += Array.isArray(gone) ? gone.length : 0
   }
   return purged
 }
