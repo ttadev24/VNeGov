@@ -32,8 +32,8 @@ const SERVICE_CODE = /^\d\.\d{6}$/
 const WARD_CODE = /^\d{5}$/
 
 // Values read from a paper live only in this tab's sessionStorage. They reach the server only in the body of a call that needs them,
-// and are stored nowhere there: the prefilled declaration form, a follow-up question (followUpPapers) and the checks of a later
-// turn of photos (earlierPapers). confirmed() hands the server the types and sources without them.
+// and are stored nowhere there: the prefilled declaration form, a follow-up question (earlierPapers, with the papers of the page:
+// paperTurn.pagePapers) and the checks of a later turn of photos (earlierPapers). confirmed() hands the server the types and sources without them.
 function load(storage) {
   try {
     const papers = JSON.parse(storage?.getItem(GIAY_KEY))
