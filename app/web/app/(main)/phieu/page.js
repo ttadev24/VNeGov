@@ -21,17 +21,19 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
+import { Warning } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { useFoldsOpenOnPrint } from '../../../lib/useFoldsOpenOnPrint.js'
 import { addPaper, fillsForm, formBody, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
+import NextStep from '../../../components/checklist/NextStep.js'
+import KeepSheet from '../../../components/checklist/KeepSheet.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeChecklist from '../../../components/large/LargeChecklist.js'
-import ActionBar from '../../../components/ui/ActionBar.js'
 
 const enc = encodeURIComponent
 
@@ -45,6 +47,7 @@ export default function ChecklistPage() {
   const [prefilling, setPrefilling] = useState(false)
   const [prefilled, setPrefilled] = useState(false) // a confirmed value lands in this sheet's form; read from this tab's sessionStorage after mount
   const created = useRef(false) // StrictMode runs effects twice; one visit makes one sheet
+  useFoldsOpenOnPrint()
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -171,24 +174,34 @@ export default function ChecklistPage() {
         </div>
       </header>
 
-      {/* Above the papers: the portal is where the sheet leads, so on a wide screen it is in the first view (on a phone the bar holds it). */}
-      <div className="check-actions">
-        {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
-        <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
-        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
-      </div>
-
       {error && <p className="check-error" role="alert">{error}</p>}
       {busy && <p className="check-status" role="status">{busy}</p>}
 
+      {view.notes.length > 0 && (
+        <section className="check-notes" aria-labelledby="check-notes-label">
+          <p className="check-label" id="check-notes-label">Lưu ý</p>
+          <ul>{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>
+        </section>
+      )}
+
+      <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+
+      {view.issues.length > 0 && (
+        <section className="check-issues" aria-labelledby="check-issues-title">
+          <h2 id="check-issues-title"><Warning aria-hidden="true" weight="fill" />Cần xem lại</h2>
+          <ul>
+            {view.issues.map((issue) => (
+              <li key={issue.text} data-seen={issue.seen ? '' : undefined}>
+                {issue.text}{issue.seen && <span className="check-issue-seen"> (đã xem lại)</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="check-grid">
         <div className="check-main">
-          <ChecklistItems items={view.items} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} />
-          {view.notes.length > 0 && (
-            <ul className="check-notes" aria-label="Lưu ý">
-              {view.notes.map((n) => <li key={n.text}>{n.text}</li>)}
-            </ul>
-          )}
+          <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
           {view.extraPapers?.length > 0 && (
             <section className="check-extra" aria-labelledby="check-extra-title">
               <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
@@ -199,9 +212,11 @@ export default function ChecklistPage() {
           {view.missingFacts.length > 0 && (
             <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
           )}
-          {!view.portalUrl && <p className="check-more">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công để nộp hồ sơ.</p>}
         </div>
-        <ChecklistAside checklist={view} code={sheet.code} />
+        <div className="check-side">
+          <ChecklistAside checklist={view} />
+          <KeepSheet code={sheet.code} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onSend={sendMail} busy={Boolean(busy)} />
+        </div>
       </div>
     </div>
   )
