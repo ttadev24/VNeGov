@@ -172,6 +172,36 @@ test('without history the user message is the question alone; an assistant turn 
   assert.ok(d.calls.chat[0].messages[1].content.includes(`Trợ lý: ${'x'.repeat(500)}\n`))
 })
 
+test('papers reach the model as user content, not system', async () => {
+  const d = deps()
+  const papers = [{ name: 'Căn cước/Căn cước công dân', fields: [{ label: 'Họ và tên', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { label: 'Ngày sinh', value: '12/03/1990' }] }]
+  await ask({ question: 'vậy tôi cần thêm giấy gì?', papers }, d)
+  const { messages } = d.calls.chat[0]
+  const user = messages.find((m) => m.role === 'user').content
+  assert.match(user, /Giấy tờ người dân đã gửi:/)
+  assert.match(user, /Căn cước/)
+  assert.match(user, /Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
+  assert.match(user, /Ngày sinh: 12\/03\/1990/)
+  assert.ok(user.startsWith('vậy tôi cần thêm giấy gì?'), 'the question stays first')
+  const system = messages.find((m) => m.role === 'system').content
+  assert.ok(!system.includes('TRẦN THỊ BÍCH PHƯỢNG') && !system.includes('12/03/1990'), 'citizen data never enters the system prompt')
+})
+
+test('papers go after the history context, inside the same user message', async () => {
+  const d = deps()
+  const history = [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Cần tờ khai.' }]
+  await ask({ question: 'còn thiếu gì?', history, papers: [{ name: 'Căn cước/Căn cước công dân', fields: [{ label: 'Họ và tên', value: 'A' }] }] }, d)
+  const { messages } = d.calls.chat[0]
+  assert.deepEqual(messages.map((m) => m.role), ['system', 'user'])
+  assert.match(messages[1].content, /Câu hỏi cần trả lời: còn thiếu gì\?\n\nGiấy tờ người dân đã gửi:\n/)
+})
+
+test('no papers leaves the user message as it was', async () => {
+  const d = deps()
+  await ask({ question: 'còn lệ phí?', papers: [] }, d)
+  assert.equal(d.calls.chat[0].messages[1].content, 'còn lệ phí?')
+})
+
 test('a short follow-up is retrieved together with the previous question, a long new topic alone', async () => {
   const history = [{ role: 'user', content: 'Tôi muốn đăng ký kết hôn' }, { role: 'assistant', content: 'Cần tờ khai.' }]
   const short = deps()
@@ -287,7 +317,7 @@ test('POST /public/ask validates input, answers no-basis and is rate limited', a
     { question: 'a', history: Array(7).fill({ role: 'user', content: 'x' }) }, { question: 'a', history: [{ role: 'system', content: 'x' }] }]) {
     assert.equal((await post(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60))
   }
-  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(4500) }) })).statusCode, 413, 'a body over 24 KB')
+  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(5800) }) })).statusCode, 413, 'a body over 32 KB')
   const r = await post({ question: 'khai sinh cần gì?' })
   const { speech, asOf, turn, ...answer } = r.json()
   assert.deepEqual(answer, noBasisFor('khai sinh cần gì?'), 'the suggestions are made from the published procedures')
