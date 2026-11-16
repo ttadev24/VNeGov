@@ -17,13 +17,11 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Manual ticks, warnings and the last update of a checklist (015), and the 'gui-phieu-email' usage kind (016).
--- Ticks and warnings are line keys and rule ids only; nothing read from a paper and no address is stored.
 ALTER TABLE api.checklists ADD COLUMN IF NOT EXISTS ticked jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(ticked) = 'array');
 ALTER TABLE api.checklists ADD COLUMN IF NOT EXISTS issues jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(issues) = 'array');
 ALTER TABLE api.checklists ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
--- 016 declares the kind list inline, so the constraint name is generated. Drop whatever CHECK covers `kind`, then add it back by a fixed name
+-- Migration 016 declares the kind list inline, so the constraint name is generated. Drop whatever CHECK covers `kind`, then add it back by a fixed name
 -- with the old list plus 'gui-phieu-email'. No row is touched, and a re-run on every start ends in the same state.
 DO $$
 DECLARE c record;
