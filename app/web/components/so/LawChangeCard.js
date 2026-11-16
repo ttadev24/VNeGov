@@ -26,16 +26,25 @@ import { citeLabel } from '../../lib/checklistView.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 
 const KIND = { service: 'Thủ tục', rule: 'Quy tắc', item: 'Mục tri thức' }
-const hrefOf = (r) => (r.kind === 'item' ? '/so/tri-thuc?status=gan-co' : `/thu-tuc?ma=${encodeURIComponent((r.code ?? '').split('/')[0])}`)
+// Above this many rows the table starts folded, so a long one does not push the charts off the screen.
+const OPEN_ROWS = 10
+// Inside the Department only: a procedure or a rule opens in the Xưởng under its procedure code; a knowledge item opens the
+// flagged list of the knowledge base, which has no link to one item.
+const FLAGGED = '/so/tri-thuc?status=gan-co'
+const hrefOf = (r) => (r.kind === 'item' ? FLAGGED : `/thiet-ke?ma=${encodeURIComponent((r.code ?? '').split('/')[0])}`)
 
-/** One law that replaces another: days left and what it touches. Every count opens the rows behind it. */
+/**
+ * One law that replaces another: days left and what it touches, then the table of the rows behind the counts. The
+ * knowledge count opens the flagged list; the Xưởng lists every procedure, so the procedure and rule counts are plain and
+ * each row of the table links to its own procedure.
+ */
 export default function LawChangeCard({ change }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(change.rows.length <= OPEN_ROWS)
   const labels = useLawLabels()
   const counts = [
-    ['thủ tục', change.services.length, '/thu-tuc'],
-    ['quy tắc', change.rules.length, '/thu-tuc'],
-    ['mục tri thức', change.items.length, '/so/tri-thuc?status=gan-co'],
+    ['thủ tục', change.services.length],
+    ['quy tắc', change.rules.length],
+    ['mục tri thức', change.items.length, FLAGGED],
   ]
   return (
     <div className="card so-law">
@@ -47,26 +56,35 @@ export default function LawChangeCard({ change }) {
       <p className="so-law-sub">Thay {citeLabel(change.fromLaw, labels)}</p>
       <dl className="so-law-counts">
         {counts.map(([name, n, href]) => (
-          <div key={name}><dd><Link href={href}>{n}</Link></dd><dt>{name}</dt></div>
+          <div key={name}><dd>{href && n > 0 ? <Link href={href}>{n}</Link> : n}</dd><dt>{name}</dt></div>
         ))}
       </dl>
       <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
       {open && (
         change.rows.length === 0 ? <p className="so-empty">Chưa có thủ tục, quy tắc hay mục tri thức nào trích luật cũ.</p> : (
-          <table className="so-law-rows">
-            <caption className="sr-only">Bảng tác động khi {citeLabel(change.toLaw, labels)} thay {citeLabel(change.fromLaw, labels)}</caption>
-            <thead><tr><th scope="col">Loại</th><th scope="col">Mã</th><th scope="col">Điều cũ</th><th scope="col">Điều mới</th></tr></thead>
-            <tbody>
-              {change.rows.map((r) => (
-                <tr key={`${r.kind}-${r.code ?? r.id}-${r.article}`}>
-                  <td>{KIND[r.kind]}</td>
-                  <td><Link href={hrefOf(r)}>{r.code ?? r.id}</Link></td>
-                  <td>Điều {r.article}</td>
-                  <td>{r.to.length ? r.to.map((a) => `Điều ${a}`).join(', ') : 'chưa có trong bảng đối chiếu'}</td>
+          <div className="queue-table-wrap so-law-table">
+            {/* Explicit roles: below 800px the cells are blocks, and Chromium drops the table semantics of a table drawn that way. */}
+            <table className="queue-table" role="table" aria-label={`Bảng tác động khi ${citeLabel(change.toLaw, labels)} thay ${citeLabel(change.fromLaw, labels)}`}>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Mã</th>
+                  <th role="columnheader" scope="col">Loại</th>
+                  <th role="columnheader" scope="col">Điều cũ</th>
+                  <th role="columnheader" scope="col">Điều mới</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody role="rowgroup">
+                {change.rows.map((r) => (
+                  <tr key={`${r.kind}-${r.code ?? r.id}-${r.article}`} role="row">
+                    <td role="cell" data-label="Mã"><Link className="queue-table-open" href={hrefOf(r)}>{r.code ?? r.id}</Link></td>
+                    <td role="cell" data-label="Loại">{KIND[r.kind]}</td>
+                    <td role="cell" data-label="Điều cũ" className="queue-table-num">Điều {r.article}</td>
+                    <td role="cell" data-label="Điều mới" className="queue-table-num">{r.to.length ? r.to.map((a) => `Điều ${a}`).join(', ') : <span className="queue-table-none">Chưa có trong bảng đối chiếu</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )
       )}
     </div>

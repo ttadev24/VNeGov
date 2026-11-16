@@ -19,11 +19,51 @@
 // ============================================================================
 'use client'
 import { useId, useState } from 'react'
-import { Check, MagnifyingGlass, Plus, Trash, Warning } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, MagnifyingGlass, Plus, Trash, Warning } from '@phosphor-icons/react'
 import { api } from '../../lib/api.js'
+import { readerHttpMessage } from '../../lib/reader.js'
 import { OPS, addCondition, addThen, conditionsOf, otherGroup, keyFromName, newOp, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from '../../lib/ruleEdit.js'
 
 const labelOf = (fact, value) => fact?.options.find((o) => o.value === value)?.label ?? value
+
+// `labels` maps an article id to { cite, title }; CiteAdder still keeps the whole line as one string, which is read as it is.
+const labelParts = (labels, id) => {
+  const a = labels.get(id)
+  return typeof a === 'string' ? { cite: a, title: '' } : a
+}
+
+/** An article as a line of text: "law, Điều N. title", or its id when the labels do not hold it. */
+export function articleLabel(labels, id) {
+  const a = labelParts(labels, id)
+  return a ? [a.cite, a.title].filter(Boolean).join('. ') : id
+}
+
+/** The citation chip of an article (DESIGN.md section 5, Citation chip), its title beside it in plain text. */
+export function ArticleCite({ labels, id }) {
+  const a = labelParts(labels, id)
+  return (
+    <>
+      <span className="rule-cite">{a?.cite ?? id}</span>
+      {a?.title && <span className="rule-cite-title"> {a.title}</span>}
+    </>
+  )
+}
+
+/** A rule as two short sentences, NẾU and THÌ, so a proposal can be read before it is used. */
+export function ruleWords(rule, facts, docs) {
+  const joint = whenMode(rule) === 'all' ? ' và ' : ' hoặc '
+  const when = conditionsOf(rule).map((c) => {
+    const fact = facts.find((f) => f.id === c.fact)
+    return `${fact?.question || c.fact}: ${c.in.map((v) => labelOf(fact, v)).join(', ')}`
+  }).join(joint)
+  const docName = (key) => docs.find((d) => d.key === key)?.name || key
+  const then = rule.then.map((op) => {
+    if (op.op === 'add-doc') return `${OPS[op.op]} ${op.doc?.name ?? ''}`.trim()
+    if (op.op === 'note') return `${OPS[op.op]}: ${op.text ?? ''}`
+    return `${OPS[op.op] ?? op.op} ${docName(op.key)}`
+  }).join('; ')
+  return { when: when || 'Luôn áp dụng', then: then || 'Chưa có việc nào' }
+}
 
 /** Finds an article of the law data in force and hands its id back; `labels` remembers how each id reads. */
 export function ArticlePicker({ idPrefix, onPick, picked, labels, remember, disabled }) {
@@ -38,7 +78,7 @@ export function ArticlePicker({ idPrefix, onPick, picked, labels, remember, disa
       setFound(list)
     } catch (e) {
       setFound(null)
-      setError(e.message)
+      setError(readerHttpMessage(e))
     }
   }
   return (
@@ -49,13 +89,18 @@ export function ArticlePicker({ idPrefix, onPick, picked, labels, remember, disa
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
         <button type="button" className="btn" disabled={disabled} onClick={search}><MagnifyingGlass aria-hidden="true" />Tìm</button>
       </div>
-      {error && <p className="rule-note" role="alert">{error}</p>}
+      {error && (
+        <div className="rule-error" role="alert">
+          <p>Chưa tìm được điều luật. {error} Điều luật đã chọn vẫn giữ nguyên.</p>
+          <button type="button" className="btn btn-sm" disabled={disabled} onClick={search}><ArrowClockwise aria-hidden="true" />Thử lại</button>
+        </div>
+      )}
       {found && found.length === 0 && <p className="rule-note" role="status">Không thấy điều luật nào khớp. Thử số Điều hoặc một từ trong tiêu đề.</p>}
       {found && found.length > 0 && (
         <ul className="rule-found" aria-label="Kết quả tìm điều luật">
           {found.map((a) => (
             <li key={a.id}>
-              <span>{labels.get(a.id) ?? a.id}</span>
+              <span>{articleLabel(labels, a.id)}</span>
               <button type="button" className="btn btn-sm" disabled={disabled || picked === a.id} onClick={() => { onPick(a.id); setFound(null) }}>{picked === a.id ? 'Đã chọn' : 'Chọn'}</button>
             </li>
           ))}
@@ -189,17 +234,18 @@ function Actions({ rule, docs, docTypes, disabled, onChange, uid }) {
  * One rule as an NẾU and THÌ block. `matches` is the server's word on the quote: true (word for word), false (not found)
  * or undefined (not checked yet). The chip says it in words; the colour only repeats it.
  */
-export default function RuleEditor({ rule, facts, docs, docTypes, disabled, onChange, onRemove, matches, labels, remember, ai }) {
+export default function RuleEditor({ rule, number, facts, docs, docTypes, disabled, onChange, onRemove, matches, labels, remember, ai }) {
   const uid = useId()
   const chip = matches === true ? { tone: 'ok', Icon: Check, text: 'Khớp nguyên văn' } : matches === false ? { tone: 'warn', Icon: Warning, text: 'Chưa khớp nguyên văn' } : { tone: 'info', Icon: null, text: 'Chưa kiểm đoạn trích' }
   const cited = rule.basis.article
   return (
-    <article className="rule-block" aria-label={`Quy tắc ${rule.id}`}>
+    // Named as the list beside it names the rule, by its place, not by its id.
+    <article className="rule-block" aria-label={`Quy tắc ${number}`}>
       <Conditions rule={rule} facts={facts} disabled={disabled} onChange={onChange} uid={uid} />
       <Actions rule={rule} docs={docs} docTypes={docTypes} disabled={disabled} onChange={onChange} uid={uid} />
       <section className="rule-basis" aria-label="Căn cứ của quy tắc">
-        <h4>Căn cứ, trích nguyên văn</h4>
-        <p className="rule-cited">{cited ? <span className="rule-cite">{labels.get(cited) ?? cited}</span> : 'Chưa chọn điều luật.'}</p>
+        <h3>Căn cứ, trích nguyên văn</h3>
+        <p className="rule-cited">{cited ? <ArticleCite labels={labels} id={cited} /> : 'Chưa chọn điều luật.'}</p>
         <ArticlePicker idPrefix={`${uid}-a`} picked={cited} labels={labels} remember={remember} disabled={disabled} onPick={(id) => onChange(setBasis(rule, { article: id }))} />
         <div className="field">
           <label htmlFor={`${uid}-quote`}>Đoạn trích nguyên văn từ điều luật (ít nhất 20 ký tự)</label>
@@ -210,7 +256,8 @@ export default function RuleEditor({ rule, facts, docs, docTypes, disabled, onCh
           {ai && <span className="chip" data-tone="info">AI đề xuất, chuyên viên sửa</span>}
         </p>
       </section>
-      {!disabled && <p><button type="button" className="btn btn-sm" onClick={onRemove}><Trash aria-hidden="true" />Xoá quy tắc này</button></p>}
+      {/* It acts at once, so it wears the danger outline. */}
+      {!disabled && <p><button type="button" className="btn btn-sm btn-danger" onClick={onRemove}><Trash aria-hidden="true" />Xoá quy tắc này</button></p>}
     </article>
   )
 }

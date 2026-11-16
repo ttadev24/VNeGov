@@ -19,8 +19,9 @@
 // ============================================================================
 'use client'
 import { useEffect, useId, useState } from 'react'
-import { Check, Info, Plus } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, Info, Plus } from '@phosphor-icons/react'
 import { api } from '../../lib/api.js'
+import { readerHttpMessage } from '../../lib/reader.js'
 
 const DELAY_MS = 350
 
@@ -46,7 +47,7 @@ export default function TrySituation({ code, ruleSet, service }) {
         setResult({ status: 'ready', ...answer })
       } catch (e) {
         if (call.signal.aborted || e.superseded) return
-        setResult({ status: 'error', message: e.message })
+        setResult({ status: 'error', message: readerHttpMessage(e) })
       }
     }, DELAY_MS)
     return () => {
@@ -62,7 +63,7 @@ export default function TrySituation({ code, ruleSet, service }) {
 
   return (
     <section className="try-panel" aria-labelledby={`${uid}-h`}>
-      <h4 id={`${uid}-h`}>Thử hoàn cảnh</h4>
+      <h3 id={`${uid}-h`}>Thử hoàn cảnh</h3>
       {asked.length === 0 && <p className="rule-note">Chưa có sự kiện nào để thử. Khai báo sự kiện ở mục Sự kiện hoàn cảnh.</p>}
       {asked.map((fact) => (
         <div key={fact.id} className="try-fact" role="group" aria-label={fact.question}>
@@ -85,8 +86,8 @@ export default function TrySituation({ code, ruleSet, service }) {
         )}
         {result.status === 'error' && (
           <div className="rule-error" role="alert">
-            <p>Chưa tính được phiếu thử: {result.message} Bộ quy tắc đang soạn vẫn còn nguyên.</p>
-            <button type="button" className="btn btn-sm" onClick={() => setAgain((n) => n + 1)}>Thử lại</button>
+            <p>Chưa tính được phiếu thử. {result.message} Bộ quy tắc đang soạn vẫn còn nguyên.</p>
+            <button type="button" className="btn btn-sm" onClick={() => setAgain((n) => n + 1)}><ArrowClockwise aria-hidden="true" />Thử lại</button>
           </div>
         )}
         {result.status === 'ready' && (

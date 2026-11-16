@@ -39,6 +39,8 @@ const BY_HAND_ARTICLE = { query: '123/2015', label: /Điều 22/ }
 const PASSED = ['Trích dẫn hợp lệ', 'Con số khớp nguồn', 'Căn cứ còn hiệu lực']
 
 const checks = (page) => page.getByRole('list', { name: 'Kết quả máy kiểm' }).getByRole('listitem')
+// The question's row of the queue table, the default view of Hàng việc.
+const queueRow = (page, code) => page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: code })
 
 /**
  * The Chuyên viên answers by hand from sources the model did not find: drops what the draft cited, writes the answer, and cites a
@@ -85,8 +87,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
 
   await test.step('the Chuyên viên finds it under Mới, classifies it as a new answer and gets the AI draft with its checks', async () => {
     await cv.goto('/so/hang-viec')
-    const lane = cv.getByRole('region', { name: /^Mới/ })
-    await lane.getByRole('button').filter({ hasText: code }).click()
+    await queueRow(cv, code).getByRole('button').click()
     const pane = cv.getByRole('region', { name: QUESTION })
     await expect(pane.getByText(code)).toBeVisible()
     await pane.getByRole('button', { name: 'Soạn trả lời mới' }).click()
@@ -95,7 +96,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     await expect(cv.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
     // The draft is asked for on opening; it ends as a draft with chips, or as a note that the specialist writes it by hand.
     const drafted = cv.getByText('Bản nháp AI', { exact: true })
-    await expect(drafted.or(cv.getByText('Hãy tự soạn câu trả lời từ nguồn'))).toBeVisible({ timeout: LLM_MS })
+    await expect(drafted.or(cv.getByText('Hãy tự soạn từ nguồn'))).toBeVisible({ timeout: LLM_MS })
     if (await drafted.isVisible()) await expect(checks(cv)).toHaveCount(3)
     // The model may answer outside its tool (seen: the call written as text); the screen then asks the specialist to write it.
     else test.info().annotations.push({ type: 'model', description: 'no AI draft; the specialist writes the answer by hand' })
@@ -113,8 +114,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     await expect(checks(cv)).toHaveText(PASSED.map((t) => new RegExp(t)))
     await cv.getByRole('button', { name: 'Trình Lãnh đạo Sở' }).click()
     await expect(cv).toHaveURL(/\/so\/hang-viec$/)
-    const card = cv.getByRole('region', { name: /^Chờ duyệt/ }).getByRole('button').filter({ hasText: code })
-    await expect(card.getByText('Đã trình')).toBeVisible()
+    await expect(queueRow(cv, code).getByText('Chờ duyệt', { exact: true })).toBeVisible()
   })
 
   await test.step('the Chuyên viên cannot approve: the approval page is closed to the role and the server refuses the call', async () => {
@@ -212,9 +212,9 @@ test('the Chuyên viên can cite a source the AI did not find', async ({ browser
   const { code } = await sendQuestion(QUESTION)
   const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   await cv.goto('/so/hang-viec')
-  await cv.getByRole('region', { name: /^Mới/ }).getByRole('button').filter({ hasText: code }).click()
+  await queueRow(cv, code).getByRole('button').click()
   await cv.getByRole('region', { name: QUESTION }).getByRole('button', { name: 'Soạn trả lời mới' }).click()
-  await expect(cv.getByText('Bản nháp AI', { exact: true }).or(cv.getByText('Hãy tự soạn câu trả lời từ nguồn'))).toBeVisible({ timeout: LLM_MS })
+  await expect(cv.getByText('Bản nháp AI', { exact: true }).or(cv.getByText('Hãy tự soạn từ nguồn'))).toBeVisible({ timeout: LLM_MS })
   await cv.getByRole('textbox', { name: 'Tiêu đề mục tri thức' }).fill(TITLE)
   await citeByHand(cv)
   await saveAndCheck(cv)

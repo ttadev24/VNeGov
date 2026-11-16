@@ -365,7 +365,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
   return (
     <section className="reader" aria-labelledby="reader-title">
       <div className="reader-head">
-        <h4 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h4>
+        <h3 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h3>
         <button type="button" className="btn btn-ghost" onClick={close}>Đóng</button>
       </div>
       {/* Outside the panes, so a card or a notice is still heard while its pane is hidden on a narrow screen; and in the

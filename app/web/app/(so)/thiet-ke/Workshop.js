@@ -82,7 +82,7 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
   return (
     <>
       {!wide && (
-        <div className="workshop-tabs" role="tablist" aria-label="Các phần của thủ tục" hidden={reading !== null} onKeyDown={move}>
+        <div className="workshop-tabs" role="tablist" aria-label="Nguyên liệu và thủ tục" hidden={reading !== null} onKeyDown={move}>
           {COLUMNS.map(({ id, label }) => (
             <button key={id} id={`ws-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`ws-panel-${id}`}
               tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
@@ -119,19 +119,22 @@ function Slot({ title, state, children }) {
 
 // The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice. A null `form`
 // (the Bộ role, who has no reading) drops the whole card rather than leave a heading over nothing.
-export function IngredientsColumn({ codeLabel, codeState, code, form, documents }) {
+export function IngredientsColumn({ codeLabel, codeState, code, form, documents, locked }) {
   return (
     <>
       <Slot title={codeLabel} state={codeState}>{code}</Slot>
       {form && <Slot title="Mẫu tờ khai">{form}</Slot>}
-      {documents}
+      <Locked locked={locked}>{documents}</Locked>
     </>
   )
 }
 
+// The Bộ role reads only: every box of the draft is disabled at once, since the server refuses what it would save.
+const Locked = ({ locked, children }) => <fieldset className="edit-lock" disabled={locked}>{children}</fieldset>
+
 // The order DESIGN.md gives the Thủ tục column.
-export function BuildColumn({ warning, general, place, form, steps, legislation }) {
-  return <>{warning}{general}{place}{form}{steps}{legislation}</>
+export function BuildColumn({ warning, general, place, form, steps, legislation, locked }) {
+  return <>{warning}<Locked locked={locked}>{general}{place}{form}{steps}{legislation}</Locked></>
 }
 
 /** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */

@@ -18,24 +18,24 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { checksPassed } from '../../../../lib/draftChecks.js'
+import { checkItems, checksPassed } from '../../../../lib/draftChecks.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { useNow } from '../../../../lib/useNow.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
 import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
+import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
-import Skeleton from '../../../../components/ui/Skeleton.js'
 import { reasonText } from '../../../../lib/queue.js'
 
 const MAX_TITLE = 200
@@ -57,6 +57,18 @@ const STATE_NOTE = {
   'da-gop': 'Câu hỏi này đã được gộp vào câu khác.',
 }
 
+// What stops a failed check from being submitted, said short enough to sit next to the button it disables.
+const CHECK_GAP = { citations: 'thiếu căn cứ hợp lệ', numbers: 'có con số không khớp nguồn', inForce: 'có căn cứ đã hết hiệu lực' }
+
+/** Why "Trình Lãnh đạo Sở" is disabled, in words; '' when it is not. */
+function blockedText({ draft, dirty, saved, checks }) {
+  const missing = [!draft.title.trim() && 'tiêu đề', !draft.text.trim() && 'câu trả lời'].filter(Boolean)
+  if (missing.length) return `Chưa trình được: cần có ${missing.join(' và ')}.`
+  if (dirty || !saved || checkItems(checks).length === 0) return 'Chưa trình được: hãy bấm Lưu và kiểm.'
+  const gaps = checkItems(checks).filter((c) => !c.ok).map((c) => CHECK_GAP[c.key])
+  return gaps.length ? `Chưa trình được: ${gaps.join(', ')}.` : ''
+}
+
 /** Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it. */
 export default function Compose({ id }) {
   const router = useRouter()
@@ -70,7 +82,8 @@ export default function Compose({ id }) {
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
   const [fromAi, setFromAi] = useState(false)
-  const [aiNote, setAiNote] = useState('')
+  const [aiOff, setAiOff] = useState(false)
+  const [aiDrafting, setAiDrafting] = useState(false)
   const [asking, setAsking] = useState(false)
   const [askText, setAskText] = useState('')
   const [confirmRedo, setConfirmRedo] = useState(false)
@@ -78,7 +91,8 @@ export default function Compose({ id }) {
   const editable = row?.status === 'dang-soan' && me.isCv
 
   const draftWithAi = (base) => run('Đang soạn nháp bằng AI…', async () => {
-    setAiNote('')
+    setAiOff(false)
+    setAiDrafting(true)
     try {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
@@ -87,8 +101,10 @@ export default function Compose({ id }) {
       setDirty(true)
     } catch (e) {
       if (e.superseded) throw e
-      // The assistant failing is not the end: the specialist writes the answer by hand.
-      setAiNote(e.message)
+      // The assistant failing is not the end: the specialist writes the answer by hand from the sources.
+      setAiOff(true)
+    } finally {
+      setAiDrafting(false)
     }
   })
 
@@ -152,6 +168,8 @@ export default function Compose({ id }) {
     setConfirmRedo(false)
     draftWithAi(draft)
   }
+  const askRedo = () => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))
+  const noteId = useId()
 
   if (loadError) {
     return (
@@ -162,9 +180,12 @@ export default function Compose({ id }) {
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><Skeleton lines={1} height={320} /></div>
+  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
 
   const canSubmit = editable && saved && !dirty && checksPassed(checks)
+  const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
+  const askButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
+  const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
   return (
     <div className="so-page">
       <header className="so-head">
@@ -195,10 +216,10 @@ export default function Compose({ id }) {
                 {fromAi && <span className="chip" data-tone="warn"><Sparkle aria-hidden="true" />Bản nháp AI</span>}
                 <CheckChips checks={checks} />
               </div>
-              {aiNote && <p className="so-banner" role="status"><Warning aria-hidden="true" />{aiNote}. Hãy tự soạn câu trả lời từ nguồn.</p>}
+              {/* A fixed sentence: the reason the model failed means nothing to the specialist, the way forward does. */}
+              {aiOff && <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Không có nháp AI</span>Trợ lý AI đang tạm dừng. Hãy tự soạn từ nguồn.</p>}
               <div role="status" className="so-note">{busy}</div>
-              <DraftFields draft={draft} onChange={edit} readOnly={!editable} />
-              {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+              <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting} />
               {editable && (
                 <>
                   {asking && (
@@ -211,26 +232,31 @@ export default function Compose({ id }) {
                       </div>
                     </div>
                   )}
-                  {confirmRedo && (
-                    <p className="so-banner" role="alert">
-                      Soạn lại sẽ thay phần bạn đang sửa.
-                      <button type="button" className="btn btn-sm" onClick={redo}>Soạn lại</button>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmRedo(false)}>Giữ bản đang sửa</button>
-                    </p>
-                  )}
+                  {/* Below 640px the bar keeps only the two buttons that finish the draft; the other two wait here. */}
+                  <div className="so-actions-row so-card-more">{askButton}{redoButton}</div>
                   <ActionBar always>
-                    <div className="so-actions-row">
-                      <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
-                      <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
-                      <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
-                      <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                    <div className="so-actbar">
+                      {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+                      {confirmRedo && (
+                        <p className="so-actbar-confirm" role="status">
+                          Soạn lại sẽ thay phần bạn đang sửa.
+                          <button type="button" className="btn btn-sm" onClick={redo}>Soạn lại</button>
+                          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmRedo(false)}>Giữ bản đang sửa</button>
+                        </p>
+                      )}
+                      <div className="so-actions-row so-actbar-row">
+                        <span className="so-actbar-more">{askButton}{redoButton}</span>
+                        <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                        {blocked && <p id={noteId} className="so-actbar-note">{blocked}</p>}
+                        <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                      </div>
                     </div>
                   </ActionBar>
-                  {!canSubmit && <p className="so-note">Chỉ trình được khi nháp đã lưu và qua đủ ba phép kiểm.</p>}
                 </>
               )}
+              {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
             </section>
-            <SourcePanel citations={draft.citations} draftText={draft.text} />
+            <SourcePanel citations={draft.citations} draftText={draft.text} loading={aiDrafting} />
           </div>
         </div>
       )}

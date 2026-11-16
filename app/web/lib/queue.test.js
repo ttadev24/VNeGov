@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lanesOf, reasonText, waitLabel } from './queue.js'
+import { byDue, lanesOf, queueView, reasonText, saveQueueView, waitLabel } from './queue.js'
 
 const row = (id, status) => ({ id, status })
 
@@ -47,4 +47,33 @@ test('the waiting time counts from when the question came, in hours then days', 
   assert.equal(waitLabel('2026-11-12T09:00:00Z', now), 'Chờ 2 ngày')
   assert.equal(waitLabel(undefined, now), '')
   assert.equal(waitLabel('không phải ngày', now), '')
+})
+
+test('the table puts the most overdue first, a question waiting for the citizen last, and keeps the input as it was', () => {
+  const rows = [
+    { id: 'cho-dan', status: 'cho-dan', dueAt: '2026-11-10T00:00:00Z' },
+    { id: 'later', status: 'moi', dueAt: '2026-11-20T00:00:00Z' },
+    { id: 'no-due', status: 'dang-soan' },
+    { id: 'late', status: 'cho-duyet', dueAt: '2026-11-12T00:00:00Z' },
+    { id: 'same-newer', status: 'moi', dueAt: '2026-11-20T00:00:00Z', createdAt: '2026-11-15T00:00:00Z' },
+    { id: 'same-older', status: 'moi', dueAt: '2026-11-20T00:00:00Z', createdAt: '2026-11-14T00:00:00Z' },
+  ]
+  const order = byDue(rows).map((r) => r.id)
+  assert.deepEqual(order.slice(0, 1), ['late'])
+  assert.deepEqual(order.slice(1, 3), ['same-older', 'same-newer'])
+  assert.deepEqual(order.slice(-2), ['no-due', 'cho-dan'])
+  assert.equal(rows[0].id, 'cho-dan')
+})
+
+test('the queue opens as a table until the officer picks the lanes, and a blocked storage falls back to the table', () => {
+  const store = new Map()
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  assert.equal(queueView(storage), 'bang')
+  saveQueueView('cot', storage)
+  assert.equal(queueView(storage), 'cot')
+  store.set('vnegov.queueView', 'something-else')
+  assert.equal(queueView(storage), 'bang')
+  const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+  assert.equal(queueView(blocked), 'bang')
+  assert.doesNotThrow(() => saveQueueView('cot', blocked))
 })

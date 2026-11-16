@@ -40,7 +40,8 @@ test('an approved item shows its JSON-LD, and its revision replaces it after the
   const open = async (page, id) => {
     await page.goto('/so/tri-thuc')
     await page.getByRole('searchbox', { name: 'Tìm mục tri thức' }).fill(id)
-    await page.getByRole('button').filter({ hasText: id }).click()
+    // The list is a table: the item's code sits under its title, and the title is the row's one button.
+    await page.getByRole('table', { name: 'Danh sách mục tri thức' }).getByRole('row').filter({ hasText: id }).getByRole('button').click()
     const detail = page.getByRole('region', { name: ITEM.title })
     await expect(detail.getByText(id, { exact: true })).toBeVisible()
     return detail
