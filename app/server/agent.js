@@ -108,6 +108,8 @@ export async function chat(messages, tools, options) {
  * Tesseract and localChat().
  */
 export async function visionChat(messages, tools, { toolName }) {
+  // Without a name the call would silently leave the tool to the model.
+  if (!toolName) throw new TypeError('visionChat needs the toolName to force')
   if (paperProvider() !== 'anthropic' || !takeCall()) return null
   try {
     return await anthropicChat(messages, tools, { client: anthropicClient(), model: anthropicModel(), toolChoice: toolName })

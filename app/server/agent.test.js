@@ -312,6 +312,12 @@ test('visionChat forces the tool and sends the image blocks and the text untouch
   assert.equal(bodies.length, 0, 'Ollama is not called')
 })
 
+test('visionChat without a toolName throws instead of leaving the tool to the model', async (t) => {
+  const sent = useProvider(t, PAPER_CLOUD)
+  await assert.rejects(agent.visionChat([PHOTO], [PAPER_TOOL], {}), TypeError)
+  assert.equal(sent.length, 0)
+})
+
 test('visionChat does not redact the text of the turn', async (t) => {
   const sent = useProvider(t, PAPER_CLOUD)
   await agent.visionChat([{ role: 'user', content: [{ type: 'text', text: 'Số 079123456789' }] }], [PAPER_TOOL], { toolName: 'paper_read' })
