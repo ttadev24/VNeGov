@@ -27,6 +27,18 @@ const VALUE_MAX = 200
 export const norm = (text) =>
   String(text).normalize('NFC').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim()
 
+// A letter, a mark or a digit, or one of . , / - between two of them, continues a word: "12" is no word of "0123456789", nor
+// "125/2024" of "125/2024/QĐST-HNGĐ", nor "Hà" of "Hàng". Unicode classes, since an ASCII \b ends a word at every Vietnamese letter.
+const BEFORE = '(?<![\\p{L}\\p{M}\\p{N}]|[\\p{L}\\p{M}\\p{N}][.,/-])'
+const AFTER = '(?![\\p{L}\\p{M}\\p{N}]|[.,/-][\\p{L}\\p{M}\\p{N}])'
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Whether the line holds the value as whole words, after norm() on both: what lets a value be checked and get the line's box. */
+export function onLine(line, value) {
+  const wanted = norm(value)
+  return wanted !== '' && new RegExp(BEFORE + escape(wanted) + AFTER, 'u').test(norm(line))
+}
+
 /** Gives each line an id the model can cite: p<page>-l<n>, both counted from 1. */
 export const numberLines = (pages) =>
   pages.flatMap((page, p) => page.lines.map((line, i) => ({ id: `p${p + 1}-l${i + 1}`, page: p + 1, n: i + 1, text: line.text, box: line.box })))
@@ -105,7 +117,7 @@ export async function readPaper({ pages, docTypes, expected = null, chat }) {
     const line = byId.get(item?.line)
     const value = typeof item?.value === 'string' ? item.value.trim() : ''
     const wanted = norm(value)
-    if (!labels.has(item?.id) || kept.has(item.id) || !line || !wanted || value.length > VALUE_MAX || !norm(line.text).includes(wanted)) continue
+    if (!labels.has(item?.id) || kept.has(item.id) || !line || !wanted || value.length > VALUE_MAX || !onLine(line.text, value)) continue
     kept.set(item.id, { id: item.id, label: labels.get(item.id), value, lineId: line.id, page: line.page, box: line.box })
   }
   return { docType: type.code, name: type.name, fields: [...kept.values()], dropped: claimed.length - kept.size }

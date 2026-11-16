@@ -65,6 +65,25 @@ test('checkReading never checks a value the cited line does not hold', () => {
   assert.deepEqual(out.fields.map((f) => [f.id, f.checked, 'box' in f]), [['holderName', false, false], ['id_number', false, false]])
 })
 
+test('checkReading leaves unchecked a value that is only a piece of its line', () => {
+  const out = checkReading({ kind: 'paper', docType: 'can-cuoc', fields: [
+    { id: 'id_number', value: '9900', line: 'p1-l2' },
+    { id: 'holderName', value: 'VĂN BÌNH', line: 'p1-l1' },
+  ] }, { lines, docTypes })
+  assert.deepEqual(out.fields.map((f) => [f.id, f.checked, 'box' in f]), [['id_number', false, false], ['holderName', true, true]])
+})
+
+test('checkReading takes the box, page and line id from the OCR line, never from the model', () => {
+  const out = checkReading({ kind: 'paper', docType: 'can-cuoc', fields: [
+    { id: 'holderName', value: 'NGUYỄN VĂN BÌNH', line: 'p1-l1', box: [0, 0, 999, 999], page: 7, lineId: 'p1-l2' },
+    { id: 'id_number', value: 'không có trên ảnh', box: [5, 5, 5, 5], page: 1, lineId: 'p1-l2' },
+  ] }, { lines, docTypes })
+  assert.deepEqual(out.fields, [
+    { id: 'holderName', label: 'Họ và tên', value: 'NGUYỄN VĂN BÌNH', checked: true, lineId: 'p1-l1', page: 1, box: [10, 20, 300, 30] },
+    { id: 'id_number', label: 'Số định danh', value: 'không có trên ảnh', checked: false },
+  ])
+})
+
 test('checkReading drops unknown field ids and duplicates', () => {
   const out = checkReading({ kind: 'paper', docType: 'can-cuoc', fields: [
     { id: 'holderName', value: 'NGUYỄN VĂN BÌNH', line: 'p1-l1' },

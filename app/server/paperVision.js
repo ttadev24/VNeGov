@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { visionChat, toolArgs } from './agent.js'
-import { norm, numberLines } from './paperReader.js'
+import { norm, numberLines, onLine } from './paperReader.js'
 import { redact } from './redact.js'
 
 const TOOL_NAME = 'paper_read'
@@ -65,7 +65,7 @@ function checkField(item, labels, byId) {
   // A cut value cannot be matched against its line as a whole, so it is never checked.
   if (raw.length > VALUE_MAX) return { ...field, value: raw.slice(0, VALUE_MAX), checked: false }
   const line = byId.get(item.line)
-  if (!line || !norm(line.text).includes(norm(raw))) return { ...field, value: raw, checked: false }
+  if (!line || !onLine(line.text, raw)) return { ...field, value: raw, checked: false }
   return { ...field, value: raw, checked: true, lineId: line.id, page: line.page, box: line.box }
 }
 
