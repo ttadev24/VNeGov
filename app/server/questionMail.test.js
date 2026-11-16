@@ -118,7 +118,7 @@ test('sendOnce sends once for one kind and wait, even when the second run reads 
   assert.deepEqual(state.row.mails, [{ kind: 'hoi-them', wait: 1 }])
 })
 
-test('sendOnce writes its mark before the send: a failed send keeps the mark, returns false and logs no address', async () => {
+test('sendOnce writes its mark before the send: a failed mail along the way keeps the mark, returns false and logs no address', async () => {
   const { gw, state } = store(ROW)
   const { mailer: m } = mailer({ fail: true })
   const { lines, log } = logger()
@@ -148,7 +148,7 @@ test('past MAX_MAILS the mails along the way stop but the answer mail still goes
   assert.ok(sent[0].subject.includes('câu trả lời'))
 })
 
-test('no address, mail off or no unit left for the day: nothing is sent and no mark is written', async () => {
+test('no address, mail off or no unit left for the last mail: nothing is sent and no mark is written', async () => {
   const { sent, mailer: m } = mailer()
   const none = store({ ...ROW, notify_email: null })
   assert.equal(await send(none.gw, none.state.row, 'nhan', 0, { mailer: m, budget: mailBudget({ dailyMax: 100 }) }), false)
@@ -163,6 +163,36 @@ test('no address, mail off or no unit left for the day: nothing is sent and no m
   assert.equal(sent.length, 0)
   for (const s of [none, off, spent]) assert.deepEqual(s.state.row.mails, [])
   assert.equal(none.state.patches + off.state.patches + spent.state.patches, 0)
+})
+
+test('a mail along the way with no unit left for the day is marked and dropped, so the sweep does not try it all day', async () => {
+  const { gw, state } = store(ROW)
+  const { sent, mailer: m } = mailer()
+  const { lines, log } = logger()
+  assert.equal(await send(gw, ROW, 'nhac', 1, { mailer: m, budget: mailBudget({ dailyMax: 0 }), log, extra: { expiresAt: '2026-11-20T05:00:00.000Z' } }), false)
+  assert.equal(sent.length, 0)
+  assert.deepEqual(state.row.mails, [{ kind: 'nhac', wait: 1 }])
+  assert.deepEqual(JSON.parse(lines[0]), { level: 'warn', kind: 'nhac', sent: false, reason: 'daily-max', msg: 'question mail not sent' })
+  assert.equal(await send(gw, state.row, 'nhac', 1, { mailer: m, budget: mailBudget({ dailyMax: 100 }), extra: { expiresAt: '2026-11-20T05:00:00.000Z' } }), false)
+  assert.equal(sent.length, 0)
+})
+
+test('a last mail whose send fails takes its mark back, so a later sweep tries again', async () => {
+  const { gw, state } = store(ROW)
+  const budget = mailBudget({ dailyMax: 1 })
+  assert.equal(await send(gw, ROW, 'tra-loi', 0, { mailer: mailer({ fail: true }).mailer, budget }), false)
+  assert.deepEqual(state.row.mails, [])
+  const { sent, mailer: m } = mailer()
+  assert.equal(await send(gw, state.row, 'tra-loi', 0, { mailer: m, budget }), true)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(state.row.mails, [{ kind: 'tra-loi', wait: 0 }])
+})
+
+test('a mark that matches nothing is logged as a warning, since a filter the platform reads differently would stop every mail', async () => {
+  const { gw } = store({ ...ROW, mails: [{ kind: 'nhan', wait: 0 }] })
+  const { lines, log } = logger()
+  assert.equal(await send(gw, ROW, 'tra-loi', 0, { mailer: mailer().mailer, budget: mailBudget({ dailyMax: 100 }), log }), false)
+  assert.deepEqual(JSON.parse(lines[0]), { level: 'warn', kind: 'tra-loi', sent: false, reason: 'marked', msg: 'question mail already handled' })
 })
 
 test('the daily count is shared: question mails use the same day as the checklist mails, without a per-code limit', async () => {
