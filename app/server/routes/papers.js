@@ -17,18 +17,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync, readdirSync } from 'node:fs'
 import { HttpError } from '../forms.js'
 import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
-import { paperCatalog } from '../paperCatalog.js'
+import { DOC_TYPES as docTypes, FORM_CODES as formCodes, paperCatalog } from '../paperCatalog.js'
 import { readWithVision } from '../paperVision.js'
 import { replyToPapers } from '../paperReply.js'
 
-const docTypes = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8'))
-// The procedures whose declaration form this system prints, so a photo of one can be read field by field.
-const formCodes = readdirSync(new URL('../../data/forms/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
 const SERVICE_CODE = /^[\w.-]{1,40}$/
 const REPLY_SERVICE_CODE = /^\d\.\d{6}$/
 const MAX_MESSAGE = 500

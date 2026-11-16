@@ -20,7 +20,7 @@
 
 import { toolArgs } from './agent.js'
 import { norm } from './paperReader.js'
-import { fieldIssues, crossCheck, oldPlaces, procedureCandidates } from './paperChecks.js'
+import { fieldIssues, crossCheck, oldPlaces, procedureCandidates, sourceLabel } from './paperChecks.js'
 
 const TOOL_NAME = 'paper_reply'
 const MAX_SUGGESTIONS = 4
@@ -63,7 +63,6 @@ export function defaultLead({ readings, issues, mismatches }) {
 }
 
 const typeOf = (catalog, code) => catalog.find((t) => t.code === code)
-const label = (source) => String(source).replace(/^anh-/, 'ảnh ')
 
 function cleanSuggestions(list) {
   const kept = (Array.isArray(list) ? list : [])
@@ -95,7 +94,7 @@ function prompt({ message, readings, catalog, checks, options }) {
     const type = typeOf(catalog, r.docType)
     const labels = new Map((type?.fields ?? []).map((f) => [f.id, f.label]))
     const fields = (r.fields ?? []).filter((f) => norm(f.value ?? '')).map((f) => `${labels.get(f.id) ?? f.id}: ${norm(f.value)}${f.checked === false ? ' (AI đọc)' : ''}`)
-    return `- ${label(r.source)}, ${type?.name ?? r.docType}: ${fields.length ? fields.join('; ') : 'chưa đọc được trường nào'}`
+    return `- ${sourceLabel(r.source)}, ${type?.name ?? r.docType}: ${fields.length ? fields.join('; ') : 'chưa đọc được trường nào'}`
   })
   return [
     {

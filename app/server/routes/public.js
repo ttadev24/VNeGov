@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
 import { ask, lawLabel } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
@@ -29,7 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { versionAt } from '../versions.js'
-import { paperCatalog } from '../paperCatalog.js'
+import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, paperCatalog } from '../paperCatalog.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -56,9 +56,6 @@ const validTurn = (t) => (t?.role === 'user' && typeof t.content === 'string' &&
 const TURN_KINDS = new Set(['answer', 'clarify', 'no-basis'])
 
 // The papers read in the chat come back with a follow-up: types and fields, never a photo. The same catalogue as /public/papers/reply.
-const docTypes = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8'))
-const formCodes = readdirSync(new URL('../../data/forms/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
-const FORM_PREFIX = 'to-khai-'
 const MAX_PAPERS = 10
 const MAX_PAPER_FIELDS = 20
 const MAX_PAPER_VALUE = 200

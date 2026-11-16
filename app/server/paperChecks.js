@@ -20,8 +20,8 @@
 
 import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
+import { FORM_PREFIX } from './paperCatalog.js'
 
-const FORM_PREFIX = 'to-khai-'
 const DATE_IDS = new Set(['holderBirthDate', 'issuedAt'])
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
@@ -95,7 +95,8 @@ export function sameHolder(a, b) {
 // 5/3/1985 and 05/03/1985 are one date; a value that is no date is compared as written.
 const dateKey = (value) => parseDate(value) ?? lower(value)
 
-const label = (source) => String(source).replace(/^anh-/, 'ảnh ')
+/** How a sentence names the photo a paper came from: anh-2 is "ảnh 2". */
+export const sourceLabel = (source) => String(source).replace(/^anh-/, 'ảnh ')
 
 // The people a paper was issued to: one on most papers, two on a marriage certificate (no birth date there).
 function holders(reading) {
@@ -127,7 +128,7 @@ export function crossCheck(readings) {
         const side = (v, who) => ({ source: who.source, docType: who.docType, value: norm(v.value) })
         found.push({ field, a: side(x, p), b: side(y, q), unchecked, text: unchecked ? text + RECHECK : text })
       }
-      const ref = (v, who) => `${label(who.source)} ghi "${norm(v.value)}"`
+      const ref = (v, who) => `${sourceLabel(who.source)} ghi "${norm(v.value)}"`
       if (same === 'near') add('holderName', p.name, q.name, `Họ tên ghi khác nhau: ${ref(p.name, p)}, ${ref(q.name, q)}.`)
       if (p.birth && q.birth && dateKey(p.birth.value) !== dateKey(q.birth.value)) {
         add('holderBirthDate', p.birth, q.birth, `Ngày sinh ghi khác nhau: ${ref(p.birth, p)}, ${ref(q.birth, q)}.`)

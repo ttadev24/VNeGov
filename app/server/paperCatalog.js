@@ -17,6 +17,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { readFileSync, readdirSync } from 'node:fs'
+
+export const FORM_PREFIX = 'to-khai-'
+/** The document types of app/data/doc-types.json. */
+export const DOC_TYPES = JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8'))
+/** The procedures whose declaration form this system prints (a layout in app/data/forms/), so a photo of one can be read field by field. */
+export const FORM_CODES = readdirSync(new URL('../data/forms/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
+
 /**
  * The paper types a photo can be read as: doc-types.json, plus the declaration form of each procedure whose layout is in
  * app/data/forms/ (formCodes), since only those forms are printed by this system and so can be checked field by field.
@@ -26,7 +34,7 @@ export function paperCatalog(docTypes, services, formCodes) {
   const forms = services
     .filter((s) => formCodes.includes(s.identifier))
     .map((s) => ({
-      code: `to-khai-${s.identifier}`,
+      code: `${FORM_PREFIX}${s.identifier}`,
       name: `Tờ khai ${s.name}`,
       form: s.identifier,
       fields: (s['x:fields'] ?? []).map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required === true })),
