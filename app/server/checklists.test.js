@@ -80,6 +80,13 @@ test('a confirmed paper the procedure does not ask for is still on the sheet, un
   assert.deepEqual(divorcedSheet.checklist.extraPapers, [])
 })
 
+test('a confirmed paper of no catalogue type is listed as "Giấy tờ khác", and the stored row keeps no title', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [{ docType: 'giay-to-khac', source: 'anh-1' }, { docType: 'giay-to-khac', source: 'anh-2', name: 'Bằng tốt nghiệp' }] })
+  assert.deepEqual(made.checklist.extraPapers, [{ docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-1' }])
+  assert.doesNotMatch(JSON.stringify(db.checklists), /Bằng tốt nghiệp/)
+})
+
 test('a form layout that cannot be read leaves the sheet working, with a blank form and a warning', async () => {
   const { gw } = fakeGw()
   const warned = []

@@ -23,6 +23,9 @@ export const HOI_KEY = 'vnegov.hoi'
 
 const MAX_PAPERS = 10
 const MAX_VALUE = 200
+const MAX_NAME = 120 // a generic paper's printed title and labels, as the server caps them
+const MAX_LABEL = 80
+const GENERIC = 'giay-to-khac'
 const MAX_KEYS = 30 // the most keys POST /public/forms/:code/prefill accepts
 const MAX_PROCEDURES = 5
 const SERVICE_CODE = /^\d\.\d{6}$/
@@ -46,37 +49,53 @@ function save(papers, storage) {
   } catch { /* private mode or full: the form is simply not prefilled */ }
 }
 
-const cleanFields = (fields) => (Array.isArray(fields) ? fields : [])
-  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
-  .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE) }))
+const printed = (text, max) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
+
+// A generic paper's field means nothing without its printed label, so one without it is dropped.
+const cleanFields = (fields, generic) => (Array.isArray(fields) ? fields : [])
+  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim() && (!generic || printed(f.label, MAX_LABEL)))
+  .map((f) => ({ id: f.id, ...(generic && { label: printed(f.label, MAX_LABEL) }), value: f.value.trim().slice(0, MAX_VALUE) }))
+
+const isGeneric = (p) => p.docType === GENERIC
 
 /**
  * Remembers one confirmed paper; a second paper of the same type replaces the first. A declaration form is kept as `to-khai`,
  * the name of its row on the sheet, with `form`, the code of the procedure it was read as, so a follow-up question can name it.
+ * Generic papers (giay-to-khac) share one type while being different papers, so one replaces only the paper of its own photo,
+ * and keeps its printed title (`name`) and labels.
  */
-export function addPaper({ docType, source, fields = [], form }, storage = globalThis.sessionStorage) {
-  const kept = load(storage).filter((p) => p.docType !== docType)
+export function addPaper({ docType, source, fields = [], form, name }, storage = globalThis.sessionStorage) {
+  const generic = docType === GENERIC
+  const kept = load(storage).filter((p) => (generic ? !(isGeneric(p) && p.source === source) : p.docType !== docType))
   const code = docType === 'to-khai' && SERVICE_CODE.test(form ?? '') ? { form } : {}
-  save([...kept, { docType, source, ...code, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
+  const title = generic ? { name: printed(name, MAX_NAME) || 'Giấy tờ khác' } : {}
+  save([...kept, { docType, source, ...code, ...title, fields: cleanFields(fields, generic) }].slice(-MAX_PAPERS), storage)
 }
 
 /**
- * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields): a form goes back under the type it was
+ * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields, and a generic paper's title): a form goes back under the type it was
  * read as (to-khai-<code>), which is the type /public/ask knows; a form kept without its code is left out.
  */
-export const followUpPapers = (storage = globalThis.sessionStorage) => earlierPapers(storage).map(({ docType, fields }) => ({ docType, fields }))
+export const followUpPapers = (storage = globalThis.sessionStorage) => earlierPapers(storage).map(({ source, ...paper }) => paper)
 
 // The type a confirmed paper was read as; null for a form kept without its code.
 const readAs = (p) => (p.docType !== 'to-khai' ? p.docType : SERVICE_CODE.test(p.form ?? '') ? `to-khai-${p.form}` : null)
 
 /**
- * The confirmed papers as POST /public/papers/reply takes them from before the turn (source, type and fields), so a paper of this
+ * The confirmed papers as POST /public/papers/reply takes them from before the turn (source, type, fields, a generic paper's title), so a paper of this
  * turn is checked against them too. A form goes back under the type it was read as; a form kept without its code is left out.
  */
 export const earlierPapers = (storage = globalThis.sessionStorage) => load(storage).flatMap((p) => {
   const docType = readAs(p)
-  return docType ? [{ source: p.source, docType, fields: p.fields }] : []
+  return docType ? [{ source: p.source, docType, ...(isGeneric(p) && { name: p.name }), fields: p.fields }] : []
 })
+
+/** The printed title of the generic paper confirmed from `source`, for the sheet, which knows only its type; null for any other. */
+export const genericName = (source, storage = globalThis.sessionStorage) => load(storage).find((p) => isGeneric(p) && p.source === source)?.name ?? null
+
+/** The sheet's papers not asked for (checklist extraPapers), a generic one under the title this tab kept for it. */
+export const namedExtras = (extraPapers, storage = globalThis.sessionStorage) => (Array.isArray(extraPapers) ? extraPapers : [])
+  .map((p) => (p.docType === GENERIC ? { ...p, name: genericName(p.source, storage) ?? p.name } : p))
 
 /** What POST /public/checklists may receive: type and source only, never a value. */
 export const confirmed = (storage = globalThis.sessionStorage) => load(storage).map(({ docType, source }) => ({ docType, source }))
@@ -84,15 +103,18 @@ export const confirmed = (storage = globalThis.sessionStorage) => load(storage).
 /** The source label of the next photo: anh-1, anh-2... */
 export const nextSource = (storage = globalThis.sessionStorage) => `anh-${load(storage).filter((p) => /^anh-\d+$/.test(p.source)).length + 1}`
 
+// The papers whose fields can fill the declaration form: a generic paper's ids are the server's f1, f2..., never a form's.
+const fillable = (storage) => load(storage).filter((p) => !isGeneric(p))
+
 /** Ids of every field read so far: the declaration form takes the ones it knows. */
-export const fieldIds = (storage = globalThis.sessionStorage) => [...new Set(load(storage).flatMap((p) => p.fields.map((f) => f.id)))]
+export const fieldIds = (storage = globalThis.sessionStorage) => [...new Set(fillable(storage).flatMap((p) => p.fields.map((f) => f.id)))]
 
 /**
  * The values for the declaration form: a requested field id takes the value of the first paper that has that id, and every
  * field is also offered as `docType.field` for layouts that name the paper (can-cuoc.holderName).
  */
 export function valuesFor(ids, storage = globalThis.sessionStorage) {
-  const papers = load(storage)
+  const papers = fillable(storage)
   const values = {}
   for (const id of ids) {
     const hit = papers.flatMap((p) => p.fields).find((f) => f.id === id)

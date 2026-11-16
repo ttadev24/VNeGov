@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -221,4 +221,34 @@ test('earlierPapers hands the paper reply the confirmed papers with their source
   const codeless = memory()
   addPaper({ docType: 'to-khai', source: 'anh-3', fields: [{ id: 'purpose', value: 'x' }] }, codeless)
   assert.deepEqual(earlierPapers(codeless), [], 'a form kept without its code is left out')
+})
+
+const generic = (source, name, value = 'Trần Thị Bình') => ({ docType: 'giay-to-khac', name, source, fields: [{ id: 'f1', label: 'Họ và tên', value }, { id: 'f2', label: 'Xếp loại', value: ' ' }] })
+
+test('generic papers are kept one per photo with their title and labels, and only types and sources reach the sheet', () => {
+  const s = memory()
+  addPaper(cccd, s)
+  addPaper(generic('anh-2', 'Bằng tốt nghiệp'), s)
+  addPaper(generic('anh-3', 'Biên lai'), s)
+  addPaper(generic('anh-3', 'Biên lai thu phí', 'Lê Văn An'), s)
+  assert.deepEqual(confirmed(s), [{ docType: 'can-cuoc', source: 'anh-1' }, { docType: 'giay-to-khac', source: 'anh-2' }, { docType: 'giay-to-khac', source: 'anh-3' }])
+  assert.deepEqual(followUpPapers(s).slice(1), [
+    { docType: 'giay-to-khac', name: 'Bằng tốt nghiệp', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình' }] },
+    { docType: 'giay-to-khac', name: 'Biên lai thu phí', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Lê Văn An' }] },
+  ])
+  assert.deepEqual(earlierPapers(s).at(-1), { source: 'anh-3', docType: 'giay-to-khac', name: 'Biên lai thu phí', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Lê Văn An' }] })
+  assert.equal(genericName('anh-2', s), 'Bằng tốt nghiệp')
+  assert.equal(genericName('anh-1', s), null, 'a catalogue paper is named by the sheet')
+  assert.equal(genericName('anh-9', s), null)
+  const extras = [{ docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-2' }, { docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-7' }, { docType: 'can-cuoc', name: 'Căn cước', source: 'anh-3' }]
+  assert.deepEqual(namedExtras(extras, s).map((p) => p.name), ['Bằng tốt nghiệp', 'Giấy tờ khác', 'Căn cước'], 'a sheet opened elsewhere keeps the type name')
+  assert.deepEqual(namedExtras(undefined, s), [])
+})
+
+test('a generic paper never fills the declaration form: its ids are the server\'s f1, f2...', () => {
+  const s = memory()
+  addPaper(generic('anh-1', 'Bằng tốt nghiệp'), s)
+  assert.deepEqual(fieldIds(s), [])
+  assert.deepEqual(formValues(s), {})
+  assert.deepEqual(valuesFor(['f1'], s), {})
 })
