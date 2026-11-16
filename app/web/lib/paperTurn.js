@@ -121,9 +121,57 @@ export const corrected = (item) => ({
   }),
 })
 
-/** Every paper read in the page's turns of photos, newest first and one per type, as corrected: what a follow-up question carries. */
-export function pagePapers(messages) {
-  const seen = new Set()
-  return messages.filter((m) => m.kind === 'papers').flatMap((m) => m.items).filter((i) => i.state === 'paper').map(corrected).reverse()
-    .filter((p) => !seen.has(p.docType) && seen.add(p.docType))
+const FORM_PREFIX = 'to-khai-'
+
+/**
+ * What "Xác nhận, thêm vào phiếu" keeps (paperSession.addPaper): the corrected values under the stored type, and for a declaration
+ * form the code of its procedure.
+ */
+export function confirmedPaper(item) {
+  const paper = corrected(item)
+  const form = paper.docType.startsWith(FORM_PREFIX) ? { form: paper.docType.slice(FORM_PREFIX.length) } : {}
+  return { docType: storedType(paper.docType), ...form, source: item.source, fields: paper.fields.map(({ id, value }) => ({ id, value })) }
+}
+
+const READ_DOWN = 'Chưa đọc được ảnh lúc này vì dịch vụ đọc ảnh đang tắt.'
+const READ_LOST = 'Chưa đọc được ảnh này vì đường truyền bị gián đoạn.'
+const REPLY_LOST = 'Chưa kiểm được các giấy vì đường truyền bị gián đoạn.'
+
+// The client's fallback text when the server gave no sentence of its own (api.js): never shown, it is only a status code.
+const bare = (message) => !message || /^Lỗi \d+$/.test(message)
+
+/**
+ * What a failed read shows on its card: the reader's own sentence for a file it refused, a plain sentence for anything else, never
+ * a code. `down` is the service-off state (503); `retry` says whether reading the same file again can help.
+ */
+export function readFailure(e) {
+  if (e?.status === 503) return { error: READ_DOWN, down: true, retry: true }
+  if (e?.superseded) return { error: e.message, retry: true }
+  if (!e?.status || e.status >= 500) return { error: READ_LOST, retry: true }
+  return { error: bare(e.message) ? UNREADABLE : e.message, retry: e.status === 429 }
+}
+
+/** What a failed POST /public/papers/reply shows: the server's sentence for a refusal (413), a plain sentence for anything else. */
+export const replyFailure = (e) => (e?.status && e.status < 500 && !bare(e.message) ? e.message : REPLY_LOST)
+
+/** The reader's answer as its card keeps it: a paper with the values to correct, anything else with its sentence only. */
+export const settled = (reading) => (reading?.kind === 'paper' && Array.isArray(reading.fields)
+  ? { state: 'paper', reading, values: Object.fromEntries(reading.fields.map((f) => [f.id, f.value])) }
+  : { state: 'none', reading: { ...reading, message: reading?.message || UNREADABLE } })
+
+const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
+
+/**
+ * The source of the next photo, unique in the tab: past `last`, the page's own highest number, and past every paper confirmed
+ * before (paperSession.confirmed()), whose numbers may have gaps where a paper was replaced. Returns { last, source }.
+ */
+export function takeSource(last, confirmed) {
+  const n = Math.max(last, ...(Array.isArray(confirmed) ? confirmed : []).map((p) => sourceNumber(p?.source))) + 1
+  return { last: n, source: `anh-${n}` }
+}
+
+/** The kinds of paper a procedure asks for (from /public/services), a hint for the reader; its own declaration form is not one. */
+export function expectedTypes(services, code) {
+  const service = Array.isArray(services) && code ? services.find((s) => s.code === code) : null
+  return [...new Set((service?.documentsRequired ?? []).map((d) => d?.docType).filter((t) => t && t !== 'to-khai'))]
 }

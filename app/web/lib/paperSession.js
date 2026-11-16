@@ -49,11 +49,24 @@ const cleanFields = (fields) => (Array.isArray(fields) ? fields : [])
   .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
   .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE) }))
 
-/** Remembers one confirmed paper; a second paper of the same type replaces the first. */
-export function addPaper({ docType, source, fields = [] }, storage = globalThis.sessionStorage) {
+/**
+ * Remembers one confirmed paper; a second paper of the same type replaces the first. A declaration form is kept as `to-khai`,
+ * the name of its row on the sheet, with `form`, the code of the procedure it was read as, so a follow-up question can name it.
+ */
+export function addPaper({ docType, source, fields = [], form }, storage = globalThis.sessionStorage) {
   const kept = load(storage).filter((p) => p.docType !== docType)
-  save([...kept, { docType, source, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
+  const code = docType === 'to-khai' && SERVICE_CODE.test(form ?? '') ? { form } : {}
+  save([...kept, { docType, source, ...code, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
 }
+
+/**
+ * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields): a form goes back under the type it was
+ * read as (to-khai-<code>), which is the type /public/ask knows; a form kept without its code is left out.
+ */
+export const followUpPapers = (storage = globalThis.sessionStorage) => load(storage).flatMap((p) => {
+  if (p.docType !== 'to-khai') return [{ docType: p.docType, fields: p.fields }]
+  return SERVICE_CODE.test(p.form ?? '') ? [{ docType: `to-khai-${p.form}`, fields: p.fields }] : []
+})
 
 /** What POST /public/checklists may receive: type and source only, never a value. */
 export const confirmed = (storage = globalThis.sessionStorage) => load(storage).map(({ docType, source }) => ({ docType, source }))

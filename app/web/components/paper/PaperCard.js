@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { Camera, CheckCircle, FileArrowUp, ArrowClockwise, Warning } from '@phosphor-icons/react'
+import { Camera, CheckCircle, FileArrowUp, ArrowClockwise, PencilSimpleLine, Warning } from '@phosphor-icons/react'
 import Skeleton from '../ui/Skeleton.js'
 import PaperViewer from './PaperViewer.js'
 import FieldList from './FieldList.js'
@@ -32,8 +32,10 @@ const sourceName = (source) => (/^anh-(\d+)$/.test(source ?? '') ? `Ảnh ${sour
  * photo's object URL, null for a PDF, whose pages come back from the reader as small pictures.
  * A paper shows its frames and fields and can be confirmed for the checklist; a photo that is no paper, or cannot be read, only
  * says so and offers a retake; a file that failed says why and offers another file (and "Thử lại" when trying again can help).
+ * When the reader is off, the card points to the way that still works: asking in words (onType focuses the question box).
+ * busy shuts "Thử lại" while a turn runs; pickLocked also shuts the pickers (Chữ lớn sends a photo as soon as it is taken).
  */
-export default function PaperCard({ item, onChange, onConfirm, onRetake, onOther, onRetry }) {
+export default function PaperCard({ item, busy = false, pickLocked = false, onChange, onConfirm, onRetake, onOther, onRetry, onType }) {
   const label = sourceName(item.source)
   const head = <p className="paper-card-source">{label ?? item.name}</p>
 
@@ -54,9 +56,11 @@ export default function PaperCard({ item, onChange, onConfirm, onRetake, onOther
         <div className="paper-error" role="alert">
           <p><Warning aria-hidden="true" />{item.error} Tệp của bạn vẫn còn trên máy, chưa lưu ở đâu.</p>
           {item.down && <span className="chip" data-tone="warn">Dịch vụ đọc ảnh đang tắt</span>}
+          {item.down && <p>Bạn vẫn hỏi được bằng chữ: gõ tên giấy và điều cần biết vào ô hỏi, không ghi số giấy tờ.</p>}
           <div className="paper-error-actions">
-            {onRetry && <button type="button" className="btn" onClick={onRetry}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
-            <button type="button" className="btn btn-ghost" onClick={onOther}><FileArrowUp aria-hidden="true" />Chọn tệp khác</button>
+            {onRetry && <button type="button" className="btn" disabled={busy} onClick={onRetry}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
+            {item.down && onType && <button type="button" className="btn" onClick={onType}><PencilSimpleLine aria-hidden="true" />Gõ câu hỏi</button>}
+            <button type="button" className="btn btn-ghost" disabled={pickLocked} onClick={onOther}><FileArrowUp aria-hidden="true" />Chọn tệp khác</button>
           </div>
         </div>
       </article>
@@ -69,7 +73,7 @@ export default function PaperCard({ item, onChange, onConfirm, onRetake, onOther
         {head}
         <p className="paper-card-message">{item.reading.message}</p>
         <div className="paper-card-actions">
-          <button type="button" className="btn" onClick={onRetake}><Camera aria-hidden="true" />Chụp lại</button>
+          <button type="button" className="btn" disabled={pickLocked} onClick={onRetake}><Camera aria-hidden="true" />Chụp lại</button>
         </div>
       </article>
     )

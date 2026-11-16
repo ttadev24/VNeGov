@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, chatToSave, corrected, pagePapers, pickFiles, readAll, replyBody, storedType } from './paperTurn.js'
+import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, storedType, takeSource } from './paperTurn.js'
 
 const MB = 1024 * 1024
 const file = (name, type, size = 1000) => ({ name, type, size })
@@ -186,13 +186,53 @@ test('corrected takes the citizen\'s values and a changed value no longer counts
   ])
 })
 
-test('pagePapers keeps the papers read in the page, newest first and one per type, without failed or unread files', () => {
-  const card = (source, docType, value, state = 'paper') => ({ source, state, reading: { ...reading([{ id: 'holderName', value }]), docType }, values: { holderName: value } })
-  const messages = [
-    { id: 1, role: 'bot', kind: 'papers', items: [card('anh-1', 'can-cuoc', 'Cũ'), card('anh-2', 'giay-khai-sinh', 'Con')] },
-    { id: 2, role: 'bot', result: { kind: 'answer' } },
-    { id: 3, role: 'bot', kind: 'papers', items: [card('anh-3', 'can-cuoc', 'Mới'), { source: 'anh-4', state: 'error', error: 'x' }, { source: 'anh-5', state: 'none', reading: { kind: 'not-paper', message: 'x' } }] },
-  ]
-  assert.deepEqual(pagePapers(messages).map((p) => [p.source, p.docType, p.fields[0].value]), [['anh-3', 'can-cuoc', 'Mới'], ['anh-2', 'giay-khai-sinh', 'Con']])
-  assert.deepEqual(pagePapers([]), [])
+const failure = (status, message) => Object.assign(new Error(message), status === undefined ? {} : { status })
+
+test('readFailure: the reader off is the service-off state, a lost line can be tried again, a refusal keeps its own words', () => {
+  assert.deepEqual(readFailure(failure(503, 'Lỗi 503')), { error: 'Chưa đọc được ảnh lúc này vì dịch vụ đọc ảnh đang tắt.', down: true, retry: true })
+  assert.deepEqual(readFailure(failure(undefined, 'Failed to fetch')), { error: 'Chưa đọc được ảnh này vì đường truyền bị gián đoạn.', retry: true })
+  assert.deepEqual(readFailure(failure(500, 'Lỗi 500')), { error: 'Chưa đọc được ảnh này vì đường truyền bị gián đoạn.', retry: true })
+  assert.deepEqual(readFailure(failure(413, 'Tệp quá lớn, hãy chụp lại nhỏ hơn hoặc chọn tệp dưới 10 MB')), { error: 'Tệp quá lớn, hãy chụp lại nhỏ hơn hoặc chọn tệp dưới 10 MB', retry: false })
+  assert.deepEqual(readFailure(failure(429, 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')), { error: 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.', retry: true })
+  // A refusal with no sentence of its own never shows its code.
+  assert.deepEqual(readFailure(failure(422, 'Lỗi 422')), { error: 'Không đọc được tệp này, hãy chụp lại rõ hơn hoặc chọn tệp khác', retry: false })
+  const changedDay = Object.assign(new Error('Bạn vừa đổi ngày xem nên yêu cầu này đã bị huỷ. Hãy thử lại.'), { superseded: true })
+  assert.deepEqual(readFailure(changedDay), { error: changedDay.message, retry: true })
+})
+
+test('replyFailure keeps the server\'s sentence for a refusal and never shows a code', () => {
+  assert.equal(replyFailure(failure(413, 'Nội dung gửi lên quá lớn, hãy gửi ít giấy tờ hơn trong một lượt')), 'Nội dung gửi lên quá lớn, hãy gửi ít giấy tờ hơn trong một lượt')
+  assert.equal(replyFailure(failure(400, 'Lỗi 400')), 'Chưa kiểm được các giấy vì đường truyền bị gián đoạn.')
+  assert.equal(replyFailure(failure(503, 'Dịch vụ tắt')), 'Chưa kiểm được các giấy vì đường truyền bị gián đoạn.')
+  assert.equal(replyFailure(failure(undefined, 'Failed to fetch')), 'Chưa kiểm được các giấy vì đường truyền bị gián đoạn.')
+})
+
+test('settled: a paper keeps its values to correct; not a paper or unreadable keeps only its sentence', () => {
+  const read = reading([{ id: 'holderName', value: 'An', checked: true }])
+  assert.deepEqual(settled(read), { state: 'paper', reading: read, values: { holderName: 'An' } })
+  assert.deepEqual(settled({ kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.', pages: [] }), { state: 'none', reading: { kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.', pages: [] } })
+  assert.equal(settled({ kind: 'unreadable', pages: [] }).reading.message, 'Không đọc được tệp này, hãy chụp lại rõ hơn hoặc chọn tệp khác')
+  assert.equal(settled(null).state, 'none')
+})
+
+test('takeSource goes past the page\'s own photos and past every confirmed paper, whatever their order', () => {
+  assert.deepEqual(takeSource(0, []), { last: 1, source: 'anh-1' })
+  assert.deepEqual(takeSource(3, [{ docType: 'can-cuoc', source: 'anh-1' }]), { last: 4, source: 'anh-4' })
+  // anh-1 was replaced by a later paper of the same type: the count is 1, the highest number is 2.
+  assert.deepEqual(takeSource(0, [{ docType: 'can-cuoc', source: 'anh-2' }, { docType: 'to-khai', source: 'mau' }]), { last: 3, source: 'anh-3' })
+})
+
+test('expectedTypes lists the procedure\'s kinds of paper once, without its own declaration form', () => {
+  const services = [{ code: '1.004873', documentsRequired: [{ docType: 'to-khai' }, { docType: 'can-cuoc' }, { docType: 'can-cuoc' }, { docType: 'xac-nhan-cu-tru' }, {}] }]
+  assert.deepEqual(expectedTypes(services, '1.004873'), ['can-cuoc', 'xac-nhan-cu-tru'])
+  assert.deepEqual(expectedTypes(services, '2.000815'), [])
+  assert.deepEqual(expectedTypes(undefined, '1.004873'), [])
+  assert.deepEqual(expectedTypes(services, undefined), [])
+})
+
+test('confirmedPaper keeps the corrected values and files a form as to-khai with its procedure code', () => {
+  const item = { source: 'anh-1', reading: { ...reading([{ id: 'purpose', value: 'Kết hôn', checked: false }, { id: 'holderName', value: '', checked: false }]), docType: 'to-khai-1.004873' }, values: { purpose: 'Kết hôn lần đầu', holderName: '' } }
+  assert.deepEqual(confirmedPaper(item), { docType: 'to-khai', form: '1.004873', source: 'anh-1', fields: [{ id: 'purpose', value: 'Kết hôn lần đầu' }, { id: 'holderName', value: '' }] })
+  const card = { source: 'anh-2', reading: reading([{ id: 'holderName', value: 'An', checked: true }]), values: { holderName: 'An' } }
+  assert.deepEqual(confirmedPaper(card), { docType: 'can-cuoc', source: 'anh-2', fields: [{ id: 'holderName', value: 'An' }] })
 })

@@ -24,8 +24,8 @@ import { publicApi } from '../../../lib/api.js'
 import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, rememberConversation } from '../../../lib/paperSession.js'
-import { askPapers, chatToSave, corrected, pagePapers, pickFiles, readAll, replyBody, storedType } from '../../../lib/paperTurn.js'
+import { addPaper, confirmed, followUpPapers, rememberConversation } from '../../../lib/paperSession.js'
+import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -57,28 +57,8 @@ const DEFAULT_MAX_FILES = 4
 // cannot be asked, the line makes no promise that the photo stays on this server.
 const CLOUD_NOTE = 'Ảnh được gửi tới dịch vụ AI để đọc và không được lưu lại.'
 const LOCAL_NOTE = 'Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.'
-const READ_DOWN = 'Chưa đọc được ảnh lúc này vì dịch vụ đọc ảnh đang tắt.'
-const READ_LOST = 'Chưa đọc được ảnh này vì đường truyền bị gián đoạn.'
-const READ_REFUSED = 'Không đọc được tệp này, hãy chụp lại rõ hơn hoặc chọn tệp khác'
-const REPLY_LOST = 'Chưa kiểm được các giấy vì đường truyền bị gián đoạn.'
-const ASK_TOO_BIG = 'Câu hỏi kèm các giấy đã đọc quá lớn. Hãy gửi ít ảnh hơn trong một lượt rồi hỏi lại.'
-
-const bare = (message) => !message || /^Lỗi \d+$/.test(message) // the client's fallback when the server gave no sentence
-
+const ASK_TOO_BIG = 'Câu hỏi kèm các giấy bạn đã xác nhận quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
-
-// What a failed read shows: the reader's own sentence for a file it refused, a plain sentence for anything else, never a code.
-function readFailure(e) {
-  if (e.status === 503) return { error: READ_DOWN, down: true, retry: true }
-  if (e.superseded) return { error: e.message, retry: true }
-  if (!e.status || e.status >= 500) return { error: READ_LOST, retry: true }
-  return { error: bare(e.message) ? READ_REFUSED : e.message, retry: e.status === 429 }
-}
-
-// The reader's answer as the card keeps it: a paper with the values to correct, anything else with its sentence only.
-const settled = (reading) => (reading?.kind === 'paper' && Array.isArray(reading.fields)
-  ? { state: 'paper', reading, values: Object.fromEntries(reading.fields.map((f) => [f.id, f.value])) }
-  : { state: 'none', reading: { ...reading, message: reading?.message || READ_REFUSED } })
 
 export default function AskPage() {
   const large = useLargeText()
@@ -110,6 +90,7 @@ export default function AskPage() {
   const lastSource = useRef(0)
   const pageService = useRef(null) // the procedure named by ?thu-tuc=
   const services = useRef(null)
+  const edits = useRef(new Map()) // key -> values of each paper card as corrected so far, read when a turn's reply is asked for
   const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
 
   const getPlayer = () => (player.current ??= createPlayer())
@@ -161,8 +142,8 @@ export default function AskPage() {
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
-    // The papers read in this page go in the request only, never into the message kept in the chat (which is saved).
-    const papers = askPapers(pagePapers(messages))
+    // Only the papers the citizen confirmed ride along (spec 6.4, 6.6); they go in the request only, never into the saved chat.
+    const papers = askPapers(followUpPapers())
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     try {
@@ -241,21 +222,17 @@ export default function AskPage() {
     inputRef.current?.focus() // the removed thumbnail took the focus with it
   }
 
-  // Sources stay unique in the tab: past the photos of this page and past every paper confirmed before (anh-1, anh-2...).
-  function takeSource() {
-    const n = Math.max(lastSource.current, ...confirmed().map((p) => sourceNumber(p.source))) + 1
-    lastSource.current = n
-    return `anh-${n}`
+  function nextSource() {
+    const { last, source } = takeSource(lastSource.current, confirmed())
+    lastSource.current = last
+    return source
   }
 
   // The kinds of paper the procedure asks for: a hint for the reader, which guesses from the photo alone without it.
-  function expectedTypes(code) {
-    if (!code) return Promise.resolve([])
+  async function loai(code) {
+    if (!code) return []
     services.current ??= publicApi('/services').catch(() => { services.current = null; return [] })
-    return services.current.then((list) => {
-      const service = Array.isArray(list) ? list.find((s) => s.code === code) : null
-      return [...new Set((service?.documentsRequired ?? []).map((d) => d.docType).filter((t) => t && t !== 'to-khai'))]
-    })
+    return expectedTypes(await services.current, code)
   }
 
   // The procedure the photos are for: the one the address named, else the one the conversation is about.
@@ -279,7 +256,7 @@ export default function AskPage() {
     const message = text.trim()
     const serviceCode = turnService()
     const items = [
-      ...entries.map((e) => ({ key: e.key, source: takeSource(), name: e.name, url: e.url, file: e.file, state: 'reading' })),
+      ...entries.map((e) => ({ key: e.key, source: nextSource(), name: e.name, url: e.url, file: e.file, state: 'reading' })),
       ...out.map((r) => ({ key: fileKey.current++, name: r.name, state: 'error', error: r.reason })),
     ]
     const userId = nextId.current++
@@ -292,13 +269,15 @@ export default function AskPage() {
     setAttached([])
     setRefused([])
     setBusy(true)
-    const loai = await expectedTypes(serviceCode)
+    const kinds = await loai(serviceCode)
     const readOne = async (item) => {
       const n = sourceNumber(item.source)
-      const query = new URLSearchParams({ ...(serviceCode && { thuTuc: serviceCode }), ...(n <= 99 && { anh: String(n) }), ...(loai.length && { loai: loai.join(',') }) })
+      const query = new URLSearchParams({ ...(serviceCode && { thuTuc: serviceCode }), ...(n <= 99 && { anh: String(n) }), ...(kinds.length && { loai: kinds.join(',') }) })
       try {
         const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type } })
-        patchItem(turnId, item.key, settled(reading))
+        const card = settled(reading)
+        if (card.values) edits.current.set(item.key, card.values)
+        patchItem(turnId, item.key, card)
         return reading
       } catch (e) {
         const failed = readFailure(e)
@@ -307,7 +286,9 @@ export default function AskPage() {
       }
     }
     const results = await readAll(items.filter((i) => i.state === 'reading'), readOne)
-    await replyTo(turnId, { message, items: results.filter((r) => r.reading).map((r) => ({ ...r.reading, source: r.file.source })), serviceCode })
+    // The reply checks the papers as they are now: a card corrected while the next file was still read counts with its correction.
+    const read = results.filter((r) => r.reading).map((r) => corrected({ source: r.file.source, reading: r.reading, values: edits.current.get(r.file.key) }))
+    await replyTo(turnId, { message, items: read, serviceCode })
     setBusy(false)
   }
 
@@ -321,7 +302,7 @@ export default function AskPage() {
       const reply = await publicApi('/papers/reply', { method: 'POST', body })
       patchTurn(turnId, { replying: false, reply })
     } catch (e) {
-      patchTurn(turnId, { replying: false, replyError: e.status && e.status < 500 && !bare(e.message) ? e.message : REPLY_LOST })
+      patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
     }
   }
 
@@ -333,16 +314,35 @@ export default function AskPage() {
     setBusy(false)
   }
 
-  // A corrected value must be confirmed again before it reaches the sheet.
-  const editItem = (m, item, id, value) => patchItem(m.id, item.key, (i) => ({ values: { ...i.values, [id]: value }, confirmed: false }))
+  // A correction on a confirmed card is kept for the sheet at once: the paper of the same type is saved again over the old values.
+  function editItem(m, item, id, value) {
+    const values = { ...item.values, [id]: value }
+    edits.current.set(item.key, values)
+    if (item.confirmed) addPaper(confirmedPaper({ ...item, values }))
+    patchItem(m.id, item.key, { values })
+  }
 
-  // Only a confirmed paper is kept for the sheet and the declaration form (sessionStorage, this tab only).
+  // Only a confirmed paper is kept for the sheet, the declaration form and the follow-up questions (sessionStorage, this tab only).
   function confirmItem(m, item) {
-    addPaper({ docType: storedType(item.reading.docType), source: item.source, fields: item.reading.fields.map((f) => ({ id: f.id, value: item.values[f.id] ?? '' })) })
+    addPaper(confirmedPaper(item))
     patchItem(m.id, item.key, { confirmed: true })
   }
 
-  const submit = (text) => (attached.length ? sendPapers(attached, text) : ask(text))
+  // "Thử lại" on a failed file sends it again as a new turn; the old card gives up its button so it cannot start another.
+  function retryItem(m, item) {
+    if (busy) return
+    patchItem(m.id, item.key, { retry: false })
+    sendPapers([{ key: fileKey.current++, file: item.file, name: item.name, url: item.url }], '')
+  }
+
+  // Chữ lớn sends a photo the moment it is taken, so while a turn runs its pickers stay shut (the photo would be dropped).
+  const pickLocked = large && busy
+
+  function submit(text) {
+    if (attached.length) return sendPapers(attached, text)
+    setRefused([])
+    return ask(text)
+  }
 
   function ask(text, byVoice = heard.current) {
     const question = text.trim()
@@ -394,9 +394,9 @@ export default function AskPage() {
     return (
       <div className="paper-turn">
         {m.items.map((item) => (
-          <PaperCard key={item.key} item={item} onChange={(id, v) => editItem(m, item, id, v)} onConfirm={() => confirmItem(m, item)}
-            onRetake={() => openPicker('camera')} onOther={() => openPicker('files')}
-            onRetry={item.file && item.retry ? () => sendPapers([{ key: fileKey.current++, file: item.file, name: item.name, url: item.url }], '') : undefined} />
+          <PaperCard key={item.key} item={item} busy={busy} pickLocked={pickLocked} onChange={(id, v) => editItem(m, item, id, v)} onConfirm={() => confirmItem(m, item)}
+            onRetake={() => openPicker('camera')} onOther={() => openPicker('files')} onRetry={item.file && item.retry ? () => retryItem(m, item) : undefined}
+            onType={large ? undefined : () => inputRef.current?.focus()} />
         ))}
         {m.replying && (
           <div aria-busy="true">
