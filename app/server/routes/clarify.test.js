@@ -61,8 +61,9 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
     retrieve,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
-      // A write the database refuses, answered as platform.js answers it: the detail quotes the start of the body PostgREST sent.
-      if (refuse(method, path)) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: `${method} ${path} -> 400 {"message":"new row violates check constraint","details":"Failing row contains (${JSON.stringify(body)})."}` })
+      // A write the database refuses, answered as platform.js answers it: the detail quotes the start of PostgREST's answer, which
+      // names the row as stored, address included (also for the PATCH that clears it).
+      if (refuse(method, path)) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: `${method} ${path} -> 400 {"message":"new row violates check constraint","details":"Failing row contains (q-1, ${ADDRESS})."}` })
       if (path.startsWith('/data/questions?')) {
         const found = state.rows.filter((r) => ['id', 'code', 'status', 'wait_no', 'email_changes'].every((k) => eq(path, k) === null || String(r[k]) === eq(path, k)) && guarded(path, r))
         if (method === 'PATCH') found.forEach((r) => Object.assign(r, body))
