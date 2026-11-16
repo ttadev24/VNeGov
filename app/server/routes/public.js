@@ -338,7 +338,8 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
 
   // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 turns x at most 3000 (a signed answer token)
   // = 18000, question 500 x 3 = 1500, facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 22 KB. The papers
-  // read in the chat get the rest of 32 KB: 10 papers of the 4 to 8 fields a paper has fit with values of about 100 bytes each; a body
-  // past the limit is refused whole by Fastify, never cut.
+  // read in the chat get the rest of 32 KB, about 10 KB: a catalogue paper has up to 13 fields and a generic one up to 15 labelled
+  // fields (labels up to 80 characters), so ten full papers can pass it while the few short values of real papers fit. A body past
+  // the limit is refused whole by Fastify, never cut, and the page then says the question with its papers is too large to send.
   app.post('/public/ask', { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }
