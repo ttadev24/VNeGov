@@ -107,14 +107,17 @@ Kết quả các phép kiểm hiện thành khối trong câu trả lời (dùng
 2. Bong bóng của người dân hiện ảnh thu nhỏ và lời nhắn. Bong bóng trợ lý hiện trạng thái đang đọc cho từng ảnh.
 3. Mỗi ảnh được đọc (6.2). Ảnh `paper` hiện thành thẻ có ảnh và khung đỏ (dùng lại `PaperViewer`, `FieldList`); mỗi trường sửa được như hiện nay.
 4. Máy chủ chạy phép kiểm (6.3) trên mọi bản đọc của phiên cùng lời nhắn, rồi trợ lý trả lời: làm theo lời nhắn nếu có, không thì tóm tắt và hỏi lại. Cuối câu trả lời là các nút gợi ý câu hỏi (mục 2.5).
-5. Mỗi thẻ giấy có nút "Xác nhận, thêm vào phiếu", như màn đọc hiện nay. Chỉ bản đọc đã xác nhận mới được lưu vào `sessionStorage` qua `paperSession.js`, được tích vào phiếu chuẩn bị và được dùng để điền sẵn tờ khai. Bản chưa xác nhận vẫn được dùng cho phép kiểm và câu trả lời của lượt đó, nhưng chỉ trong bộ nhớ của trang. Trên thẻ, trường "AI đọc" được tô nổi, để người dân nhìn kỹ trước khi xác nhận.
+5. Mỗi thẻ giấy có nút "Xác nhận, thêm vào phiếu", như màn đọc hiện nay. Chỉ bản đọc đã xác nhận mới được lưu vào khoá giấy tờ của `paperSession.js`, được tích vào phiếu chuẩn bị và được dùng để điền sẵn tờ khai. Bản chưa xác nhận vẫn được dùng cho phép kiểm của lượt đó và đi kèm mọi câu hỏi sau trên trang (bước 6). Trên thẻ, trường "AI đọc" được tô nổi, để người dân nhìn kỹ trước khi xác nhận.
 
 **Câu trả lời của lượt có ảnh không đi qua đường trả lời có căn cứ** (`ask()`, `grounded()`, `NO_BASIS`), vì tóm tắt giấy hay lỗi tờ khai không có điều luật nào để trích. Lượt này có đường riêng:
 - Khối dữ liệu (trường, cảnh báo, nhãn địa danh, ứng viên thủ tục) do máy chủ dựng từ kết quả 6.3.
 - Mô hình chỉ viết lời dẫn ngắn và các câu gợi ý. Lời nhắc cấm nêu lệ phí, thời hạn hay điều luật.
 - Một máy kiểm bỏ lời dẫn nếu nó chứa số tiền hoặc số điều luật, rồi thay bằng câu mặc định dựng từ khối.
-- Khi người dân bấm một câu gợi ý hoặc hỏi tiếp, câu đó đi qua `/public/ask` bình thường, mang theo các giấy đã đọc (mục 6). Mọi quy tắc căn cứ và bộ `eval-assistant.sh` vẫn áp dụng cho các lượt đó.
-6. Các lượt hỏi sau trong cùng phiên biết các giấy đã đọc (loại giấy và các trường, không gửi lại ảnh), để người dân hỏi tiếp "vậy tôi cần thêm giấy gì?".
+- Khi người dân bấm một câu gợi ý hoặc hỏi tiếp, câu đó đi qua `/public/ask` bình thường, mang theo các giấy đã đọc (bước 6). Mọi quy tắc căn cứ và bộ `eval-assistant.sh` vẫn áp dụng cho các lượt đó.
+- Lời nhắn có câu hỏi (dấu hỏi, hoặc từ hỏi như "gì", "nào", "không" ở cuối câu): lời dẫn chỉ tóm tắt các giấy, không trả lời; khi lượt xong, trang hỏi chính lời nhắn đó qua `/public/ask` kèm các giấy, không thêm bong bóng thứ hai, nên một thẻ trả lời nối ngay sau thẻ kết quả. Chữ lớn không làm bước này: màn hình giữ các thẻ giấy để xác nhận.
+- Hai câu hỏi về chính tờ giấy do máy chủ tự trả lời, không qua mô hình, vì kho tri thức chỉ có các thủ tục, không có gì về từng loại giấy: **giấy còn hạn không** (so ngày in ở dòng "Có giá trị đến" hay nhãn tương tự với hôm nay theo giờ Việt Nam; giấy không in thời hạn thì nói vậy; luôn kết bằng câu: việc giấy có được chấp nhận do cơ quan tiếp nhận hồ sơ quyết định) và **giấy dùng làm thủ tục gì** (các thủ tục đang xuất bản có yêu cầu loại giấy đó; không có thì nói chưa thủ tục nào yêu cầu và hỏi nơi đang cần giấy). Chỉ câu hỏi chỉ vào giấy ("giấy này", "của tôi", gọi tên giấy, hoặc câu ngắn không nêu giấy nào khác) mới đi đường này; câu hỏi về một loại giấy khác vẫn tìm căn cứ như thường. Giấy in hạn đã qua có thêm cảnh báo "<Giấy> đã hết hạn từ dd/mm/yyyy." trong thẻ kết quả.
+6. Các lượt hỏi sau trên trang mang theo **mọi giấy đã đọc trên trang**, theo giá trị đã sửa trên thẻ, đã xác nhận hay chưa, cùng các giấy đã xác nhận mà ảnh không còn trên trang (loại giấy và các trường, không gửi lại ảnh, tối đa 10 giấy, giữ các giấy mới nhất), để người dân hỏi tiếp "vậy tôi cần thêm giấy gì?" hay "giấy này để làm gì?" mà không phải xác nhận trước. Xác nhận chỉ quyết định giấy nào vào phiếu chuẩn bị và tờ khai điền sẵn.
+7. Tải lại trang giữ lượt có ảnh: lời nhắn, tên từng tệp (ảnh thì không còn), các thẻ giấy theo giá trị đã sửa và trạng thái xác nhận, thẻ kết quả và câu trả lời sau đó. Thẻ đang đọc hoặc đã lỗi trở thành thẻ lỗi không có "Thử lại", vì tệp đã mất.
 
 ### 6.5 Trang `/doc-giay`
 
@@ -122,7 +125,8 @@ Không còn là lối vào. Các nút "Tải giấy tờ" và "Chụp" ở phi�
 
 ### 6.6 Riêng tư và nhật ký
 
-- Ảnh và chữ đọc được chỉ nằm trong bộ nhớ của lần gọi, không ghi đĩa, không vào SeaweedFS, không vào nhật ký, không vào chỉ mục RAG. Lượt hỏi sau chỉ mang loại giấy và các trường từ `sessionStorage`; trường số giấy tờ đi qua `redact()` như mọi câu hỏi gửi tới Claude.
+- Ảnh và chữ đọc được chỉ nằm trong bộ nhớ của lần gọi ở máy chủ, không ghi đĩa, không vào SeaweedFS, không vào nhật ký, không vào chỉ mục RAG. Ở trình duyệt, cuộc trò chuyện lưu trong `sessionStorage` của thẻ (tab) giữ các giá trị đọc từ ảnh, theo giá trị đã sửa, tới khi đóng thẻ; không bao giờ vào `localStorage` hay máy chủ. Ảnh, địa chỉ ảnh, khung và ảnh xem trước không được lưu. Lượt hỏi sau mang loại giấy và các trường của các giấy trên trang; trường số giấy tờ đi qua `redact()` như mọi câu hỏi gửi tới Claude.
+- Câu trả lời "còn hạn không" chỉ nhắc lại ngày in trên giấy, không nhắc giá trị nào khác. Dòng nhật ký "paper reply" ghi lời dẫn là của mô hình hay câu mặc định và lý do bỏ (`empty`, `warned`, `long`, `law-or-fee`), không ghi chữ của lời dẫn.
 - Nhật ký và `usage_events` chỉ ghi: có đọc ảnh, loại giấy, số trường, số trường đã kiểm, nhà cung cấp nào đã đọc (`anthropic` hoặc `local`), thời gian xử lý.
 - Lỗi phía Anthropic chỉ log lớp lỗi và mã trạng thái, như ADR 0030.
 
