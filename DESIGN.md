@@ -125,7 +125,7 @@ Five principles drawn from A to D. When two rules in Part II conflict, the earli
 1. **Correct first, fast second.** With no basis, say there is no basis and point the way to ask an officer; never guess. Every legal number traces back to its source.
 2. **Ask little, ask at the right time.** Ask back with choice buttons, at most twice, and only when the answer depends on it. Choices from a procedure's rules are complete; choices the AI writes are not, so that follow-up also offers "Hỏi cán bộ".
 3. **Visible privacy.** Citizens are told that their photo is not stored, right where they upload it.
-4. **One screen, one main task.** Each screen has exactly one primary button; in Chữ lớn (Large text) each screen has exactly one task.
+4. **One screen, one main task.** At most one primary button exists at any moment; a screen where the Department holds the question has none until the citizen opens a box. In Chữ lớn (Large text) each screen has exactly one task.
 5. **Clear accountability.** Officers always see who drafted, who approved, and what happens on approval; the system blocks one person from drafting and approving the same item.
 
 # Part II: Interface system
