@@ -27,8 +27,11 @@ const MAX_TEXT = 2000
 /** What the server takes for a draft: citations go by id only, it rebuilds their label and address. */
 export const draftBody = (d) => ({ title: d.title, text: d.text, citations: d.citations.map((c) => ({ id: c.id })), ...(d.serviceCode ? { serviceCode: d.serviceCode } : {}) })
 
-/** The body of an answer: title, text and the sources it cites. `draft` is { title, text, citations }; onChange gets the new one. */
-export default function DraftFields({ draft, onChange, readOnly }) {
+/**
+ * The body of an answer: title, text and the sources it cites. `draft` is { title, text, citations }; onChange gets the new one.
+ * `loading` while the AI writes the text: the text and its sources are placeholders until it comes back.
+ */
+export default function DraftFields({ draft, onChange, readOnly, loading = false }) {
   const set = (patch) => onChange({ ...draft, ...patch })
   return (
     <>
@@ -36,14 +39,22 @@ export default function DraftFields({ draft, onChange, readOnly }) {
         <label htmlFor="draft-title">Tiêu đề mục tri thức</label>
         <input id="draft-title" value={draft.title} maxLength={MAX_TITLE} readOnly={readOnly} onChange={(e) => set({ title: e.target.value })} />
       </div>
-      <div className="so-field">
-        <label htmlFor="draft-text">Câu trả lời cho người dân</label>
-        <textarea id="draft-text" rows={10} value={draft.text} maxLength={MAX_TEXT} readOnly={readOnly} onChange={(e) => set({ text: e.target.value })} />
-        <small>{draft.text.length}/{MAX_TEXT} ký tự</small>
-      </div>
+      {loading ? (
+        <div className="so-field" aria-busy="true">
+          <span className="so-label">Câu trả lời cho người dân</span>
+          <span className="skeleton" style={{ '--sk-h': '240px' }} />
+        </div>
+      ) : (
+        <div className="so-field">
+          <label htmlFor="draft-text">Câu trả lời cho người dân</label>
+          <textarea id="draft-text" rows={10} value={draft.text} maxLength={MAX_TEXT} readOnly={readOnly} aria-describedby="draft-text-count" onChange={(e) => set({ text: e.target.value })} />
+          <p id="draft-text-count" className="help-line">{draft.text.length}/{MAX_TEXT} ký tự</p>
+        </div>
+      )}
       <div className="so-field">
         <span className="so-label" id="draft-cites">Căn cứ đã trích</span>
-        {draft.citations.length === 0
+        {loading && <span className="skeleton" aria-busy="true" style={{ '--sk-h': '24px', '--sk-w': '50%' }} />}
+        {!loading && (draft.citations.length === 0
           ? <p className="so-empty">Chưa trích căn cứ nào.</p>
           : (
             <ul className="chips" aria-labelledby="draft-cites">
@@ -56,8 +67,8 @@ export default function DraftFields({ draft, onChange, readOnly }) {
                 </li>
               ))}
             </ul>
-          )}
-        {!readOnly && <CiteAdder onAdd={(c) => set({ citations: addCitation(draft.citations, c) })} />}
+          ))}
+        {!readOnly && !loading && <CiteAdder onAdd={(c) => set({ citations: addCitation(draft.citations, c) })} />}
       </div>
     </>
   )

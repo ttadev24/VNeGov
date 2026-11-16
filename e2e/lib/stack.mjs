@@ -108,7 +108,11 @@ export function watch(page) {
  * cannot be judged from styles.
  */
 export function lowContrast() {
-  const rgb = (s) => (s.match(/[\d.]+/g) ?? []).map(Number)
+  // color-mix() computes to `color(srgb r g b / a)` with channels from 0 to 1; rgb() keeps 0 to 255.
+  const rgb = (s) => {
+    const n = (s.match(/[\d.]+/g) ?? []).map(Number)
+    return s.startsWith('color(srgb') ? [...n.slice(0, 3).map((v) => v * 255), ...n.slice(3)] : n
+  }
   const lum = ([r, g, b]) => {
     const c = [r, g, b].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]

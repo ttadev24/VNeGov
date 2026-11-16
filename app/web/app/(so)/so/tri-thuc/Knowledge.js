@@ -18,21 +18,21 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Flag, MagnifyingGlass, PencilSimpleLine } from '@phosphor-icons/react'
+import { Flag, MagnifyingGlass, PencilSimpleLine, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { fmtDate } from '../../../../lib/helpers.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { citeLabel } from '../../../../lib/checklistView.js'
 import { useLawLabels } from '../../../../lib/useLawLabels.js'
+import { Bar } from '../../../../components/so/DraftSkeleton.js'
+import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import CiteLink from '../../../../components/ui/CiteLink.js'
-import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
-import ActionBar from '../../../../components/ui/ActionBar.js'
 
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
@@ -41,10 +41,35 @@ const FILTERS = [
   { key: 'da-thay', label: 'Đã thay' },
 ]
 
+const time = (iso) => {
+  const t = Date.parse(iso ?? '')
+  return Number.isNaN(t) ? -Infinity : t
+}
+const asc = (x, y) => (x === y ? 0 : x - y)
+
+/**
+ * Flagged items first, the one whose law ends soonest first, since they stop being cited on that day; then every other item,
+ * the newest approval first.
+ */
+const byAttention = (a, b) => {
+  const fa = a.status === 'gan-co'
+  const fb = b.status === 'gan-co'
+  if (fa !== fb) return fa ? -1 : 1
+  if (fa) return asc(time(a.flag?.effectiveTo), time(b.flag?.effectiveTo))
+  return asc(time(b.approvedAt), time(a.approvedAt))
+}
+
 function StatusChip({ item }) {
   if (item.status === 'gan-co') return <span className="chip" data-tone="warn"><Flag aria-hidden="true" />Luật hết hiệu lực {fmtDate(item.flag?.effectiveTo)}</span>
   if (item.status === 'da-thay') return <span className="chip">Đã thay bằng {item.replacedBy}</span>
   return <span className="chip" data-tone="ok">Đang dùng</span>
+}
+
+// The list row knows only the procedure an item answers for and the law that flags it; the detail lists every source.
+function BasisCell({ item, labels }) {
+  if (item.status === 'gan-co' && item.flag?.lawSlug) return citeLabel(item.flag.lawSlug, labels)
+  if (item.serviceCode) return <span>Thủ tục <span className="so-code">{item.serviceCode}</span></span>
+  return <span className="queue-table-none">Xem trong mục</span>
 }
 
 // A knowledge item keeps law citations (kind "law", an article slug) and procedure citations (kind "service", a code).
@@ -54,12 +79,52 @@ function Citation({ c, labels }) {
   return <span className="chip">{c.id}</span>
 }
 
-function Detail({ id, canRevise }) {
+/** The list as a table (DESIGN.md section 5, Queue table): the title is the row's one button, the code under it. */
+function KnowledgeTable({ rows, selectedId, labels, onOpen }) {
+  if (rows.length === 0) return <div className="queue-table-wrap"><p className="queue-table-empty">Không có mục nào khớp.</p></div>
+  return (
+    <div className="queue-table-wrap">
+      {/* Explicit roles: when the table is narrow its cells are blocks, and Chromium drops the table semantics then. */}
+      <table className="queue-table" role="table" aria-label="Danh sách mục tri thức">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Mục</th>
+            <th role="columnheader" scope="col">Trạng thái</th>
+            <th role="columnheader" scope="col">Căn cứ</th>
+            <th role="columnheader" scope="col">Duyệt ngày</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {rows.map((i) => {
+            const selected = i.id === selectedId
+            return (
+              <tr key={i.id} role="row" data-selected={selected ? '' : undefined}>
+                <td role="cell" data-label="Mục">
+                  <button type="button" className="queue-table-open" aria-current={selected ? 'true' : undefined} onClick={() => onOpen(i.id)}>{i.title}</button>
+                  <span className="queue-table-line"><span className="queue-card-code">{i.id}</span></span>
+                </td>
+                <td role="cell" data-label="Trạng thái"><StatusChip item={i} /></td>
+                <td role="cell" data-label="Căn cứ"><BasisCell item={i} labels={labels} /></td>
+                <td role="cell" data-label="Duyệt ngày" className="queue-table-num">{fmtDate(i.approvedAt) || <span className="queue-table-none">Không rõ</span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Detail({ id, canRevise, reveal, listRef, onClose }) {
   const router = useRouter()
   const labels = useLawLabels()
   const { busy, error, run } = useBusy()
   const [item, setItem] = useState(null)
   const [loadError, setLoadError] = useState('')
+  const paneRef = useRef(null)
+  const headingRef = useRef(null)
+  // Set when the pane opened under the list, so its title takes the focus once the item has loaded.
+  const stacked = useRef(false)
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -71,18 +136,39 @@ function Detail({ id, canRevise }) {
     }
   }, [id])
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (!reveal || !isStacked(listRef.current, paneRef.current)) return
+    stacked.current = true
+    scrollToPane(paneRef.current)
+  }, [reveal, listRef])
+  useEffect(() => {
+    if (item && stacked.current) headingRef.current?.focus({ preventScroll: true })
+  }, [item])
 
   const revise = () => run('Đang tạo bản cập nhật…', async () => {
     const draft = await api(`/knowledge/${id}/revise`, { method: 'POST' })
     router.push(`/so/tri-thuc?soan=${draft.id}`)
   })
 
-  if (loadError) return <ErrorBlock message="Không tải được mục này." kept="Mục tri thức vẫn còn nguyên." onRetry={load} />
-  if (!item) return <section className="card so-pane" aria-busy="true" aria-label="Đang tải mục tri thức"><Skeleton lines={4} /></section>
+  if (loadError) return <section ref={paneRef} className="card so-pane" aria-label="Mục tri thức"><ErrorBlock message="Không tải được mục này." kept="Mục tri thức vẫn còn nguyên." onRetry={load} /></section>
+  if (!item) {
+    return (
+      <section ref={paneRef} className="card so-pane so-sk" aria-busy="true" aria-label="Đang tải mục tri thức">
+        <Bar h={13} w="25%" />
+        <Bar h={24} w="85%" />
+        <Bar h={24} w="30%" />
+        <Bar h={160} />
+        <Bar h={44} w="60%" />
+      </section>
+    )
+  }
   return (
-    <section className="card so-pane" aria-labelledby="h-item">
-      <p className="so-code">{item.id}</p>
-      <h2 id="h-item" className="so-question">{item.title}</h2>
+    <section ref={paneRef} className="card so-pane" aria-labelledby="h-item">
+      <div className="so-pane-head">
+        <p className="so-code">{item.id}</p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}><X aria-hidden="true" />Đóng</button>
+      </div>
+      <h2 id="h-item" ref={headingRef} tabIndex={-1} className="so-question">{item.title}</h2>
       <p><StatusChip item={item} /></p>
       {item.status === 'gan-co' && (
         <p className="so-banner">Mục này trích {citeLabel(item.flag.lawSlug, labels)}, hết hiệu lực {fmtDate(item.flag.effectiveTo)}. Từ ngày đó trợ lý không trích mục này cho tới khi có bản cập nhật.</p>
@@ -101,22 +187,39 @@ function Detail({ id, canRevise }) {
       <div role="status" className="so-note">{busy}</div>
       {item.status === 'da-thay' && <p className="so-note">Mục đã được thay bằng {item.replacedBy}; hãy soạn bản cập nhật từ mục mới.</p>}
       {canRevise && (
-        <ActionBar always>
+        <div className="so-actions-row">
           <button type="button" className="btn btn-primary" disabled={Boolean(busy) || item.status === 'da-thay'} onClick={revise}><PencilSimpleLine aria-hidden="true" />Soạn bản cập nhật</button>
-        </ActionBar>
+        </div>
       )}
     </section>
   )
 }
 
-/** Screen 11: every approved answer with its address and JSON-LD; an item that cites a law about to end is flagged by the server. */
-export default function Knowledge() {
+// The filter row and the full-width table, in the shape the loaded screen has before an item is opened (DESIGN.md section 6).
+function Loading() {
+  return (
+    <div className="so-cq" aria-busy="true" aria-label="Đang tải kho tri thức">
+      <div className="so-toolbar so-filters">{[72, 104, 88, 80].map((w, i) => <Bar key={i} h={44} w={`${w}px`} />)}</div>
+      <div className="queue-table-wrap so-sk-list">{[0, 1, 2, 3].map((i) => <Bar key={i} h={56} />)}</div>
+    </div>
+  )
+}
+
+/**
+ * Screen 11: every approved answer with its address and JSON-LD; an item that cites a law about to end is flagged by the server.
+ * `status` and `itemId` come from the link (?status=, ?ma=) and only set where the list starts.
+ */
+export default function Knowledge({ status, itemId }) {
   const me = staffMe()
+  const labels = useLawLabels()
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(() => (FILTERS.some((f) => f.key === status) ? status : 'all'))
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(itemId || null)
+  // Only an item picked from the table scrolls into view; one named by the link opens where it is.
+  const [picked, setPicked] = useState(false)
+  const listRef = useRef(null)
 
   const load = useCallback(async () => {
     setError('')
@@ -131,9 +234,13 @@ export default function Knowledge() {
   const count = (key) => (items ?? []).filter((i) => key === 'all' || i.status === key).length
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('vi')
-    return (items ?? []).filter((i) => (filter === 'all' || i.status === filter) && (!q || `${i.id} ${i.title}`.toLocaleLowerCase('vi').includes(q)))
+    return (items ?? []).filter((i) => (filter === 'all' || i.status === filter) && (!q || `${i.id} ${i.title}`.toLocaleLowerCase('vi').includes(q))).sort(byAttention)
   }, [items, filter, query])
-  const selected = shown.find((i) => i.id === selectedId) ?? shown[0]
+  const selected = shown.find((i) => i.id === selectedId)
+  const open = (id) => {
+    setSelectedId(id)
+    setPicked(true)
+  }
 
   return (
     <div className="so-page">
@@ -150,24 +257,21 @@ export default function Knowledge() {
       {error && (
         <ErrorBlock message="Không tải được kho tri thức." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={load} />
       )}
-      {!items && !error && <div aria-busy="true" aria-label="Đang tải kho tri thức"><Skeleton lines={3} height={80} /></div>}
+      {!items && !error && <Loading />}
       {items && items.length === 0 && <EmptyBlock text="Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />}
       {items && items.length > 0 && (
         <div className="so-cq">
-          <div className="so-kb">
-            <div className="so-approve-list">
-              <div className="so-filters" role="group" aria-label="Trạng thái mục tri thức">
-                {FILTERS.map((f) => <button key={f.key} type="button" className="so-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label} {count(f.key)}</button>)}
-              </div>
-              {shown.length === 0 && <p className="so-empty">Không có mục nào khớp.</p>}
-              {shown.map((i) => (
-                <button key={i.id} type="button" className="queue-card" aria-current={i.id === selected?.id ? 'true' : undefined} onClick={() => setSelectedId(i.id)}>
-                  <span className="queue-card-title">{i.title}</span>
-                  <span className="queue-card-meta"><span className="so-code">{i.id}</span><StatusChip item={i} /></span>
-                </button>
-              ))}
+          <div className="so-toolbar">
+            <div className="so-filters" role="group" aria-label="Trạng thái mục tri thức">
+              {FILTERS.map((f) => <button key={f.key} type="button" className="so-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label} {count(f.key)}</button>)}
             </div>
-            {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} />}
+          </div>
+          {/* Until an item is opened the table takes the whole width; the pane then takes the right column (so.css, .so-kb). */}
+          <div className="so-kb">
+            <div className="so-approve-list" ref={listRef}>
+              <KnowledgeTable rows={shown} selectedId={selected?.id} labels={labels} onOpen={open} />
+            </div>
+            {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} reveal={picked} listRef={listRef} onClose={() => setSelectedId(null)} />}
           </div>
         </div>
       )}

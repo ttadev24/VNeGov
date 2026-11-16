@@ -63,11 +63,11 @@ test('tokens.css holds the :root block of DESIGN.md section 3 word for word', { 
   assert.ok(tokens.includes(block))
 })
 
-test('the dark theme redefines the tokens of DESIGN.md and adds none', () => {
-  const dark = tokens.split('prefers-color-scheme: dark')[1] ?? ''
-  assert.ok(dark.length > 0, 'no dark theme')
-  const have = defined(tokens.split('prefers-color-scheme: dark')[0])
-  assert.deepEqual([...defined(dark)].filter((n) => !have.has(n)), [])
+// DESIGN.md section 3: one light theme, whatever the device asks for.
+test('no stylesheet defines a dark theme', () => {
+  const sheets = readdirSync(new URL('../app/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.css'))
+  assert.ok(sheets.length > 0)
+  assert.deepEqual(sheets.filter((f) => read(`../app/${f}`).includes('prefers-color-scheme')), [])
 })
 
 // Custom properties that components set in a style object, such as style={{ '--dot-ms': '400ms' }}.

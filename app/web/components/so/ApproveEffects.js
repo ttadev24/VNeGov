@@ -26,7 +26,7 @@ const ICONS = { CalendarCheck, Graph, LinkSimple, ListChecks, UserSound }
 export default function ApproveEffects({ item, today }) {
   return (
     <section className="so-effects-box" aria-labelledby="h-effects">
-      <h3 id="h-effects">Ba việc sẽ xảy ra khi bấm Duyệt</h3>
+      <h3 id="h-effects">Ba việc sẽ xảy ra khi bấm Duyệt và phát hành</h3>
       <ul className="so-effects">
         {effectsFor(item, today).map((e) => {
           const Icon = ICONS[e.icon]

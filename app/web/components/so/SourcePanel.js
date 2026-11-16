@@ -22,18 +22,24 @@ import { useEffect, useState } from 'react'
 import { ArrowSquareOut, Info } from '@phosphor-icons/react'
 import { idPath, markSegments, sourceText } from '../../lib/sourceText.js'
 
-// One cited source: its text, with the part the draft quotes marked. The text is fetched from the public /id/ page of the source.
-function Source({ number, citation, draftText }) {
+/** The text of a cited source, fetched from its public /id/ page: { status: 'loading' | 'ready' | 'error', text, message }. */
+export function useSourceText(id) {
   const [state, setState] = useState({ status: 'loading' })
   useEffect(() => {
     let alive = true
     setState({ status: 'loading' })
-    sourceText(citation.id).then(
+    sourceText(id).then(
       (text) => alive && setState({ status: 'ready', text }),
       (e) => alive && setState({ status: 'error', message: e.message }),
     )
     return () => { alive = false }
-  }, [citation.id])
+  }, [id])
+  return state
+}
+
+// One cited source: its text, with the part the draft quotes marked.
+function Source({ number, citation, draftText }) {
+  const state = useSourceText(citation.id)
   const href = idPath(citation.id)
   return (
     <li className="so-source" aria-busy={state.status === 'loading'}>
@@ -51,14 +57,27 @@ function Source({ number, citation, draftText }) {
   )
 }
 
-/** The sources a draft cites, numbered as the draft lists them. `draftText` decides what is marked. */
-export default function SourcePanel({ citations, draftText }) {
+// While the AI writes the draft its sources are not known yet: placeholders of a source card, not the empty sentence.
+const SourcesLoading = () => (
+  <ol className="so-source-list" aria-busy="true" aria-label="Đang truy xuất nguồn">
+    {[0, 1, 2].map((i) => (
+      <li key={i} className="so-source">
+        <span className="skeleton" style={{ '--sk-h': '20px', '--sk-w': '70%' }} />
+        <span className="skeleton" style={{ '--sk-h': '64px' }} />
+      </li>
+    ))}
+  </ol>
+)
+
+/** The sources a draft cites, numbered as the draft lists them. `draftText` decides what is marked; `loading` while the AI drafts. */
+export default function SourcePanel({ citations, draftText, loading = false }) {
+  let list = <ol className="so-source-list">{citations.map((c, i) => <Source key={c.id} number={i + 1} citation={c} draftText={draftText} />)}</ol>
+  if (loading) list = <SourcesLoading />
+  else if (citations.length === 0) list = <p className="so-empty">Nháp chưa trích nguồn nào. Máy kiểm sẽ không cho trình khi chưa có căn cứ.</p>
   return (
     <aside className="so-sources" aria-labelledby="h-sources">
       <h2 id="h-sources">Nguồn đã truy xuất</h2>
-      {citations.length === 0
-        ? <p className="so-empty">Nháp chưa trích nguồn nào. Máy kiểm sẽ không cho trình khi chưa có căn cứ.</p>
-        : <ol className="so-source-list">{citations.map((c, i) => <Source key={c.id} number={i + 1} citation={c} draftText={draftText} />)}</ol>}
+      {list}
       <p className="so-note"><Info aria-hidden="true" />Đoạn nào AI không dùng thì không được trích. Phần được tô và gạch dưới là phần nháp nhắc lại từ nguồn.</p>
     </aside>
   )

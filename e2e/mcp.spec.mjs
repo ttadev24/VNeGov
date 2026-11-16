@@ -185,6 +185,8 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     const page = so.page
     await page.reload()
     const log = page.locator('section[aria-labelledby="h-mcp-log"]')
+    // The log shows 20 lines at a time; the account filter keeps this account's lines on the first page.
+    await log.getByLabel('Tài khoản').selectOption(username)
     for (const tool of ['tim_thu_tuc', 'tra_phuong', 'hoi_tro_ly']) {
       await expect(log.getByRole('row').filter({ hasText: `Gọi công cụ ${tool}` }).filter({ hasText: username }).first()).toBeVisible()
     }

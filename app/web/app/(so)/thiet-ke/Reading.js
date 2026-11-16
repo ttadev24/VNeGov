@@ -19,9 +19,10 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { ArrowClockwise } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
-import { provenanceOf } from '../../../lib/reader.js'
+import { provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { lookupCode } from '../../../lib/workshop.js'
 import DocReader from './DocReader.js'
 
@@ -77,7 +78,7 @@ function SourceFile({ row }) {
       URL.revokeObjectURL(url)
       setState({ busy: false, error: '' })
     } catch (e) {
-      setState({ busy: false, error: e.message })
+      setState({ busy: false, error: readerHttpMessage(e) })
     }
   }
   return (
@@ -96,8 +97,15 @@ export function MadeFrom({ rows }) {
 }
 
 // The audit trail of this designer's readings; it speaks of the reading, not of whether the draft has been saved since.
-export function Provenance({ readings }) {
-  if (readings.error) return <p className="comment">Chưa đọc được lịch sử đọc tài liệu: {readings.error}</p>
+export function Provenance({ readings, onRetry }) {
+  if (readings.error) {
+    return (
+      <div className="rule-error" role="alert">
+        <p>Chưa đọc được lịch sử đọc tài liệu. {readings.error} Bản nháp không đổi.</p>
+        <button type="button" className="btn btn-sm" onClick={onRetry}><ArrowClockwise aria-hidden="true" />Thử lại</button>
+      </div>
+    )
+  }
   if (!readings.rows.length) return null
   return (
     <div className="reader-provenance">

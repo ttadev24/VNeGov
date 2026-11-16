@@ -18,36 +18,65 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUUpLeft, Info, SealCheck } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUUpLeft, CheckCircle, Info, SealCheck } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { approvalItems, canApprove, GROUPS, KIND_LABEL, ruleRows } from '../../../../lib/approvals.js'
+import { approvalItems, canApprove, GROUPS, KIND_LABEL, procedureRows, ruleRows } from '../../../../lib/approvals.js'
+import { citeHref, citeLabel } from '../../../../lib/checklistView.js'
+import { waitLabel } from '../../../../lib/queue.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
+import { useLawLabels } from '../../../../lib/useLawLabels.js'
 import { todayVN } from '../../../../lib/asOf.js'
 import { useNow } from '../../../../lib/useNow.js'
 import ApproveEffects from '../../../../components/so/ApproveEffects.js'
 import AiDraftDiff from '../../../../components/so/AiDraftDiff.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
+import CiteExcerpts from '../../../../components/so/CiteExcerpts.js'
 import DueChip from '../../../../components/so/DueChip.js'
+import { Bar } from '../../../../components/so/DraftSkeleton.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
-import Skeleton from '../../../../components/ui/Skeleton.js'
+import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
+import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
 const draftOf = (item) => (item.kind === 'answer' ? item.draft : item.body)
 
+// One rule as DESIGN.md section 5 "Rule block" draws it: condition, result, basis as a citation chip, status.
+function RuleBlock({ rule, labels }) {
+  return (
+    <li className="rule-block">
+      <b>Quy tắc {rule.id}</b>
+      <dl className="so-dl">
+        <div><dt>Khi</dt><dd>{rule.when || 'Luôn áp dụng'}</dd></div>
+        <div>
+          <dt>Thì</dt>
+          <dd>{rule.results.length ? <ul>{rule.results.map((t, i) => <li key={i}>{t}</li>)}</ul> : 'Không đổi giấy tờ nào'}</dd>
+        </div>
+        <div>
+          <dt>Căn cứ</dt>
+          <dd>
+            {rule.article ? <a className="cite-link" href={citeHref(rule.article)}>{citeLabel(rule.article, labels)}</a> : 'Chưa ghi căn cứ'}
+            {rule.quote && <q>{rule.quote}</q>}
+          </dd>
+        </div>
+        <div><dt>Trạng thái</dt><dd><span className="chip" data-tone="ok">Chờ duyệt</span></dd></div>
+      </dl>
+    </li>
+  )
+}
+
 // The read-only body of what is waiting: an answer's text and sources, a rule set's rules, a procedure's fields.
 function Body({ item }) {
+  const labels = useLawLabels()
   if (item.kind === 'answer' || item.kind === 'revision') {
     const d = draftOf(item)
     return (
       <>
         <p className="so-answer-text">{d?.text}</p>
-        <ul className="chips" aria-label="Căn cứ đã trích">
-          {(d?.citations ?? []).map((c, i) => <li key={c.id} className="chip"><b className="cite" aria-hidden="true">{i + 1}</b>{c.label || c.id}</li>)}
-        </ul>
+        <CiteExcerpts citations={d?.citations ?? []} text={d?.text ?? ''} />
         {item.kind === 'answer' && <AiDraftDiff aiDraft={item.aiDraft} text={d?.text} />}
         {item.kind === 'answer'
           ? <CheckChips checks={item.checks} />
@@ -56,22 +85,17 @@ function Body({ item }) {
     )
   }
   if (item.kind === 'rule') {
-    const rows = ruleRows(item.body)
     return (
       <ul className="so-rules" aria-label="Quy tắc trong bản thảo">
-        {rows.map((r) => (
-          <li key={r.id} className="rule-block">
-            <b>Quy tắc {r.id}</b>
-            <ul>{r.results.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            {r.article && <p className="so-note"><span className="chip">{r.article}</span> {r.quote && <q>{r.quote}</q>}</p>}
-          </li>
-        ))}
+        {ruleRows(item.body).map((r) => <RuleBlock key={r.id} rule={r} labels={labels} />)}
       </ul>
     )
   }
   return (
     <>
-      <p className="so-note">Hiệu lực từ {item.effectiveFrom ?? 'ngày duyệt'}.</p>
+      <dl className="so-dl">
+        {procedureRows(item.body, item.effectiveFrom).map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
+      </dl>
       <details className="so-details">
         <summary>Nội dung thủ tục (JSON-LD)</summary>
         <pre className="so-pre" tabIndex={0}>{JSON.stringify(item.body, null, 2)}</pre>
@@ -80,12 +104,21 @@ function Body({ item }) {
   )
 }
 
-function Detail({ item, me, onChanged }) {
+function Detail({ item, me, reveal, listRef, onChanged }) {
   // A 422 carries the list of what the checker found wrong, one sentence each.
   const [problems, setProblems] = useState([])
   const { busy, error, run } = useBusy((e) => setProblems(e.errors ?? []))
   const [returning, setReturning] = useState(false)
+  const paneRef = useRef(null)
+  const headingRef = useRef(null)
   const mine = !canApprove(item, me.username)
+
+  // Opened from the list while the detail sits under it: bring it into view and start reading at its title.
+  useEffect(() => {
+    if (!reveal || !isStacked(listRef.current, paneRef.current)) return
+    headingRef.current?.focus({ preventScroll: true })
+    scrollToPane(paneRef.current)
+  }, [reveal, listRef])
 
   const approve = () => run('Đang duyệt…', async () => {
     setProblems([])
@@ -96,11 +129,12 @@ function Detail({ item, me, onChanged }) {
     await api(`${item.path}/return`, { method: 'POST', body: { reason } })
     onChanged(`Đã trả "${item.title}" về chuyên viên kèm lý do.`)
   }
+  const returnButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setReturning(true)}><ArrowUUpLeft aria-hidden="true" />Trả về kèm lý do</button>
 
   return (
-    <section className="card so-pane so-detail" aria-labelledby="h-detail" aria-busy={Boolean(busy)}>
+    <section ref={paneRef} className="card so-pane so-detail" aria-labelledby="h-detail" aria-busy={Boolean(busy)}>
       <ul className="chips"><li className="chip">{KIND_LABEL[item.kind]}</li><li className="chip">Soạn bởi {item.draftedBy ?? 'chưa rõ'}</li></ul>
-      <h2 id="h-detail" className="so-question">{item.title}</h2>
+      <h2 id="h-detail" ref={headingRef} tabIndex={-1} className="so-question">{item.title}</h2>
       {item.question && item.question !== item.title && <p className="so-note">Câu hỏi: {item.question}</p>}
       <Body item={item} />
       <ApproveEffects item={item} today={todayVN()} />
@@ -110,14 +144,35 @@ function Detail({ item, me, onChanged }) {
         </ErrorBlock>
       )}
       <div role="status" className="so-note">{busy}</div>
-      <div className="so-actions-row">
-        {mine
-          ? <p className="so-banner"><Info aria-hidden="true" />Bạn là người soạn mục này nên không tự duyệt được. Người khác của Sở duyệt thay.</p>
-          : <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={approve}><SealCheck aria-hidden="true" />Duyệt và phát hành</button>}
-        <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setReturning(true)}><ArrowUUpLeft aria-hidden="true" />Trả về kèm lý do</button>
-      </div>
+      {mine && <p className="so-banner"><Info aria-hidden="true" />Bạn là người soạn mục này nên không tự duyệt được. Người khác của Sở duyệt thay.</p>}
+      <ActionBar always>
+        <div className="so-actions-row">
+          {!mine && <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={approve}><SealCheck aria-hidden="true" />Duyệt và phát hành</button>}
+          {returnButton}
+        </div>
+      </ActionBar>
       <ReturnDialog open={returning} onOpenChange={setReturning} subject={item.title} onSubmit={sendBack} />
     </section>
+  )
+}
+
+// The filter row, the list and the detail, in the shape the loaded screen has (DESIGN.md section 6).
+function Loading() {
+  return (
+    <div className="so-cq" aria-busy="true" aria-label="Đang tải danh sách chờ duyệt">
+      <div className="so-toolbar so-filters">{[64, 112, 84, 84].map((w, i) => <Bar key={i} h={44} w={`${w}px`} />)}</div>
+      <div className="so-approve so-sk">
+        <div className="so-sk-list">
+          {[0, 1, 2].map((i) => <Bar key={i} h={96} />)}
+        </div>
+        <div className="card so-pane">
+          <Bar h={24} w="40%" />
+          <Bar h={24} w="80%" />
+          <Bar h={120} />
+          <Bar h={88} />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -128,7 +183,10 @@ export default function DuyetPage() {
   const [error, setError] = useState('')
   const [group, setGroup] = useState('all')
   const [selectedKey, setSelectedKey] = useState(null)
+  // Only an item picked from the list scrolls into view; the first one shown on arrival does not.
+  const [picked, setPicked] = useState(false)
   const [notice, setNotice] = useState('')
+  const listRef = useRef(null)
 
   const load = useCallback(async () => {
     setError('')
@@ -142,9 +200,18 @@ export default function DuyetPage() {
 
   const items = useMemo(() => (data ? approvalItems(data) : []), [data])
   const shown = items.filter((i) => group === 'all' || i.group === group)
-  const selected = shown.find((i) => i.key === selectedKey) ?? shown[0]
+  // The first item opens by itself only on a wide window, where it stands beside the list. Narrower, the pane sits under the list
+  // and its fixed approve bar would act on an item the leader has not read, so the leader picks one first.
+  const [wide, setWide] = useState(false)
+  useEffect(() => { setWide(window.matchMedia('(min-width: 1024px)').matches) }, [])
+  const selected = shown.find((i) => i.key === selectedKey) ?? (wide ? shown[0] : undefined)
+  const pick = (key) => {
+    setSelectedKey(key)
+    setPicked(true)
+  }
   const changed = (message) => {
     setNotice(message)
+    setPicked(false)
     refreshSoCounts()
     load()
   }
@@ -157,37 +224,48 @@ export default function DuyetPage() {
           <p className="so-sub">Câu trả lời, quy tắc và thủ tục đang chờ Lãnh đạo Sở. Người duyệt phải khác người soạn.</p>
         </div>
       </header>
-      <p className="so-banner" role="status" hidden={!notice}>{notice}</p>
+      <p className="so-banner" data-tone="ok" role="status" hidden={!notice}><CheckCircle aria-hidden="true" />{notice}</p>
       {error && (
         <ErrorBlock message="Không tải được danh sách chờ duyệt." kept="Các bản thảo vẫn còn nguyên." onRetry={load} />
       )}
-      {!data && !error && <div aria-busy="true" aria-label="Đang tải danh sách chờ duyệt"><Skeleton lines={3} height={80} /></div>}
+      {!data && !error && <Loading />}
       {data && items.length === 0 && (
         <EmptyBlock text="Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />
       )}
       {data && items.length > 0 && (
         <div className="so-cq">
-          <div className="so-approve">
-            <div className="so-approve-list">
-              <div className="so-filters" role="group" aria-label="Loại mục chờ duyệt">
-                <button type="button" className="so-filter" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>Tất cả {items.length}</button>
-                {GROUPS.map((g) => (
-                  <button key={g.key} type="button" className="so-filter" aria-pressed={group === g.key} onClick={() => setGroup(g.key)}>{g.label} {items.filter((i) => i.group === g.key).length}</button>
-                ))}
-              </div>
-              {shown.length === 0 && <p className="so-empty">Không có mục nào thuộc loại này.</p>}
-              {shown.map((item) => (
-                <button key={item.key} type="button" className="queue-card" aria-current={item.key === selected?.key ? 'true' : undefined} onClick={() => setSelectedKey(item.key)}>
-                  <span className="queue-card-title">{item.title}</span>
-                  <span className="queue-card-meta">
-                    <span className="chip">{KIND_LABEL[item.kind]}</span>
-                    <span className="chip">{item.draftedBy ?? 'chưa rõ người soạn'}</span>
-                    {item.dueAt && <DueChip dueAt={item.dueAt} now={now} />}
-                  </span>
-                </button>
+          <div className="so-toolbar">
+            <div className="so-filters" role="group" aria-label="Loại mục chờ duyệt">
+              <button type="button" className="so-filter" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>Tất cả {items.length}</button>
+              {GROUPS.map((g) => (
+                <button key={g.key} type="button" className="so-filter" aria-pressed={group === g.key} onClick={() => setGroup(g.key)}>{g.label} {items.filter((i) => i.group === g.key).length}</button>
               ))}
             </div>
-            {selected && <Detail key={selected.key} item={selected} me={me} onChanged={changed} />}
+          </div>
+          <div className="so-approve">
+            <div className="so-approve-list" ref={listRef}>
+              {shown.length === 0 && <p className="so-empty">Không có mục nào thuộc loại này.</p>}
+              {shown.map((item) => {
+                const waited = waitLabel(item.updatedAt, now)
+                return (
+                  <button key={item.key} type="button" className="queue-card" data-mine={me.username && item.draftedBy === me.username ? '' : undefined} aria-current={item.key === selected?.key ? 'true' : undefined} onClick={() => pick(item.key)}>
+                    <span className="queue-card-title">{item.title}</span>
+                    <span className="queue-card-line">
+                      <span className="queue-card-code">{item.code ?? item.ref}</span>
+                      {waited && <span>{waited}</span>}
+                    </span>
+                    <span className="queue-card-meta">
+                      <span className="chip">{KIND_LABEL[item.kind]}</span>
+                      <span className="chip">{item.draftedBy ?? 'chưa rõ người soạn'}</span>
+                      {item.dueAt && <DueChip dueAt={item.dueAt} now={now} />}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {selected
+              ? <Detail key={selected.key} item={selected} me={me} reveal={picked} listRef={listRef} onChanged={changed} />
+              : shown.length > 0 && <p className="card so-blank">Chọn một mục để đọc và duyệt.</p>}
           </div>
         </div>
       )}

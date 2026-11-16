@@ -17,6 +17,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { serviceFacts } from './blocks.js'
+import { fmtDate } from './helpers.js'
+
 // What the approval box holds: answers to citizens (and revisions of a knowledge item, which are answers too), rule sets and procedures.
 export const GROUPS = [
   { key: 'answer', label: 'Câu trả lời' },
@@ -33,8 +36,22 @@ function draftTitle(d) {
   return d.body?.title ?? `Bản sửa của ${d.ref}`
 }
 
+const time = (iso) => {
+  const t = Date.parse(iso ?? '')
+  return Number.isNaN(t) ? Infinity : t
+}
+const later = (x, y) => (x === y ? 0 : x - y)
+
+// An answer has a deadline the citizen waits on, so answers go first by it (the most overdue first); a draft has none and
+// follows, the one waiting longest first.
+const byUrgency = (a, b) => {
+  const da = time(a.dueAt)
+  const db = time(b.dueAt)
+  return da !== db ? later(da, db) : later(time(a.updatedAt), time(b.updatedAt))
+}
+
 /**
- * GET /api/approvals -> one list for the box. `path` is where approve and return are posted, so the page never branches on the kind
+ * GET /api/approvals -> one list for the box, the most urgent first. `path` is where approve and return are posted, so the page never branches on the kind
  * to build a URL; `group` is the filter chip the item sits under.
  */
 export function approvalItems({ answers = [], drafts = [] }) {
@@ -51,7 +68,7 @@ export function approvalItems({ answers = [], drafts = [] }) {
         body: d.body, effectiveFrom: d.effectiveFrom, draftedBy: d.draftedBy, updatedAt: d.updatedAt,
       }
     }),
-  ]
+  ].sort(byUrgency)
 }
 
 /** The person who drafted may not approve (four eyes): the page hides the button, the server and the database still refuse it. */
@@ -108,10 +125,44 @@ const OP_TEXT = {
   note: (o) => `Ghi chú: ${o.text ?? ''}`,
 }
 
-/** A rule set draft, read-only: each rule as { id, results, article, quote }. Editing is the Xưởng's job; the leader only reads. */
-export const ruleRows = (body) => (Array.isArray(body?.rules) ? body.rules : []).map((r) => ({
+const list = (value) => (Array.isArray(value) ? value : [])
+
+// One condition as the citizen meets it: the question of the fact and the answers that make the rule apply.
+function conditionText(cond, facts) {
+  const fact = facts.find((f) => f?.id === cond?.fact)
+  const values = list(cond?.in).map((v) => list(fact?.options).find((o) => o?.value === v)?.label ?? String(v))
+  const question = fact?.question ?? String(cond?.fact ?? '')
+  return `${question}${/[?:]$/.test(question) ? '' : ':'} ${values.join(' hoặc ')}`
+}
+
+const whenText = (when, facts) => [
+  list(when?.any).map((c) => conditionText(c, facts)).join('; hoặc '),
+  list(when?.all).map((c) => conditionText(c, facts)).join('; và '),
+].filter(Boolean).join('; và ')
+
+/**
+ * A rule set draft, read-only: each rule as { id, when, results, article, quote }, `when` in the words of the questions the
+ * citizen answers. Editing is the Xưởng's job; the leader only reads.
+ */
+export const ruleRows = (body) => list(body?.rules).map((r) => ({
   id: String(r?.id ?? ''),
-  results: (Array.isArray(r?.then) ? r.then : []).map((o) => (OP_TEXT[o?.op] ? OP_TEXT[o.op](o) : String(o?.op ?? ''))),
+  when: whenText(r?.when, list(body?.facts)),
+  results: list(r?.then).map((o) => (OP_TEXT[o?.op] ? OP_TEXT[o.op](o) : String(o?.op ?? ''))),
   article: r?.basis?.article ?? null,
   quote: r?.basis?.quote ?? '',
 }))
+
+const NONE = 'Chưa ghi'
+
+/** A procedure draft as the leader reads it: [{ label, value }] for name, code, fee, deadline and the day it takes effect. */
+export function procedureRows(body, effectiveFrom) {
+  const facts = serviceFacts(body)
+  const fact = (key) => facts.find((f) => f.key === key)?.value || NONE
+  return [
+    { label: 'Tên thủ tục', value: body?.name || NONE },
+    { label: 'Mã thủ tục', value: body?.identifier || NONE },
+    { label: 'Lệ phí', value: fact('fee') },
+    { label: 'Thời hạn giải quyết', value: fact('time') },
+    { label: 'Hiệu lực từ', value: fmtDate(effectiveFrom) || 'Ngày duyệt' },
+  ]
+}

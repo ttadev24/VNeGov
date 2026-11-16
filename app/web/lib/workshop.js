@@ -243,3 +243,41 @@ export function lookupFailure(error) {
   if (text && !/^Lỗi \d+$/.test(text)) return text
   return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
 }
+
+// The deadline units the officer picks, the ones the server's hoursOf turns into working hours (server/designer.js).
+export const DURATION_UNITS = { D: 'ngày làm việc', H: 'giờ làm việc', W: 'tuần làm việc' }
+const ONE_UNIT = /^P(?:(\d+)([WD])|T(\d+)H)$/
+
+/** An ISO duration of one unit as its number and unit, e.g. 'P3D' -> { amount: 3, unit: 'D' }; null for anything else. */
+export function durationParts(iso) {
+  const m = typeof iso === 'string' ? ONE_UNIT.exec(iso) : null
+  if (!m) return null
+  return m[3] === undefined ? { amount: Number(m[1]), unit: m[2] } : { amount: Number(m[3]), unit: 'H' }
+}
+
+/** The ISO duration of a whole number of one unit, e.g. ('3', 'D') -> 'P3D'; '' while the number is not a positive whole one. */
+export function durationIso(amount, unit) {
+  const n = String(amount ?? '').trim() === '' ? NaN : Number(amount)
+  if (!Number.isInteger(n) || n < 1 || !Object.hasOwn(DURATION_UNITS, unit)) return ''
+  return unit === 'H' ? `PT${n}H` : `P${n}${unit}`
+}
+
+// server/designer.js FIELD_ID and RESERVED, repeated because the web never imports the server: a made-up id must pass them.
+const FIELD_ID_MAX = 31
+const RESERVED_FIELD_IDS = ['initiator', 'wardCode', 'serviceCode', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'signed_by',
+  'signed_by_name', 'signed_by_title', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
+
+/**
+ * The id of a citizen field from its label, so the officer never types one: no accents, lower case, "_" between words,
+ * a letter first, at most 31 characters, and neither taken by another field nor kept by the system. '' for an empty label.
+ */
+export function fieldIdFromLabel(label, taken = []) {
+  const words = String(label ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  if (!words) return ''
+  // Room for a "_99" suffix, so a numbered id is still short enough.
+  const base = (/^[a-z]/.test(words) ? words : `truong_${words}`).slice(0, FIELD_ID_MAX - 3).replace(/_+$/, '')
+  let id = base
+  for (let n = 2; taken.includes(id) || RESERVED_FIELD_IDS.includes(id); n++) id = `${base}_${n}`
+  return id
+}

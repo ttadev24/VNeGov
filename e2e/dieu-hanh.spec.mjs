@@ -28,6 +28,7 @@ for (const role of ['ld', 'cv']) {
     test('the dashboard shows its figures, the daily chart, the law change and a whole ledger, without console errors', async ({ page }) => {
       const seen = watch(page)
       const changes = await staffApi(role, '/dashboard/law-changes')
+      const week = await staffApi(role, '/dashboard?days=7')
       await page.goto('/so/dieu-hanh')
       await expect(page.getByRole('heading', { name: 'Bảng điều hành', level: 1 })).toBeVisible()
       for (const label of ['Câu hỏi 7 ngày', 'Chuyển cán bộ', 'Đang chờ Sở', 'Phiếu chuẩn bị đã lập']) {
@@ -36,15 +37,20 @@ for (const role of ['ld', 'cv']) {
       await expect(page.getByRole('link', { name: /^\d[\d.]*$/ }).first()).toBeVisible() // each figure opens the list it counts
 
       const chart = page.getByRole('region', { name: 'Câu hỏi mỗi ngày' })
-      await expect(chart.getByRole('img', { name: /Câu hỏi mỗi ngày/ })).toBeVisible()
-      await page.getByRole('button', { name: '30 ngày' }).click()
+      // A window without questions shows the empty state instead of a flat chart.
+      if (week.asked > 0) await expect(chart.getByRole('img', { name: /Câu hỏi mỗi ngày/ })).toBeVisible()
+      else await expect(chart.getByText('Chưa có câu hỏi nào trong 7 ngày qua. Xem khoảng dài hơn.')).toBeVisible()
+      // exact: the empty state's "Xem 30 ngày" also contains the words.
+      await page.getByRole('button', { name: '30 ngày', exact: true }).click()
       await expect(page.getByText('Câu hỏi 30 ngày', { exact: true })).toBeVisible()
 
       expect(changes.length, 'the Luật Hộ tịch 2026 replaces the 2014 law on 2027-03-01').toBeGreaterThan(0)
       const card = page.getByText(/có hiệu lực/).first()
       await expect(card).toBeVisible()
       await expect(page.getByText(/^còn \d+ ngày$/).first()).toBeVisible()
-      await page.getByRole('button', { name: 'Xem bảng tác động' }).first().click()
+      // The impact table starts open when it has 10 rows or fewer.
+      if (changes[0].rows.length > 10) await page.getByRole('button', { name: 'Xem bảng tác động' }).first().click()
+      else await expect(page.getByRole('button', { name: 'Ẩn bảng tác động' }).first()).toBeVisible()
       await expect(page.getByRole('columnheader', { name: 'Điều mới' }).or(page.getByText('Chưa có thủ tục, quy tắc hay mục tri thức nào trích luật cũ.')).first()).toBeVisible()
 
       // Verifying the ledger is the leader's (POST /api/ledger/verify is ldOnly): the specialist reads who does it instead.

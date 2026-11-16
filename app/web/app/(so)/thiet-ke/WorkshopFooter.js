@@ -28,7 +28,27 @@ import { CitationWarnings } from './Workshop.js'
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Trình duyệt» keeps it through a submission.
  */
-export function WorkshopFooter({ asking, setAsking, busy, submitNow, effective, setEffective, close, back, saveDraft, dirty, reading, lookup, warnings, readOnly }) {
+/**
+ * The footer's measured height, set on :root as --foot-h: it wraps at phone widths and grows with a confirmation, and the
+ * page's scroll padding and the reading panes must clear it (WCAG 2.4.11). A footer in a hidden tab measures 0 and
+ * leaves the value to the one on screen.
+ */
+export function useFootHeight(foot) {
+  useEffect(() => {
+    const root = document.documentElement
+    const watch = new ResizeObserver(([entry]) => {
+      const height = Math.ceil(entry.borderBoxSize[0].blockSize)
+      if (height > 0) root.style.setProperty('--foot-h', `${height}px`)
+    })
+    watch.observe(foot.current, { box: 'border-box' })
+    return () => {
+      watch.disconnect()
+      root.style.removeProperty('--foot-h')
+    }
+  }, [])
+}
+
+export function WorkshopFooter({ status, asking, setAsking, busy, submitNow, effective, setEffective, close, back, saveDraft, dirty, reading, lookup, warnings, readOnly }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const submitButton = useRef(null)
@@ -54,17 +74,7 @@ export function WorkshopFooter({ asking, setAsking, busy, submitNow, effective, 
       : lookup?.question ?? null
   // A lookup question with no answer behind it is no question: the buttons stay, nothing is dereferenced.
   const open = Boolean(asking && question)
-  // The height wraps at phone widths and grows with the confirmation, and the page's scroll padding and the reading
-  // panes must clear it (WCAG 2.4.11), so it is measured rather than guessed.
-  useEffect(() => {
-    const root = document.documentElement
-    const watch = new ResizeObserver(([entry]) => root.style.setProperty('--foot-h', `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`))
-    watch.observe(foot.current, { box: 'border-box' })
-    return () => {
-      watch.disconnect()
-      root.style.removeProperty('--foot-h')
-    }
-  }, [])
+  useFootHeight(foot)
   return (
     <div ref={foot} className="workshop-foot">
       {open ? (
@@ -93,11 +103,14 @@ export function WorkshopFooter({ asking, setAsking, busy, submitNow, effective, 
       ) : (
         <button ref={backButton} type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
       )}
+      {/* The result of «Lưu nháp» or «Trình duyệt» is said here, next to the button pressed, however long the form. */}
+      <p className="foot-status" role="status">{status}</p>
       {!open && (
         <div className="choices">
           {!readOnly && <button type="button" className="btn" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>}
           {/* Without it the submit question never opens, so the focus return to submitButton above never runs. */}
-          {!readOnly && <button id="d-submit" ref={submitButton} type="button" className="btn btn-primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>}
+          {/* While a document is read, its «Áp dụng» is the screen's one primary button. */}
+          {!readOnly && <button id="d-submit" ref={submitButton} type="button" className={reading === null ? 'btn btn-primary' : 'btn'} {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>}
         </div>
       )}
     </div>
