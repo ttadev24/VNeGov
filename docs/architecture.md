@@ -90,7 +90,7 @@ Khi nộp hồ sơ và gói thủ tục bị bỏ, ba dịch vụ Tầng 1 nhậ
 
 | Dịch vụ | Việc | Dữ liệu |
 |---|---|---|
-| Flowable | Hai quy trình cố định, triển khai lúc khởi động (thử lại mỗi 30 giây tới khi Flowable lên): `vong-tra-loi` (Phân loại, Soạn, Lãnh đạo duyệt) và `duyet-ban-thao` (Lãnh đạo duyệt, Chuyên viên sửa). Giữ trạng thái và việc của từng người; BFF khởi động và hoàn thành việc qua REST ([ADR 0027](adr/0027-vong-tra-loi-flowable.md)) | Việc của Sở. Người dân không bao giờ chạm Flowable |
+| Flowable | Hai quy trình cố định, triển khai lúc khởi động (thử lại mỗi 30 giây tới khi Flowable lên): `vong-tra-loi` (Phân loại, Làm rõ với người dân, Người dân trả lời kèm hai đồng hồ nhắc và hết hạn chờ, Soạn, Lãnh đạo duyệt) và `duyet-ban-thao` (Lãnh đạo duyệt, Chuyên viên sửa). Giữ trạng thái và việc của từng người; BFF khởi động và hoàn thành việc qua REST ([ADR 0027](adr/0027-vong-tra-loi-flowable.md), [ADR 0033](adr/0033-chang-lam-ro-trong-flowable.md)) | Việc của Sở. Người dân không bao giờ chạm Flowable |
 | SeaweedFS (bucket `attachments`, khoá S3 riêng của ứng dụng) | Dữ liệu phi cấu trúc của Sở: tệp văn bản gốc chuyên viên tải lên ở "Đọc từ tài liệu" (`nguon/<sha256>.<pdf\|docx>`) và mẫu tờ khai trống của từng thủ tục (`mau/<mã>.pdf`, dựng lúc khởi động và mỗi lần thủ tục được duyệt) | **Không bao giờ** có ảnh hay giá trị đọc từ giấy tờ của người dân |
 | OpenBao (`kv/app`) | Bí mật của ứng dụng: bí mật client BFF, khoá S3, bí mật client quản lý tài khoản MCP. Tự mở khoá bằng `OPENBAO_SEAL_KEY`, ứng dụng đăng nhập bằng AppRole ([ADR 0014](adr/0014-openbao.md)). Mã phiếu và mã theo dõi sinh bằng `crypto.randomBytes`, không cần khoá | Không còn PKI, transit, gốc tin cậy hay thu hồi |
 
@@ -104,7 +104,7 @@ Danh tính cầm token: người dùng của Sở, dịch vụ nền tảng `vne
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (nạp dữ liệu, embedding, ghi sổ, mọi bảng của luồng mới) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
 | `vnegov-mcp` (chỉ khi MCP bật) | Client credentials, client `vnegov-mcp` (chỉ service account, không vai nào, `fullScopeAllowed=false`) | Introspection token MCP ở Keycloak; `POST /internal/mcp/events` (ghi một dòng nhật ký) và `POST /internal/mcp/ask` (trả lời như `/public/ask`, qua cổng LLM riêng của MCP) | BFF: `/internal/mcp/*` kiểm chữ ký bằng JWKS, issuer và `azp = vnegov-mcp` (401 nếu token sai, 403 nếu `azp` khác). Chỉ dịch vụ `mcp` giữ `MCP_CLIENT_SECRET` |
 | Tài khoản MCP (vai `mcp-khach`, chỉ khi MCP bật) | Đăng nhập Keycloak qua client MCP của đơn vị: `mcp-claude` (mã uỷ quyền + PKCE S256, bí mật `MCP_CONNECTOR_SECRET`) hoặc client tự đăng ký khi `MCP_ALLOW_DCR=true`; scope `mcp` đặt `aud` = `MCP_PUBLIC_URL`. Vai đi theo nhóm `mcp-khach`, do Lãnh đạo Sở cấp ở `/truy-cap-mcp` | Chỉ `/mcp`: năm công cụ chỉ đọc trên dữ liệu công khai. Token không mang claim `role` của PostgREST (client MCP không có mapper `postgrest-role`) | Dịch vụ `mcp`: kiểm JWT (JWKS, `iss`, `aud`, `exp`), rồi introspection (nhớ 5 giây) và vai `mcp-khach`, scope `mcp` trong kết quả introspection; thiếu vai 403, token hết hiệu lực 401. Thu hồi = rời nhóm, xoá chấp thuận, đăng xuất |
-| Không đăng nhập (người dân) | Không có token | `POST /public/ask` (10 câu/phút/IP), `POST /public/papers/read` (đọc giấy tờ), `POST /public/checklists` (20/phút), `GET` và `PATCH /public/checklists/:mã` (mỗi tuyến 30/phút), `POST /public/checklists/:mã/email` (3/phút, chỉ khi có SMTP), `POST /public/forms/:code/prefill` (10/phút) và `GET /public/forms/:code/blank`, `POST /public/questions` (5/phút), `GET /public/questions/:mã` (30/phút) và `POST …/reply` (10/phút), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/public/evidence`, `/public/status`, `/public/assistant` (nhà cung cấp và mô hình của trợ lý, [ADR 0030](adr/0030-claude-tuy-chon.md)), `/public/laws` (tên đọc được của từng luật cho chip căn cứ), `/id/*`, `/id/graph.jsonld`. BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: giới hạn tần suất theo IP, chỉ trả dữ liệu công khai; mã phiếu và mã theo dõi khó đoán |
+| Không đăng nhập (người dân) | Không có token | `POST /public/ask` (10 câu/phút/IP), `POST /public/papers/read` (đọc giấy tờ), `POST /public/checklists` (20/phút), `GET` và `PATCH /public/checklists/:mã` (mỗi tuyến 30/phút), `POST /public/checklists/:mã/email` (3/phút, chỉ khi có SMTP), `POST /public/forms/:code/prefill` (10/phút) và `GET /public/forms/:code/blank`, `POST /public/questions` (5/phút), `GET /public/questions/:mã` (120/phút) và `POST …/reply` (10/phút), `PUT` và `DELETE /public/questions/:mã/email` (mỗi tuyến 5/giờ; `PUT` chỉ khi có SMTP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/public/evidence`, `/public/status`, `/public/assistant` (nhà cung cấp và mô hình của trợ lý, [ADR 0030](adr/0030-claude-tuy-chon.md)), `/public/laws` (tên đọc được của từng luật cho chip căn cứ), `/id/*`, `/id/graph.jsonld`. BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: giới hạn tần suất theo IP, chỉ trả dữ liệu công khai; mã phiếu và mã theo dõi khó đoán |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt. Bảng của luồng mới (`api.questions`, `api.drafts`, `api.knowledge_items`, `api.approval_events`, `api.service_rules`, `api.checklists`, `api.usage_events`, `api.service_versions`) bị thu hết quyền của `app_user`: chỉ BFF (`app_service`) đọc và ghi, nên người dùng của Sở và người dân không chạm chúng trực tiếp mà đi qua các tuyến của BFF.
 
@@ -172,20 +172,31 @@ sequenceDiagram
   BFF->>FL: Khởi động vong-tra-loi
   BFF-->>ND: Mã HD-XXXX-XXXX
   CV->>BFF: GET /api/questions, mở câu mới (gợi ý mục tri thức, câu gần giống)
-  CV->>BFF: classify: draft (hoặc attach, merge)
-  CV->>BFF: draft-ai, PUT draft (ba phép kiểm), submit
-  BFF->>FL: Hoàn thành Soạn → việc Lãnh đạo duyệt
-  LD->>BFF: POST /api/questions/:id/approve (khác người soạn)
+  CV->>BFF: classify: clarify (hoặc draft, attach, merge)
+  BFF->>FL: Hoàn thành Phân loại → việc Làm rõ (lam-ro)
+  CV->>BFF: ask-citizen (gợi ý từ quy tắc, factId) → cho-dan
+  BFF->>FL: Hoàn thành Làm rõ (outcome=ask, hai thời lượng) → Người dân trả lời, hai đồng hồ
+  BFF-->>ND: Thư "Sở hỏi thêm" (khi có địa chỉ và SMTP)
+  ND->>BFF: GET /public/questions/:mã mỗi 5 giây: "Sở đang chờ bạn trả lời"
+  ND->>BFF: POST /public/questions/:mã/reply { choice }
+  BFF->>DB: tin của người dân, lựa chọn thành context.facts, lam-ro, due_at lùi đúng thời gian chờ
+  BFF->>FL: Hoàn thành Người dân trả lời → Làm rõ
+  CV->>BFF: clear ("Đã rõ, soạn trả lời")
+  BFF->>FL: Hoàn thành Làm rõ (outcome=clear) → Soạn
+  CV->>BFF: draft-ai (dùng dữ kiện và tin của người dân), PUT draft (ba phép kiểm), submit
+  BFF->>FL: Hoàn thành Soạn (next=submit) → việc Lãnh đạo duyệt
+  LD->>BFF: GET /api/approvals (kèm cuộc trao đổi và dữ kiện), POST /api/questions/:id/approve (khác người soạn)
   BFF->>DB: api.approve_answer: lưu câu trả lời, tạo KT-NNNN, ghi dòng sổ (một giao dịch)
   BFF->>FL: Hoàn thành việc duyệt (quy trình kết thúc)
   BFF-->>BFF: Cập nhật chỉ mục RAG (chạy nền)
   ND->>BFF: GET /public/questions/:mã
   BFF-->>ND: da-tra-loi, câu trả lời mang dấu "đã được Lãnh đạo Sở duyệt"
+  BFF-->>ND: Đối soát gửi thư "Đã có câu trả lời", rồi xoá địa chỉ
   ND->>BFF: POST /public/ask (cùng câu)
   BFF-->>ND: answer trích hoi-dap:KT-NNNN, "theo trả lời của Sở Tư pháp"
 ```
 
-Trả về: Lãnh đạo bấm trả về kèm lý do thì câu quay lại Soạn. Hỏi thêm: Chuyên viên gửi câu hỏi thêm, câu sang `cho-dan`, người dân trả lời ngay trên trang theo dõi (`POST /public/questions/:mã/reply`) rồi câu về `dang-soan` và hạn `due_at` được cộng thêm đúng khoảng thời gian câu đã chờ người dân.
+Trả về: Lãnh đạo bấm trả về kèm lý do thì câu quay lại Soạn. Làm rõ: chuyên viên vào chặng này từ Phân loại hoặc từ Soạn (nút «Cần làm rõ»), hỏi người dân bao nhiêu lượt cũng được, và người dân trả lời ngay trên trang theo dõi; người dân không trả lời trong hạn chờ thì câu về tay chuyên viên kèm dấu «Hết hạn chờ», và chỉ lúc đó chuyên viên mới đóng được câu hỏi (`da-dong`, kèm lý do người dân đọc được). Chi tiết ở mục [Vòng trả lời của Sở](#vòng-trả-lời-của-sở).
 
 ## Luồng một câu hỏi
 
@@ -241,18 +252,35 @@ Một dòng `documentsRequired` có `"x:kind": "note"` là lưu ý, không phả
 
 ## Hỏi cán bộ và theo dõi
 
-`POST /public/questions` (`questions.js`, `routes/questions.js`) lưu một dòng `api.questions` (câu hỏi 5 đến 1000 ký tự, ngữ cảnh đã lọc: thủ tục, phường, hoàn cảnh, lý do), đặt `due_at` bằng giờ gửi cộng `ANSWER_DUE_DAYS` ngày lịch, khởi động tiến trình `vong-tra-loi` và trả mã `HD-XXXX-XXXX`. Trang `/theo-doi` đọc `GET /public/questions/:mã` và hiện bốn bước: đã gửi, Chuyên viên Sở đang soạn, Lãnh đạo Sở duyệt, đã trả lời; lời hỏi thêm của Sở hiện ở đây và người dân trả lời ngay trong trang. Câu trả lời mang dấu «đã được Lãnh đạo Sở duyệt», có căn cứ, đọc to được và có nút «Tính hồ sơ của tôi» nếu gắn thủ tục. Nội dung câu hỏi có thể chứa thông tin cá nhân người dân tự gõ; hệ thống không lưu tên, số điện thoại hay email của người hỏi.
+`POST /public/questions` (`questions.js`, `routes/questions.js`) lưu một dòng `api.questions` (câu hỏi 5 đến 1000 ký tự, ngữ cảnh đã lọc: thủ tục, phường, hoàn cảnh, lý do), đặt `due_at` bằng giờ gửi cộng `ANSWER_DUE_DAYS` ngày lịch, khởi động tiến trình `vong-tra-loi` và trả mã `HD-XXXX-XXXX`. Khi máy chủ có SMTP, thân yêu cầu có thể kèm `email`: địa chỉ sai thì 400 trước khi tạo câu hỏi; SMTP tắt thì trường này bị bỏ qua, không lưu.
+
+Trang `/theo-doi` đọc `GET /public/questions/:mã` mỗi 5 giây khi tab đang mở và câu hỏi chưa xong. Kết quả công khai gồm:
+
+- `holder`: ai đang giữ câu hỏi, thành một câu ở khung đầu trang: «Sở đã nhận câu hỏi» (`moi`), «Sở đang chờ bạn trả lời» (`cho-dan`, kèm câu hỏi của Sở, các nút chọn và ô gõ), «Chuyên viên Sở đang đọc câu trả lời của bạn» (`lam-ro`), «Chuyên viên Sở đang soạn, dự kiến trả lời trước …», «Lãnh đạo Sở đang duyệt», «Đã có câu trả lời», «Sở đã đóng câu hỏi» (kèm lý do). Người hỏi của một câu đã gộp vào câu đang làm rõ đọc «Sở đang làm rõ một câu hỏi giống câu của bạn», không thấy cuộc trao đổi của câu chính.
+- `steps`: các bước Đã gửi, Làm rõ (chỉ khi câu hỏi đã từng vào chặng này), Chuyên viên Sở soạn, Lãnh đạo Sở duyệt, Đã trả lời hoặc Sở đã đóng câu hỏi; bước Đã gửi, Làm rõ và bước cuối có giờ khi đã qua.
+- `messages` (cuộc trao đổi, luôn đủ), `ask` (tin mới nhất của Sở khi đang chờ, kèm lựa chọn), `canWrite` (câu hỏi còn nhận tin: `moi`, `lam-ro`, `cho-dan`, `dang-soan`), `hasEmail` và `canEmail` (chỉ có hay không, không bao giờ là địa chỉ), `closedReason`, `answer`.
+
+`POST /public/questions/:mã/reply` nhận `{ text }` hoặc `{ choice }`, không nhận cả hai. `choice` phải là giá trị của một lựa chọn trong tin mới nhất của Sở, nếu không thì 400 và không ghi gì; khi tin đó gắn một dữ kiện của quy tắc, giá trị đi qua `cleanFacts` vào `context.facts`. Chữ tự gõ không bao giờ thành dữ kiện. Ở `cho-dan` tin là câu trả lời và câu về `lam-ro`; ở `moi`, `lam-ro`, `dang-soan` tin được lưu và hàng việc ghi «Người dân vừa viết». `PUT /public/questions/:mã/email` đặt hoặc đổi địa chỉ (tối đa 3 lần cho một câu hỏi, mỗi địa chỉ mới nhận thư «Đã nhận câu hỏi»), `DELETE` bỏ địa chỉ.
+
+Danh sách «Câu hỏi gần đây trên máy này» chỉ nằm trong `localStorage` của trình duyệt (khoá `vnegov.hoi-ma`, tối đa 5 mã kèm ngày gửi, không có nội dung) và có nút «Xoá khỏi máy này». Câu trả lời mang dấu «đã được Lãnh đạo Sở duyệt», có căn cứ, đọc to được và có nút «Lập phiếu chuẩn bị» nếu gắn thủ tục. Ở Chữ lớn (`LargeTrack`) mỗi màn một việc: khung giữ việc kèm nút chọn và ô trả lời, tiến độ kèm ô email, cuộc trao đổi, rồi câu trả lời hoặc lý do đóng; câu hỏi mới của Sở được đọc to một lần. Nội dung câu hỏi và các tin có thể chứa thông tin cá nhân người dân tự gõ; hệ thống không lưu tên hay số điện thoại của người hỏi, còn địa chỉ email chỉ nằm ở cột `notify_email` tới khi câu hỏi đóng ([SECURITY.md](../SECURITY.md)).
 
 ## Vòng trả lời của Sở
 
-Hai quy trình trong `app/processes/` ([ADR 0027](adr/0027-vong-tra-loi-flowable.md)):
+Hai quy trình trong `app/processes/` ([ADR 0027](adr/0027-vong-tra-loi-flowable.md), [ADR 0033](adr/0033-chang-lam-ro-trong-flowable.md)):
 
 ```text
 vong-tra-loi
-  start → phan-loai (chuyen-vien-so) → cổng ─ attach / merge ─────────────▶ đã kết thúc
-                                        └─ draft ─▶ soan (chuyen-vien-so) ─▶ duyet (lanh-dao-so) ─ approve ─▶ đã kết thúc
-                                                       ▲                                           └─ khác ──┐
-                                                       └────────────────────────────────────────────────────┘ (trả về, kèm lý do)
+  start → phan-loai (chuyen-vien-so) → cổng ─ attach / merge ─────────────────────────────────────▶ da-ket-thuc
+                                        ├─ draft ─▶ soan (chuyen-vien-so) ─ next=submit ─▶ duyet (lanh-dao-so) ─ approve ─▶ da-ket-thuc
+                                        │            ▲   │                                    └─ khác: trả về kèm lý do ─▶ soan
+                                        │            │   └─ next=clarify ─┐
+                                        └─ clarify ──┼────────────────────▼
+                                                     └─ outcome=clear ── lam-ro (chuyen-vien-so) ─ outcome=close ─▶ da-dong
+                                                                          │  ▲
+                                                          outcome=ask ────▼  │ hoàn thành (người dân trả lời)
+                                                                     cho-nguoi-dan (không nhóm, BFF hoàn thành)
+                                                                       ├ đồng hồ nhac, không ngắt, ${remindAfter}: remindDue = true
+                                                                       └ đồng hồ het-han-cho, có ngắt, ${waitLimit}: waitExpired = true ─▶ lam-ro
 
 duyet-ban-thao
   start → duyet (lanh-dao-so) ─ approve ─▶ xong
@@ -260,11 +288,16 @@ duyet-ban-thao
               └───────────────────────────────────────────────┘
 ```
 
-Trạng thái câu hỏi nằm ở `api.questions.status`: `moi`, `dang-soan`, `cho-dan` (chờ người dân trả lời lời hỏi thêm), `cho-duyet`, `da-tra-loi`, `da-gop`. Mỗi chuyển trạng thái là một PATCH có điều kiện trên trạng thái cũ (`claim`), rồi mới hoàn thành việc Flowable; nếu việc không hoàn thành được thì dòng được trả về trạng thái cũ, nên bảng và quy trình không lệch nhau.
+Trạng thái câu hỏi nằm ở `api.questions.status`: `moi`, `lam-ro` (chuyên viên giữ việc ở chặng Làm rõ), `cho-dan` (Sở đã hỏi, đang chờ người dân), `dang-soan`, `cho-duyet`, `da-tra-loi`, `da-gop`, `da-dong` (đóng vì không đủ thông tin). Mỗi chuyển trạng thái là một PATCH có điều kiện trên trạng thái cũ (`claim`), rồi mới hoàn thành việc Flowable; nếu việc không hoàn thành được thì dòng được trả về trạng thái cũ, nên bảng và quy trình không lệch nhau. Mọi lần hoàn thành `soan` gửi `next`, mọi lần hoàn thành `lam-ro` gửi `outcome`: biến của tiến trình còn lại sau mỗi bước, nên thiếu biến thì Flowable lặng lẽ dùng giá trị cũ.
 
 - **Phân loại** (`POST /api/questions/:id/classify`): `attach` gắn một mục tri thức đã duyệt, người hỏi nhận ngay câu trả lời của mục đó; `merge` gộp vào câu đang chờ, nhận câu trả lời khi câu chính được duyệt; `draft` mở bản soạn. Máy chủ tìm sẵn mục gần nhất và các câu gần giống bằng cùng truy xuất vector.
-- **Soạn** (`draft-ai`, `PUT draft`, `ask-citizen`, `submit`): nháp AI dùng cùng bộ RAG và cùng máy kiểm của trợ lý; chỉ chữ của nháp được giữ ở cột `ai_draft` để Lãnh đạo Sở so với câu trả lời được trình; mỗi lần lưu chạy ba phép kiểm (căn cứ, con số khớp nguồn, luật còn hiệu lực); không gửi duyệt được khi có phép báo lỗi. Chuyên viên viết lại câu hỏi ở dạng chung để làm tiêu đề mục tri thức.
-- **Duyệt** (`approve`, `return`; chỉ `lanh-dao-so`): màn Chờ duyệt đặt câu trả lời được trình cạnh nháp AI, đánh dấu từng chữ chuyên viên thêm và bỏ, hoặc ghi rõ câu trả lời do chuyên viên tự viết. Người duyệt phải khác người soạn, kiểm ở BFF (409) và ở cơ sở dữ liệu. Khi duyệt, hàm SQL `api.approve_answer` làm trong một giao dịch: lưu câu trả lời cho mọi câu hỏi gắn với nó, tạo mục tri thức, ghi một dòng sổ ([ADR 0028](adr/0028-tri-thuc-json-ld.md)). Ngoài giao dịch, chạy nền, BFF cập nhật chỉ mục RAG. Trả về bắt buộc ghi lý do.
+- **Soạn** (`draft-ai`, `PUT draft`, `submit`, `clarify`): nháp AI dùng cùng bộ RAG và nhận thêm các dữ kiện đã làm rõ (viết thành câu) cùng các tin của người dân, cùng máy kiểm của trợ lý; chỉ chữ của nháp được giữ ở cột `ai_draft` để Lãnh đạo Sở so với câu trả lời được trình; mỗi lần lưu chạy ba phép kiểm (căn cứ, con số khớp nguồn, luật còn hiệu lực); không gửi duyệt được khi có phép báo lỗi. Chuyên viên viết lại câu hỏi ở dạng chung để làm tiêu đề mục tri thức. `POST /api/questions/:id/clarify` (nút «Cần làm rõ») đưa câu đang soạn về chặng Làm rõ; bản nháp đang gõ được lưu trước.
+- **Duyệt** (`approve`, `return`; chỉ `lanh-dao-so`): màn Chờ duyệt đặt câu trả lời được trình cạnh nháp AI, đánh dấu từng chữ chuyên viên thêm và bỏ, hoặc ghi rõ câu trả lời do chuyên viên tự viết. Người duyệt phải khác người soạn, kiểm ở BFF (409) và ở cơ sở dữ liệu. Khi duyệt, hàm SQL `api.approve_answer` làm trong một giao dịch: lưu câu trả lời cho mọi câu hỏi gắn với nó, tạo mục tri thức, ghi một dòng sổ ([ADR 0028](adr/0028-tri-thuc-json-ld.md)). Ngoài giao dịch, chạy nền, BFF cập nhật chỉ mục RAG. Trả về bắt buộc ghi lý do. Màn duyệt hiện cuộc trao đổi và các dữ kiện, chỉ đọc, gập sẵn.
+- **Làm rõ** (`routes/clarify.js`, `clarify.js`, `clarifySuggest.js`; chỉ `chuyen-vien-so`): vào bằng `classify` với `action: "clarify"` (người chọn thành người soạn, như với `draft`) hoặc `POST /api/questions/:id/clarify` từ Soạn. `ask-citizen` nhận `{ text, options? }` (2 đến 4 lựa chọn, mỗi lựa chọn tối đa 80 ký tự) hoặc `{ text, factId }`: khi đó các lựa chọn lấy từ dữ kiện của quy tắc thủ tục, nên giá trị người dân bấm là giá trị quy tắc biết. Từ `lam-ro`, tin đầu tiên mở một lần chờ: câu sang `cho-dan`, `waiting_since` và `wait_no` được ghi, việc `lam-ro` hoàn thành với `outcome: 'ask'`, `remindAfter` (`CLARIFY_REMIND_AFTER`), `waitLimit` (`CLARIFY_WAIT_LIMIT`) và hai dấu `false`. Tin gửi thêm trong lúc chờ chỉ thêm tin, không chạy lại đồng hồ. `GET /api/questions/:id` trả `suggestion` (câu hỏi kế tiếp của quy tắc theo `nextQuestion`, không gọi AI), `facts` đọc được, `remindAt`, `expiresAt`; `POST …/suggest-ai` đề xuất tối đa hai câu hỏi từ AI, không gắn dữ kiện; `PUT …/service` chọn thủ tục liên quan (dữ kiện đi qua `cleanFacts` của thủ tục mới). `POST …/clear` («Đã rõ, soạn trả lời», cả từ `cho-dan`) sang `dang-soan`; `POST …/close` (lý do 10 đến 500 ký tự) chỉ được khi câu ở `lam-ro` mang dấu «Hết hạn chờ» (`wait_expired`), không thì 409. Mỗi lần câu rời `cho-dan`, dù người dân trả lời, hết hạn chờ hay chuyên viên bấm «Đã rõ», `due_at` lùi đúng thời gian từ `waiting_since`. Hàng việc có làn «Làm rõ» (`lam-ro` trước, `cho-dan` sau) với nhãn «Người dân đã trả lời», «Hết hạn chờ», «Chờ người dân trả lời», và tự đọc lại mỗi 15 giây; màn Làm rõ của một câu đang chờ đọc lại mỗi 5 giây. Cán bộ chỉ thấy dấu «Người dân nhận thông báo qua email», không bao giờ thấy địa chỉ.
+- **Đối soát** (`questionSweep.js`, mỗi `QUESTION_SWEEP_SECONDS` giây, mặc định 60, một lượt một lúc): với mỗi câu `cho-dan`, đọc biến và bước đang mở của tiến trình; thấy `remindDue` mà chưa gửi thì gửi thư nhắc một lần; thấy tiến trình đã về `lam-ro` vì đồng hồ `het-han-cho` thì chuyển dòng sang `lam-ro` kèm dấu «Hết hạn chờ» (`expireWait`, có điều kiện trên `wait_no`, nên câu trả lời của người dân đến cùng lúc thắng và dấu không còn). Cũng gửi thư cuối cho các câu đã trả lời hoặc đã đóng (kể cả câu gộp) mà còn địa chỉ. Một câu lỗi được ghi nhật ký kèm mã và không chặn các câu khác.
+- **Thư báo** (`questionMail.js`, [ADR 0033](adr/0033-chang-lam-ro-trong-flowable.md)): năm mẫu chữ thuần cố định: đã nhận câu hỏi, Sở hỏi thêm (nguyên văn câu hỏi và lựa chọn), nhắc (kèm ngày hết hạn chờ), đã có câu trả lời (không kèm nội dung), Sở đã đóng câu hỏi (kèm lý do). Thư không chứa câu hỏi gốc hay tin của người dân. `sendOnce` ghi dấu `{ kind, wait }` vào cột `mails` trước khi gửi, bằng PATCH chỉ khớp đúng mảng dấu vừa đọc, nên chạy lại hay BFF khởi động lại không gửi thư thứ hai cho cùng một việc. Mỗi câu hỏi tối đa 10 thư giữa chừng; hạn mức `MAIL_DAILY_MAX` dùng chung với thư phiếu. Thư giữa chừng hết hạn mức thì bỏ (vẫn ghi dấu); thư cuối lỗi hoặc hết hạn mức thì gỡ dấu để lượt đối soát sau thử lại, tối đa 24 giờ kể từ lúc đóng, rồi địa chỉ bị xoá dù chưa gửi được. Gửi thư lỗi không làm hỏng việc chính.
+- **Dọn tin trao đổi** (`purgeQuestionMessages`, trong việc dọn chạy mỗi giờ cùng việc dọn phiếu, không nằm trong đối soát): xoá các tin của câu hỏi đã đóng quá `QUESTION_MESSAGES_TTL_DAYS` ngày (mặc định 30). Dòng câu hỏi, câu trả lời và mục tri thức giữ nguyên.
+- **Chuyển câu hỏi đang mở sang định nghĩa mới** (`questionMigrate.js`, chạy một lần lúc khởi động, sau khi triển khai quy trình): câu hỏi mở có tiến trình theo một định nghĩa cũ hơn của `vong-tra-loi` được khởi động tiến trình mới theo định nghĩa mới nhất và đi tới đúng bước của trạng thái (`moi` ở Phân loại, `lam-ro` ở Làm rõ, `cho-dan` ở Người dân trả lời, `dang-soan` ở Soạn, `cho-duyet` ở Duyệt), rồi tiến trình cũ bị xoá. Câu `cho-dan` từ trước chặng Làm rõ nhận `waiting_since` (giờ tin cuối của Sở) và `wait_no`. Bản nháp, tin trao đổi và mọi cột khác giữ nguyên; câu lỗi được ghi nhật ký, giữ nguyên và thử lại ở lần khởi động sau; chạy lần hai không đổi gì.
 - **Bản thảo** (`api.drafts`, `/api/drafts`): một đường chung cho quy tắc (`quy-tac`), thông tin thủ tục (`thu-tuc`) và bản sửa mục tri thức (`tri-thuc`), qua `duyet-ban-thao`. Gửi duyệt chạy phép kiểm theo loại (trích nguyên văn cho quy tắc, kiểm thủ tục, căn cứ và số liệu cho tri thức), lỗi trả 422 kèm danh sách. Hàm SQL `api.approve_draft` áp bản thảo và ghi sổ trong một giao dịch; bản thảo thủ tục luôn ghi một dòng `api.service_versions` theo ngày hiệu lực.
 
 ## Thủ tục, dữ liệu liên kết và kho tri thức
@@ -378,5 +411,9 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0027](adr/0027-vong-tra-loi-flowable.md) | Vòng trả lời của Sở trên Flowable, bốn mắt chặn ở cơ sở dữ liệu |
 | [0028](adr/0028-tri-thuc-json-ld.md) | Mục tri thức JSON-LD và sổ duyệt chỉ thêm |
 | [0029](adr/0029-rag-theo-lien-ket.md) | RAG đi theo liên kết JSON-LD một bước và lọc theo hiệu lực |
+| [0030](adr/0030-claude-tuy-chon.md) | Claude Haiku là nhà cung cấp mô hình tuỳ chọn của trợ lý |
+| [0031](adr/0031-doc-giay-bang-mo-hinh-thi-giac.md) | Đọc giấy tờ bằng mô hình thị giác là tuỳ chọn |
+| [0032](adr/0032-gui-phieu-qua-email.md) | Gửi phiếu chuẩn bị qua email bằng SMTP của đơn vị triển khai |
+| [0033](adr/0033-chang-lam-ro-trong-flowable.md) | Chặng Làm rõ với người dân trong quy trình Flowable, đồng hồ chờ do Flowable chạy |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
