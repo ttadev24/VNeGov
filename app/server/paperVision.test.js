@@ -165,11 +165,27 @@ test('checkReading turns an unknown docType into a not-paper of unknown type', (
 })
 
 // Seen on claude-haiku-5-5 with the diploma sample: every field filled, `kind` left out although the schema requires it.
-test('checkReading takes a reading with a docType and no kind as a paper, and one with neither as no reading', () => {
+test('checkReading takes a reading with a catalogue docType and no kind as a paper, and anything less as no reading', () => {
   const out = checkReading({ docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'NGUYỄN VĂN BÌNH', line: 'p1-l1' }] }, { lines, docTypes })
   assert.deepEqual([out.kind, out.docType, out.fields.length], ['paper', 'can-cuoc', 1])
   assert.equal(checkReading({ summary: 'Không rõ.', fields: [] }, { lines, docTypes }), null)
   assert.equal(checkReading({ kind: 'giay', docType: 'can-cuoc', fields: [] }, { lines, docTypes }), null, 'a kind outside the list is still no reading')
+  // Without a kind, an unknown code is no reading to stand behind: the photo is read again locally, as before the fallback.
+  for (const docType of ['', 'hoa-don']) assert.equal(checkReading({ docType, fields: [] }, { lines, docTypes: generic }), null, docType)
+  assert.equal(checkReading({ docType: 'giay-to-khac', fields: [{ label: '  ', value: 'x' }] }, { lines, docTypes: generic }), null, 'a generic paper with no title and no field')
+  assert.equal(checkReading({ docType: 'giay-to-khac', name: 'Biên lai', fields: [] }, { lines, docTypes: generic }).name, 'Biên lai')
+  assert.equal(checkReading({ docType: 'giay-to-khac', fields: [{ label: 'Số', value: '1' }] }, { lines, docTypes: generic }).fields.length, 1)
+  assert.equal(checkReading({ kind: 'paper', docType: 'giay-to-khac', fields: [] }, { lines, docTypes: generic }).name, 'Giấy tờ khác', 'with kind paper an empty generic paper is still a paper')
+})
+
+test('checkReading labels a generic field the model sent with a catalogue id and no label, and drops one with neither', () => {
+  const out = checkReading({ kind: 'paper', docType: 'giay-to-khac', name: 'Bằng', fields: [
+    { id: 'holderName', value: 'NGUYỄN VĂN BÌNH', line: 'p1-l1' },
+    { id: 'khong-co', value: 'x' },
+    { value: 'y' },
+    { id: 'holderName', label: 'Họ và tên', value: 'Trần Thị An' },
+  ] }, { lines, docTypes: generic })
+  assert.deepEqual(out.fields.map((f) => [f.id, f.label, f.value, f.checked]), [['f1', 'Họ và tên', 'NGUYỄN VĂN BÌNH', true]])
 })
 
 test('checkReading hides an id number in the summary', () => {

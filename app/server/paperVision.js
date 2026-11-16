@@ -83,8 +83,10 @@ function checkField(item, field, byId) {
  * deduplicated, under ids the server gives. Returns null for a kind outside KINDS, so the caller reads locally.
  */
 export function checkReading(result, { lines, docTypes }) {
-  // The model sometimes leaves out `kind` while naming a paper type (seen with the wider schema): naming one is saying it is a paper.
-  const kind = result?.kind === undefined && typeof result?.docType === 'string' ? 'paper' : result?.kind
+  // The model sometimes leaves out `kind` while naming a paper type (seen with the wider schema): naming a catalogue type is saying
+  // it is a paper. Anything less (no code, an unknown one) is no reading, so the photo is read again locally as before.
+  const inferred = result?.kind === undefined && docTypes.some((t) => t.code === result?.docType)
+  const kind = inferred ? 'paper' : result?.kind
   if (!KINDS.includes(kind)) return null
   const summary = typeof result.summary === 'string' && result.summary.trim() ? { summary: redact(result.summary.trim()) } : {}
   if (kind !== 'paper') return { kind, ...summary }
@@ -94,7 +96,13 @@ export function checkReading(result, { lines, docTypes }) {
 
   const byId = new Map(lines.map((l) => [l.id, l]))
   const items = Array.isArray(result.fields) ? result.fields : []
-  if (type.generic) return { kind: 'paper', docType: type.code, name: printed(result.name, NAME_MAX) || type.name, ...summary, fields: genericFields(items, byId) }
+  if (type.generic) {
+    const name = printed(result.name, NAME_MAX)
+    const fields = genericFields(items, byId, docTypes)
+    // A generic paper inferred from its code alone, with no title and no field, is nothing the server can stand behind.
+    if (inferred && !name && !fields.length) return null
+    return { kind: 'paper', docType: type.code, name: name || type.name, ...summary, fields }
+  }
 
   const labels = new Map(type.fields.map((f) => [f.id, f.label]))
   const kept = new Map()
@@ -111,13 +119,15 @@ export function checkReading(result, { lines, docTypes }) {
 const printed = (text, max) => (typeof text === 'string' ? redact(text.normalize('NFC').replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim()).slice(0, max).trim() : '')
 
 // The fields of a paper of no catalogue type: the model's labels, once each, and ids the server gives (f1, f2...), so nothing
-// the model wrote becomes a field id.
-function genericFields(items, byId) {
+// the model wrote becomes a field id. A field sent with a catalogue id and no label takes that id's catalogue label.
+function genericFields(items, byId, docTypes) {
+  const known = new Map()
+  for (const def of docTypes.flatMap((t) => t.fields)) if (!known.has(def.id)) known.set(def.id, def.label)
   const seen = new Set()
   const fields = []
   for (const item of items) {
     if (fields.length === GENERIC_FIELDS_MAX) break
-    const label = printed(item?.label, LABEL_MAX)
+    const label = printed(item?.label, LABEL_MAX) || (known.get(item?.id) ?? '')
     const key = label.toLocaleLowerCase('vi')
     if (!label || seen.has(key)) continue
     const field = checkField(item, { id: `f${fields.length + 1}`, label }, byId)
