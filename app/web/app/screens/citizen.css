@@ -107,16 +107,23 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .match.ok { color: var(--ok); background: var(--ok-soft); }
   .match.bad { color: var(--accent); background: var(--accent-soft); }
   /* Designer. */
-  .designer fieldset { border: 0; border-top: 1px solid var(--line); margin: 1.75rem 0 0; padding: 1.25rem 0 0; display: grid; gap: 0.75rem; min-width: 0; }
-  .designer legend { font-family: var(--font-body); font-weight: 600; font-size: 17px; padding-right: 0.5rem; }
+  .designer fieldset { border: 0; border-top: 1px solid var(--line); margin: 24px 0 0; padding: 20px 0 0; display: grid; gap: 12px; min-width: 0; }
+  .designer legend { font-family: var(--font-body); font-weight: 600; font-size: 17px; padding-right: 8px; }
   .designer .grid { margin-top: 0; }
-  .radio, .check { display: flex; align-items: center; gap: 0.55rem; font-size: 15px; cursor: pointer; }
-  .radio input, .check input { width: 1.15rem; height: 1.15rem; min-height: 0; accent-color: var(--accent); }
+  /* The Bộ role's lock (Workshop.js): no box of its own, only the disabled state for every control inside. */
+  .designer fieldset.edit-lock { display: contents; }
+  /* Read, not greyed out: the browser's disabled text would fall below AA. */
+  .edit-lock:disabled :is(input, select, textarea) { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--surface-2); border-color: var(--line); cursor: default; }
+  .designer .field-more { grid-column: 1 / -1; }
+  /* A 44px row at every width: the label is the tap target of its box. */
+  .radio, .check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
+  .radio input, .check input { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
   .narrow { max-width: 14rem; }
-  .reorder .check { align-self: end; padding-bottom: 0.65rem; }
-  .order { display: flex; gap: 0.35rem; align-items: center; align-self: end; }
-  .order .btn { min-width: 44px; padding: 0 0.6rem; }
-  .confirm { margin-top: 1.75rem; padding: 1.1rem 1.25rem; border-radius: var(--r); border: 2px solid var(--accent); background: var(--accent-soft); display: grid; gap: 0.5rem; animation: pop 240ms var(--ease) both; }
+  .reorder .check { align-self: end; }
+  .order { display: flex; gap: 8px; align-items: center; align-self: end; }
+  .order .btn { min-width: 44px; }
+  /* A question in place of the buttons: neutral, since red is kept for the actions and the errors. */
+  .confirm { margin-top: 24px; padding: 16px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface-2); display: grid; gap: 8px; }
   .confirm p { margin: 0; font-weight: 600; }
   .confirm small { color: var(--ink-3); }
   .changes { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--r); }
@@ -152,18 +159,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* «Xem bản đồ phường» under the signer line keeps its own width instead of the grid's full row. */
   .workshop-foot .confirm > button { justify-self: start; }
   .workshop-foot .choices { margin-left: auto; justify-content: end; }
+  /* The remove button of a chip is a 44px target at every width (DESIGN.md section 7). */
+  .workshop .chips .chip button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   @media (max-width: 1023px) {
     :root:has(.workshop-foot) { --foot-h: 10.5rem; }
-    /* Every control in the workshop is a 44px touch target here (DESIGN section 9); from 1024px they keep their compact look. */
-    .workshop :is(.radio, .check) { min-height: 44px; }
-    .workshop .chips .chip button {
-      display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
     /* The link, then the buttons. «Lưu nháp», «Chạy thử» and «Xuất bản cho N phường» do not fit
        one row at 390px, so the publish button takes the next row, full width; a wider phone keeps them on one. */
     .workshop-foot { gap: 0.5rem 0.75rem; }
     .workshop-foot > .btn-ghost { flex: 0 0 auto; }
     .workshop-foot .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
-    .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.8rem; font-size: 15px; }
+    .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; font-size: 15px; }
   }
   .graph { display: block; width: 100%; height: auto; }
   .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
@@ -217,10 +222,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .reader-seek { display: block; }
     /* A keyboard is rare here and the line costs space; hidden, it still describes each card for a screen reader. */
     .reader-keys { display: none; }
-    /* DESIGN 9: touch targets of at least 44px on phones, including the lit lines and the text buttons and links. */
-    .reader-line { min-height: 44px; align-content: center; }
-    .reader .check, .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; }
-    .reader-provenance summary { min-height: 44px; padding: 0.6rem 0; }
   }
   @media (min-width: 1024px) {
     .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -297,6 +298,4 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nguon-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
   .nguon-table .chips { margin: 0; }
   .nguon-search .doc-meta { margin: 0; }
-  /* `anywhere` above lets a column shrink to one letter, which broke chips and buttons in two; they keep one line. */
-  .lu-impact :is(.chip, button) { white-space: nowrap; overflow-wrap: normal; }
 }

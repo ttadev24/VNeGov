@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, discardQuestion, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { blank, citationWarnings, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -501,4 +501,40 @@ test('blank carries an empty step list and no flow, branch or certificate keys',
   const draft = blank()
   assert.deepEqual(draft['x:steps'], [])
   assert.deepEqual(Object.keys(draft).filter((key) => /^x:(flow|xac|issues)/.test(key)), [])
+})
+
+test('durationParts reads a duration of one unit and nothing else', () => {
+  assert.deepEqual(durationParts('P3D'), { amount: 3, unit: 'D' })
+  assert.deepEqual(durationParts('PT8H'), { amount: 8, unit: 'H' })
+  assert.deepEqual(durationParts('P2W'), { amount: 2, unit: 'W' })
+  for (const other of ['', 'P1DT4H', 'P1M', 'P', 'PT', '3', 'P3d', null, undefined, 3]) assert.equal(durationParts(other), null, String(other))
+})
+
+test('durationIso builds the duration the server reads, and nothing for a number that is not a positive whole one', () => {
+  assert.equal(durationIso('3', 'D'), 'P3D')
+  assert.equal(durationIso(8, 'H'), 'PT8H')
+  assert.equal(durationIso(' 2 ', 'W'), 'P2W')
+  for (const amount of ['', ' ', '0', '-1', '1.5', 'ba', null, undefined]) assert.equal(durationIso(amount, 'D'), '', String(amount))
+  assert.equal(durationIso('3', 'M'), '')
+  for (const iso of ['P3D', 'PT8H', 'P2W']) assert.equal(durationIso(durationParts(iso).amount, durationParts(iso).unit), iso)
+})
+
+test('fieldIdFromLabel makes an id the server takes from a Vietnamese label', () => {
+  const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
+  assert.equal(fieldIdFromLabel('Họ và tên'), 'ho_va_ten')
+  assert.equal(fieldIdFromLabel('  Địa chỉ thường trú (nếu có) '), 'dia_chi_thuong_tru_neu_co')
+  assert.equal(fieldIdFromLabel('2 người làm chứng'), 'truong_2_nguoi_lam_chung')
+  assert.equal(fieldIdFromLabel(''), '')
+  assert.equal(fieldIdFromLabel('***'), '')
+  for (const label of ['Họ và tên', 'Số định danh cá nhân của người được khai sinh theo giấy tờ', '9', 'Ý kiến']) {
+    assert.match(fieldIdFromLabel(label, ['ho_va_ten']), FIELD_ID, label)
+  }
+})
+
+test('fieldIdFromLabel numbers an id that another field or the system already uses', () => {
+  assert.equal(fieldIdFromLabel('Họ tên', ['ho_ten']), 'ho_ten_2')
+  assert.equal(fieldIdFromLabel('Họ tên', ['ho_ten', 'ho_ten_2']), 'ho_ten_3')
+  assert.equal(fieldIdFromLabel('Kết quả'), 'ket_qua')
+  assert.equal(fieldIdFromLabel('Result'), 'result_2')
+  assert.equal(fieldIdFromLabel('Flow'), 'flow_2')
 })
