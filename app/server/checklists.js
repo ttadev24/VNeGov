@@ -17,15 +17,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync } from 'node:fs'
 import { HttpError } from './forms.js'
 import { newCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
 import { portalHref } from './blocks.js'
 import { formFieldIds, layoutFor } from './toKhai.js'
+import { DOC_TYPES, GENERIC } from './paperCatalog.js'
 
 const enc = encodeURIComponent
-const DOC_TYPE_NAMES = new Map(JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8')).map((t) => [t.code, t.name]))
+// A generic paper's printed title stays in the citizen's tab: the sheet stores and names only its type.
+const DOC_TYPE_NAMES = new Map([...DOC_TYPES, GENERIC].map((t) => [t.code, t.name]))
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40

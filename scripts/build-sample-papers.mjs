@@ -96,8 +96,8 @@ const PAPERS = [
     extra: ['Nội dung ủy quyền: nộp hồ sơ và nhận kết quả thủ tục mẫu.', 'Thời hạn ủy quyền: 03 tháng.'],
   },
 ]
-// Papers for the four demo scenarios of the chat (design 2026-11-16-chat-anh-giay-to, section 6.7). `file` is the name without
-// the extension; they are shot flat only, since the tilted twins of their types already exist.
+// Papers for the four demo scenarios of the chat (design 2026-11-16-chat-anh-giay-to, section 6.7), and a diploma. `file` is the
+// name without the extension; they are shot flat only: the tilted twins of the scenario types already exist.
 const SCENARIO_PAPERS = [
   {
     // The same person as can-cuoc, one year apart in the birth date: the server reports the difference.
@@ -119,7 +119,26 @@ const SCENARIO_PAPERS = [
     labels: { holderName: 'Họ và tên', address: 'Nơi cư trú', issuedAt: 'Ngày cấp' },
     extra: ['Hình thức cư trú: Thường trú', 'Giấy này có giá trị 30 ngày kể từ ngày cấp.'],
   },
+  {
+    // A school-leaving diploma, one of the types added to the catalogue after a real one was taken for no paper.
+    file: 'van-bang',
+    docType: 'van-bang',
+    title: 'BẰNG TỐT NGHIỆP TRUNG HỌC PHỔ THÔNG (MẪU)',
+    issuer: 'Sở Giáo dục và Đào tạo mẫu',
+    fields: { holderName: 'PHAN GIA BẢO', holderBirthDate: '11/02/2007', birthPlace: 'Thành phố Giả Định', school: 'Trường THPT Thử Nghiệm', graduationYear: '2025', grade: 'Khá', number: 'MẪU0012345', registryNumber: '1024/TNTHPT' },
+    labels: { holderName: 'Họ và tên', holderBirthDate: 'Ngày sinh', birthPlace: 'Nơi sinh', school: 'Học sinh trường', graduationYear: 'Năm tốt nghiệp', grade: 'Xếp loại tốt nghiệp', number: 'Số hiệu', registryNumber: 'Số vào sổ cấp bằng' },
+    extra: ['Giới tính: Nam', 'Hình thức đào tạo: Chính quy'],
+  },
 ]
+// A paper of no catalogue type: the vision path reads it as giay-to-khac, with its title and the labels as printed, so the
+// expected fields are keyed by label. The local path, which knows only the catalogue, leaves it out.
+const GENERIC = {
+  file: 'giay-to-khac-bien-lai',
+  title: 'BIÊN LAI THU PHÍ, LỆ PHÍ (MẪU)',
+  issuer: 'Ủy ban nhân dân phường mẫu',
+  fields: { 'Họ tên người nộp': 'NGÔ THANH TÙNG', 'Nội dung thu': 'Lệ phí cấp bản sao trích lục mẫu', 'Ngày thu': '12/10/2025', 'Số biên lai': '0000123' },
+  extra: ['Hình thức thanh toán: Tiền mặt', 'Biên lai mẫu, không có giá trị thanh toán.'],
+}
 // The printed declaration of 1.004873 (layout in app/data/forms/), as a citizen filled it in: one required cell left empty
 // (id_number) and a birth date that has the shape of a date and does not exist.
 const FORM = {
@@ -242,6 +261,8 @@ for (const p of SCENARIO_PAPERS) {
   await shoot(paperHtml(p), { width: 900, height: 1270 }, `${p.file}.png`)
   expected.push({ file: `${p.file}.png`, docType: p.docType, kind: 'paper', fields: p.fields })
 }
+await shoot(paperHtml({ ...GENERIC, labels: Object.fromEntries(Object.keys(GENERIC.fields).map((k) => [k, k])) }), { width: 900, height: 1270 }, `${GENERIC.file}.png`)
+expected.push({ file: `${GENERIC.file}.png`, docType: 'giay-to-khac', kind: 'paper', fields: GENERIC.fields })
 const layout = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/forms', `${FORM.layout}.json`), 'utf8'))
 await shoot(formHtml(FORM, layout), { width: 900, height: 1270 }, `${FORM.file}.png`)
 expected.push({ file: `${FORM.file}.png`, docType: FORM.docType, kind: 'paper', fields: FORM.filled })

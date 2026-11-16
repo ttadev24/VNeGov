@@ -260,3 +260,25 @@ test('confirmedPaper keeps the corrected values and files a form as to-khai with
   const card = { source: 'anh-2', reading: reading([{ id: 'holderName', value: 'An', checked: true }]), values: { holderName: 'An' } }
   assert.deepEqual(confirmedPaper(card), { docType: 'can-cuoc', source: 'anh-2', fields: [{ id: 'holderName', value: 'An' }] })
 })
+
+const diploma = (source = 'anh-1', over = {}) => ({ kind: 'paper', source, docType: 'giay-to-khac', name: ' Bằng tốt nghiệp trung học phổ thông ', pages: [], fields: [
+  { id: 'f1', label: 'Họ và tên', value: ' Trần Thị Bình ', checked: true, page: 1, box: [1, 2, 3, 4] },
+  { id: 'f2', label: 'Xếp loại', value: '  ', checked: false },
+], ...over })
+
+test('a generic paper goes to the reply and to a question with its printed title and labels, cut to the server limits', () => {
+  const kept = { source: 'anh-1', docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình', checked: true }] }
+  assert.deepEqual(replyBody({ items: [diploma()] }).readings, [kept])
+  assert.deepEqual(replyBody({ items: [paper('anh-2', [{ id: 'holderName', value: 'An' }])], earlier: [diploma('anh-1')] }).earlier, [{ ...kept, fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình' }] }])
+  assert.deepEqual(askPapers([diploma()]), [{ docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình' }] }])
+  const long = diploma('anh-1', { name: 'B'.repeat(200), fields: [{ id: 'f1', label: 'L'.repeat(200), value: 'x', checked: true }] })
+  const [cut] = replyBody({ items: [long] }).readings
+  assert.equal(cut.name.length, 120)
+  assert.equal(cut.fields[0].label.length, 80)
+  assert.equal(askPapers([diploma('anh-1', { fields: [{ id: 'f1', label: '  ', value: 'x' }] })]).length, 0, 'a field without its label means nothing to the server')
+})
+
+test('confirmedPaper keeps a generic paper\'s title and labels with the corrected values', () => {
+  const item = { source: 'anh-3', reading: diploma('anh-3'), values: { f1: 'Trần Thị Bính', f2: '' } }
+  assert.deepEqual(confirmedPaper(item), { docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', source: 'anh-3', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bính' }, { id: 'f2', label: 'Xếp loại', value: '' }] })
+})
