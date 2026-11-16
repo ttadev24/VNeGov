@@ -59,7 +59,7 @@ export function defaultLead({ readings, issues, mismatches }) {
   const n = readings.filter(hasFields).length
   if (!n) return NOTHING_READ
   const m = issues.length + mismatches.length
-  return m ? `Tôi đã đọc ${n} giấy và thấy ${m} chỗ cần xem lại.` : `Tôi đã đọc ${n} giấy. Bạn muốn làm gì tiếp với giấy này?`
+  return m ? `Tôi đã đọc ${n} giấy và thấy ${m} chỗ cần xem lại.` : `Tôi đã đọc ${n} giấy. Bạn muốn làm gì tiếp với ${n > 1 ? 'các giấy' : 'giấy'} này?`
 }
 
 const typeOf = (catalog, code) => catalog.find((t) => t.code === code)
@@ -132,6 +132,7 @@ export async function replyToPapers({ message = '', readings, serviceCode, servi
   const candidates = procedureCandidates(read, services)
   const options = given && !candidates.some((c) => c.code === given.identifier) ? [{ code: given.identifier, name: given.name }, ...candidates] : candidates
   const lead = defaultLead({ readings, issues, mismatches })
+  const warned = issues.length + mismatches.length > 0
 
   let text = lead
   let code = given?.identifier
@@ -142,7 +143,8 @@ export async function replyToPapers({ message = '', readings, serviceCode, servi
       const checks = [...issues, ...mismatches].map((x) => x.text).concat(places.map((p) => `Địa danh cũ: ${p.old}, nay thuộc ${p.now}.`))
       const answer = toolArgs(await chat(prompt({ message, readings, catalog, checks, options }), [REPLY_TOOL(options.map((o) => o.code))]), TOOL_NAME)
       const said = typeof answer.text === 'string' ? tidy(answer.text) : ''
-      if (said && said.length <= LEAD_MAX && !STATES_LAW_OR_FEE.test(said)) text = said
+      // With a warning found, only the server's count may lead: a model sentence could still call the papers complete.
+      if (!warned && said && said.length <= LEAD_MAX && !STATES_LAW_OR_FEE.test(said)) text = said
       if (options.some((o) => o.code === answer.serviceCode)) code = answer.serviceCode
       suggestions = cleanSuggestions(answer.suggestions)
     } catch (err) {
@@ -152,7 +154,7 @@ export async function replyToPapers({ message = '', readings, serviceCode, servi
   }
   if (suggestions.length < MIN_SUGGESTIONS) {
     const service = services.find((s) => s.identifier === code)
-    const defaults = defaultSuggestions({ read, catalog, warned: issues.length + mismatches.length > 0, places, service })
+    const defaults = defaultSuggestions({ read, catalog, warned, places, service })
     suggestions = [...new Set([...suggestions, ...defaults])].slice(0, MAX_SUGGESTIONS)
   }
 

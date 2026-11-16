@@ -134,6 +134,18 @@ test('defaultLead tells no fields, warnings and none apart', () => {
   assert.equal(defaultLead({ readings: [card], issues: [], mismatches: [] }), 'Tôi đã đọc 1 giấy. Bạn muốn làm gì tiếp với giấy này?')
 })
 
+test('defaultLead speaks of the papers, not of one paper, when several were read', () => {
+  assert.equal(defaultLead({ readings: [card, { ...card, source: 'anh-2' }], issues: [], mismatches: [] }), 'Tôi đã đọc 2 giấy. Bạn muốn làm gì tiếp với các giấy này?')
+})
+
+test('with a warning found, the lead is the server\'s own, never the model\'s word that the papers are complete', async () => {
+  const form = { source: 'anh-1', docType: 'to-khai-1.004873', fields: [f('fullName', 'LÊ VĂN AN')] }
+  const r = await reply({ readings: [form], chat: replies({ text: 'Tờ khai của bạn đã điền đầy đủ và hợp lệ.', suggestions: ['Nộp tờ khai ở đâu?', 'Tôi cần thêm giấy gì?'] }) })
+  assert.ok(r.blocks.some((b) => b.type === 'paper-issues'), 'the form has required cells left empty')
+  assert.match(r.text, /^Tôi đã đọc 1 giấy và thấy \d+ chỗ cần xem lại\.$/)
+  assert.deepEqual(r.suggestions, ['Nộp tờ khai ở đâu?', 'Tôi cần thêm giấy gì?'], 'the model\'s suggestions are still kept')
+})
+
 test('suggestions past 80 characters, past four, or naming a fee are dropped', async () => {
   const long = 'Câu hỏi này dài quá tám mươi ký tự nên không được giữ lại trong danh sách gợi ý của lượt này'
   const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Một?', long, 'Lệ phí 50.000 đồng phải không?', 'Hai?', 'Ba?', 'Bốn?', 'Năm?'] }) })
