@@ -45,4 +45,20 @@ ADR 0030 cho trợ lý dùng Claude nhưng giữ việc đọc giấy tờ ở m
 
 ## Kết quả đánh giá
 
-Chưa có. Task 10 của kế hoạch ghi số trường đúng, số trường "đã kiểm" và độ trễ của hai nhà cung cấp vào đây.
+**Chưa đo. Các số dưới đây được điền sau lần chạy đánh giá cuối của nhánh này; không có số nào được ước lượng hay chép từ nơi khác.**
+
+Bộ mẫu là `app/data/sample-papers/` (giấy giả do `scripts/build-sample-papers.mjs` dựng). Ngoài 17 tệp của ADR 0023, bộ mẫu có bốn tệp cho bốn kịch bản demo (`giay-khai-sinh-lech.png`, `xac-nhan-cu-tru-dia-danh-cu.png`, `to-khai-1.004873-thieu.png`, `khong-phai-giay.png`) và một chỗ giữ sẵn cho tờ khai viết tay `to-khai-1.004873-viet-tay.jpg` (khoá `pending` trong `expected.json`: nhóm tự in, điền tay bằng tên và số giả rồi chụp; `eval-ocr.mjs` bỏ qua mục này và nhắc trên stderr).
+
+Cách đo:
+
+- Đường `local`: `OCR_URL=... LLM_URL=... LLM_MODEL=... node scripts/eval-ocr.mjs --read-paper`. Chỉ chạy trên các giấy có loại trong `doc-types.json`.
+- Đường `anthropic`: `OCR_URL=... ANTHROPIC_API_KEY=... ANTHROPIC_DAILY_CALLS=100 node scripts/eval-ocr.mjs --vision`. Chạy trên mọi mẫu (cả tờ khai và ảnh không phải giấy tờ), ghi số trường đúng, số trường «đã kiểm» (khớp một dòng OCR) và độ trễ trung bình mỗi tệp. Lệnh này gửi các ảnh mẫu tới Anthropic.
+
+| | `local` (`--read-paper`) | `anthropic` (`--vision`) |
+|---|---|---|
+| Số trường đúng / tổng | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
+| Số trường «đã kiểm» | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
+| Độ trễ trung bình mỗi tệp | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
+| Nhận đúng ảnh không phải giấy tờ | không đo (đường này trả «chưa đọc được chữ») | _điền sau lần chạy cuối_ |
+
+Nếu máy chạy cuối không có khoá Anthropic, cột `anthropic` phải ghi rõ «chưa đo đường `anthropic`» thay vì để trống.
