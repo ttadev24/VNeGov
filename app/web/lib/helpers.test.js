@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, moved, FIELD_TYPES, wardChain, entityRows, domainOf, durationText, valueText } from './helpers.js'
+import { fmtDate, citationHref, askHistory, moved, FIELD_TYPES, wardView, entityRows, domainOf, durationText, valueText } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -72,27 +72,85 @@ test('the field types are the ones the server accepts', () => {
 })
 
 const ID = 'http://h/id'
+const LAW_A = { '@type': 'Legislation', name: 'Luật Hộ tịch', legislationIdentifier: '60/2014/QH13' }
 const GRAPH = { '@graph': [
   { '@id': `${ID}/area/79`, '@type': 'AdministrativeArea', name: 'Thành phố Hồ Chí Minh' },
   { '@id': `${ID}/legacy-area/25747`, name: 'Phường Phú Cường', containedInPlace: { name: 'Thành phố Thủ Dầu Một' }, isReplacedBy: [`${ID}/area/25747`] },
   { '@id': `${ID}/legacy-area/25750`, name: 'Phường Hiệp Thành', isReplacedBy: [`${ID}/area/25747`] },
-  { '@id': `${ID}/area/25747`, name: 'Phường Thủ Dầu Một', replaces: [`${ID}/legacy-area/25747`, `${ID}/legacy-area/25750`] },
+  { '@id': `${ID}/legacy-area/25801`, name: 'Xã An Lập', containedInPlace: { name: 'Huyện Dầu Tiếng' }, isReplacedBy: [`${ID}/area/25843`, `${ID}/area/25807`] },
+  { '@id': `${ID}/area/25747`, name: 'Phường Thủ Dầu Một', identifier: '25747', replaces: [`${ID}/legacy-area/25747`, `${ID}/legacy-area/25750`] },
+  { '@id': `${ID}/area/25843`, name: 'Xã Dầu Tiếng', replaces: [`${ID}/legacy-area/25801`] },
+  { '@id': `${ID}/area/25807`, name: 'Xã Long Hòa', replaces: [`${ID}/legacy-area/25801`] },
   { '@id': `${ID}/area/26740`, name: 'Phường Sài Gòn', replaces: [] },
-  { '@id': `${ID}/service/1`, '@type': 'GovernmentService', name: 'Khai sinh', legislation: [`${ID}/law/a/dieu-1`, `${ID}/law/gone/dieu-9`] },
-  { '@id': `${ID}/law/a/dieu-1`, '@type': 'Legislation', name: 'Điều 1', legislationIdentifier: '60/2014/QH13 - Điều 1' },
+  { '@id': `${ID}/service/1`, '@type': 'GovernmentService', name: 'Khai sinh', identifier: '1.001193', legislation: [`${ID}/law/a/dieu-1`, `${ID}/law/gone/dieu-9`, `${ID}/law/b/dieu-2`, `${ID}/law/a/dieu-3`] },
+  { '@id': `${ID}/law/a/dieu-1`, '@type': 'Legislation', name: 'Điều 1', legislationIdentifier: '60/2014/QH13 - Điều 1', isPartOf: LAW_A },
+  { '@id': `${ID}/law/a/dieu-3`, '@type': 'Legislation', name: 'Điều 3', legislationIdentifier: '60/2014/QH13 - Điều 3', isPartOf: LAW_A },
+  { '@id': `${ID}/law/b/dieu-2`, '@type': 'Legislation', name: 'Điều 2', legislationIdentifier: '1/2026 - Điều 2' },
 ] }
 
-test('a legacy ward name shows the chain to the new ward, services and articles', () => {
-  const { columns, edges } = wardChain(GRAPH, 'phú cường')
-  assert.deepEqual(columns.map((c) => c.map((n) => n.name)), [['Phường Phú Cường'], ['Phường Thủ Dầu Một'], ['Khai sinh'], ['Điều 1']])
-  assert.equal(columns[0][0].note, 'Thành phố Thủ Dầu Một')
-  assert.deepEqual(edges, [[`${ID}/legacy-area/25747`, `${ID}/area/25747`], [`${ID}/area/25747`, `${ID}/service/1`], [`${ID}/service/1`, `${ID}/law/a/dieu-1`]])
+test('an old ward name shows the new ward with every old ward it took in, the one asked for marked', () => {
+  const v = wardView(GRAPH, 'phú cường')
+  assert.equal(v.merges.length, 1)
+  const [m] = v.merges
+  assert.deepEqual([m.area.name, m.area.code, m.area.href, m.area.hit], ['Phường Thủ Dầu Một', '25747', '/id/area/25747', false])
+  assert.deepEqual(m.olds.map((o) => [o.name, o.district, o.hit, o.splitInto]), [['Phường Phú Cường', 'Thành phố Thủ Dầu Một', true, 1], ['Phường Hiệp Thành', '', false, 1]])
+  assert.equal(m.olds[0].href, '/id/legacy-area/25747')
+  assert.deepEqual([v.total, v.shown], [1, 1])
 })
 
-test('a new ward name shows the legacy wards it replaces; unknown names show nothing', () => {
-  assert.deepEqual(wardChain(GRAPH, 'Thủ Dầu Một').columns[0].map((n) => n.name), ['Phường Phú Cường', 'Phường Hiệp Thành'])
-  assert.deepEqual(wardChain(GRAPH, 'không có').columns, [[], [], [], []])
-  assert.deepEqual(wardChain(GRAPH, '').columns, [[], [], [], []])
+test('the services come with their articles grouped by document, a missing article left out', () => {
+  const [svc] = wardView(GRAPH, 'Phú Cường').services
+  assert.deepEqual([svc.name, svc.code, svc.href, svc.articleCount], ['Khai sinh', '1.001193', '/id/service/1', 3])
+  assert.deepEqual(svc.documents.map((d) => [d.code, d.title, d.articles.map((a) => a.name)]), [
+    ['60/2014/QH13', 'Luật Hộ tịch', ['Điều 1', 'Điều 3']],
+    ['1/2026', '', ['Điều 2']],
+  ])
+  assert.equal(svc.documents[0].articles[0].href, '/id/law/a/dieu-1')
+  assert.deepEqual(wardView(GRAPH, 'Phú Cường').counts, { olds: 2, areas: 1, services: 1, articles: 3, documents: 2 })
+})
+
+test('a new ward name marks the new ward and lists the old wards it replaces', () => {
+  const [m] = wardView(GRAPH, 'Thủ Dầu Một').merges
+  assert.equal(m.area.hit, true)
+  assert.deepEqual(m.olds.map((o) => [o.name, o.hit]), [['Phường Phú Cường', false], ['Phường Hiệp Thành', false]])
+})
+
+test('an old ward split in two shows both new wards, each saying it was split', () => {
+  const v = wardView(GRAPH, 'An Lập')
+  assert.deepEqual(v.merges.map((m) => m.area.name), ['Xã Dầu Tiếng', 'Xã Long Hòa'])
+  assert.ok(v.merges.every((m) => m.olds[0].splitInto === 2 && m.olds[0].hit))
+  assert.equal(v.counts.olds, 1)
+})
+
+test('the search ignores accents and case, and prefers whole names over parts of names', () => {
+  assert.deepEqual(wardView(GRAPH, 'PHU CUONG').merges.map((m) => m.area.name), ['Phường Thủ Dầu Một'])
+  assert.deepEqual(wardView(GRAPH, 'phuong thu dau mot').merges.map((m) => m.area.name), ['Phường Thủ Dầu Một'])
+})
+
+test('a name typed with its accents keeps them: Thạnh An is not Thanh An', () => {
+  const pair = { '@graph': [
+    { '@id': `${ID}/area/1`, name: 'Xã Thanh An', replaces: [] },
+    { '@id': `${ID}/area/2`, name: 'Xã Thạnh An', replaces: [] },
+  ] }
+  assert.deepEqual(wardView(pair, 'Thạnh An').merges.map((m) => m.area.name), ['Xã Thạnh An'])
+  assert.deepEqual(wardView(pair, 'xã thạnh an').merges.map((m) => m.area.name), ['Xã Thạnh An'])
+  assert.deepEqual(wardView(pair, 'Thanh An').merges.map((m) => m.area.name), ['Xã Thanh An'])
+  assert.deepEqual(wardView(pair, 'thanh').merges.map((m) => m.area.name), ['Xã Thanh An', 'Xã Thạnh An'])
+})
+
+test('a broad name is cut at ten wards and says how many matched', () => {
+  const many = { '@graph': Array.from({ length: 14 }, (_, i) => ({ '@id': `${ID}/area/${i}`, name: `Phường ${i + 10}`, replaces: [] })) }
+  const v = wardView(many, 'phường 1')
+  assert.deepEqual([v.total, v.shown, v.merges.length], [10, 10, 10])
+  const all = wardView({ '@graph': [...many['@graph'], { '@id': `${ID}/area/99`, name: 'Phường 3', replaces: [] }] }, 'phường')
+  assert.deepEqual([all.total, all.shown], [15, 10])
+})
+
+test('an unknown or empty name shows nothing, and no service', () => {
+  for (const q of ['không có', '', '   ']) {
+    const v = wardView(GRAPH, q)
+    assert.deepEqual([v.merges, v.services, v.total], [[], [], 0])
+  }
 })
 
 test('a linked-data node becomes labelled rows; /id/ URIs become in-app links and a web source a link out', () => {
