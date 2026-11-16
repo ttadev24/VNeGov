@@ -26,6 +26,8 @@ import { sourceIdOf } from './rag.js'
 import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
 import { cleanFacts } from './checklists.js'
+import { mailOn, validAddress } from './mail.js'
+import { publicUrlOf, sendOnce } from './questionMail.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -35,6 +37,7 @@ const MAX_QUESTION = 1000
 export const APPROVER_LABEL = 'Lãnh đạo Sở Tư pháp'
 export const PROCESS_KEY = 'vong-tra-loi'
 const NOT_ACCEPTING = 'Hệ thống chưa nhận được câu hỏi, bạn thử gửi lại sau ít phút'
+const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ.'
 
 // Calendar days, not working days: the promise to the citizen is in days on the calendar.
 export function dueDays(env = process.env) {
@@ -81,11 +84,25 @@ export async function ruleSetFor(gw, token, serviceCode, log) {
   }
 }
 
-export async function submitQuestion({ gw, token, question, context, now = () => new Date(), log, env = process.env }) {
+// The address a citizen gives, or null for none. Without SMTP it is dropped unread: the page shows no box for it and nothing could
+// reach it. Otherwise a bad one is refused before anything is stored.
+function notifyAddress(email, env) {
+  if (!mailOn(env)) return null
+  const address = typeof email === 'string' ? email.trim() : email
+  if (address === undefined || address === null || address === '') return null
+  if (!validAddress(address)) throw new HttpError(400, MAIL_ADDRESS)
+  return address
+}
+
+export async function submitQuestion({ gw, token, question, context, email, now = () => new Date(), log, env = process.env, mailer, budget }) {
   const text = typeof question === 'string' ? question.trim() : ''
   if (text.length < MIN_QUESTION || text.length > MAX_QUESTION) throw new HttpError(400, `Câu hỏi cần từ ${MIN_QUESTION} đến ${MAX_QUESTION} ký tự`)
+  const address = notifyAddress(email, env)
   const serviceCode = cleanContext(context).serviceCode
-  const row = { question: text, context: cleanContext(context, await ruleSetFor(gw, token, serviceCode, log)), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString() }
+  const row = {
+    question: text, context: cleanContext(context, await ruleSetFor(gw, token, serviceCode, log)), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString(),
+    ...(address ? { notify_email: address } : {}),
+  }
   let made
   for (let attempt = 1; !made; attempt++) {
     const code = newCode('HD', [4, 4])
@@ -108,6 +125,7 @@ export async function submitQuestion({ gw, token, question, context, now = () =>
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'DELETE' }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not remove the question that did not start'))
     throw new HttpError(503, NOT_ACCEPTING)
   }
+  if (address) await sendOnce({ gw, token, row: { ...made, notify_email: address }, kind: 'nhan', wait: 0, mailer, budget, publicUrl: publicUrlOf(env), env, log })
   return { code: made.code }
 }
 
@@ -179,7 +197,7 @@ function stepsOf(row, shown, asked) {
  * exchange, the box to write in and the email mark are always of the citizen's own row: a merged question never shows the
  * main question's exchange, which is someone else's words.
  */
-export async function publicView({ gw, token, code }) {
+export async function publicView({ gw, token, code, env = process.env }) {
   const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${VIEW_COLUMNS}`)
   if (!row) return null
   const shown = await mainQuestion(gw, token, row)
@@ -198,9 +216,52 @@ export async function publicView({ gw, token, code }) {
     messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(optionsOf(m) ? { options: optionsOf(m) } : {}) })),
     canWrite: CITIZEN_WRITES.includes(row.status),
     hasEmail: Boolean(row.notify_email),
+    // The page hides every mention of e-mail unless the server can send it.
+    canEmail: mailOn(env),
     ...(shown.status === 'da-dong' ? { closedReason: shown.closed_reason ?? '' } : {}),
     ...(shown.status === 'da-tra-loi' && shown.draft ? { answer: answerOf(shown) } : {}),
   }
+}
+
+const PUBLIC_NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
+const MAIL_OFF = 'Máy chủ chưa bật gửi email.'
+const MAX_EMAIL_CHANGES = 3
+const TOO_MANY_CHANGES = 'Bạn đã đổi địa chỉ quá số lần cho phép'
+const NO_MAIL_WHEN_ENDED = 'Câu hỏi đã có kết quả nên không nhận thư báo nữa'
+// The question is over for the citizen once the question shown to them (the main one, for a merged question) is answered or closed.
+const ENDED = ['da-tra-loi', 'da-dong']
+const EMAIL_COLUMNS = 'id,code,status,merged_into,notify_email,email_changes,mails'
+
+async function emailRow(gw, token, code) {
+  const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${EMAIL_COLUMNS}`)
+  if (!row) throw new HttpError(404, PUBLIC_NOT_FOUND)
+  return row
+}
+
+/**
+ * Sets or changes the address from the track page: anyone with the code may, as anyone with the code may read the question. Every
+ * address set counts toward the three changes; the filter on email_changes keeps two requests at once from passing that. The new
+ * address gets its own received mail, marked with the number of the change so it is not taken for the first one.
+ */
+export async function setNotifyEmail({ gw, token, code, email, mailer, budget, env = process.env, log }) {
+  if (!mailOn(env)) throw new HttpError(503, MAIL_OFF)
+  const address = typeof email === 'string' ? email.trim() : email
+  if (!validAddress(address)) throw new HttpError(400, MAIL_ADDRESS)
+  const row = await emailRow(gw, token, code)
+  if (ENDED.includes((await mainQuestion(gw, token, row)).status)) throw new HttpError(409, NO_MAIL_WHEN_ENDED)
+  const changes = row.email_changes ?? 0
+  if (changes >= MAX_EMAIL_CHANGES) throw new HttpError(429, TOO_MANY_CHANGES)
+  const [saved] = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(row.status)}&email_changes=eq.${changes}`, {
+    method: 'PATCH', prefer: 'return=representation', body: { notify_email: address, email_changes: changes + 1 },
+  })
+  if (!saved) throw new HttpError(409, QUESTION_BUSY)
+  await sendOnce({ gw, token, row: { ...row, ...saved }, kind: 'nhan', wait: changes + 1, mailer, budget, publicUrl: publicUrlOf(env), env, log })
+}
+
+/** "Ngừng nhận email": removes the address, whatever the state of the question, and does not count as a change. */
+export async function clearNotifyEmail({ gw, token, code }) {
+  const row = await emailRow(gw, token, code)
+  await gw(token, `/data/questions?id=eq.${enc(row.id)}&notify_email=not.is.null`, { method: 'PATCH', body: { notify_email: null } })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

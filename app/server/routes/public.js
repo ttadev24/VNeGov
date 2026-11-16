@@ -29,6 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { versionAt } from '../versions.js'
+import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
@@ -282,7 +283,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
   return answerQuestion
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles, env = process.env }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -305,10 +306,11 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
   })
 
   // Which provider and model the assistant answers with, so the page can say when questions go to Claude, and whether paper photos
-  // go to a cloud service (a flag, never a model name) and how many files one turn takes.
+  // go to a cloud service (a flag, never a model name) and how many files one turn takes. mailOn tells the ask form, before any
+  // question exists, whether to show the email box.
   app.get('/public/assistant', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return { ...providerInfo(), paperCloud: paperProvider() === 'anthropic', paperMaxFiles: paperMaxFiles() }
+    return { ...providerInfo(), paperCloud: paperProvider() === 'anthropic', paperMaxFiles: paperMaxFiles(), mailOn: mailOn(env) }
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.

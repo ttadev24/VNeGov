@@ -21,6 +21,7 @@ import { HttpError } from './forms.js'
 import { findTask, completeTask, activeTaskKey } from './workflow.js'
 import { cleanFacts } from './checklists.js'
 import { claim, moveAndComplete, ruleSetFor } from './questions.js'
+import { publicUrlOf, sendOnce } from './questionMail.js'
 
 const enc = encodeURIComponent
 const MAX_MESSAGE = 1000
@@ -145,9 +146,9 @@ function optionsFor({ options, factId, ruleSet }) {
 /**
  * Sends a message from the department. From lam-ro it starts a wait: the lam-ro step is completed with the two clock durations
  * and fresh marks, as Flowable keeps the variables of the previous wait. During a wait it only adds the message, so the
- * citizen's clock does not start again.
+ * citizen's clock does not start again. The first message of a wait is mailed to the citizen; later ones in the same wait are not.
  */
-export async function askCitizen({ gw, token, row, text, options, factId, ruleSet, env = process.env, now = () => new Date(), log }) {
+export async function askCitizen({ gw, token, row, text, options, factId, ruleSet, env = process.env, now = () => new Date(), log, mailer, budget }) {
   const body = typeof text === 'string' ? text.trim() : ''
   if (!body || body.length > MAX_MESSAGE) throw new HttpError(400, `Câu hỏi thêm cần từ 1 đến ${MAX_MESSAGE} ký tự`)
   if (row.status !== 'lam-ro' && row.status !== 'cho-dan') throw new HttpError(409, NOT_IN_STAGE)
@@ -159,9 +160,10 @@ export async function askCitizen({ gw, token, row, text, options, factId, ruleSe
   } })
   const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
     .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the message'))
+  const waitNo = row.wait_no ?? 0
+  const startsWait = row.status === 'lam-ro'
   try {
-    if (row.status === 'lam-ro') {
-      const waitNo = row.wait_no ?? 0
+    if (startsWait) {
       await moveAndComplete({
         gw, token, row, from: 'lam-ro', log, extra: `&wait_no=eq.${waitNo}`,
         patch: { status: 'cho-dan', waiting_since: at.toISOString(), wait_no: waitNo + 1, wait_expired: false },
@@ -174,6 +176,10 @@ export async function askCitizen({ gw, token, row, text, options, factId, ruleSe
   } catch (err) {
     await undo()
     throw err
+  }
+  if (startsWait) {
+    const ask = { text: body, options: chosen.options.map((o) => o.label) }
+    await sendOnce({ gw, token, row: { ...row, wait_no: waitNo + 1 }, kind: 'hoi-them', wait: waitNo + 1, mailer, budget, publicUrl: publicUrlOf(env), extra: { ask }, env, log })
   }
   return { status: 'cho-dan' }
 }

@@ -28,7 +28,9 @@ import { listDrafts } from '../drafts.js'
 import {
   submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+  setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
+import { createMailer, dailyMax, mailBudget } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
 
@@ -54,7 +56,10 @@ const waitClock = (row) => {
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
-export default async function questionRoutes(app, { gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts }) {
+export default async function questionRoutes(app, {
+  gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts,
+  env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
+}) {
   const similar = createSimilar({ embed, log: app.log })
 
   // A usage count is not worth losing the citizen's question over.
@@ -67,15 +72,15 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   }
 
   app.post('/public/questions', { bodyLimit: 8192, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
-    const { question, context } = req.body ?? {}
+    const { question, context, email } = req.body ?? {}
     const svc = await bffToken()
-    const made = await submitQuestion({ gw, token: svc, question, context, now, log: req.log })
+    const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)
     return made
   })
 
   app.get('/public/questions/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code) })
+    const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code), env })
     if (!view) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     // The server decides what may be spoken; the browser only asks for it.
@@ -87,7 +92,25 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const svc = await bffToken()
     await citizenMessage({ gw, token: svc, code, text: req.body?.text, choice: req.body?.choice, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return publicView({ gw, token: svc, code })
+    return publicView({ gw, token: svc, code, env })
+  })
+
+  // The address lives only in the body and the notify_email column: never in a path, a log or an answer, which says only whether
+  // there is one. Five an hour from one IP, as for the checklist mail.
+  app.put('/public/questions/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const code = questionCode(req.params.code)
+    const svc = await bffToken()
+    await setNotifyEmail({ gw, token: svc, code, email: req.body?.email, mailer, budget, env, log: req.log })
+    reply.header('Cache-Control', 'no-store')
+    return publicView({ gw, token: svc, code, env })
+  })
+
+  app.delete('/public/questions/:code/email', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const code = questionCode(req.params.code)
+    const svc = await bffToken()
+    await clearNotifyEmail({ gw, token: svc, code })
+    reply.header('Cache-Control', 'no-store')
+    return publicView({ gw, token: svc, code, env })
   })
 
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
@@ -218,7 +241,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const { text, options, factId } = req.body ?? {}
     // Only a rule question needs the rule set: its options are taken from there.
     const ruleSet = factId === undefined || factId === null ? null : await ruleSetFor(gw, svc, row.context?.serviceCode, req.log)
-    return askCitizen({ gw, token: svc, row, text, options, factId, ruleSet, now, log: req.log })
+    return askCitizen({ gw, token: svc, row, text, options, factId, ruleSet, env, now, log: req.log, mailer, budget })
   })
 
   app.post('/api/questions/:id/submit', { preHandler: cvOnly }, async (req) => {

@@ -19,8 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import nodemailer from 'nodemailer'
 import { HttpError } from './forms.js'
-import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi } from './questions.js'
+import { createMailer, mailBudget } from './mail.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -49,6 +51,11 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
       if (failPatch) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'PATCH -> 500' })
       const row = state.rows.find((r) => r.id === path.split('id=eq.')[1].split('&')[0])
       if (path.includes('status=eq.cho-dan') && row.status !== 'cho-dan') return []
+      // The guards of the mail mark and of an address change, applied as PostgREST would.
+      const q = new URLSearchParams(path.split('?')[1])
+      if (q.has('mails') && q.get('mails') !== `eq.${JSON.stringify(row.mails ?? [])}`) return []
+      if (q.has('email_changes') && q.get('email_changes') !== `eq.${row.email_changes ?? 0}`) return []
+      if (q.get('notify_email') === 'not.is.null' && !row.notify_email) return []
       Object.assign(row, body)
       return [row]
     }
@@ -270,4 +277,81 @@ test('the staff draft is asked with the facts and the citizen\'s replies', async
     assert.ok(!text.includes('Bạn đã có vợ chưa?'), 'only the citizen\'s messages')
   }
   assert.ok(!sent.find((m) => m.role === 'system').content.includes('Hàn Quốc'), 'nothing the citizen wrote goes in the system prompt')
+})
+
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
+const ADDRESS = 'nguoidan@example.com'
+
+function capture() {
+  const sent = []
+  const transport = nodemailer.createTransport({ jsonTransport: true })
+  const real = transport.sendMail.bind(transport)
+  transport.sendMail = async (message) => { sent.push(message); return real(message) }
+  return { sent, mail: { mailer: createMailer({ env: SMTP, transport }), budget: mailBudget({ dailyMax: 100 }) } }
+}
+
+test('without SMTP the address given with a question is not stored and the public view says there is none', async () => {
+  const { gw, state } = platform()
+  const { sent, mail } = capture()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ADDRESS, now: () => NOW, env: {}, ...mail })
+  assert.ok(!JSON.stringify(state.calls).includes(ADDRESS))
+  const view = await publicView({ gw, token: 't', code: made.code, env: {} })
+  assert.equal(view.hasEmail, false)
+  assert.equal(view.canEmail, false)
+  assert.equal(sent.length, 0)
+})
+
+test('with SMTP a bad address is a 400 before any question is made', async () => {
+  const { gw, state } = platform()
+  for (const email of ['a@b', 'a@b.c, d@e.f', 42]) {
+    await assert.rejects(submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email, now: () => NOW, env: SMTP, ...capture().mail }),
+      (e) => e.status === 400 && e.message === 'Địa chỉ email không hợp lệ.')
+  }
+  assert.equal(state.rows.length, 0)
+  assert.ok(!state.calls.some((c) => c.method === 'POST'))
+})
+
+test('with SMTP a good address is stored and gets the mail that the question was received', async () => {
+  const { gw, state } = platform()
+  const { sent, mail } = capture()
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ` ${ADDRESS} `, now: () => NOW, env: SMTP, ...mail })
+  assert.equal(state.rows[0].notify_email, ADDRESS)
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'nhan', wait: 0 }])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, ADDRESS)
+  assert.ok(sent[0].text.includes(`/theo-doi?ma=${made.code}`))
+  assert.ok(!sent[0].text.includes('Ly hôn ở nước ngoài thì làm gì?'), 'the mail never quotes the question')
+  const view = await publicView({ gw, token: 't', code: made.code, env: SMTP })
+  assert.equal(view.hasEmail, true)
+  assert.equal(view.canEmail, true)
+  assert.ok(!JSON.stringify(view).includes(ADDRESS))
+})
+
+test('an address can be changed three times, each new one gets a received mail, and the fourth change is a 429', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 0, mails: [{ kind: 'nhan', wait: 0 }] }] })
+  const { sent, mail } = capture()
+  for (const n of [1, 2, 3]) await setNotifyEmail({ gw, token: 't', code: question.code, email: `lan${n}@example.com`, env: SMTP, ...mail })
+  assert.equal(state.rows[0].notify_email, 'lan3@example.com')
+  assert.deepEqual(sent.map((m) => m.to), ['lan1@example.com', 'lan2@example.com', 'lan3@example.com'])
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: 'lan4@example.com', env: SMTP, ...mail }),
+    (e) => e.status === 429 && e.message === 'Bạn đã đổi địa chỉ quá số lần cho phép')
+  assert.equal(state.rows[0].notify_email, 'lan3@example.com')
+  assert.equal(sent.length, 3)
+})
+
+test('an address is refused on a closed question, when it is bad, and when the server sends no mail', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, status: 'da-tra-loi', email_changes: 0, mails: [] }] })
+  const { mail } = capture()
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: ADDRESS, env: SMTP, ...mail }), (e) => e.status === 409)
+  state.rows[0].status = 'lam-ro'
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: 'a@b', env: SMTP, ...mail }), (e) => e.status === 400)
+  await assert.rejects(setNotifyEmail({ gw, token: 't', code: question.code, email: ADDRESS, env: {}, ...mail }), (e) => e.status === 503)
+  assert.equal(state.rows[0].notify_email, undefined)
+})
+
+test('removing the address clears the column', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 1, mails: [] }] })
+  await clearNotifyEmail({ gw, token: 't', code: question.code })
+  assert.equal(state.rows[0].notify_email, null)
+  assert.equal((await publicView({ gw, token: 't', code: question.code })).hasEmail, false)
 })

@@ -62,6 +62,7 @@ import { createStatus, defaultProbes, offFromEnv } from './status.js'
 import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
 import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
+import { createMailer, dailyMax, mailBudget } from './mail.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 // The largest raw upload: designer documents and citizens' papers (PAPER_MAX_BYTES, default 10 MiB).
@@ -122,7 +123,10 @@ export async function buildApp(deps = {}) {
   // Signs the assistant's answers so they can come back as history: a different key from the speech one, and tokens long enough for a whole answer.
   const turnSigner = deps.turnSigner ?? createSigner({ maxToken: 8000 })
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, turnSigner, log: app.log, now: deps.now })
-  const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  // One mailer and one count of the day's mails for the checklist and the question routes: MAIL_DAILY_MAX is for both together.
+  const env = deps.env ?? process.env
+  const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }
+  const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)

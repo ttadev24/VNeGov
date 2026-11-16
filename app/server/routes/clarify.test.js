@@ -21,7 +21,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { readFileSync } from 'node:fs'
+import nodemailer from 'nodemailer'
 import { HttpError } from '../forms.js'
+import { createMailer } from '../mail.js'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-13T09:30:00Z')
@@ -37,14 +39,19 @@ const LD = staff('lanhdao.so', 'lanh-dao-so')
 
 const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', context: { serviceCode: '1.001' }, status: 'lam-ro', process_instance_id: 'pi-1',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: 'chuyenvien.an', draft: null, checks: null, knowledge_id: null, merged_into: null, answered_at: null,
-  waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, notify_email: null, closed_reason: null, closed_at: null, ...extra })
+  waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, notify_email: null, email_changes: 0, mails: [], closed_reason: null, closed_at: null, ...extra })
 
 // The platform behind the routes: one question, its messages, the rule set of 1.001 and the open Flowable step.
-async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [], ruleSets = { '1.001': RULES }, chat, retrieve } = {}) {
+async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [], ruleSets = { '1.001': RULES }, chat, retrieve, env, mailer, logger = false } = {}) {
   const state = { user, rows, task, messages, completed: [], calls: [] }
   const eq = (path, key) => { const m = new RegExp(`[?&]${key}=eq\\.([^&]+)`).exec(path); return m && decodeURIComponent(m[1]) }
+  // The guards of the mail mark and of an address change, applied as PostgREST would.
+  const guarded = (path, r) => (eq(path, 'mails') === null || eq(path, 'mails') === JSON.stringify(r.mails ?? []))
+    && (!path.includes('notify_email=not.is.null') || Boolean(r.notify_email))
   const app = await buildApp({
-    logger: false,
+    logger,
+    env,
+    mailer,
     now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 's',
@@ -55,7 +62,7 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       if (path.startsWith('/data/questions?')) {
-        const found = state.rows.filter((r) => ['id', 'code', 'status', 'wait_no'].every((k) => eq(path, k) === null || String(r[k]) === eq(path, k)))
+        const found = state.rows.filter((r) => ['id', 'code', 'status', 'wait_no', 'email_changes'].every((k) => eq(path, k) === null || String(r[k]) === eq(path, k)) && guarded(path, r))
         if (method === 'PATCH') found.forEach((r) => Object.assign(r, body))
         return structuredClone(found)
       }
@@ -227,4 +234,93 @@ test('choosing the procedure writes it with the facts its rules declare', async 
   assert.deepEqual(state.rows[0].context, { serviceCode: '1.004873' })
   assert.equal((await call('PUT', `/api/questions/${ID}/service`, { serviceCode: '1.999999' })).statusCode, 400)
   assert.equal(state.rows[0].context.serviceCode, '1.004873')
+})
+
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test', PUBLIC_URL: 'http://example.test/' }
+const ADDRESS = 'nguoidan@example.com'
+
+function capture() {
+  const sent = []
+  const transport = nodemailer.createTransport({ jsonTransport: true })
+  const real = transport.sendMail.bind(transport)
+  transport.sendMail = async (message) => { sent.push(message); return real(message) }
+  return { sent, mailer: createMailer({ env: SMTP, transport }) }
+}
+
+test('the first message of a wait mails the citizen the question and its options; a second message in the wait does not', async (t) => {
+  const { sent, mailer } = capture()
+  const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer })
+  const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Trước đây bạn đã từng kết hôn chưa?', factId: 'tinh-trang' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, ADDRESS)
+  for (const part of ['Trước đây bạn đã từng kết hôn chưa?', '- Chưa từng', '- Đã ly hôn', 'http://example.test/theo-doi?ma=HD-4F9K-2M0A']) assert.ok(sent[0].text.includes(part), part)
+  assert.ok(!sent[0].text.includes(row().question), 'the mail never quotes the citizen\'s question')
+  assert.deepEqual(state.rows[0].mails, [{ kind: 'hoi-them', wait: 1 }])
+
+  state.task = 'cho-nguoi-dan'
+  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn ly hôn ở đâu?' })).statusCode, 200)
+  assert.equal(sent.length, 1)
+})
+
+test('a mail that cannot be sent does not stop the department\'s message, and the log has no address', async (t) => {
+  const lines = []
+  const mailer = { send: async ({ to }) => { throw Object.assign(new Error(`550 ${to} unknown`), { code: 'EENVELOPE' }) } }
+  const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer, logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+  const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đã ly hôn chưa?' })
+  assert.deepEqual(res.json(), { status: 'cho-dan' })
+  assert.equal(state.rows[0].status, 'cho-dan')
+  assert.ok(lines.join('').includes('"kind":"hoi-them","sent":false'))
+  assert.ok(!lines.join('').includes(ADDRESS))
+})
+
+test('the track page sets, changes and removes the address, and only says whether there is one', async (t) => {
+  const { sent, mailer } = capture()
+  const { state, app } = await start(t, { rows: [row()], env: SMTP, mailer })
+  const put = (email) => app.inject({ method: 'PUT', url: '/public/questions/hd-4f9k-2m0a/email', payload: { email } })
+  const first = await put(ADDRESS)
+  assert.equal(first.statusCode, 200)
+  assert.equal(first.headers['cache-control'], 'no-store')
+  assert.equal(first.json().hasEmail, true)
+  assert.equal(first.json().canEmail, true)
+  assert.ok(!first.body.includes(ADDRESS))
+  assert.equal(state.rows[0].notify_email, ADDRESS)
+  assert.equal(sent.length, 1)
+  assert.equal((await put('a@b')).statusCode, 400)
+  for (const n of [2, 3]) assert.equal((await put(`lan${n}@example.com`)).statusCode, 200)
+  const fourth = await put('lan4@example.com')
+  assert.equal(fourth.statusCode, 429)
+  assert.equal(fourth.json().message, 'Bạn đã đổi địa chỉ quá số lần cho phép')
+  const removed = await app.inject({ method: 'DELETE', url: '/public/questions/HD-4F9K-2M0A/email' })
+  assert.equal(removed.statusCode, 200)
+  assert.equal(removed.json().hasEmail, false)
+  assert.equal(state.rows[0].notify_email, null)
+  const detail = await app.inject({ method: 'GET', url: `/api/questions/${ID}`, headers: { authorization: 'Bearer x' } })
+  assert.ok(!detail.body.includes('lan3@example.com'))
+})
+
+test('the staff detail and queue carry no address, also of the similar questions shown beside it', async (t) => {
+  const other = row({ id: '22222222-2222-4222-8222-222222222222', code: 'HD-AAAA-BBBB', notify_email: 'khac@example.com' })
+  const { call } = await start(t, { rows: [row({ notify_email: ADDRESS }), other] })
+  const detail = await call('GET', `/api/questions/${ID}`)
+  assert.equal(detail.json().suggestions.similar[0].code, 'HD-AAAA-BBBB', 'the other question is shown as similar')
+  const queue = await call('GET', '/api/questions')
+  for (const body of [detail.body, queue.body]) for (const address of [ADDRESS, 'khac@example.com']) assert.ok(!body.includes(address), address)
+})
+
+test('the address routes take five requests an hour from one address', async (t) => {
+  const { app } = await start(t, { env: SMTP, mailer: capture().mailer })
+  const codes = []
+  for (let i = 0; i < 6; i++) codes.push((await app.inject({ method: 'DELETE', url: '/public/questions/HD-4F9K-2M0A/email' })).statusCode)
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 429])
+})
+
+test('the assistant flags and the track page say whether the server sends mail', async (t) => {
+  const on = await start(t, { env: SMTP, mailer: capture().mailer })
+  assert.equal((await on.app.inject({ url: '/public/assistant' })).json().mailOn, true)
+  assert.equal((await on.app.inject({ url: '/public/questions/HD-4F9K-2M0A' })).json().canEmail, true)
+  const off = await start(t, { env: {} })
+  assert.equal((await off.app.inject({ url: '/public/assistant' })).json().mailOn, false)
+  assert.equal((await off.app.inject({ url: '/public/questions/HD-4F9K-2M0A' })).json().canEmail, false)
+  assert.equal((await off.app.inject({ method: 'PUT', url: '/public/questions/HD-4F9K-2M0A/email', payload: { email: ADDRESS } })).statusCode, 503)
 })

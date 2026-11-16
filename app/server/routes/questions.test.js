@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], signer, log = [] } = {}) {
+async function build({ rows = [ROW], signer, log = [], env } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -42,7 +42,7 @@ async function build({ rows = [ROW], signer, log = [] } = {}) {
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
     return null
   }
-  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer })
+  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer, env })
   return { app, posts, log }
 }
 
@@ -96,4 +96,15 @@ test('an approved answer carries signed sentences to read aloud', async () => {
   const res = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
   assert.ok(res.json().answer.speech.length >= 1)
   assert.ok(res.json().answer.speech[0].token)
+})
+
+test('the address sent with a question is dropped without SMTP and refused when bad with SMTP', async () => {
+  const off = await build({ env: {} })
+  assert.equal((await off.app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: 'lan@example.com' } })).statusCode, 200)
+  assert.ok(!JSON.stringify(off.posts).includes('lan@example.com'))
+  const on = await build({ env: { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' } })
+  const bad = await on.app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: 'a@b' } })
+  assert.equal(bad.statusCode, 400)
+  assert.equal(bad.json().message, 'Địa chỉ email không hợp lệ.')
+  assert.ok(!on.posts.some((p) => p.path === '/data/questions'))
 })

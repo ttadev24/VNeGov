@@ -25,7 +25,7 @@ import { createCatalog } from '../catalog.js'
 import { catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
 import { speechFor } from '../speech.js'
-import { createMailer, mailBudget, mailOn, sheetMail, validAddress } from '../mail.js'
+import { createMailer, dailyMax, mailBudget, mailOn, sheetMail, validAddress } from '../mail.js'
 
 const NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
 const CHECKS_DOWN = 'Chưa kiểm được giấy tờ lúc này, bạn hãy thử lại sau'
@@ -60,11 +60,6 @@ const shapedPapers = (papers) => {
   if (papers === undefined) return []
   if (!Array.isArray(papers) || papers.length > MAX_READINGS || !papers.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
   return papers
-}
-
-const dailyMax = (env) => {
-  const max = Number(env.MAIL_DAILY_MAX)
-  return Number.isFinite(max) && max > 0 ? max : 200
 }
 
 export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }) }) {
