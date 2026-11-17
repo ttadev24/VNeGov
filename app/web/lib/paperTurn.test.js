@@ -226,6 +226,19 @@ test('a turn of photos comes back from the tab\'s sessionStorage as the page lef
   assert.deepEqual(corrected(back[1].items[0]).fields.map((f) => f.value), ['TRẦN BÌNH', '079123456789'])
 })
 
+test('the feedback of an answer, of a no-basis reply and of a paper reply survives a save and a reload (spec section 7)', () => {
+  tabStorage()
+  const [, turn] = photoTurn()
+  const chat = [
+    { id: 0, role: 'user', text: 'khai sinh' },
+    { id: 1, role: 'bot', question: 'khai sinh', result: { kind: 'answer', text: 'Cần tờ khai.' }, feedback: 'good' },
+    { id: 2, role: 'bot', question: 'câu lạ', result: { kind: 'no-basis', text: 'Chưa có căn cứ.' }, feedback: 'bad' },
+    { ...turn, id: 4, feedback: 'bad' },
+  ]
+  saveChat(chatToSave(chat))
+  assert.deepEqual(readChat().map((m) => m.feedback), [undefined, 'good', 'bad', 'bad'])
+})
+
 test('readChat drops a saved turn of photos that is not the shape the page draws', () => {
   tabStorage()
   const [bubble, turn] = chatToSave(photoTurn())
