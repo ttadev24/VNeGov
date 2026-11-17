@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { validSavedPhotos } from './paperTurn.js'
+
 const CHAT = 'chat'
 
 function read(key) {
@@ -41,7 +43,9 @@ function remove(key) {
 /** On logout: the next person at the same browser must not see this conversation. */
 export const clearChat = () => remove(CHAT)
 
-/** Saved chat messages; anything that is not an array of messages is ignored. */
-const validMessage = (m) => Number.isInteger(m?.id) && (m.role === 'user' ? typeof m.text === 'string' : m.role === 'bot' && (typeof m.error === 'string' || typeof m.result?.kind === 'string'))
-export const readChat = () => (Array.isArray(read(CHAT)) ? read(CHAT).filter(validMessage) : [])
+/** Saved chat messages; anything that is not an array of messages is ignored. A turn of photos is checked for the shape the page draws. */
+const validMessage = (m) => Number.isInteger(m?.id) && (m.role === 'user' ? typeof m.text === 'string' && (m.files === undefined || validSavedPhotos(m))
+  : m.role === 'bot' && (m.kind === 'papers' ? validSavedPhotos(m) : typeof m.error === 'string' || typeof m.result?.kind === 'string'))
+const MAX_MESSAGES = 200 // a long session comes back with its newest messages only
+export const readChat = () => (Array.isArray(read(CHAT)) ? read(CHAT).filter(validMessage).slice(-MAX_MESSAGES) : [])
 export const saveChat = (messages) => write(CHAT, messages)

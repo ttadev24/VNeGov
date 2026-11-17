@@ -47,6 +47,15 @@ test('an answer carries its AI draft, or null when the officer wrote it by hand'
   assert.equal(fromAi.aiDraft, 'Nháp của máy')
 })
 
+test('an answer carries the exchange with the citizen and its facts, empty when there was none', () => {
+  const [none] = approvalItems({ answers })
+  assert.deepEqual([none.messages, none.facts], [[], []])
+  const messages = [{ from: 'dan', text: 'Đã ly hôn', at: '2026-11-12T15:10:00Z' }]
+  const facts = [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', label: 'Đã ly hôn' }]
+  const [clarified] = approvalItems({ answers: [{ ...answers[0], messages, facts }] })
+  assert.deepEqual([clarified.messages, clarified.facts], [messages, facts])
+})
+
 test('the drafter cannot approve their own item', () => {
   const [first] = approvalItems({ answers })
   assert.equal(canApprove(first, 'an'), false)

@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import { Link as LinkIcon, ArrowsMerge, Sparkle } from '@phosphor-icons/react'
+import { Link as LinkIcon, ArrowsMerge, ChatCircleText, Sparkle } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
@@ -28,7 +28,7 @@ import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 
 /**
- * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the three
+ * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the four
  * ways to deal with it. `onDone(action)` runs after the server moved the question. Only a specialist classifies; the leader reads.
  */
 export default function ClassifyPane({ row, canAct, onDone }) {
@@ -99,7 +99,12 @@ export default function ClassifyPane({ row, canAct, onDone }) {
       {error && <ErrorBlock message={error} kept="Câu hỏi chưa đổi gì." onRetry={() => last && act(last.label, last.body)} />}
       <div role="status" className="so-note">{busy}</div>
       {canAct
-        ? <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => act('Đang mở bản soạn…', { action: 'draft' })}><Sparkle aria-hidden="true" />Soạn trả lời mới</button>
+        ? (
+          <div className="so-actions-row">
+            <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => act('Đang mở bản soạn…', { action: 'draft' })}><Sparkle aria-hidden="true" />Soạn trả lời mới</button>
+            <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => act('Đang chuyển sang làm rõ…', { action: 'clarify' })}><ChatCircleText aria-hidden="true" />Cần làm rõ với người dân</button>
+          </div>
+        )
         : <p className="so-note">Chuyên viên Sở phân loại câu hỏi này; Lãnh đạo Sở chỉ xem.</p>}
     </section>
   )

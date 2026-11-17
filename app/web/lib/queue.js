@@ -17,14 +17,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// The three columns of the department queue. A question waiting for the citizen's reply stays in "Đang soạn": it is still the officer's.
+// The four columns of the department queue. "Làm rõ" holds the clarification stage: the questions the citizen has answered
+// (lam-ro) first, those waiting for the citizen (cho-dan) after.
 export const LANES = [
   { key: 'moi', title: 'Mới', statuses: ['moi'], empty: 'Chưa có câu hỏi mới.' },
-  { key: 'soan', title: 'Đang soạn', statuses: ['dang-soan', 'cho-dan'], empty: 'Không có câu nào đang soạn.' },
+  { key: 'lam-ro', title: 'Làm rõ', statuses: ['lam-ro', 'cho-dan'], empty: 'Không có câu nào đang làm rõ.' },
+  { key: 'soan', title: 'Đang soạn', statuses: ['dang-soan'], empty: 'Không có câu nào đang soạn.' },
   { key: 'duyet', title: 'Chờ duyệt', statuses: ['cho-duyet'], empty: 'Không có câu nào chờ duyệt.' },
 ]
 
-export const lanesOf = (rows) => LANES.map((lane) => ({ ...lane, rows: rows.filter((r) => lane.statuses.includes(r.status)) }))
+// Within a lane the rows follow the order of its statuses; the sort is stable, so each status keeps the order it came in.
+export const lanesOf = (rows) => LANES.map((lane) => ({
+  ...lane,
+  rows: rows.filter((r) => lane.statuses.includes(r.status)).sort((a, b) => lane.statuses.indexOf(a.status) - lane.statuses.indexOf(b.status)),
+}))
+
+/** Where a question of the clarification stage stands, as its chip reads; '' for any other question. */
+export function rowNote(row) {
+  if (row.status === 'cho-dan') return 'Chờ người dân trả lời'
+  if (row.waitExpired) return 'Hết hạn chờ'
+  if (row.status === 'lam-ro' && row.citizenWrote) return 'Người dân đã trả lời'
+  return ''
+}
+
+/** A citizen's note on a question nobody waits on (DESIGN.md section 5, Queue table); the clarification stage has rowNote. */
+export const wroteNote = (row) => (row.citizenWrote && (row.status === 'moi' || row.status === 'dang-soan') ? 'Người dân vừa viết' : '')
 
 export const SOURCE_LABEL = { 'tro-ly': 'Trợ lý thiếu căn cứ', 'nguoi-dan': 'Người dân hỏi' }
 
@@ -57,7 +74,7 @@ export const byDue = (rows) => [...rows].sort((a, b) =>
   (a.status === 'cho-dan') - (b.status === 'cho-dan') || time(a.dueAt) - time(b.dueAt) || time(a.createdAt) - time(b.createdAt))
 
 // The statuses the API accepts in ?status=, with the name of the lane they belong to.
-export const STATUS_FILTER = { moi: 'Mới', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }
+export const STATUS_FILTER = { moi: 'Mới', 'lam-ro': 'Làm rõ', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }
 
 const VIEW_KEY = 'vnegov.queueView'
 export const VIEWS = ['bang', 'cot'] // the table, the lanes of cards

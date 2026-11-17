@@ -61,6 +61,7 @@ Thước đo thành công: giám khảo thấy được một vòng khép kín n
 - Lưu ảnh giấy tờ của người dân dưới bất kỳ hình thức nào.
 - Gửi SMS hoặc email báo có câu trả lời (người hỏi tự mở bằng mã).
   *Sửa đổi 2026-11-16:* dòng này vẫn đúng cho việc báo có câu trả lời của Hỏi cán bộ. Riêng phiếu chuẩn bị thì được gửi vào email khi chính người dân yêu cầu, theo [spec phiếu việc cần làm](2026-11-16-phieu-viec-can-lam-design.md) mục 6.6; địa chỉ không được lưu ở VNeGov.
+  *Sửa đổi 2026-11-16:* theo yêu cầu của người dân, Hỏi cán bộ nay có thể báo qua email về câu hỏi đó (đã nhận, Sở hỏi thêm, nhắc, đã có câu trả lời, Sở đã đóng câu hỏi), khi người dân tự để lại địa chỉ và máy chủ có SMTP. Địa chỉ nằm một cột ở câu hỏi, bị xoá khi câu hỏi đóng, và cán bộ không bao giờ thấy nó. Chi tiết trong [spec làm rõ với người dân](2026-11-16-lam-ro-voi-nguoi-dan-design.md) mục 6.6.
 
 **Phản mục tiêu** (làm xong mà dính một điều dưới đây là hỏng)
 
@@ -177,6 +178,7 @@ Trình tự xử lý một câu hỏi giữ năm bước hiện có (tìm địa
 - Bấm Hỏi cán bộ thì câu hỏi (kèm ngữ cảnh: thủ tục, phường, sự kiện hoàn cảnh, lý do trợ lý không trả lời) tạo một yêu cầu mới, khởi động một tiến trình `vong-tra-loi` trên Flowable, trả về mã theo dõi dạng `HD-XXXX-XX`. Người hỏi không cần tài khoản, không phải để lại số điện thoại.
 - Trang theo dõi (màn 5) hiện các bước: đã gửi, Chuyên viên Sở đang soạn (kèm hạn dự kiến), Lãnh đạo Sở duyệt, đã trả lời. Khi chuyên viên hỏi thêm, câu hỏi hiện ở đây và người hỏi trả lời ngay trong trang.
 - Câu trả lời mang dấu "Đã được Lãnh đạo Sở duyệt", có căn cứ, đọc to được, và có nút Tính hồ sơ nếu gắn thủ tục.
+- *Sửa đổi 2026-11-16:* trang theo dõi nay hiện khung "ai đang giữ việc", năm bước tiến độ (có "Làm rõ" khi câu hỏi đã vào chặng đó), cả cuộc trao đổi với Sở, người dân trả lời bằng nút chọn hoặc gõ, ô nhận email và danh sách mã gần đây. Chi tiết trong [spec làm rõ với người dân](2026-11-16-lam-ro-voi-nguoi-dan-design.md) mục 6.4 và 6.5; giao diện ở `DESIGN.md`.
 - Người gửi được giới hạn tần suất như `/public/ask`. Nội dung câu hỏi có thể chứa thông tin cá nhân người dân tự gõ; trang hỏi nhắc không ghi số giấy tờ, và khi thành mục tri thức thì chỉ giữ câu hỏi đã được chuyên viên viết lại ở dạng chung.
 
 ### 6.5 Chế độ chữ lớn
@@ -212,6 +214,7 @@ Mới ──phân loại──► (a) Gắn mục có sẵn ──────�
 - **Duyệt** (màn 10): Lãnh đạo Sở thấy câu trả lời, trạng thái kiểm, căn cứ còn hiệu lực không, phần chuyên viên đã sửa so với nháp AI, và ba việc sẽ xảy ra khi duyệt. Người duyệt phải khác người soạn; máy chủ chặn, không chỉ giao diện. Trả về bắt buộc ghi lý do.
 - **Khi duyệt**, trong một giao dịch: lưu câu trả lời cho mọi câu hỏi gắn với nó, tạo mục tri thức, ghi một dòng sổ, rồi (ngoài giao dịch, chạy nền) cập nhật chỉ mục RAG.
 - **Hạn xử lý:** mặc định đặt bằng biến môi trường (ví dụ 2 ngày làm việc), dùng lại phần tính giờ làm việc nếu còn gọn, nếu không thì tính theo ngày lịch cho đơn giản và ghi rõ.
+- *Sửa đổi 2026-11-16:* thêm chặng Làm rõ (`lam-ro`, `cho-nguoi-dan`) vào quy trình, vào từ bước phân loại hoặc bước soạn và ra về bước soạn hoặc kết thúc "đóng vì không đủ thông tin"; sơ đồ ở trên không vẽ chặng này. Chi tiết trong [spec làm rõ với người dân](2026-11-16-lam-ro-voi-nguoi-dan-design.md) mục 6.1 và 6.2.
 - Tầng nghiệp vụ vẫn nằm trong BFF; Flowable giữ trạng thái và việc của từng người, BFF đọc và hoàn thành việc qua REST như hiện nay.
 
 ### 7.3 Quy trình `duyet-ban-thao`

@@ -157,7 +157,8 @@ Q_ATTACH = dict(question='Con tôi mười chín tuổi thì kết hôn được
 Q_MERGED = dict(question='Khai tử thì nộp hồ sơ ở đâu?', service=None, ward='26740')
 Q_DRAFTING = dict(question='Đăng ký khai tử cần những giấy tờ gì?', service=None, ward='26740')
 Q_WAITING = dict(question='Tôi cần xin cấp lại bản sao Giấy khai sinh thì làm thế nào?', service='1.001193', ward='25747',
-                 ask='Bạn đã đăng ký khai sinh ở phường hay xã nào trước đây? Sở cần biết để hướng dẫn đúng nơi cấp bản sao.')
+                 ask='Bạn đã đăng ký khai sinh ở phường hay xã nào trước đây? Sở cần biết để hướng dẫn đúng nơi cấp bản sao.',
+                 options=['Phường, xã trong Thành phố', 'Tỉnh, thành khác'])
 Q_PENDING = dict(question='Miễn lệ phí đăng ký hộ tịch áp dụng cho những ai?', service=None, ward='26740',
                  title='Đối tượng được miễn lệ phí đăng ký hộ tịch', parts=[law_line(HT, 11, 0), law_line(HT, 11, 1), law_line(HT, 11, 2)])
 Q_NEW = dict(question='Mất Giấy chứng nhận kết hôn thì xin cấp lại thế nào?', service=None, ward='26740')
@@ -225,13 +226,13 @@ def main():
     api(SPECIALIST, 'POST', f'/questions/{qid(Q_DRAFTING)}/classify', {'action': 'draft'})
     api(SPECIALIST, 'POST', f'/questions/{qid(Q_MERGED)}/classify', {'action': 'merge', 'into': qid(Q_DRAFTING)})
     q = qid(Q_WAITING)
-    api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'draft'})
-    api(SPECIALIST, 'POST', f'/questions/{q}/ask-citizen', {'text': Q_WAITING['ask']})
+    api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'clarify'})
+    api(SPECIALIST, 'POST', f'/questions/{q}/ask-citizen', {'text': Q_WAITING['ask'], 'options': Q_WAITING['options']})
     q = qid(Q_PENDING)
     api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'draft'})
     save_checked(q, draft_body(Q_PENDING['title'], Q_PENDING['parts'], Q_PENDING['service']))
     api(SPECIALIST, 'POST', f'/questions/{q}/submit')
-    print('ok   các câu hỏi gộp, đang soạn, chờ dân, chờ duyệt, mới', flush=True)
+    print('ok   các câu hỏi gộp, đang soạn, đang chờ người dân trả lời ở chặng Làm rõ, chờ duyệt, mới', flush=True)
 
     # 4. One rule-set draft waiting for approval: the rule set in force, put forward again for the leader to decide.
     rules = load_json('rules', '1.004873.json')

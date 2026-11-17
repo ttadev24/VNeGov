@@ -93,3 +93,33 @@ export async function findTask({ gw, token, processInstanceId, taskKey }) {
 export async function completeTask({ gw, token, id, variables }) {
   await gw(token, `/workflow/runtime/tasks/${enc(id)}`, { method: 'POST', body: { action: 'complete', variables: toVariables(variables) } })
 }
+
+/** The process instance's own variables as { name: value }. */
+export async function readVariables({ gw, token, processInstanceId }) {
+  const list = await gw(token, `/workflow/runtime/process-instances/${enc(processInstanceId)}/variables`)
+  return Object.fromEntries(list.map((v) => [v.name, v.value]))
+}
+
+/** The key of the user task open on the instance; null once the instance has ended. The process keeps one user task open at a time. */
+export async function activeTaskKey({ gw, token, processInstanceId }) {
+  const found = await gw(token, '/workflow/query/tasks', { method: 'POST', body: { processInstanceId, size: 1 } })
+  return found.data[0]?.taskDefinitionKey ?? null
+}
+
+export async function latestDefinitionId({ gw, token, key }) {
+  const found = await gw(token, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)
+  const id = found.data[0]?.id
+  if (!id) throw new Error(`process ${key} is not deployed`)
+  return id
+}
+
+/** The definition a running instance follows; null once the instance has ended (Flowable answers 404). */
+export async function definitionIdOf({ gw, token, processInstanceId }) {
+  try {
+    const pi = await gw(token, `/workflow/runtime/process-instances/${enc(processInstanceId)}`)
+    return pi.processDefinitionId
+  } catch (err) {
+    if (err.status === 404) return null
+    throw err
+  }
+}

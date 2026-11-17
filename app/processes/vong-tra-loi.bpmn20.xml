@@ -33,9 +33,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f-dinh-kem" sourceRef="gw-phan-loai" targetRef="da-ket-thuc">
       <conditionExpression xsi:type="tFormalExpression">${action == 'attach' || action == 'merge'}</conditionExpression>
     </sequenceFlow>
+    <sequenceFlow id="f-lam-ro" sourceRef="gw-phan-loai" targetRef="lam-ro">
+      <conditionExpression xsi:type="tFormalExpression">${action == 'clarify'}</conditionExpression>
+    </sequenceFlow>
     <sequenceFlow id="f-soan" sourceRef="gw-phan-loai" targetRef="soan"/>
     <userTask id="soan" name="Soạn câu trả lời" flowable:candidateGroups="chuyen-vien-so"/>
-    <sequenceFlow id="f3" sourceRef="soan" targetRef="duyet"/>
+    <sequenceFlow id="f3" sourceRef="soan" targetRef="gw-soan"/>
+    <exclusiveGateway id="gw-soan" default="f-trinh"/>
+    <sequenceFlow id="f-can-lam-ro" sourceRef="gw-soan" targetRef="lam-ro">
+      <conditionExpression xsi:type="tFormalExpression">${next == 'clarify'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="f-trinh" sourceRef="gw-soan" targetRef="duyet"/>
     <userTask id="duyet" name="Lãnh đạo duyệt câu trả lời" flowable:candidateGroups="lanh-dao-so"/>
     <sequenceFlow id="f4" sourceRef="duyet" targetRef="decision"/>
     <exclusiveGateway id="decision" default="f-tra-lai"/>
@@ -44,5 +52,37 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     </sequenceFlow>
     <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="soan"/>
     <endEvent id="da-ket-thuc"/>
+    <userTask id="lam-ro" name="Làm rõ với người dân" flowable:candidateGroups="chuyen-vien-so"/>
+    <sequenceFlow id="f5" sourceRef="lam-ro" targetRef="gw-lam-ro"/>
+    <exclusiveGateway id="gw-lam-ro"/>
+    <sequenceFlow id="f-hoi" sourceRef="gw-lam-ro" targetRef="cho-nguoi-dan">
+      <conditionExpression xsi:type="tFormalExpression">${outcome == 'ask'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="f-da-ro" sourceRef="gw-lam-ro" targetRef="soan">
+      <conditionExpression xsi:type="tFormalExpression">${outcome == 'clear'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="f-dong" sourceRef="gw-lam-ro" targetRef="da-dong">
+      <conditionExpression xsi:type="tFormalExpression">${outcome == 'close'}</conditionExpression>
+    </sequenceFlow>
+    <endEvent id="da-dong" name="Đóng vì không đủ thông tin"/>
+    <userTask id="cho-nguoi-dan" name="Người dân trả lời"/>
+    <sequenceFlow id="f-dan-tra-loi" sourceRef="cho-nguoi-dan" targetRef="lam-ro"/>
+    <boundaryEvent id="nhac" attachedToRef="cho-nguoi-dan" cancelActivity="false">
+      <timerEventDefinition>
+        <timeDuration>${remindAfter}</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="f-nhac" sourceRef="nhac" targetRef="dat-nhac"/>
+    <serviceTask id="dat-nhac" name="Ghi dấu đã tới lúc nhắc" flowable:expression="${execution.setVariable('remindDue', true)}"/>
+    <sequenceFlow id="f-nhac-xong" sourceRef="dat-nhac" targetRef="nhac-xong"/>
+    <endEvent id="nhac-xong"/>
+    <boundaryEvent id="het-han-cho" attachedToRef="cho-nguoi-dan" cancelActivity="true">
+      <timerEventDefinition>
+        <timeDuration>${waitLimit}</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="f-het-han" sourceRef="het-han-cho" targetRef="dat-het-han"/>
+    <serviceTask id="dat-het-han" name="Ghi dấu hết hạn chờ" flowable:expression="${execution.setVariable('waitExpired', true)}"/>
+    <sequenceFlow id="f-het-han-xong" sourceRef="dat-het-han" targetRef="lam-ro"/>
   </process>
 </definitions>

@@ -101,7 +101,7 @@ test('public status answers without login and passes the checked states through'
 })
 
 test('public assistant names the provider and model the assistant answers with, without login', async (t) => {
-  const keys = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'PAPER_PROVIDER', 'PAPER_MAX_FILES']
+  const keys = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'PAPER_PROVIDER', 'PAPER_MAX_FILES', 'SMTP_HOST', 'SMTP_USER', 'MAIL_FROM']
   const was = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   t.after(() => { for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v } })
   for (const k of keys) delete process.env[k]
@@ -110,11 +110,11 @@ test('public assistant names the provider and model the assistant answers with, 
   const res = await read()
   assert.equal(res.statusCode, 200)
   assert.equal(res.headers['cache-control'], 'no-store')
-  assert.deepEqual(res.json(), { provider: 'ollama', model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct', paperCloud: false, paperMaxFiles: 4 })
+  assert.deepEqual(res.json(), { provider: 'ollama', model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct', paperCloud: false, paperMaxFiles: 4, mailOn: false })
   process.env.LLM_PROVIDER = 'anthropic'
   assert.equal((await read()).json().provider, 'ollama', 'no key: Ollama')
   process.env.ANTHROPIC_API_KEY = 'test-key'
-  assert.deepEqual((await read()).json(), { provider: 'anthropic', model: 'claude-haiku-5-5', paperCloud: false, paperMaxFiles: 4 })
+  assert.deepEqual((await read()).json(), { provider: 'anthropic', model: 'claude-haiku-5-5', paperCloud: false, paperMaxFiles: 4, mailOn: false })
   process.env.PAPER_PROVIDER = 'anthropic'
   process.env.PAPER_MAX_FILES = '6'
   const paper = (await read()).json()

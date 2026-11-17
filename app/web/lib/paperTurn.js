@@ -106,21 +106,116 @@ export function replyBody({ message = '', items = [], serviceCode, earlier = [] 
   }
 }
 
+const toAsk = (items) => (Array.isArray(items) ? items : [])
+  .filter(isPaper)
+  .map((item) => ({ docType: item.docType, ...titleOf(item), fields: filled(item.fields, isGeneric(item)).map(unchecked) }))
+  .filter((paper) => paper.fields.length > 0)
+
 /**
  * The `papers` of POST /public/ask: type and filled fields of each paper read, no image. The body limit is 32 KB,
  * so a paper with no filled field is left out. `items` may be readings of this turn or papers kept in the session.
  */
-export const askPapers = (items) => (Array.isArray(items) ? items : [])
-  .filter(isPaper)
-  .map((item) => ({ docType: item.docType, ...titleOf(item), fields: filled(item.fields, isGeneric(item)).map(unchecked) }))
-  .filter((paper) => paper.fields.length > 0)
-  .slice(0, MAX_READINGS)
+export const askPapers = (items) => toAsk(items).slice(0, MAX_READINGS)
+
+const pageItems = (messages) => (Array.isArray(messages) ? messages : []).filter((m) => m.kind === 'papers' && Array.isArray(m.items)).flatMap((m) => m.items)
 
 /**
- * The chat as it may be saved (sessionStorage): without the turns of photos. Their values were not confirmed and their photos
- * are object URLs that die with the page, so a reload drops them (DESIGN.md section 5, Papers in the chat).
+ * The papers a question carries (spec 6.4, 6.6): every paper read on this page, as corrected on its card, whether confirmed or
+ * not, then before them the confirmed papers (`earlier`, paperSession.earlierPapers()) whose photo is no longer on the page.
+ * One paper per source, the page's copy first; past ten, the newest are kept. Confirming still decides alone what reaches the
+ * sheet and the declaration form.
  */
-export const chatToSave = (messages) => messages.filter((m) => !m.files && m.kind !== 'papers')
+export function pagePapers(messages, earlier) {
+  const onPage = pageItems(messages).filter((i) => i.state === 'paper' && i.reading).map((i) => corrected({ source: i.source, reading: i.reading, values: i.values }))
+  const sources = new Set(onPage.map((p) => p.source))
+  const before = (Array.isArray(earlier) ? earlier : []).filter((p) => !sources.has(p.source))
+  return toAsk([...before, ...onPage]).slice(-MAX_READINGS)
+}
+
+// The same rule as app/server/paperReply.js. A question mark, a question word, or a "không" ending the message with any particle after it. "bản sao", "sao y" (a certified
+// copy) and "có gì … thì" (a condition) ask nothing, and a "không" inside the sentence is a negation ("tôi không có bản chính").
+const ASKS = /\?|(?<!\p{L})(gì|nào|sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa|ko|k|hông|hok|hem|chứ)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
+// The same, for text typed without marks: only words that fold into no common other word ("dau" is also "đầu", "may" "máy").
+const ASKS_FOLDED = /(^|[^a-z0-9])(gi|nao|bao nhieu|bao gio|co phai|duoc khong|lam sao|tai sao|vi sao|o dau)([^a-z0-9]|$)|(^|[^a-z0-9])(khong|chua|ko|k|hong|hok|hem)(\s+(a|vay|nhi|nhe|ha|ho|the))*[\s.!]*$/
+const NOT_ASKING = /(?<!\p{L})(bản sao|sao y)(?!\p{L})|(?<!\p{L})có gì(?=.*(?<!\p{L})thì(?!\p{L}))/giu
+const NOT_ASKING_FOLDED = /(^|[^a-z0-9])(ban sao|sao y)(?=[^a-z0-9]|$)|(^|[^a-z0-9])co gi(?=.*[^a-z0-9]thi([^a-z0-9]|$))/g
+const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').toLowerCase()
+
+/** Whether the words sent with photos ask something, so the page asks them as a question once the papers are read. */
+export const asksSomething = (text) => {
+  const said = String(text ?? '').normalize('NFC').trim()
+  return ASKS.test(said.replace(NOT_ASKING, ' ')) || ASKS_FOLDED.test(fold(said).replace(NOT_ASKING_FOLDED, ' '))
+}
+
+const CUT_OFF = 'Trang đã tải lại trước khi đọc xong ảnh này.'
+const REPLY_CUT_OFF = 'Trang đã tải lại trước khi kiểm xong các giấy.'
+
+// A card as it may be saved: the values read and the values as corrected, so a corrected field still says "Đã sửa", and nothing
+// of the photo. Its file and object URL die with the page, so a card that failed or was still reading cannot be read again.
+function savedItem(item) {
+  const base = { key: item.key, ...(item.source && { source: item.source }), name: item.name }
+  if (item.state === 'paper' && Array.isArray(item.reading?.fields)) {
+    const fields = item.reading.fields.map(({ id, label, value, checked }) => ({ id, label, value, checked }))
+    return {
+      ...base,
+      state: 'paper',
+      ...(item.confirmed && { confirmed: true }),
+      reading: { kind: 'paper', docType: item.reading.docType, name: item.reading.name, fields },
+      values: Object.fromEntries(fields.map((f) => [f.id, item.values?.[f.id] ?? f.value])),
+    }
+  }
+  if (item.state === 'none') return { ...base, state: 'none', reading: { kind: item.reading?.kind, message: item.reading?.message } }
+  return { ...base, state: 'error', error: item.state === 'error' ? item.error : CUT_OFF, ...(item.down && { down: true }), retry: false }
+}
+
+function savedMessage(m) {
+  if (m.files) return { id: m.id, role: m.role, text: m.text, files: m.files.map(({ key, name }) => ({ key, name })) }
+  if (m.kind !== 'papers') return m
+  const { replying, items, ...turn } = m
+  return { ...turn, items: items.map(savedItem), ...(replying && { replyError: REPLY_CUT_OFF }) }
+}
+
+/**
+ * The chat as it may be saved (sessionStorage of this tab, DESIGN.md section 5, Papers in the chat): a turn of photos keeps its
+ * words, the names of its files, each card as read and as corrected, the reply and a question still to ask, so a reload shows it
+ * again and a follow-up still carries its papers. Never a file, an object URL, a frame or a page picture; the values read live in
+ * this tab until it closes.
+ */
+export const chatToSave = (messages) => messages.map(savedMessage)
+
+const MAX_CARDS = 20 // a turn's files and the ones turned away, well past PAPER_MAX_FILES
+const isText = (v) => typeof v === 'string'
+const savedField = (f) => isText(f?.id) && isText(f.value) && (f.label === undefined || isText(f.label))
+const savedPaper = (r) => isText(r?.docType) && Array.isArray(r.fields) && r.fields.length <= MAX_FIELDS && r.fields.every(savedField)
+const savedCard = (i) => Number.isInteger(i?.key) && (i.state === 'paper' ? savedPaper(i.reading) && i.values !== null && typeof i.values === 'object'
+  : i.state === 'none' ? isText(i.reading?.message) : i.state === 'error' && isText(i.error))
+const savedReply = (r) => r === undefined || (isText(r?.text) && Array.isArray(r.blocks) && (r.suggestions === undefined || Array.isArray(r.suggestions)))
+const savedFollowUp = (f) => f === undefined || (isText(f?.question) && f.question.length <= MAX_MESSAGE && Number.isInteger(f.bubble))
+
+/**
+ * Whether a saved message of a turn of photos is one the page can draw: the bubble's files, the turn's cards, its reply and the
+ * question still to ask. An older or damaged shape is dropped rather than drawn.
+ */
+export const validSavedPhotos = (m) => (m.role === 'user'
+  ? Array.isArray(m.files) && m.files.length <= MAX_CARDS && m.files.every((f) => Number.isInteger(f?.key) && isText(f.name))
+  : m.kind === 'papers' && Array.isArray(m.items) && m.items.length <= MAX_CARDS && m.items.every(savedCard) && savedReply(m.reply) && savedFollowUp(m.followUp))
+
+// /public/ask refuses a body past 32 KB whole; the papers give way first, so the question still goes.
+const BODY_BUDGET = 30 * 1024
+const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length
+
+/** The newest of `papers` (oldest first, as pagePapers gives them) that keep the body of /public/ask within 30 KB. */
+export function fitPapers(body, papers) {
+  let kept = Array.isArray(papers) ? papers : []
+  while (kept.length && bytes({ ...body, papers: kept }) > BODY_BUDGET) kept = kept.slice(1)
+  return kept
+}
+
+/** The next file key and the last photo number in use after a reload, so a new photo neither reuses a card's key nor its source. */
+export function restoredCounters(messages) {
+  const keys = (Array.isArray(messages) ? messages : []).flatMap((m) => [...(m.files ?? []), ...(m.items ?? [])].map((x) => x.key)).filter(Number.isInteger)
+  return { key: keys.length ? Math.max(...keys) + 1 : 0, source: Math.max(0, ...pageItems(messages).map((i) => sourceNumber(i.source))) }
+}
 
 /**
  * The type a confirmed paper is kept under. A procedure's declaration form is read as to-khai-<code>, while the procedure's

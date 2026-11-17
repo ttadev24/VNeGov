@@ -29,6 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { versionAt } from '../versions.js'
+import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
@@ -188,10 +189,22 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
+  // Published procedures as JSON-LD, read only for "what is this paper for"; null when unreadable, so the answer says the list
+  // could not be read rather than that no procedure asks for the paper.
+  async function paperServices(svc) {
+    try {
+      return (await gw(svc, '/data/services?select=jsonld&status=eq.xuat-ban&order=code')).map((r) => r.jsonld)
+    } catch (err) {
+      log.warn({ err }, 'procedure list unreadable; what a paper is for is not answered')
+      return null
+    }
+  }
+
   // The papers as the model reads them: the catalogue's name and field labels in place of the codes. A field the catalogue does not
   // list, or with nothing in it, is left out. A declaration whose procedure is no longer published is left out too: the tab kept it
   // from before, and the question is still answered with the other papers. A generic paper has no catalogue entry to name it, so
-  // it keeps the printed title and labels the browser sent, whitespace collapsed like the values.
+  // it keeps the printed title and labels the browser sent, whitespace collapsed like the values. The type and field ids stay,
+  // so the server can find a paper's printed expiry and the procedures that ask for it.
   async function namedPapers(svc, sent) {
     const forms = [...new Set(sent.map((p) => p.docType).filter((c) => c.startsWith(FORM_PREFIX)).map((c) => c.slice(FORM_PREFIX.length)))]
     const services = (await Promise.all(forms.map((code) => serviceFor(svc, code)))).filter(Boolean)
@@ -204,9 +217,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       const fields = p.fields.flatMap((f) => {
         const label = type.generic ? oneLine(f.label) : type.fields.find((d) => d.id === f.id)?.label
         const text = oneLine(f.value)
-        return label && text ? [{ label, value: text }] : []
+        return label && text ? [{ id: f.id, label, value: text }] : []
       })
-      return [{ name: type.generic ? oneLine(p.name) : type.name, fields }]
+      return [{ name: type.generic ? oneLine(p.name) : type.name, docType: p.docType, fields }]
     })
   }
 
@@ -219,6 +232,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     if (prevServiceCode !== undefined && (typeof prevServiceCode !== 'string' || !SERVICE_CODE.test(prevServiceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
+    // Only true means the question is the message sent with photos; anything else is dropped like replyTo.
+    const withPhotos = req.body?.withPhotos === true
     const sentPapers = req.body?.papers ?? []
     if (!Array.isArray(sentPapers) || sentPapers.length > MAX_PAPERS || !sentPapers.every(validPaper) || !sentPapers.every((p) => knownPaperType(p.docType))) throw new HttpError(400, 'Giấy tờ đã đọc không hợp lệ')
     // An assistant turn counts only with a token this server signed; a forged, altered or expired one is left out, not refused,
@@ -251,7 +266,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply, papers }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply, papers, withPhotos }, {
         index,
         laws,
         chat,
@@ -259,6 +274,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
         rulesFor: (code) => rulesFor(svc, code),
         serviceFor: (code) => serviceFor(svc, code),
         catalog: () => catalog(svc),
+        paperServices: () => paperServices(svc),
+        now: () => at,
       })
       const result = asked
       // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.
@@ -282,7 +299,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
   return answerQuestion
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles, env = process.env }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -305,10 +322,11 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
   })
 
   // Which provider and model the assistant answers with, so the page can say when questions go to Claude, and whether paper photos
-  // go to a cloud service (a flag, never a model name) and how many files one turn takes.
+  // go to a cloud service (a flag, never a model name) and how many files one turn takes. mailOn tells the ask form, before any
+  // question exists, whether to show the email box.
   app.get('/public/assistant', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return { ...providerInfo(), paperCloud: paperProvider() === 'anthropic', paperMaxFiles: paperMaxFiles() }
+    return { ...providerInfo(), paperCloud: paperProvider() === 'anthropic', paperMaxFiles: paperMaxFiles(), mailOn: mailOn(env) }
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.

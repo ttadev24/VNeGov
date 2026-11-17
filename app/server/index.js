@@ -35,11 +35,14 @@ import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
 import questionRoutes from './routes/questions.js'
+import clarifyRoutes from './routes/clarify.js'
 import draftRoutes from './routes/drafts.js'
 import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { checklistTtlDays, purgeChecklists } from './checklists.js'
+import { oneAtATime, purgeQuestionMessages, sweepQuestions, sweepSeconds } from './questionSweep.js'
+import { migrateOpenQuestions } from './questionMigrate.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -61,6 +64,7 @@ import { createStatus, defaultProbes, offFromEnv } from './status.js'
 import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
 import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
+import { createMailer, dailyMax, mailBudget } from './mail.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 // The largest raw upload: designer documents and citizens' papers (PAPER_MAX_BYTES, default 10 MiB).
@@ -121,10 +125,15 @@ export async function buildApp(deps = {}) {
   // Signs the assistant's answers so they can come back as history: a different key from the speech one, and tokens long enough for a whole answer.
   const turnSigner = deps.turnSigner ?? createSigner({ maxToken: 8000 })
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, turnSigner, log: app.log, now: deps.now })
-  const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  // One mailer and one count of the day's mails for the checklist and the question routes: MAIL_DAILY_MAX is for both together.
+  const env = deps.env ?? process.env
+  const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }
+  app.decorate('mail', mail) // the question sweep sends with the same mailer and the same count of the day
+  const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
+  app.register(clarifyRoutes, ctx)
   app.register(draftRoutes, ctx)
   app.register(knowledgeRoutes, ctx)
   app.register(formRoutes, ctx)
@@ -190,7 +199,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   // Not awaited: public pages work while Flowable is down, and the deployment is tried again every 30 seconds.
-  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  // Open questions move to the new definition only once it is deployed; done resolves on that success.
+  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log }).done.then(async () => {
+    const done = await migrateOpenQuestions({ gw: platform.gw, token: await platform.bffToken(), env: app.mail.env, log: app.log })
+    if (done.moved || done.skipped) app.log.info(done, 'open questions moved to the new process')
+  }).catch((err) => app.log.error({ errName: err?.name, status: err?.status }, 'moving open questions failed'))
   warmSpeech(app)
   const purge = async () => {
     try {
@@ -198,8 +211,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } catch (err) {
       app.log.error({ err }, 'checklist purge failed')
     }
+    try {
+      await purgeQuestionMessages({ gw: platform.gw, token: await platform.bffToken() })
+    } catch (err) {
+      // Not the error itself: a platform error may quote the rows it refused.
+      app.log.error({ errName: err?.name, status: err?.status }, 'question message purge failed')
+    }
   }
   setInterval(purge, 3_600_000).unref()
+  const sweep = oneAtATime(async () => {
+    const done = await sweepQuestions({ gw: platform.gw, token: await platform.bffToken(), mailer: app.mail.mailer, budget: app.mail.budget, env: app.mail.env, log: app.log })
+    if (Object.values(done).some(Boolean)) app.log.info(done, 'question sweep')
+  }, app.log)
+  setInterval(sweep, sweepSeconds() * 1000).unref()
   const promote = async () => {
     try {
       await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })

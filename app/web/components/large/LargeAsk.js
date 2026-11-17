@@ -147,10 +147,13 @@ export default function LargeAsk({ a }) {
 
   // A turn of photos: the paper cards, each reading in turn, then the reply. The reply's "Lập phiếu chuẩn bị" is the primary
   // when it has one; otherwise "Hỏi tiếp" is.
+  // A question sent with the photos is asked when the person leaves this screen with "Hỏi tiếp", so the cards stay to be confirmed
+  // first; its answer is the next screen.
   if (screen === 'papers') {
     const own = Boolean(m.reply) && opensChecklist(m.reply)
+    const next = m.followUp ? () => { if (!a.askFollowUp(m)) askAgain() } : askAgain
     return (
-      <Step title="Giấy bác vừa gửi" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp" nextDisabled={a.busy}>
+      <Step title="Giấy bác vừa gửi" onBack={own ? next : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : next} nextLabel="Hỏi tiếp" nextDisabled={a.busy}>
         {a.reply(m)}
       </Step>
     )
