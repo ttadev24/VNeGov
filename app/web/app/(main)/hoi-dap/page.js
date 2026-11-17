@@ -535,7 +535,7 @@ export default function AskPage() {
       return (
         <>
           <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
-          {choices.officer && m.id === lastId && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
+          {choices.officer && <div className="blk-actions"><OfficerAsk offer={m.id === lastId} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
         </>
       )
     }

@@ -46,13 +46,15 @@ export function OfficerSent({ code }) {
  * "Hỏi cán bộ": opens the dialog that sends the question to the department (no account, no phone number), then shows the
  * tracking code. serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions
  * accepts, and the dialog adds the citizen's earlier words to it. The ID-number reminder is in the dialog, not under the button.
+ * With offer false (an older turn) nothing is offered, but a code already sent stays shown: the component must stay mounted to keep it.
  */
-export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false }) {
+export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false, offer = true }) {
   const { at } = useOfficerScope()
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState(null)
   useMailOn() // asked now, so the dialog's e-mail block is known before it opens (one shared request)
   const context = { ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason }
+  if (!offer) return code ? <OfficerSent code={code} /> : null
   // A question the server would refuse is explained here: the dialog could never send it as it is.
   const problem = officerAskProblem(question)
   if (problem) return <p className="help-line">{problem}</p>

@@ -172,6 +172,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink-2); }
   .blk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .blk-actions .error, .blk-actions .help-line { flex-basis: 100%; margin: 0; }
+  /* An older turn offers no officer: its wrapper may hold nothing and must not leave a gap. */
+  .blk-actions:empty { display: none; }
 
   .blk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(144px, 1fr)); gap: 8px; margin: 0; }
   .blk-fact { padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); min-width: 0; }
