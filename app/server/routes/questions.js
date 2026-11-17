@@ -197,12 +197,13 @@ export default async function questionRoutes(app, {
       gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`),
       openRows(svc),
     ])
-    const [knowledge, near, ruleSet] = await Promise.all([
+    const history = row.context?.history
+    const [knowledge, near, ruleSet, papers] = await Promise.all([
       suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
       similar.near(row, open),
       ruleSetFor(gw, svc, row.context?.serviceCode, req.log),
+      history ? paperCatalogFor(history.papers, req.log, svc) : null,
     ])
-    const history = row.context?.history
     return {
       ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
       ...waitClock(row),
@@ -218,7 +219,7 @@ export default async function questionRoutes(app, {
       mergedInto: row.merged_into ?? null,
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
-      askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, await paperCatalogFor(history.papers, req.log, svc)), summarized: history.summarized === true } : null,
+      askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, papers), summarized: history.summarized === true } : null,
     }
   })
 

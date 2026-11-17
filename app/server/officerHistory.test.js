@@ -37,6 +37,12 @@ test('cleanHistory gives null for nothing usable', () => {
   assert.equal(cleanHistory(undefined), null)
   assert.equal(cleanHistory([]), null)
   assert.equal(cleanHistory({ turns: [], papers: ['nope'] }), null)
+  assert.equal(cleanHistory({ turns: [], papers: [], summarized: false }), null)
+})
+
+test('cleanHistory keeps the AI-summary flag when the citizen removed every turn', () => {
+  assert.deepEqual(cleanHistory({ turns: [], papers: [], summarized: true }), { turns: [], papers: [], summarized: true })
+  assert.deepEqual(cleanHistory({ turns: [], papers: ['nope'], summarized: true }), { turns: [], papers: [], summarized: true })
 })
 
 test('paperNames names from the catalogue only', () => {

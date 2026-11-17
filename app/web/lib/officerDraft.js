@@ -52,23 +52,31 @@ export function officerWindow(messages, { at, question, marks = [] }) {
     papers.push(...paperCodes(m))
     if (m.role === 'user' && !m.choice && typeof m.text === 'string' && m.text.trim()) {
       const text = m.text.trim()
-      if (!(newest && text === own)) turns.push(text.slice(0, MAX_QUESTION))
+      // A tapped suggestion is model-written text (it may carry a paper's title or a name): the citizen did not type it.
+      if (!m.suggested && !(newest && text === own)) turns.push(text.slice(0, MAX_QUESTION))
       newest = false
     }
   }
   return { turns: turns.reverse(), papers: [...new Set(papers.reverse())].slice(0, MAX_PAPERS) }
 }
 
-/** The line under the question box: what the summary did, or '' when there was nothing to summarise. */
+/**
+ * The line under the question box: what the summary did, or '' when there was nothing to summarise. `count` counts the last
+ * question too, so 1 means a draft from papers alone: no earlier turn to name or to send along.
+ */
 export function draftNote({ summarized, failed, count }) {
-  if (summarized) return `Tóm tắt từ ${count} câu bạn đã hỏi. Hãy đọc và sửa nếu chưa đúng.`
-  if (failed) return 'Chưa tóm tắt được. Ô đang là câu cuối của bạn; các câu trước vẫn gửi kèm bên dưới.'
+  const earlier = count > 1
+  if (summarized) return earlier ? `Tóm tắt từ ${count} câu bạn đã hỏi. Hãy đọc và sửa nếu chưa đúng.` : 'Tóm tắt từ câu hỏi và giấy tờ bạn đã gửi. Hãy đọc và sửa nếu chưa đúng.'
+  if (failed) return earlier ? 'Chưa tóm tắt được. Ô đang là câu cuối của bạn; các câu trước vẫn gửi kèm bên dưới.' : 'Chưa tóm tắt được. Ô đang là câu cuối của bạn.'
   return ''
 }
 
-/** `context.history` for POST /public/questions; none when there is nothing to hand the Sở besides the question. */
+/**
+ * `context.history` for POST /public/questions; none when there is nothing to hand the Sở besides the question. A summarised
+ * question keeps its flag even when the citizen removed every turn, so the officer still learns the AI wrote it.
+ */
 export function historyOf({ turns, papers, summarized }) {
-  if (!turns.length && !papers.length) return undefined
+  if (!turns.length && !papers.length && summarized !== true) return undefined
   return { turns, papers, ...(summarized === true && { summarized: true }) }
 }
 

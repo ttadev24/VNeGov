@@ -38,7 +38,8 @@ export function cleanHistory(raw) {
     .flatMap((t) => (typeof t === 'string' && t.trim() ? [t.trim().slice(0, MAX_TURN)] : []))
     .slice(-MAX_TURNS)
   const papers = [...new Set(Array.isArray(raw.papers) ? raw.papers.filter(knownPaperCode) : [])].slice(0, MAX_PAPERS)
-  if (!turns.length && !papers.length) return null
+  // The citizen may drop every earlier turn from a summarised question: the officer still has to learn the question was written by the AI.
+  if (!turns.length && !papers.length && raw.summarized !== true) return null
   return raw.summarized === true ? { turns, papers, summarized: true } : { turns, papers }
 }
 

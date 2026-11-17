@@ -20,7 +20,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DRAFT_WAIT_MS, draftNote, historyOf, officerWindow, papersLine } from './officerDraft.js'
-import { clearChat, readOfficerMarks, saveOfficerMarks } from './intent.js'
+import { clearChat, readChat, readOfficerMarks, saveChat, saveOfficerMarks } from './intent.js'
+import { chatToSave } from './paperTurn.js'
 
 const user = (id, text, extra = {}) => ({ id, role: 'user', text, ...extra })
 const bot = (id, result) => ({ id, role: 'bot', question: 'q', result })
@@ -98,15 +99,45 @@ test('officerWindow with no procedure anywhere keeps everything up to the limit,
 })
 
 test('historyOf leaves out empty history', () => {
-  assert.equal(historyOf({ turns: [], papers: [], summarized: true }), undefined)
+  assert.equal(historyOf({ turns: [], papers: [], summarized: false }), undefined)
   assert.deepEqual(historyOf({ turns: ['a'], papers: [], summarized: false }), { turns: ['a'], papers: [] })
   assert.deepEqual(historyOf({ turns: [], papers: ['can-cuoc'], summarized: true }), { turns: [], papers: ['can-cuoc'], summarized: true })
+})
+
+test('historyOf keeps the AI-summary flag when the citizen removed every turn', () => {
+  assert.deepEqual(historyOf({ turns: [], papers: [], summarized: true }), { turns: [], papers: [], summarized: true })
 })
 
 test('draftNote says what happened to the summary', () => {
   assert.equal(draftNote({ summarized: true, failed: false, count: 4 }), 'Tóm tắt từ 4 câu bạn đã hỏi. Hãy đọc và sửa nếu chưa đúng.')
   assert.equal(draftNote({ summarized: false, failed: true, count: 4 }), 'Chưa tóm tắt được. Ô đang là câu cuối của bạn; các câu trước vẫn gửi kèm bên dưới.')
   assert.equal(draftNote({ summarized: false, failed: false, count: 1 }), '')
+})
+
+test('draftNote for a draft from papers alone names no earlier question', () => {
+  assert.equal(draftNote({ summarized: true, failed: false, count: 1 }), 'Tóm tắt từ câu hỏi và giấy tờ bạn đã gửi. Hãy đọc và sửa nếu chưa đúng.')
+  assert.equal(draftNote({ summarized: false, failed: true, count: 1 }), 'Chưa tóm tắt được. Ô đang là câu cuối của bạn.')
+})
+
+test('officerWindow leaves out a tapped suggestion but keeps what the citizen typed', () => {
+  const messages = [user(1, 'Làm giấy khai sinh cho con'), user(2, 'Giấy chứng sinh của Nguyễn Thị B', { suggested: true }), user(3, 'Con tôi sinh 2025')]
+  assert.deepEqual(officerWindow(messages, { question: 'Con tôi sinh 2025', marks: [] }).turns, ['Làm giấy khai sinh cho con'])
+})
+
+test('officerWindow counts a tapped question as the question itself, not as an earlier turn', () => {
+  const messages = [user(1, 'Khai sinh'), user(2, 'Khai sinh', { suggested: true })]
+  assert.deepEqual(officerWindow(messages, { question: 'Khai sinh', marks: [] }).turns, ['Khai sinh'])
+})
+
+test('a tapped suggestion keeps its mark through the saved chat', () => {
+  const data = new Map()
+  globalThis.sessionStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) }
+  try {
+    saveChat(chatToSave([user(1, 'Giấy này để làm gì?', { suggested: true })]))
+    assert.equal(readChat()[0].suggested, true)
+  } finally {
+    delete globalThis.sessionStorage
+  }
 })
 
 test('papersLine names the kinds of paper, never more', () => {

@@ -412,6 +412,12 @@ test('the detail shows the citizen\'s earlier words with paper names', async (t)
   assert.deepEqual(body.askedBefore, { turns: ['Con tôi sinh năm 2025'], papers: ['Giấy tờ khác'], summarized: true })
 })
 
+test('the detail keeps the summary line when the citizen sent no earlier turn or paper', async (t) => {
+  const history = { turns: [], papers: [], summarized: true }
+  const { call } = await start(t, { rows: [row({ context: { history } })] })
+  assert.deepEqual((await call('GET', `/api/questions/${ID}`)).json().askedBefore, { turns: [], papers: [], summarized: true })
+})
+
 test('the detail has no earlier words for a question without history', async (t) => {
   const { call } = await start(t)
   assert.equal((await call('GET', `/api/questions/${ID}`)).json().askedBefore, null)

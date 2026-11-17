@@ -64,7 +64,7 @@ const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ??
 export default function AskPage() {
   const large = useLargeText()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
-  // { id, role: 'user', text, choice?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
+  // { id, role: 'user', text, choice?, suggested?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
   // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError?, followUp?: { question, bubble } }
   const [messages, setMessages] = useState(readChat)
   // Ids of the last message covered by each question sent to the Sở: the next one hands over only what came after (officerDraft.js).
@@ -379,7 +379,7 @@ export default function AskPage() {
 
   // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
   // stays out of the history so the question is not sent twice. `withPhotos` tells the server the question is about those photos.
-  function ask(text, byVoice = heard.current, shown, withPhotos) {
+  function ask(text, byVoice = heard.current, shown, withPhotos, suggested) {
     const question = text.trim()
     if (!question || busy || inFlight.current) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
@@ -392,10 +392,14 @@ export default function AskPage() {
     const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
     const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
-    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
+    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question, ...(suggested && { suggested: true }) }])
     if (shown === undefined) setInput('')
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
   }
+
+  // A suggestion chip asks its question as the person's own turn, but the words are the assistant's: `suggested` keeps them out of
+  // what the Hỏi cán bộ dialog drafts from and hands the Sở as the person's words.
+  const askSuggested = (q) => ask(q, false, undefined, undefined, true)
 
   // The words sent with the photos of turn `m`, asked once. Without a paper read in the turn there is nothing they can be about, so
   // they are dropped. Returns whether the question went.
@@ -458,7 +462,7 @@ export default function AskPage() {
             <span className="visually-hidden" role="status">Đang kiểm các giấy</span>
           </div>
         )}
-        {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={(q) => ask(q, false)} onUpload={() => openPicker('files')} disabled={busy} />}
+        {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={askSuggested} onUpload={() => openPicker('files')} disabled={busy} />}
         {m.replyError && (
           <article className="notice-card" data-tone="error" role="alert">
             <p className="notice-title">Chưa trả lời được lúc này</p>
@@ -509,10 +513,9 @@ export default function AskPage() {
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
-    const askNew = (q) => ask(q, false)
-    if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askNew} disabled={busy} />
+    if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askSuggested} disabled={busy} />
     if (view?.kind === 'no-basis') {
-      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askNew} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
     }
     return null
   }
