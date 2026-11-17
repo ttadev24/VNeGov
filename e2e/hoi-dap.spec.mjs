@@ -623,3 +623,16 @@ test('three columns only on wide screens', async ({ page }) => {
     else await expect(sideSession(page), `hidden at ${width}`).toBeHidden()
   }
 })
+
+test('the left panel stays inside its column with a long question', async ({ page }) => {
+  test.skip(!wide(page), 'the panels show on wide screens only')
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  await ask(page, `Tôi muốn hỏi một câu rất dài về thủ tục đăng ký khai sinh cho con của tôi sinh ở bệnh viện quận (kiểm thử ${Date.now()})`)
+  const column = await sideSession(page).evaluate((aside) => {
+    const column = aside.getBoundingClientRect()
+    return [...aside.querySelectorAll('.ask-side-block')].map((block) => ({ block: block.getBoundingClientRect().width, column: column.width }))
+  })
+  expect(column.length, 'the panel has blocks').toBeGreaterThan(0)
+  for (const { block, column: width } of column) expect(block, 'a block is no wider than its column').toBeLessThanOrEqual(width)
+})
