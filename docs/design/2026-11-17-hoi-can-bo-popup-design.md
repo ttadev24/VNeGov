@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Hộp "Gửi câu hỏi cho cán bộ Sở": một ô email, câu hỏi tóm tắt đủ ý
 
-Ngày: 17/11/2026. Trạng thái: chờ duyệt. Làm trên nhánh mới từ `main` (không trộn với nhánh `fix/bong-bong-anh`).
+Ngày: 17/11/2026. Trạng thái: đã duyệt 17/11/2026. Làm trên nhánh mới từ `main` (không trộn với nhánh `fix/bong-bong-anh`).
 
 ## 1. Vì sao
 
