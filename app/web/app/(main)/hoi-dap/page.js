@@ -100,6 +100,8 @@ export default function AskPage() {
   const inFlight = useRef(false)
   // The /ask call that is running, so "Dừng" can cancel it. Only that call: reading a photo has its own progress on each card.
   const asker = useRef(null)
+  // The turn of photos that is running (reading, then the reply), so "Cuộc hỏi mới" and leaving the page can cancel it, like `asker`.
+  const photoCall = useRef(null)
   // Counts the "Cuộc hỏi mới" presses: a call that was running when one happened must not write its answer into the new chat.
   const epoch = useRef(0)
   const [asking, setAsking] = useState(false)
@@ -159,6 +161,7 @@ export default function AskPage() {
     return () => {
       mounted.current = false
       asker.current?.abort() // an answer that arrives after the person left the page is not written
+      photoCall.current?.abort()
       document.removeEventListener('keydown', onKey)
       player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
       player.current = null
@@ -327,10 +330,12 @@ export default function AskPage() {
 
   // The chat and what hangs on it, emptied: shared by "Cuộc hỏi mới" and "Kết thúc phiên", which differ only in the keys they clear.
   function resetChat(keys) {
-    if (asker.current) {
+    if (asker.current || photoCall.current) {
       epoch.current += 1
       stopAsking()
+      photoCall.current?.abort() // a read that ends after this writes nothing: no card, no value, no reply call
       asker.current = null
+      photoCall.current = null
       inFlight.current = false
       setBusy(false)
       setAsking(false)
@@ -512,53 +517,72 @@ export default function AskPage() {
     setAttached([])
     setRefused([])
     setBusy(true)
+    const call = beginPhotoCall()
     try {
-      await readAndReply(turnId, { items, message, serviceCode })
+      await readAndReply(turnId, { items, message, serviceCode }, call)
     } catch (e) {
+      if (call.stale()) return // the chat was emptied meanwhile: the turn it belonged to is gone
       // A fault of this page, not of a file: the turn still ends, says so, and no card is left reading.
       setMessages((list) => list.map((m) => (m.id === turnId
         ? { ...m, replying: false, replyError: replyFailure(e), items: m.items.map((i) => (i.state === 'reading' ? { ...i, state: 'error', ...readFailure(e) } : i)) }
         : m)))
     } finally {
-      inFlight.current = false
-      setBusy(false)
+      // A stale call was ended by resetChat, and a new turn may be running since: it must keep its own busy state.
+      if (!call.stale()) {
+        photoCall.current = null
+        inFlight.current = false
+        setBusy(false)
+      }
     }
   }
 
-  async function readAndReply(turnId, { items, message, serviceCode }) {
+  // The abort handle of a turn of photos and the check every await of it makes: once "Cuộc hỏi mới" or leaving the page ended it
+  // (resetChat bumps `epoch` and aborts), nothing it still holds may be written to the page.
+  function beginPhotoCall() {
+    const controller = new AbortController()
+    const began = epoch.current
+    photoCall.current = controller
+    return { signal: controller.signal, stale: () => controller.signal.aborted || began !== epoch.current }
+  }
+
+  async function readAndReply(turnId, { items, message, serviceCode }, call) {
     const kinds = await loai(serviceCode)
+    if (call.stale()) return
     const readOne = async (item) => {
       const n = sourceNumber(item.source)
       const query = new URLSearchParams({ ...(serviceCode && { thuTuc: serviceCode }), ...(n <= 99 && { anh: String(n) }), ...(kinds.length && { loai: kinds.join(',') }) })
       try {
-        const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type } })
+        const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type }, signal: call.signal })
+        if (call.stale()) throw new Error('stopped')
         const card = settled(reading)
         if (card.values) edits.current.set(item.key, card.values)
         patchItem(turnId, item.key, card)
         return reading
       } catch (e) {
+        if (call.stale()) throw e
         const failed = readFailure(e)
         patchItem(turnId, item.key, { state: 'error', ...failed })
         throw new Error(failed.error)
       }
     }
     const results = await readAll(items.filter((i) => i.state === 'reading'), readOne)
+    if (call.stale()) return
     // The reply checks the papers as they are now: a card corrected while the next file was still read counts with its correction.
     const read = results.filter((r) => r.reading).map((r) => corrected({ source: r.file.source, reading: r.reading, values: edits.current.get(r.file.key) }))
-    await replyTo(turnId, { message, items: read, serviceCode })
+    await replyTo(turnId, { message, items: read, serviceCode }, call)
   }
 
   // The server's checks and reply for what was read. With no paper among the photos there is nothing to check: no call, and
   // the cards' own sentences are the reply. The papers confirmed before go along, so this turn's are checked against them too.
-  async function replyTo(turnId, { message, items, serviceCode }) {
+  async function replyTo(turnId, { message, items, serviceCode }, call) {
     const body = replyBody({ message, items, serviceCode, earlier: earlierPapers() })
-    if (!body) return
+    if (!body || call.stale()) return
     patchTurn(turnId, { replying: true, replyError: undefined })
     try {
-      const reply = await publicApi('/papers/reply', { method: 'POST', body })
-      patchTurn(turnId, { replying: false, reply })
+      const reply = await publicApi('/papers/reply', { method: 'POST', body, signal: call.signal })
+      if (!call.stale()) patchTurn(turnId, { replying: false, reply })
     } catch (e) {
-      patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
+      if (!call.stale()) patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
     }
   }
 
@@ -566,12 +590,16 @@ export default function AskPage() {
   async function retryReply(m) {
     if (busy) return
     setBusy(true)
+    const call = beginPhotoCall()
     try {
-      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode })
+      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode }, call)
     } catch (e) {
-      patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
+      if (!call.stale()) patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
     } finally {
-      setBusy(false)
+      if (!call.stale()) {
+        photoCall.current = null
+        setBusy(false)
+      }
     }
   }
 

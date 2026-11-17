@@ -528,6 +528,31 @@ test('a new conversation empties the chat and keeps the papers', async ({ page }
   }
 })
 
+test('a new conversation while a photo is being read cancels the read: no card, no reply call, and the box asks again', async ({ page }) => {
+  const READ_DELAY = 3000
+  const replies = []
+  page.on('request', (request) => { if (request.url().includes('/public/papers/reply')) replies.push(request.url()) })
+  await page.route('**/public/papers/read**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await new Promise((resolve) => setTimeout(resolve, READ_DELAY))
+    // The page has given up by then, so the browser no longer takes the reading.
+    await route.fulfill({ json: PAPER_READING }).catch(() => {})
+  })
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'đây là gì', 'can-cuoc.png')
+  await expect(chat(page)).toHaveAttribute('aria-busy', 'true')
+
+  await page.getByRole('button', { name: 'Cuộc hỏi mới' }).click()
+  await expect(chat(page).locator('.msg, .msg-photos, .paper-card, .skeleton')).toHaveCount(0)
+  await expect(chat(page)).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill('Câu hỏi sau khi bỏ lượt ảnh')
+  await expect(composer(page).getByRole('button', { name: 'Hỏi', exact: true })).toBeEnabled()
+
+  await page.waitForTimeout(READ_DELAY + 2000) // the reading would have arrived by now
+  expect(replies, 'a read that was cancelled asks for no reply').toHaveLength(0)
+  await expect(chat(page).locator('.msg, .msg-photos, .paper-card')).toHaveCount(0)
+})
+
 test('ending the session leaves only a receipt of codes', async ({ page }) => {
   await askReturns(page, NO_BASIS)
   await page.goto('/hoi-dap')
