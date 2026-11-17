@@ -52,7 +52,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-page { container-type: inline-size; display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
   /* Session bar (DESIGN.md, Session bar): sticky just under the 64px top bar, below its z-index 20. Its popover opens inside it. */
-  .ask-session { position: sticky; top: 64px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .ask-session { position: sticky; top: 64px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
   .ask-session-title { min-width: 0; }
   .ask-page .ask-session h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
   .ask-session-count { margin: 0; color: var(--ink-3); font-size: 13px; }
