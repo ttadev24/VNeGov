@@ -83,8 +83,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-layout { --ask-top: calc(64px + var(--ask-session-h, 61px) + 16px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
   .ask-main { display: grid; gap: 16px; min-width: 0; }
   .ask-main .ask-chat, .ask-main .composer { box-sizing: border-box; width: 100%; max-width: 720px; margin-inline: auto; }
-  .ask-chat > [id^='m-'] { scroll-margin-top: var(--ask-top); }
-  .ask-chat > :last-child { scroll-margin-bottom: calc(var(--ask-dock-h, 160px) + var(--bottom-bar-h, 0px) + 16px); }
+  .ask-chat > * { scroll-margin-top: var(--ask-top); scroll-margin-bottom: calc(var(--ask-dock-h, 160px) + var(--bottom-bar-h, 0px) + 16px); }
   /* The ask box stays at the bottom of the window; on a phone it stands above the bottom bar (which already counts the safe area). */
   .ask-dock { position: sticky; bottom: var(--bottom-bar-h, 0px); z-index: 5; padding: 8px 0; background: var(--bg); }
   .ask-jump { position: absolute; left: 50%; bottom: 100%; translate: -50% -4px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }

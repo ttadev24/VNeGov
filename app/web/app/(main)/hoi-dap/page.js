@@ -206,11 +206,21 @@ export default function AskPage() {
       const hit = els.findLast((el) => el.getBoundingClientRect().top <= window.innerHeight / 2)
       setCurrent(hit ? Number(hit.id.slice('m-'.length)) : null)
     }
+    // A jump (a link, Page Down, a fling) can carry a question over the band without a callback, so every scroll picks again too.
+    let frame = 0
+    const schedule = () => { frame ||= requestAnimationFrame(() => { frame = 0; pick() }) }
     const watcher = new IntersectionObserver(pick, { rootMargin: '-49% 0px -49% 0px' })
     els.forEach((el) => watcher.observe(el))
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
     pick()
-    return () => watcher.disconnect()
-  }, [turnIds, receipt])
+    return () => {
+      watcher.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [turnIds, receipt, large])
 
   // "Về câu mới nhất": shown while the newest turn is more than one screen out of view.
   useEffect(() => {
