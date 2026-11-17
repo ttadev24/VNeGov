@@ -20,6 +20,7 @@
 import { validSavedPhotos } from './paperTurn.js'
 
 const CHAT = 'chat'
+const OFFICER_MARKS = 'officer-marks'
 
 function read(key) {
   try {
@@ -41,7 +42,14 @@ function remove(key) {
   } catch { /* nothing to clear */ }
 }
 /** On logout: the next person at the same browser must not see this conversation. */
-export const clearChat = () => remove(CHAT)
+export const clearChat = () => {
+  remove(CHAT)
+  remove(OFFICER_MARKS)
+}
+
+/** Ids of the last message on the page at each question sent to the Sở; they outlive a reload with the chat they point into. */
+export const readOfficerMarks = () => (Array.isArray(read(OFFICER_MARKS)) ? read(OFFICER_MARKS).filter(Number.isInteger) : [])
+export const saveOfficerMarks = (ids) => write(OFFICER_MARKS, ids.filter(Number.isInteger))
 
 /** Saved chat messages; anything that is not an array of messages is ignored. A turn of photos is checked for the shape the page draws. */
 const validMessage = (m) => Number.isInteger(m?.id) && (m.role === 'user' ? typeof m.text === 'string' && (m.files === undefined || validSavedPhotos(m))
