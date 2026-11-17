@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
+import { askPapers, asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
 import { readChat, saveChat } from './intent.js'
 
 const MB = 1024 * 1024
@@ -279,6 +279,14 @@ test('asksSomething tells a question from a plain message', () => {
     'giay nay de lam gi', 'giay to cua toi con hieu luc ko', 'giấy này dùng để làm gì?']) assert.ok(asksSomething(q), q)
   for (const q of ['đây là giấy khai sinh của con tôi', 'tôi gửi bản sao căn cước', 'tôi không có bản chính nên gửi bản này', 'giấy này đã sao y', 'có gì sai thì báo giúp tôi',
     'gửi giấy của chú', 'chụp bằng máy ảnh', 'giay khai sinh cua con toi', '', '   ']) assert.ok(!asksSomething(q), q)
+})
+
+test('asksWhatItIs tells a message that only asks what the paper is, which the paper reply answers itself', () => {
+  for (const q of ['đây là gì', 'Đây là gì?', 'đây là gì vậy ạ', 'đây là cái gì', 'đây là giấy gì', 'đây là giấy tờ gì', 'đây là loại giấy gì', 'cái này là gì',
+    'giấy này là gì', 'giấy này là giấy gì', 'này là gì', 'là gì vậy', 'giấy gì đây', 'giấy gì vậy?', 'cái gì đây', 'ảnh này là gì', 'gì đây',
+    'cho tôi hỏi đây là gì', 'day la gi', 'day la giay gi vay', 'cai nay la gi']) assert.ok(asksWhatItIs(q), q)
+  for (const q of ['giấy này để làm gì', 'giấy này dùng để làm gì?', 'đây là giấy gì, còn hạn không', 'còn hạn không?', 'giấy này nộp ở đâu', 'đây là căn cước của tôi',
+    'đây có phải giấy khai sinh', 'tôi cần thêm giấy gì', 'thiếu gì không', '', '   ']) assert.ok(!asksWhatItIs(q), q)
 })
 
 test('storedType files a declaration form under the procedure row\'s name, other papers keep theirs', () => {

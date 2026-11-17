@@ -255,6 +255,18 @@ test('replyToPapers tells the model to only sum up the papers when the message a
   assert.ok(!asked.includes('hiệu lực'), 'the message stays out of the system prompt')
 })
 
+test('replyToPapers answers a message that only asks what the paper is, since no question follows it', async () => {
+  const seen = []
+  const chat = async (messages) => { seen.push(messages); return replies({ text: 'Đây là căn cước của bạn.' })() }
+  await reply({ message: 'đây là gì', chat })
+  await reply({ message: 'day la giay gi vay', chat })
+  for (const m of seen) {
+    const system = m.find((x) => x.role === 'system').content
+    assert.doesNotMatch(system, /không trả lời câu hỏi/)
+    assert.match(system, /hỏi đây là giấy gì/)
+  }
+})
+
 test('replyToPapers puts the questions the server can answer first, then the model\'s', async () => {
   const valid = { ...card, fields: [...card.fields, f('expiresAt', '14/03/2030')] }
   const r = await reply({ readings: [valid], chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Tôi cần thêm giấy gì?', 'Câu khác?', 'Câu nữa?'] }) })

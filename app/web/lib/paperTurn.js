@@ -147,6 +147,16 @@ export const asksSomething = (text) => {
   return ASKS.test(said.replace(NOT_ASKING, ' ')) || ASKS_FOLDED.test(fold(said).replace(NOT_ASKING_FOLDED, ' '))
 }
 
+// The same rule as app/server/paperReply.js, on the text folded and without punctuation, so marks and "?" change nothing: a
+// subject ("đây", "cái này", "giấy này") or none, "là" or not, a kind of paper or not, "gì", then particles only.
+const WHAT_IT_IS = /^(cho (toi|em|minh|chau) hoi )?((day|nay|(cai|giay|giay to|to|anh|tam|ban|van ban) (nay|day|do|kia)) )?(la )?((cai|giay|giay to|loai giay|loai giay to|to|van ban|ban) )?gi( (day|vay|the|a|ha|nhi|ne|nhe|vay a|day a|the a))*$/
+
+/**
+ * Whether the words sent with photos only ask what the paper is ("đây là gì", "giấy gì đây"). The paper reply already says what
+ * each paper is, so such words are not asked again as a question: a second answer would repeat it.
+ */
+export const asksWhatItIs = (text) => WHAT_IT_IS.test(fold(String(text ?? '').normalize('NFC')).replace(/[?!.,…]+/g, ' ').replace(/\s+/g, ' ').trim())
+
 const CUT_OFF = 'Trang đã tải lại trước khi đọc xong ảnh này.'
 const REPLY_CUT_OFF = 'Trang đã tải lại trước khi kiểm xong các giấy.'
 
