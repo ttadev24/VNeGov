@@ -415,5 +415,6 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0031](adr/0031-doc-giay-bang-mo-hinh-thi-giac.md) | Đọc giấy tờ bằng mô hình thị giác là tuỳ chọn |
 | [0032](adr/0032-gui-phieu-qua-email.md) | Gửi phiếu chuẩn bị qua email bằng SMTP của đơn vị triển khai |
 | [0033](adr/0033-chang-lam-ro-trong-flowable.md) | Chặng Làm rõ với người dân trong quy trình Flowable, đồng hồ chờ do Flowable chạy |
+| [0034](adr/0034-claude-mac-dinh.md) | Claude là nhà cung cấp mặc định, Ollama khi đơn vị chọn |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

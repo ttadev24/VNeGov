@@ -113,9 +113,10 @@ test('public assistant names the provider and model the assistant answers with, 
   assert.deepEqual(res.json(), { provider: 'ollama', model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct', paperCloud: false, paperMaxFiles: 4, mailOn: false })
   process.env.LLM_PROVIDER = 'anthropic'
   assert.equal((await read()).json().provider, 'ollama', 'no key: Ollama')
+  process.env.PAPER_PROVIDER = 'local'
   process.env.ANTHROPIC_API_KEY = 'test-key'
   assert.deepEqual((await read()).json(), { provider: 'anthropic', model: 'claude-haiku-5-5', paperCloud: false, paperMaxFiles: 4, mailOn: false })
-  process.env.PAPER_PROVIDER = 'anthropic'
+  delete process.env.PAPER_PROVIDER
   process.env.PAPER_MAX_FILES = '6'
   const paper = (await read()).json()
   assert.equal(paper.paperCloud, true)
