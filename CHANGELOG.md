@@ -145,7 +145,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
-- Hỏi đáp: nút «Hỏi cán bộ» chỉ còn ở lượt mới nhất và là nút chính duy nhất của câu trả lời đó; lượt cũ đã gửi Sở giữ dòng «Đã gửi cho Sở» kèm mã. Thẻ «Chưa có câu trả lời chắc chắn» phẳng hơn: ghi chú tham khảo không còn nằm trong khung nền riêng mà tách khỏi câu chính bằng một đường kẻ, biểu tượng ở tiêu đề đổi sang màu cảnh báo.
+- Hỏi đáp: nút «Hỏi cán bộ» chỉ còn ở lượt mới nhất; trên thẻ trả lời nó là nút nhỏ dạng liên kết, chỉ thẻ «Chưa có câu trả lời chắc chắn» dùng nó làm nút chính; lượt cũ đã gửi Sở giữ dòng «Đã gửi cho Sở» kèm mã. Thẻ «Chưa có câu trả lời chắc chắn» phẳng hơn: ghi chú tham khảo không còn nằm trong khung nền riêng mà tách khỏi câu chính bằng một đường kẻ, biểu tượng ở tiêu đề đổi sang màu cảnh báo.
 - Hỏi đáp: gửi ảnh kèm «đây là gì» chỉ còn thẻ đọc giấy và một lời đáp nói đó là giấy gì; trước đây trợ lý trả lời thêm một tin thứ ba lặp lại nội dung đó.
 - Hỏi đáp: ảnh người dân gửi kèm lời nhắn không còn bị ép thành ô 64px ở góc bong bóng tối; ảnh đứng riêng bên phải, cao 128px (160px từ 640px) theo đúng tỉ lệ, lời nhắn nằm trong bong bóng thường bên dưới.
 - Màn soạn của Sở ghi «Người dân» cho tin của người dân; trước đây tin đó hiện mã người gửi `dan`.
