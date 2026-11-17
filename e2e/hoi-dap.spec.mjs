@@ -112,12 +112,15 @@ test('Hỏi cán bộ after three questions sends a summary or the last question
     await askReturns(page, AI_ASK_BACK)
     reply = await ask(page, question)
   }
-  await expect(page.locator('label', { hasText: 'Email (không bắt buộc)' }), 'no e-mail box outside the dialog').toHaveCount(0)
-
   await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
   const dialog = officerDialog(page)
   const box = dialog.getByRole('textbox', { name: OFFICER_BOX })
   await expect(box).toBeEnabled({ timeout: DRAFT_MS })
+  // The dialog is drawn in the page body: the chat's cards and the question box hold no e-mail box of their own.
+  for (const outside of [chat(page), page.locator('.composer')]) {
+    await expect(outside.locator('.officer-mail'), 'no e-mail box outside the dialog').toHaveCount(0)
+    await expect(outside.getByText('Email (không bắt buộc)'), 'no e-mail label outside the dialog').toHaveCount(0)
+  }
   const summarised = dialog.getByText('Tóm tắt từ 3 câu bạn đã hỏi. Hãy đọc và sửa nếu chưa đúng.', { exact: true })
   const fallback = dialog.getByText('Chưa tóm tắt được. Ô đang là câu cuối của bạn; các câu trước vẫn gửi kèm bên dưới.', { exact: true })
   await expect(summarised.or(fallback)).toBeVisible()
