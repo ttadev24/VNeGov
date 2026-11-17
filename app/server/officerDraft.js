@@ -69,7 +69,7 @@ export function draftBody(body) {
   const turns = strings(body.turns, { max: MAX_TURNS, maxLength: MAX_QUESTION }).map((t) => t.trim()).filter(Boolean)
   const papers = strings(body.papers, { max: MAX_PAPERS, maxLength: 60 })
   if (!papers.every((p) => PAPER_CODE.test(p))) throw refuse()
-  return { question, turns, papers }
+  return { question, turns, papers: [...new Set(papers)] }
 }
 
 const userText = (question, turns, names) => redact([
@@ -96,7 +96,9 @@ export async function draftQuestion({ question, turns, papers, catalog, chat, lo
   if (!turns.length && !names.length) return { question, summarized: false, paperNames: [] }
   try {
     const message = await ask([{ role: 'system', content: DRAFT_PROMPT }, { role: 'user', content: userText(question, turns, names) }], timeoutMs, chat)
-    const drafted = redact(String(toolArgs(message, DRAFT_TOOL.function.name).question ?? '')).trim()
+    const out = toolArgs(message, DRAFT_TOOL.function.name).question
+    if (typeof out !== 'string') throw new Error('Invalid AI question')
+    const drafted = redact(out).trim()
     if (drafted.length < MIN_OUT || drafted.length > MAX_OUT) throw new Error('Invalid AI question')
     return { question: drafted, summarized: true, paperNames: names }
   } catch (err) {

@@ -80,10 +80,10 @@ export default async function questionRoutes(app, {
 
   // The declaration forms depend on the published procedures, so they are read only when a form code is among the papers. Unreadable,
   // the forms drop out of the names (the document types and "Giấy tờ khác" still resolve) and the page still opens.
-  async function paperCatalogFor(codes, svc, log) {
+  async function paperCatalogFor(codes, log, token) {
     if (!codes.some((c) => c.startsWith(FORM_PREFIX))) return catalogOf([])
     try {
-      return catalogOf((await catalog.publishedServices(svc)).map((r) => r.jsonld))
+      return catalogOf((await catalog.publishedServices(token ?? await bffToken())).map((r) => r.jsonld))
     } catch (err) {
       log.warn({ errName: err?.name }, 'published procedures unreadable; paper names are given without the forms')
       return catalogOf([])
@@ -115,7 +115,7 @@ export default async function questionRoutes(app, {
   // Capped at 7 seconds inside draftQuestion, so the page always gets an answer; a model failure is a 200 with the last question.
   app.post('/public/questions/draft', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const body = draftBody(req.body)
-    return draftQuestion({ ...body, catalog: await paperCatalogFor(body.papers, await bffToken(), req.log), chat, log: req.log })
+    return draftQuestion({ ...body, catalog: await paperCatalogFor(body.papers, req.log), chat, log: req.log })
   })
 
   // The tracking page reads every 5 seconds while open (12 a minute); 120 leaves room for several tabs or a shared address. The
@@ -218,7 +218,7 @@ export default async function questionRoutes(app, {
       mergedInto: row.merged_into ?? null,
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
-      askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, await paperCatalogFor(history.papers, svc, req.log)), summarized: history.summarized === true } : null,
+      askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, await paperCatalogFor(history.papers, req.log, svc)), summarized: history.summarized === true } : null,
     }
   })
 

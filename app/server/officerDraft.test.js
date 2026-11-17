@@ -83,6 +83,13 @@ test('a wrong tool call or a too-short output falls back', async () => {
   }
 })
 
+test('a question that is not text falls back', async () => {
+  for (const question of [123456789, ['Con tôi sinh 2025, cần giấy gì?'], { text: 'Con tôi sinh 2025' }, null]) {
+    const out = await draftQuestion({ ...base, turns: ['Con tôi sinh năm 2025'], chat: fakeChat(call(question)) })
+    assert.deepEqual(out, { question: base.question, summarized: false, paperNames: [] }, JSON.stringify(question))
+  }
+})
+
 test('a model that throws falls back and logs only the error class', async () => {
   const warns = []
   const chat = async () => { throw Object.assign(new TypeError('secret 079123456789'), { detail: 'x' }) }
@@ -102,4 +109,8 @@ test('draftBody refuses a bad body', () => {
 test('draftBody keeps a good body and fills the missing lists', () => {
   assert.deepEqual(draftBody({ question: '  Hỏi gì đó  ' }), { question: 'Hỏi gì đó', turns: [], papers: [] })
   assert.deepEqual(draftBody({ question: 'x', turns: ['a'], papers: ['cccd', 'to-khai-1.001193'] }), { question: 'x', turns: ['a'], papers: ['cccd', 'to-khai-1.001193'] })
+})
+
+test('draftBody names each paper once', () => {
+  assert.deepEqual(draftBody({ question: 'x', papers: ['cccd', 'giay-to-khac', 'cccd'] }).papers, ['cccd', 'giay-to-khac'])
 })

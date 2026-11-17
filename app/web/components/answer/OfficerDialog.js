@@ -184,7 +184,7 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
       <div className="officer-dialog-field">
         <label htmlFor={`${ids}-q`}>Câu hỏi gửi Sở</label>
         <textarea id={`${ids}-q`} ref={field} rows={5} value={text} maxLength={MAX_SENT} disabled={loading} readOnly={sending} aria-busy={loading}
-          aria-describedby={`${ids}-note${text.length >= COUNT_FROM ? ` ${ids}-count` : ''} ${ids}-help`} onChange={(e) => { setText(e.target.value); setError(null) }} />
+          aria-describedby={`${ids}-note${tooShort ? ` ${ids}-short` : ''}${text.length >= COUNT_FROM ? ` ${ids}-count` : ''} ${ids}-help`} onChange={(e) => { setText(e.target.value); setError(null) }} />
         {/* One polite region: it says the summary is on its way, then what came of it. */}
         <p id={`${ids}-note`} className="help-line" role="status">{loading ? OFFICER_SUMMARY_BUSY : note}</p>
         {tooShort && <p id={`${ids}-short`} className="help-line">Câu hỏi gửi cán bộ cần ít nhất {MIN_OFFICER_QUESTION} ký tự.</p>}
