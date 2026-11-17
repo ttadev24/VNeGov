@@ -58,13 +58,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .msg.me { justify-self: end; max-width: min(640px, 92%); padding: 12px 16px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); background: var(--ink); color: var(--bg); font-size: 15px; }
   .msg.me[data-choice] { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line-2); font-weight: 600; }
   .msg.ai { display: grid; gap: 8px; max-width: 100%; }
-  /* A turn of photos from the person: the thumbnails above the message. */
-  .msg.me.msg-photos { display: grid; gap: 8px; justify-items: end; }
-  .msg-photos p { margin: 0; }
-  .msg-thumbs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .msg-thumbs li { width: 64px; height: 64px; overflow: hidden; border-radius: var(--r-sm); background: var(--surface-2); }
-  .msg-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .msg-thumb-file { overflow-wrap: anywhere; }
+  /* A turn of photos from the person (DESIGN.md, Photo bubble): the photos stand outside the dark bubble, at their own shape,
+     so the paper sent is recognisable; the message keeps its normal bubble below them. */
+  .msg-photos { display: grid; gap: 8px; justify-items: end; justify-self: end; max-width: min(640px, 92%); min-width: 0; }
+  .msg-thumbs { --thumb-h: 128px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .msg-thumbs li { height: var(--thumb-h); max-width: 240px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .msg-thumbs img { display: block; width: auto; max-width: 100%; height: 100%; object-fit: cover; }
+  .msg-thumbs .msg-thumb-file { width: var(--thumb-h); padding: 8px; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+  .msg-photos .msg.me { max-width: 100%; }
+  @media (min-width: 640px) { .msg-thumbs { --thumb-h: 160px; } }
   .ask-empty { display: grid; gap: 12px; justify-items: start; color: var(--ink-2); }
   .ask-empty p { margin: 0; }
   .ask-examples, .home-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
