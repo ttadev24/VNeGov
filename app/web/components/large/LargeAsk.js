@@ -182,7 +182,7 @@ export default function LargeAsk({ a }) {
     const own = Boolean(m.reply) && opensChecklist(m.reply)
     const next = m.followUp ? () => { if (!a.askFollowUp(m)) askAgain() } : askAgain
     return (
-      <Step title="Giấy bác vừa gửi" onBack={own ? next : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : next} nextLabel="Hỏi tiếp" nextDisabled={a.busy}>
+      <Step title="Giấy bác vừa gửi" onBack={own ? next : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : next} nextLabel="Hỏi tiếp" nextDisabled={a.busy} after={a.busy ? undefined : <SessionLinks session={session} />}>
         {a.reply(m)}
       </Step>
     )
