@@ -48,7 +48,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-page .btn, .proc-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }
 
   /* Hỏi đáp */
-  .ask-page { display: grid; gap: 16px; padding-top: 16px; }
+  /* The page is a container: the three columns follow its width (the sidebar and the window count), not the window's (DESIGN.md, Breakpoints). */
+  .ask-page { container-type: inline-size; display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
   /* Session bar (DESIGN.md, Session bar): sticky just under the 64px top bar, below its z-index 20. Its popover opens inside it. */
   .ask-session { position: sticky; top: 64px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -77,6 +78,44 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
+  /* Layout: one column; from 1100px of the page the session panel and the next-step panel stand on each side of the reading column.
+     --ask-session-h (the session bar) and --ask-dock-h (the ask box) are measured by the page. */
+  .ask-layout { --ask-top: calc(64px + var(--ask-session-h, 61px) + 16px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+  .ask-main { display: grid; gap: 16px; min-width: 0; }
+  .ask-main .ask-chat, .ask-main .composer { box-sizing: border-box; width: 100%; max-width: 720px; margin-inline: auto; }
+  .ask-chat > [id^='m-'] { scroll-margin-top: var(--ask-top); }
+  .ask-chat > :last-child { scroll-margin-bottom: calc(var(--ask-dock-h, 160px) + var(--bottom-bar-h, 0px) + 16px); }
+  /* The ask box stays at the bottom of the window; on a phone it stands above the bottom bar (which already counts the safe area). */
+  .ask-dock { position: sticky; bottom: var(--bottom-bar-h, 0px); z-index: 5; padding: 8px 0; background: var(--bg); }
+  .ask-jump { position: absolute; left: 50%; bottom: 100%; translate: -50% -4px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
+  .ask-side-left, .ask-side-right { display: none; }
+  @container (min-width: 1100px) {
+    .ask-layout { grid-template-columns: 248px minmax(0, 1fr) 296px; gap: 24px; }
+    .ask-side-left, .ask-side-right { position: sticky; top: var(--ask-top); display: grid; align-content: start; gap: 16px; max-height: calc(100dvh - var(--ask-top) - 16px); overflow: auto; }
+  }
+  .ask-side-block { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .ask-side-block p { margin: 0; }
+  .ask-side-block h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .ask-side-group { display: grid; gap: 4px; }
+  .ask-side-group h3 { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 600; }
+  .ask-side-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .ask-side-paper { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 4px 8px; align-items: start; font-size: 14px; }
+  .ask-side-paper svg { width: 20px; height: 20px; color: var(--ink-3); }
+  .ask-side-paper .chip { grid-column: 2; justify-self: start; }
+  .ask-side-turn, .ask-side-code { border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
+  .ask-side-turn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font-size: 14px; }
+  .ask-side-code { display: grid; gap: 2px; align-content: center; min-height: 44px; padding: 4px 8px; }
+  .ask-side-turn:hover, .ask-side-code:hover, .ask-side-turn[aria-current='true'] { background: var(--surface-2); }
+  .ask-side-left a:focus-visible, .ask-side-right a:focus-visible { outline-offset: -2px; }
+  .ask-side-n { flex: none; min-width: 20px; color: var(--ink-3); font: 500 13px var(--font-mono); }
+  .ask-side-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ask-side-mono { font: 500 15px var(--font-mono); overflow-wrap: anywhere; }
+  .ask-side-note, .ask-side-empty { color: var(--ink-3); font-size: 13px; }
+  .ask-side-service-name { font-size: 15px; font-weight: 600; }
+  .ask-side-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  .ask-side-right .facts-line { display: grid; gap: 4px; }
+  .ask-side-right .facts-line div + div::before { content: none; }
+  .ask-side-right .btn { justify-self: start; }
   .msg { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .msg.me { justify-self: end; max-width: min(640px, 92%); padding: 12px 16px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); background: var(--ink); color: var(--bg); font-size: 15px; }
   .msg.me[data-choice] { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line-2); font-weight: 600; }
