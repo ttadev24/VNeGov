@@ -19,130 +19,117 @@
 // ============================================================================
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CaretRight } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretDown, CaretRight, MagnifyingGlassMinus, MagnifyingGlassPlus, X } from '@phosphor-icons/react'
 import { linkedGraph } from '../../../lib/api.js'
 import { wardView } from '../../../lib/helpers.js'
-import { Chip } from '../../../components/ui/Chip.js'
+import { graphLayout, related, METRICS, LARGE_METRICS } from '../../../lib/graphLayout.js'
+import { useLargeText } from '../../../components/LargeTextContext.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 
 // Names from the data: an old ward, an old ward split in two, a new ward, and a name many old wards share.
 const EXAMPLES = ['Phú Cường', 'An Lập', 'Thủ Dầu Một', 'Phường 1']
-const FIRST_CARDS = 4
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5]
+const KINDS = ['old', 'area', 'service', 'doc']
 
-function Path({ counts }) {
-  const steps = [
-    { href: '#graph-wards', n: counts.olds, label: 'phường/xã cũ' },
-    { href: '#graph-wards', n: counts.areas, label: 'phường/xã mới' },
-    { href: '#graph-services', n: counts.services, label: 'thủ tục' },
-    { href: '#graph-services', n: counts.articles, label: `điều luật, ${counts.documents} văn bản` },
-  ]
-  return (
-    <ol className="graph-flow" aria-label="Đường đi từ phường cũ đến căn cứ">
-      {steps.map((s, i) => (
-        <li key={s.label}>
-          <a href={s.href}><span className="graph-flow-n">{s.n}</span> {s.label}</a>
-          {i < steps.length - 1 && <ArrowRight className="graph-flow-arrow" aria-hidden="true" weight="bold" />}
-        </li>
-      ))}
-    </ol>
-  )
+const flip = (set, key) => {
+  const next = new Set(set)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  return next
 }
 
-function Merge({ m }) {
+function Box({ n, focus, lit, pinned, onPin, onHover, onToggleDoc }) {
+  const style = { left: n.x, top: n.y, width: n.w, height: n.h }
+  const hover = {
+    onPointerEnter: (e) => e.pointerType === 'mouse' && onHover(n.key),
+    onPointerLeave: (e) => e.pointerType === 'mouse' && onHover(null),
+    onFocus: () => onHover(n.key),
+    onBlur: () => onHover(null),
+  }
   return (
-    <li className="graph-merge">
-      <div className="graph-olds">
-        <p className="graph-col-label">Phường/xã cũ ({m.olds.length})</p>
-        {m.olds.length
-          ? (
-            <ul>
-              {m.olds.map((o) => (
-                <li key={o.id} data-hit={o.hit || undefined}>
-                  <a href={o.href ?? undefined}>{o.name}</a>
-                  {o.district && <span className="graph-district">{o.district}</span>}
-                  {(o.hit || o.splitInto > 1) && (
-                    <ul className="chips">
-                      {o.hit && <Chip tone="info" mark="✓">Tên bạn tìm</Chip>}
-                      {o.splitInto > 1 && <Chip tone="warn" mark="!">{`Tách vào ${o.splitInto} phường/xã mới`}</Chip>}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )
-          : <p className="graph-district">Dữ liệu không ghi phường/xã cũ nào.</p>}
-      </div>
-      <ArrowRight className="graph-merge-arrow" aria-hidden="true" weight="bold" />
-      <div className="graph-new" data-hit={m.area.hit || undefined}>
-        <p className="graph-col-label">Nay là</p>
-        <a className="graph-new-name" href={m.area.href ?? undefined}>{m.area.name}</a>
-        {m.area.code && <p className="graph-district">Mã <span className="graph-mono">{m.area.code}</span></p>}
-        {m.area.hit && <ul className="chips"><Chip tone="info" mark="✓">Tên bạn tìm</Chip></ul>}
-      </div>
-    </li>
-  )
-}
-
-function Wards({ merges }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? merges : merges.slice(0, FIRST_CARDS)
-  const more = merges.length - FIRST_CARDS
-  return (
-    <section id="graph-wards" className="graph-part" aria-labelledby="h-graph-wards">
-      <h2 id="h-graph-wards">Phường/xã cũ nay thuộc đâu</h2>
-      <ul className="graph-merges">{shown.map((m) => <Merge key={m.area.id} m={m} />)}</ul>
-      {more > 0 && (
-        <button type="button" className="btn" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? 'Thu gọn' : `Xem thêm ${more} phường/xã mới`}
-        </button>
-      )}
-    </section>
-  )
-}
-
-function Service({ s, open, onToggle }) {
-  return (
-    <li>
-      <details className="graph-service" open={open} onToggle={(e) => onToggle(s.id, e.currentTarget.open)}>
-        <summary>
-          <CaretRight className="fold-caret" aria-hidden="true" weight="bold" />
-          <span className="graph-service-name">{s.name}</span>
-          <span className="graph-service-meta"><span className="graph-mono">{s.code}</span>, {s.articleCount} điều luật, {s.documents.length} văn bản</span>
-        </summary>
-        <div className="graph-service-body">
-          {s.href && <p><a className="graph-link" href={s.href}>Xem thủ tục {s.code}</a></p>}
-          {s.documents.map((d) => (
-            <div key={d.id} className="graph-doc">
-              <p className="graph-doc-head"><span className="graph-mono">{d.code}</span>{d.title && <span className="graph-doc-title">{d.title}</span>}</p>
-              <ul>{d.articles.map((a) => <li key={a.id}><a className="graph-link" href={a.href ?? undefined}>{a.name}</a></li>)}</ul>
-            </div>
-          ))}
-        </div>
-      </details>
-    </li>
-  )
-}
-
-function Services({ services }) {
-  const [open, setOpen] = useState(() => new Set())
-  const allOpen = open.size === services.length
-  const toggle = (id, isOpen) => setOpen((prev) => {
-    if (prev.has(id) === isOpen) return prev
-    const next = new Set(prev)
-    if (isOpen) next.add(id)
-    else next.delete(id)
-    return next
-  })
-  return (
-    <section id="graph-services" className="graph-part" aria-labelledby="h-graph-services">
-      <h2 id="h-graph-services">Thủ tục và căn cứ pháp lý</h2>
-      <p className="lead">{services.length} thủ tục dưới đây áp dụng ở mọi phường/xã của TP.HCM. Mở từng thủ tục để xem điều luật làm căn cứ.</p>
-      <button type="button" className="btn btn-ghost graph-all" onClick={() => setOpen(allOpen ? new Set() : new Set(services.map((s) => s.id)))}>
-        {allOpen ? 'Thu gọn tất cả' : 'Mở tất cả'}
+    <li className="graph-box" data-kind={n.kind} data-hit={n.hit || undefined} data-lit={(focus && lit.has(n.key)) || undefined} data-focus={focus === n.key || undefined} style={style}>
+      <button type="button" className="graph-pick" aria-pressed={pinned === n.key} aria-label={n.aria} title={n.aria} onClick={() => onPin(n.key)} {...hover}>
+        <span className="graph-name">{n.name}</span>
+        {n.note && <span className="graph-note">{n.note}</span>}
+        {n.split > 0 && <span className="graph-split" aria-hidden="true">Tách {n.split}</span>}
       </button>
-      <ul className="graph-services">{services.map((s) => <Service key={s.id} s={s} open={open.has(s.id)} onToggle={toggle} />)}</ul>
-    </section>
+      {n.kind === 'doc'
+        ? (
+          <button type="button" className="graph-side" aria-expanded={n.open} aria-label={`${n.open ? 'Gấp' : 'Xem'} ${n.count} điều của ${n.name}`} onClick={() => onToggleDoc(n.key)}>
+            <span className="graph-count">{n.count}</span>
+            {n.open ? <CaretDown aria-hidden="true" weight="bold" /> : <CaretRight aria-hidden="true" weight="bold" />}
+          </button>
+        )
+        : n.href && <a className="graph-side" href={n.href} aria-label={`Mở trang ${n.name}`} title={`Mở trang ${n.name}`}><ArrowSquareOut aria-hidden="true" weight="bold" /></a>}
+    </li>
+  )
+}
+
+function Graph({ view }) {
+  const large = useLargeText()
+  const [open, setOpen] = useState(() => new Set())
+  const [docsOpen, setDocsOpen] = useState(() => new Set())
+  const [zoom, setZoom] = useState(1)
+  const [pinned, setPinned] = useState(null)
+  const [hover, setHover] = useState(null)
+  const g = useMemo(() => graphLayout(view, { open, docsOpen, metrics: large ? LARGE_METRICS : METRICS }), [view, open, docsOpen, large])
+  const focus = hover ?? pinned
+  const lit = useMemo(() => related(g.links, focus), [g, focus])
+  const on = (from, to) => Boolean(focus) && lit.has(from) && lit.has(to)
+  const docs = g.nodes.filter((n) => n.kind === 'doc')
+  const allDocs = docs.length > 0 && docs.every((d) => d.open)
+  const step = ZOOMS.indexOf(zoom)
+  const trunkOn = Boolean(focus) && g.trunk.areas.some((k) => lit.has(k)) && g.trunk.services.some((k) => lit.has(k))
+  const byColumn = KINDS.map((kind, c) => g.nodes.filter((n) => (c === 0 ? n.kind === 'old' || n.kind === 'group' : c === 3 ? n.kind === 'doc' || n.kind === 'article' : n.kind === kind)))
+
+  return (
+    <>
+      <div className="graph-tools" role="group" aria-label="Điều khiển đồ thị">
+        <button type="button" className="btn" disabled={step <= 0} onClick={() => setZoom(ZOOMS[step - 1])}><MagnifyingGlassMinus aria-hidden="true" weight="bold" />Thu nhỏ</button>
+        <span className="graph-zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="btn" disabled={step >= ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[step + 1])}><MagnifyingGlassPlus aria-hidden="true" weight="bold" />Phóng to</button>
+        {docs.length > 0 && (
+          <button type="button" className="btn btn-ghost" onClick={() => setDocsOpen(allDocs ? new Set() : new Set(docs.map((d) => d.key)))}>
+            {allDocs ? 'Gấp hết điều luật' : 'Mở hết điều luật'}
+          </button>
+        )}
+        {pinned && <button type="button" className="btn btn-ghost" onClick={() => setPinned(null)}><X aria-hidden="true" weight="bold" />Bỏ chọn</button>}
+      </div>
+      <p className="help-line graph-help">Chạm vào một ô để tô đường đi của nó; chạm lần nữa để bỏ. Kéo ngang để xem hết đồ thị.</p>
+      <div className="graph-scroll" role="region" aria-label="Đồ thị từ phường cũ đến văn bản pháp lý" tabIndex={0} onKeyDown={(e) => e.key === 'Escape' && setPinned(null)}>
+        <div className="graph-stage" style={{ width: g.width * zoom, height: g.height * zoom }}>
+          <div className="graph-canvas" data-focus={focus ? '' : undefined} style={{ width: g.width, height: g.height, transform: `scale(${zoom})` }}>
+            <svg className="graph-lines" width={g.width} height={g.height} aria-hidden="true" focusable="false">
+              {g.edges.map((e) => <path key={`${e.from}>${e.to}`} d={e.d} data-on={on(e.from, e.to) || undefined} />)}
+              {g.trunk.stubs.map((s) => <path key={`t-${s.key}`} d={s.d} data-on={(trunkOn && lit.has(s.key)) || undefined} />)}
+              {g.trunk.y2 > g.trunk.y1 && <path d={`M${g.trunk.x},${g.trunk.y1} V${g.trunk.y2}`} data-on={trunkOn || undefined} />}
+            </svg>
+            {g.heads.map((h, c) => <p key={h.label} className="graph-head" id={`graph-head-${c}`} style={{ left: h.x, width: h.w }}>{h.label}</p>)}
+            {g.heads.map((h, c) => (
+              <ul key={h.label} className="graph-col" aria-labelledby={`graph-head-${c}`}>
+                {byColumn[c].map((n) => {
+                  if (n.kind === 'group') {
+                    return (
+                      <li key={n.key} className="graph-box" data-kind="group" style={{ left: n.x, top: n.y, width: n.w, height: n.h }}>
+                        <button type="button" className="graph-pick" aria-expanded={n.open} onClick={() => setOpen((s) => flip(s, n.area))}>
+                          <span className="graph-name">{n.label}</span>
+                          <span className="graph-note">{n.note}</span>
+                        </button>
+                      </li>
+                    )
+                  }
+                  if (n.kind === 'article') {
+                    return <li key={n.key} className="graph-article" style={{ left: n.x, top: n.y, width: n.w, height: n.h }}><a href={n.href ?? undefined} title={n.name}>{n.name}</a></li>
+                  }
+                  return <Box key={n.key} n={n} focus={focus} lit={lit} pinned={pinned} onPin={(k) => setPinned((p) => (p === k ? null : k))} onHover={setHover} onToggleDoc={(k) => setDocsOpen((s) => flip(s, k))} />
+                })}
+              </ul>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -175,7 +162,7 @@ export default function GraphPage() {
   return (
     <section className="graph-page" aria-labelledby="h-graph">
       <h1 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h1>
-      <p className="lead">Nhập tên phường/xã cũ hoặc mới để xem nay thuộc đâu, các thủ tục áp dụng và điều luật làm căn cứ.</p>
+      <p className="lead">Nhập tên phường/xã cũ hoặc mới. Đồ thị đi từ phường/xã cũ, qua phường/xã mới, tới các thủ tục áp dụng và văn bản làm căn cứ.</p>
       <form className="ask-form graph-search" onSubmit={(e) => { e.preventDefault(); show() }}>
         <label htmlFor="ward-name">Tên phường/xã</label>
         <div className="ask-line">
@@ -191,20 +178,16 @@ export default function GraphPage() {
         </div>
       </form>
       {error && <ErrorBlock message={error} kept="Tên bạn nhập vẫn còn trong ô." onRetry={() => show()} />}
-      {busy && !view && (
-        <div className="graph-wait" aria-busy="true" aria-label="Đang tải đồ thị"><Skeleton lines={1} height={56} /><Skeleton lines={2} height={136} /></div>
-      )}
+      {busy && !view && <div aria-busy="true" aria-label="Đang tải đồ thị"><Skeleton lines={1} height={360} /></div>}
       {empty && <p className="graph-status" role="status">Không tìm thấy phường/xã nào tên “{shown}”. Thử viết khác đi, hoặc chọn một tên ở mục “Thử”.</p>}
       {view && !empty && (
         <div className="graph-result">
           <p className="graph-status" role="status">
             {view.total > view.shown
-              ? `Có ${view.total} tên khớp “${shown}”, trang lấy ${view.shown} tên đầu. Gõ tên đầy đủ hơn để thu hẹp.`
-              : `Kết quả cho “${shown}”.`}
+              ? `Có ${view.total} tên khớp “${shown}”, đồ thị lấy ${view.shown} tên đầu. Gõ tên đầy đủ hơn để thu hẹp.`
+              : `Đồ thị của “${shown}”.`}
           </p>
-          <Path counts={view.counts} />
-          <Wards key={shown} merges={view.merges} />
-          <Services services={view.services} />
+          <Graph key={shown} view={view} />
         </div>
       )}
       <p className="graph-download-line"><a className="graph-download" href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>

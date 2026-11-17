@@ -21,88 +21,68 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* Graph page (/do-thi, DESIGN.md section 5): the ward answer first as cards, the services folded under it. */
+  /* Graph page (/do-thi, DESIGN.md section 5): a drawn graph. The boxes and lines are placed from lib/graphLayout.js. */
   .graph-page { padding-top: 16px; }
   .graph-page > .lead { max-width: 65ch; }
   .graph-search { display: grid; gap: 4px; max-width: 40rem; margin-bottom: 24px; }
   .graph-search .help-line { margin: 4px 0 0; }
   .graph-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .graph-try > span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .graph-wait { display: grid; gap: 16px; }
   .graph-status { margin: 0 0 12px; color: var(--ink-2); }
   .graph-result { display: grid; gap: 8px; }
-  .graph-part { margin-top: 24px; scroll-margin-top: 8px; }
-  .graph-part > h2 { margin: 0 0 8px; font-size: 20px; }
-  .graph-part > .lead { max-width: 65ch; margin: 0 0 12px; }
-  .graph-mono { font-family: var(--font-mono); font-weight: 500; }
 
-  /* Path: four steps joined by arrows, each a link to its part. */
-  /* Below 640px the four steps are a two-by-two grid read in order, without the arrows, which would end a row. */
-  .graph-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .graph-flow > li { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .graph-flow > li > a { flex: 1; }
-  .graph-flow a { display: inline-flex; align-items: baseline; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); font-size: 14px; text-decoration: none; }
-  .graph-flow a:hover { border-color: var(--ink-3); color: var(--ink); }
-  .graph-flow-n { font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .graph-flow-arrow { display: none; flex: none; width: 16px; height: 16px; color: var(--ink-3); }
+  .graph-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .graph-tools .btn svg { width: 18px; height: 18px; }
+  .graph-zoom { min-width: 48px; text-align: center; font-size: 14px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .graph-help { margin: 0; }
+  .graph-scroll { overflow: auto; max-height: 80dvh; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .graph-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .graph-stage { position: relative; }
+  .graph-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  .graph-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .graph-lines path { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
+  .graph-lines path[data-on] { stroke: var(--ink-2); stroke-width: 3; }
+  .graph-head { position: absolute; top: 0; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+  .graph-col { list-style: none; margin: 0; padding: 0; }
 
-  /* Ward cards: the old wards, an arrow, the new ward. Stacked with the arrow pointing down below 640px. */
-  .graph-merges { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
-  .graph-merge { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .graph-merge-arrow { width: 20px; height: 20px; color: var(--ink-3); transform: rotate(90deg); justify-self: start; margin-left: 12px; }
-  .graph-col-label { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
-  .graph-olds > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-  .graph-olds > ul > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 8px; border-radius: var(--r-sm); }
-  .graph-olds > ul > li[data-hit] { background: var(--surface-2); }
-  .graph-olds > ul > li[data-hit] > a { font-weight: 700; }
-  .graph-olds a, .graph-link { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
-  .graph-district { font-size: 13px; color: var(--ink-3); }
-  .graph-olds .chips { padding-bottom: 8px; }
-  .graph-new { align-self: center; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); }
-  .graph-new[data-hit] { border-color: var(--info); }
-  .graph-new-name { display: inline-flex; align-items: center; min-height: 44px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
-  .graph-new .graph-district { margin: 0 0 8px; }
-
-  /* Services: folded groups, the articles grouped by document. */
-  .graph-all { margin: 0 0 8px; }
-  .graph-services { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .graph-service { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 0 16px; }
-  .graph-service > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; padding: 8px 0; cursor: pointer; list-style: none; }
-  .graph-service > summary::-webkit-details-marker { display: none; }
-  .graph-service[open] > summary .fold-caret { transform: rotate(90deg); }
-  .graph-service > summary:hover .graph-service-name { text-decoration: underline; }
-  .graph-service-name { flex: 1 1 14rem; min-width: 0; font-weight: 700; }
-  .graph-service-meta { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .graph-service-body { display: grid; gap: 12px; padding: 0 0 16px 24px; }
-  .graph-service-body > p { margin: 0; }
-  .graph-doc { padding-top: 12px; border-top: 1px solid var(--line); }
-  .graph-doc-head { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 4px; font-size: 14px; }
-  .graph-doc-title { color: var(--ink-2); }
-  .graph-doc ul { list-style: none; margin: 0; padding: 0; display: grid; }
+  /* A box: the part that picks it (and draws its path), then a 44px side control: open its page, or a document's articles. */
+  .graph-box { position: absolute; display: flex; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); transition: border-color var(--fast) var(--ease); }
+  .graph-box[data-kind='old'] { border-style: dashed; }
+  .graph-box[data-kind='area'] { border-width: 2px; border-color: var(--ink-3); }
+  .graph-box[data-kind='group'] { border-style: dashed; background: var(--surface-2); }
+  .graph-box[data-hit] { border-color: var(--info); background: var(--info-soft); }
+  .graph-box[data-lit] { border-color: var(--ink); border-style: solid; }
+  .graph-box[data-focus] { border-width: 2px; background: var(--surface-2); }
+  .graph-pick { flex: 1; min-width: 0; display: grid; align-content: center; gap: 2px; padding: 4px 8px 4px 12px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+  .graph-pick[aria-pressed='true'] .graph-name { text-decoration: underline; text-underline-offset: 3px; }
+  .graph-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .graph-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--ink-3); }
+  .graph-box[data-hit] .graph-note { color: var(--ink-2); }
+  .graph-split { justify-self: start; padding: 0 8px; border: 1px solid var(--warn); border-radius: var(--pill); background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
+  .graph-box[data-kind='old']:has(.graph-split) .graph-note { display: none; }
+  .graph-side { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 44px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--ink-2); cursor: pointer; font: inherit; }
+  .graph-side svg { width: 16px; height: 16px; }
+  .graph-side:hover, .graph-pick:hover { background: var(--surface-2); }
+  .graph-count { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .graph-article { position: absolute; display: flex; align-items: center; padding: 0 8px; border-left: 2px solid var(--line-2); }
+  .graph-article a { display: flex; align-items: center; min-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  :is(.graph-pick, .graph-side, .graph-article a):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
   .graph-download-line { margin-top: 32px; }
   .graph-download { display: inline-flex; align-items: center; min-height: 44px; }
-  :is(.graph-flow a, .graph-service > summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-  @media (min-width: 640px) {
-    .graph-flow { display: flex; flex-wrap: wrap; align-items: center; }
-    .graph-flow > li > a { flex: none; }
-    .graph-flow-arrow { display: block; }
-    .graph-merge { grid-template-columns: minmax(0, 3fr) 24px minmax(0, 2fr); align-items: center; gap: 16px; padding: 16px 20px; }
-    .graph-merge-arrow { transform: none; margin: 0; justify-self: center; }
-    .graph-service { padding: 0 20px; }
+  @media (prefers-reduced-motion: reduce) {
+    .graph-box { transition: none; }
   }
 
-  /* Chữ lớn follows the page in size only (DESIGN.md section 7). */
-  .large-text :is(.graph-flow a, .graph-olds a, .graph-link, .graph-new-name, .graph-service > summary, .graph-download) { min-height: 64px; font-size: 20px; }
-  .large-text :is(.graph-district, .graph-service-meta, .graph-col-label, .graph-doc-head) { font-size: 17px; }
-  .large-text .graph-flow-n { font-size: 24px; }
+  /* Chữ lớn follows the page in size only (DESIGN.md section 7); its taller boxes come from LARGE_METRICS. */
   .large-text .graph-try { display: grid; gap: 8px; }
   .large-text .graph-try > span { font-size: 17px; }
-  /* In Chữ lớn the path is one step per row at every width, so no arrow ends a row. */
-  .large-text .graph-flow { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .large-text .graph-flow > li > a { flex: 1; }
-  .large-text .graph-flow-arrow { display: none; }
+  .large-text .graph-tools .btn { min-height: 64px; }
+  .large-text .graph-zoom, .large-text .graph-head, .large-text .graph-note, .large-text .graph-split, .large-text .graph-article a { font-size: 17px; }
+  .large-text .graph-name { font-size: 20px; }
+  .large-text .graph-side { width: 64px; }
+  .large-text .graph-download { min-height: 64px; font-size: 20px; }
 
   .entity-page { display: grid; gap: 16px; padding-top: 16px; justify-items: start; }
   .entity-page > * { max-width: 100%; }
