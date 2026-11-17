@@ -18,15 +18,15 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowUp, Camera, ChatCircleDots, FilePdf, Lock, Paperclip, X } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
-import { OfficerEmail, OfficerSent, questionBody } from '../answer/OfficerAsk.js'
-import { publicApi } from '../../lib/api.js'
+import { OfficerSent } from '../answer/OfficerAsk.js'
+import OfficerDialog from '../answer/OfficerDialog.js'
+import { useOfficerScope } from '../answer/officerScope.js'
 import { MAX_QUESTION } from '../../lib/askParam.js'
 import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
-import { rememberCode } from '../../lib/recentCodes.js'
 import { useMailOn } from '../../lib/useMailOn.js'
 
 /**
@@ -38,10 +38,9 @@ import { useMailOn } from '../../lib/useMailOn.js'
  * onChange gets the text; onHeard tells the page the text came from the microphone; onMicTap runs on a tap of the microphone
  * (the page stops any reading and unlocks sound inside the tap). inputRef lets the page focus the box. help is a line of guidance
  * under the box, read with it by a screen reader.
- * officer adds "Hỏi cán bộ", which sends the text in the box to the Sở as the person typed it; a text too short for an officer,
- * a greeting or a question already sent shows no button. The tracking code stays until the next question is sent, whatever
- * happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it. When the
- * server sends e-mail, an optional address box stands with the button and goes with the question; Enter in it sends nothing.
+ * officer adds "Hỏi cán bộ", which opens the ask-officer dialog with the text in the box as the last question; a text too short
+ * for an officer, a greeting or a question already sent shows no button. The tracking code stays until the next question is sent,
+ * whatever happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
  * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
 export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false, primary = false, attach }) {
@@ -53,22 +52,9 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
   const ready = (typed !== '' || files.length > 0) && !busy
   const [toOfficer, setToOfficer] = useState(OFFICER_IDLE)
   const row = officerRow(typed, toOfficer)
-  const mailId = useId()
-  const mailOn = useMailOn(officer)
-  const [email, setEmail] = useState('')
-  async function askOfficer(question) {
-    setToOfficer((s) => officerStep(s, { type: 'send', question }))
-    try {
-      const made = await publicApi('/questions', { method: 'POST', body: questionBody(question, {}, email) })
-      rememberCode(made.code, new Date().toISOString())
-      setEmail('')
-      setToOfficer((s) => officerStep(s, { type: 'sent', question, code: made.code }))
-    } catch (e) {
-      setToOfficer((s) => officerStep(s, { type: 'failed', message: e.message, status: e.status }))
-    }
-  }
-  // One polite region stays mounted, so a screen reader hears sending, sent (with the code) and the error.
-  const announce = row.sending ? 'Đang gửi câu hỏi cho Sở' : row.error ? `Chưa gửi được: ${row.error.message}` : row.sent ? `Đã gửi cho Sở. Mã theo dõi ${row.sent.code}` : ''
+  const [asking, setAsking] = useState(null) // the text the dialog was opened with, while it is open
+  const { messages } = useOfficerScope()
+  useMailOn(officer) // asked now, so the dialog's e-mail block is known before it opens (one shared request)
   return (
     <form className="composer" data-size={large ? 'lg' : 'md'} onSubmit={(e) => { e.preventDefault(); if (ready) onSubmit(value) }}>
       {files.length > 0 && (
@@ -117,19 +103,19 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>
         </span>
       </div>
-      {officer && <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>}
-      {officer && (row.button || row.sending || row.sent || row.error) && (
+      {officer && (row.button || row.sent) && (
         <div className="composer-officer">
           {row.sent && <OfficerSent code={row.sent.code} />}
-          {mailOn && (row.button || row.sending) && <OfficerEmail id={mailId} value={email} onChange={setEmail} disabled={row.sending} />}
-          {(row.button || row.sending) && (
-            <button type="button" className="btn btn-ghost" disabled={row.sending} aria-busy={row.sending} onClick={() => askOfficer(typed)}>
-              <ChatCircleDots aria-hidden="true" />{row.sending ? 'Đang gửi…' : 'Hỏi cán bộ'}
+          {row.button && (
+            <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={() => setAsking(typed)}>
+              <ChatCircleDots aria-hidden="true" />Hỏi cán bộ
             </button>
           )}
-          {row.error && <p className="error">{row.error.message}{row.error.retry ? ' Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.' : ''}</p>}
         </div>
       )}
+      {/* The question in the box is the newest thing on the page: its stretch of talk ends at the last message. */}
+      {officer && <OfficerDialog open={asking !== null} lastQuestion={asking ?? ''} context={{}} at={messages.at(-1)?.id} onClose={() => setAsking(null)}
+        onSent={(code) => setToOfficer((s) => officerStep(s, { type: 'sent', question: asking, code }))} />}
       {help && <p id={`${id}-help`} className="help-line">{help}</p>}
       {files.length > 0 && attach.note && <p className="paper-note"><Lock aria-hidden="true" />{attach.note}</p>}
       {micNote && <p className="mic-note" role="status">{micNote}</p>}

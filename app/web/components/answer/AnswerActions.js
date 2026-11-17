@@ -29,7 +29,7 @@ const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
 
 /**
  * The actions row of the answer card: "Lập phiếu chuẩn bị" when the answer has a procedure, the read-aloud buttons when the server
- * can read, and "Hỏi cán bộ" as a small link. The ID-number reminder is at the input, so it is not repeated here.
+ * can read, and "Hỏi cán bộ" as a small link. The ID-number reminder is in the dialog it opens.
  */
 export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts, latest = true }) {
   const has = (kind) => items.some((a) => a.kind === kind)
@@ -42,7 +42,7 @@ export default function AnswerActions({ items, read, speechTotal, question, serv
     <div className="answer-actions">
       {primary && (large ? <ActionBar>{primary}</ActionBar> : primary)}
       {read && <ReadBar total={speechTotal} reading={read.reading} onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />}
-      {has('ask-officer') && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} reminder={false} />}
+      {has('ask-officer') && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} />}
     </div>
   )
 }

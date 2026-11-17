@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], messages = [], signer, log = [], env, mailer } = {}) {
+async function build({ rows = [ROW], messages = [], signer, log = [], env, mailer, chat, bffToken = async () => 't' } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -42,7 +42,7 @@ async function build({ rows = [ROW], messages = [], signer, log = [], env, maile
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
     return null
   }
-  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer, env, ...(mailer ? { mailer } : {}) })
+  await app.register(questionRoutes, { gw, bffToken, signer, env, ...(mailer ? { mailer } : {}), ...(chat ? { chat } : {}), catalog: { publishedServices: async () => [] } })
   return { app, posts, log }
 }
 
@@ -169,4 +169,37 @@ test('without SMTP the address of a question is dropped unread and does not coun
     t.mock.timers.tick(61_000)
     assert.equal((await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: `lan${i}@example.com` } })).statusCode, 200)
   }
+})
+
+test('the draft route answers 200 with the fallback when the model fails', async () => {
+  const { app } = await build({ chat: async () => { throw new Error('model down') } })
+  const res = await app.inject({ method: 'POST', url: '/public/questions/draft', payload: { question: 'Còn cần giấy gì nữa?', turns: ['Con tôi sinh năm 2025'], papers: ['giay-to-khac'] } })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { question: 'Còn cần giấy gì nữa?', summarized: false, paperNames: ['Giấy tờ khác'] })
+})
+
+test('the draft route asks for a token only for a form, and a token failure still gives the fallback', async () => {
+  let asked = 0
+  const { app } = await build({ chat: async () => { throw new Error('model down') }, bffToken: async () => { asked++; throw new Error('Keycloak down') } })
+  const send = (papers) => app.inject({ method: 'POST', url: '/public/questions/draft', payload: { question: 'Còn cần giấy gì nữa?', turns: ['Con tôi sinh năm 2025'], papers } })
+  const plain = await send(['giay-to-khac'])
+  assert.equal(plain.statusCode, 200)
+  assert.equal(asked, 0)
+  const form = await send(['to-khai-1.001193'])
+  assert.equal(form.statusCode, 200)
+  assert.equal(asked, 1)
+  assert.deepEqual(form.json(), { question: 'Còn cần giấy gì nữa?', summarized: false, paperNames: [] })
+})
+
+test('the draft route refuses a bad body with 400', async () => {
+  const { app } = await build({ chat: async () => { throw new Error('never called') } })
+  const res = await app.inject({ method: 'POST', url: '/public/questions/draft', payload: { question: '' } })
+  assert.equal(res.statusCode, 400)
+})
+
+test('the draft route is limited to 10 a minute', async () => {
+  const { app } = await build({ chat: async () => { throw new Error('model down') } })
+  const send = () => app.inject({ method: 'POST', url: '/public/questions/draft', payload: { question: 'Còn cần giấy gì nữa?' } })
+  for (let i = 0; i < 10; i++) assert.equal((await send()).statusCode, 200)
+  assert.equal((await send()).statusCode, 429)
 })

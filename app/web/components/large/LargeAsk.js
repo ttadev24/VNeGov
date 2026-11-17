@@ -24,6 +24,7 @@ import { Camera, ListChecks, Lock, PhoneCall } from '@phosphor-icons/react'
 import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { ASK_BACK_REASON, choiceView } from '../../lib/blocks.js'
+import { useOfficerScope } from '../answer/officerScope.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
@@ -54,7 +55,7 @@ function CallScreen({ a, onBack }) {
         <p id="call-input-help" className="help-line">{NO_ID_NUMBERS}</p>
       </div>
       {note && <p className="mic-note" role="status">{note}</p>}
-      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} reminder={false} /></div>}
+      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} /></div>}
     </Step>
   )
 }
@@ -77,7 +78,14 @@ export default function LargeAsk({ a }) {
   const m = a.messages.at(-1)
   const r = m?.result
   // Every screen but the first is one level deep. Back while the question is on its way does nothing: the reply must not be hidden.
-  const history = useStepHistory(() => { if (calling) setCalling(false); else if (screen !== 'searching') setComposing(true) }, calling || screen !== 'ask' ? 1 : 0)
+  // The open "Hỏi cán bộ" dialog is one level deeper still: Back closes it, and the screen under it stays. While it cannot close
+  // (a send is under way) the entry Back took is put back, so the next Back is still the dialog's.
+  const { dialog } = useOfficerScope()
+  const dialogOpen = Boolean(dialog?.closeFn)
+  const history = useStepHistory(() => {
+    if (dialog?.closeFn) { if (!dialog.closeFn()) history.keep() } else if (calling) setCalling(false)
+    else if (screen !== 'searching') setComposing(true)
+  }, (calling || screen !== 'ask' ? 1 : 0) + (dialogOpen ? 1 : 0))
   const askAgain = () => history.back()
   const submit = () => { setComposing(false); a.ask(a.input) }
 
@@ -129,7 +137,7 @@ export default function LargeAsk({ a }) {
         <span id={questionId} hidden>{choices.text}</span>
         <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)}
           onType={choices.freeText ? (text) => a.typed(m, text) : undefined} describedBy={questionId} />
-        {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
+        {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
       </Step>
     )
   }

@@ -156,7 +156,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .so-pane-head .so-code { margin: 0; }
   .so-pane, .so-main { display: grid; gap: 12px; align-content: start; padding: 16px; }
-  .so-pane h3, .so-effects-box h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .so-pane h3, .so-effects-box h3, .so-asked h3 { margin: 0; font-size: 15px; font-weight: 700; }
   .so-suggest { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .so-suggest-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
   .so-field { display: grid; gap: 4px; }
@@ -165,6 +165,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-field textarea { min-height: 160px; font-size: 15px; line-height: 1.55; }
   .so-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .so-actions-end { justify-content: flex-end; }
+  .so-asked { display: grid; gap: 8px; }
   .so-thread { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .so-msg { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
   .so-msg[data-from='so'] { background: var(--info-soft); }

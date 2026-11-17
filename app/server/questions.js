@@ -28,6 +28,7 @@ import { lawInForce, todayVN } from './lawTime.js'
 import { cleanFacts } from './checklists.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
+import { cleanHistory } from './officerHistory.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -55,7 +56,7 @@ export const withoutBody = (err) => {
 const isRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
 /**
- * Only the four known keys survive: whatever else the page sent, and any value read from a paper, is dropped. Facts are kept
+ * Only the known keys survive: whatever else the page sent, and any value read from a paper, is dropped. Facts are kept
  * only as answers to the procedure's rule set (`ruleSet`, the body of its service_rules row), as a checklist keeps them:
  * with no rule set, no fact is kept.
  */
@@ -69,6 +70,8 @@ export function cleanContext(context, ruleSet) {
     if (Object.keys(facts).length) out.facts = facts
   }
   if (typeof c.reason === 'string' && c.reason.trim()) out.reason = c.reason.trim().slice(0, 300)
+  const history = cleanHistory(c.history)
+  if (history) out.history = history
   return out
 }
 

@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIED_BEFORE, ask, basisLinks } from './lib/citizen.mjs'
+import { LLM_MS, MARRIED_BEFORE, ask, basisLinks, sendToOfficer } from './lib/citizen.mjs'
 import { SERVICE, authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
@@ -80,7 +80,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     await citizen.goto('/hoi-dap')
     const reply = await ask(citizen, QUESTION)
     // A stack that already approved this question answers it from the store; the citizen can still ask an officer from there.
-    await reply.getByRole('button', { name: 'Hỏi cán bộ' }).click()
+    await sendToOfficer(reply)
     await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
     code = (await reply.locator('code').textContent()).trim()
   })

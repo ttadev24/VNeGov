@@ -48,10 +48,11 @@ if ((llmProvider() === 'anthropic' || paperChoice() === 'anthropic') && !process
 
 /**
  * Every Ollama call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2) and
- * options.seed are sent; other options are not. For the flows whose data must stay on this machine: paper reading, law
+ * options.seed are sent; other options are not. options.signal cancels the call: it takes a waiting job out of the queue and
+ * cuts a running fetch, so a caller that gave up leaves nothing behind in the shared GPU queue. For the flows whose data must stay on this machine: paper reading, law
  * mapping and rule suggestions.
  */
-export const localChat = (messages, tools, options) => enqueue(() => post(messages, tools, options))
+export const localChat = (messages, tools, options) => enqueue(() => post(messages, tools, options), { signal: options?.signal })
 
 // The provider variables are read per call, as LLM_REASONING_EFFORT is.
 const useAnthropic = () => llmProvider() === 'anthropic' && Boolean(process.env.ANTHROPIC_API_KEY)
@@ -104,7 +105,7 @@ const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeo
  * The assistant's model: Claude by default (unless LLM_PROVIDER=ollama) when a key is set and today's
  * ANTHROPIC_DAILY_CALLS are not used up, else Ollama through localChat. Claude gets the user turns redacted and the system message (public legal text) as
  * it is; it does not wait in the GPU queue, and any error answers the same turn with Ollama. The message carries the
- * model that answered.
+ * model that answered. options.signal reaches only the Ollama call; Claude keeps its own 20 s bound.
  */
 export async function chat(messages, tools, options) {
   if (!useAnthropic() || !takeCall()) return localChat(messages, tools, options)
@@ -134,13 +135,13 @@ export async function visionChat(messages, tools, { toolName }) {
   }
 }
 
-async function post(messages, tools, { temperature = 0.2, seed } = {}) {
+async function post(messages, tools, { temperature = 0.2, seed, signal } = {}) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // Optional, e.g. LLM_REASONING_EFFORT=none turns thinking off for reasoning models such as qwen3:8b; read per call.
     body: JSON.stringify({ model: MODEL, messages, tools, temperature, seed, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
-    signal: AbortSignal.timeout(60_000),
+    signal: signal ? AbortSignal.any([AbortSignal.timeout(60_000), signal]) : AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
   // A parse error would quote the start of the body, which can be model output or the OCR text it was given.

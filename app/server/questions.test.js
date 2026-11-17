@@ -288,6 +288,11 @@ test('submit keeps only facts the procedure\'s rule set declares, with one of th
   assert.deepEqual(await sent({ serviceCode: '1.001', facts }, { ruleSets: { '1.001': RULES }, rulesDown: true }), { serviceCode: '1.001' }, 'rules that cannot be read keep no facts, the question still goes')
 })
 
+test('cleanContext keeps a clean history', () => {
+  const history = { turns: ['Con tôi sinh 2025'], papers: ['can-cuoc'] }
+  assert.deepEqual(cleanContext({ history }), { history })
+})
+
 test('context facts are kept only against a rule set', () => {
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }), { serviceCode: '1.001' })
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }, RULES), { serviceCode: '1.001', facts: { vo: 'co' } })
