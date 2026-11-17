@@ -27,11 +27,15 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, paperCount, requestOf, sessionCountText } from '../../../lib/askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, paperCount, requestOf, sessionCountText, sessionStart, splitCodes } from '../../../lib/askSession.js'
+import { recentCodes } from '../../../lib/recentCodes.js'
+import { chooseDay } from '../../../lib/viewDay.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import SessionBar from '../../../components/ask/SessionBar.js'
+import EndSessionDialog from '../../../components/ask/EndSessionDialog.js'
+import SessionReceipt from '../../../components/ask/SessionReceipt.js'
 import AskOptions from '../../../components/ask/AskOptions.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
@@ -115,12 +119,16 @@ export default function AskPage() {
   const pageService = useRef(null) // the procedure named by ?thu-tuc=
   const services = useRef(null)
   const edits = useRef(new Map()) // key -> values of each paper card as corrected so far, read when a turn's reply is asked for
+  const [ending, setEnding] = useState(false) // the "Kết thúc phiên hỏi?" dialog is open
+  const [receipt, setReceipt] = useState(null) // { at, questions, papers, sheets, sent } after "Kết thúc và xoá"; in memory only, so a reload drops it
+  const focusAsk = useRef(false) // the box takes the focus once the receipt is gone and the box is drawn again
   const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
 
   const getPlayer = () => (player.current ??= createPlayer())
 
   useEffect(() => {
     mounted.current = true
+    sessionStart(tabStorage()) // the tab's session mark exists from the first visit, so codes sent later can be told from earlier ones
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
     publicApi('/assistant').then(
       (a) => setPaperInfo({ note: a.paperCloud === false ? LOCAL_NOTE : CLOUD_NOTE, max: Number.isInteger(a.paperMaxFiles) && a.paperMaxFiles > 0 ? a.paperMaxFiles : DEFAULT_MAX_FILES }),
@@ -202,9 +210,8 @@ export default function AskPage() {
 
   const stopAsking = () => asker.current?.abort()
 
-  // "Cuộc hỏi mới": a clean chat for a different matter. The papers read (vnegov.giay), the sheet codes and the codes sent to the Sở
-  // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
-  function newConversation() {
+  // The chat and what hangs on it, emptied: shared by "Cuộc hỏi mới" and "Kết thúc phiên", which differ only in the keys they clear.
+  function resetChat(keys) {
     if (asker.current) {
       epoch.current += 1
       stopAsking()
@@ -215,7 +222,7 @@ export default function AskPage() {
     }
     getPlayer().stop()
     setReading(null)
-    clearKeys(NEW_CONVERSATION_KEYS, tabStorage())
+    clearKeys(keys, tabStorage())
     setMessages([])
     setMarks([])
     setInput('')
@@ -227,11 +234,47 @@ export default function AskPage() {
     // The photos of the cleared chat are gone with it, so every object URL of the page can be freed, not only the attached ones.
     urls.current.forEach((u) => URL.revokeObjectURL(u))
     urls.current.clear()
+  }
+
+  // "Cuộc hỏi mới": a clean chat for a different matter. The papers read (vnegov.giay), the sheet codes and the codes sent to the Sở
+  // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
+  function newConversation() {
+    resetChat(NEW_CONVERSATION_KEYS)
     inputRef.current?.focus()
   }
 
-  // Task 7 opens the "Kết thúc phiên hỏi?" dialog from here.
-  const endSessionRequested = () => {}
+  // What "Kết thúc phiên" will clear and what survives it, read from the page and the tab as they are now (before any clearing).
+  const sessionSnapshot = () => ({
+    questions: askedTurns(messages).length,
+    papers: paperCount(messages, confirmed(tabStorage())),
+    sheets: rememberedSheets(tabStorage()),
+    sent: splitCodes(recentCodes(), sessionStart(tabStorage())).session,
+  })
+
+  // "Kết thúc phiên": the next person on this device must find nothing of the last one. The codes are read first (they are cleared
+  // below), and only they go on the receipt, which lives in page memory.
+  function endSession() {
+    const kept = sessionSnapshot()
+    resetChat(END_SESSION_KEYS)
+    edits.current.clear()
+    chooseDay(null)
+    setReceipt({ at: new Date(), ...kept })
+  }
+
+  // "Cuộc hỏi mới" on the receipt: the page is a fresh one, with a new session mark.
+  function leaveReceipt() {
+    setReceipt(null)
+    sessionStart(tabStorage())
+    focusAsk.current = true
+  }
+
+  useEffect(() => {
+    if (receipt || !focusAsk.current) return
+    focusAsk.current = false
+    inputRef.current?.focus()
+  }, [receipt])
+
+  const endSessionRequested = () => setEnding(true)
 
   // "Hỏi lại" on a stopped turn: the turn goes, and the same question is sent again.
   function askAgain(m) {
@@ -660,7 +703,9 @@ export default function AskPage() {
     </>
   )
 
-  const canEnd = messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0
+  const canEnd = !receipt && (messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0)
+
+  const closing = ending ? sessionSnapshot() : null
 
   if (large) {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
@@ -677,46 +722,50 @@ export default function AskPage() {
 
   return (
     <section className="ask-page" aria-labelledby="h-ask">
-      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0} canEnd={canEnd}
-        onNew={newConversation} onEnd={endSessionRequested}
+      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
+        onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
         options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
 
       {pickers}
-      <OfficerPage.Provider value={officerPage}>
-        <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-          {messages.map((m) => (m.role === 'user'
-            ? m.files ? photoBubble(m) : (
-              <Fragment key={m.id}>
-                <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-                {m.id === lastUserId && canEdit(m) && !busy && (
-                  <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
-                )}
-              </Fragment>
-            )
-            : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-          {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-          {busy && !photosRunning(messages.at(-1)) && (
-            <div className="msg ai" role="status">
-              <div className="skeleton" style={{ '--sk-w': '70%' }} />
-              <div className="skeleton" style={{ '--sk-w': '45%' }} />
-              <span className="visually-hidden">Đang tìm căn cứ</span>
-            </div>
-          )}
-          {!messages.length && !busy && (
-            <div className="ask-empty">
-              <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
-              <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-              <ul className="ask-examples">
-                {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-              </ul>
-            </div>
-          )}
-        </div>
+      {closing && <EndSessionDialog open questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
+        onCancel={() => setEnding(false)} onConfirm={endSession} />}
+      {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
+        <OfficerPage.Provider value={officerPage}>
+          <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+            {messages.map((m) => (m.role === 'user'
+              ? m.files ? photoBubble(m) : (
+                <Fragment key={m.id}>
+                  <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                  {m.id === lastUserId && canEdit(m) && !busy && (
+                    <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
+                  )}
+                </Fragment>
+              )
+              : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+            {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+            {busy && !photosRunning(messages.at(-1)) && (
+              <div className="msg ai" role="status">
+                <div className="skeleton" style={{ '--sk-w': '70%' }} />
+                <div className="skeleton" style={{ '--sk-w': '45%' }} />
+                <span className="visually-hidden">Đang tìm căn cứ</span>
+              </div>
+            )}
+            {!messages.length && !busy && (
+              <div className="ask-empty">
+                <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+                <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+                <ul className="ask-examples">
+                  {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+                </ul>
+              </div>
+            )}
+          </div>
 
-        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-          onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-          officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
-      </OfficerPage.Provider>
+          <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
+            onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+            officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+        </OfficerPage.Provider>
+      )}
     </section>
   )
 }

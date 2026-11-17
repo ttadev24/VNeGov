@@ -82,12 +82,17 @@ export function copyText({ text, blocks }) {
 
 const RECEIPT_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' })
 
+/** "13:05, 17/11/2026": the time and day in Việt Nam, as the receipt shows and the receipt file writes them. */
+export function receiptWhen(at) {
+  const p = Object.fromEntries(RECEIPT_TIME.formatToParts(at).map(({ type, value }) => [type, value]))
+  return `${p.hour}:${p.minute}, ${p.day}/${p.month}/${p.year}`
+}
+
 /** The text of the receipt file: the end time and the codes only, never a question, a photo or a value read from a paper. */
 export function receiptText({ at, sheets, sent }) {
-  const p = Object.fromEntries(RECEIPT_TIME.formatToParts(at).map(({ type, value }) => [type, value]))
   return [
     'Biên nhận phiên hỏi VNeGov',
-    `Kết thúc lúc ${p.hour}:${p.minute}, ${p.day}/${p.month}/${p.year}`,
+    `Kết thúc lúc ${receiptWhen(at)}`,
     ...sheets.map(({ code }) => `Phiếu chuẩn bị: ${code}`),
     ...sent.map(({ code }) => `Câu hỏi gửi Sở: ${code}`),
   ].join('\n')
