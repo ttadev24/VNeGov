@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -309,4 +309,12 @@ test('a generic paper never fills the declaration form: its ids are the server\'
   assert.deepEqual(fieldIds(s), [])
   assert.deepEqual(formValues(s), {})
   assert.deepEqual(valuesFor(['f1'], s), {})
+})
+
+test('rememberedSheets lists the sheets of this tab', () => {
+  const s = memory()
+  assert.deepEqual(rememberedSheets(s), [])
+  rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
+  rememberSheet({ serviceCode: '1.001193', code: 'PCB-CCCC-DD' }, s)
+  assert.deepEqual(rememberedSheets(s), [{ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, { serviceCode: '1.001193', code: 'PCB-CCCC-DD' }])
 })

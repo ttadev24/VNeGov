@@ -219,6 +219,9 @@ export function rememberSheet({ serviceCode, code }, storage = globalThis.sessio
 /** The code of the sheet this tab made for the procedure, whatever papers it holds now (the page updates it); null when none. */
 export const rememberedSheet = (serviceCode, storage = globalThis.sessionStorage) => loadSheets(storage)[serviceCode] ?? null
 
+/** Every sheet this tab made, oldest procedure first, as { serviceCode, code }. */
+export const rememberedSheets = (storage = globalThis.sessionStorage) => Object.entries(loadSheets(storage)).map(([serviceCode, code]) => ({ serviceCode, code }))
+
 /** The procedure this tab made the sheet `code` for; null for a code it does not remember (a mailed link opened here). */
 export const rememberedProcedure = (code, storage = globalThis.sessionStorage) => Object.entries(loadSheets(storage)).find(([, c]) => c === code)?.[0] ?? null
 
