@@ -151,6 +151,14 @@ test('choosing a procedure keeps only the facts its rules declare', async () => 
   assert.deepEqual(state.rows[0].context, { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'ly-hon' } })
 })
 
+test('setService keeps context.history', async () => {
+  const history = { turns: ['x y z'], papers: [] }
+  const row = question({ context: { serviceCode: 'a', history } })
+  const { gw, state } = platform({ rows: [row] })
+  await setService({ gw, token: 's', row: structuredClone(row), serviceCode: '1.004873' })
+  assert.deepEqual(state.rows[0].context.history, history)
+})
+
 test('a procedure that is not published, a bad code or a closed question changes nothing', async () => {
   const cases = [
     [question(), '1.999999', 400],

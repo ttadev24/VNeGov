@@ -87,7 +87,7 @@ export default async function questionRoutes(app, {
   // track page does: the day's mails cannot be spent from one place. A question without an address, or without SMTP, does not count.
   const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
 
-  app.post('/public/questions', { bodyLimit: 8192, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/public/questions', { bodyLimit: 16384, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
     const { question, context, email } = req.body ?? {}
     if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
