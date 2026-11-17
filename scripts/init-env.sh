@@ -48,13 +48,13 @@ add LLM_MODEL qwen3:4b-instruct
 add EMBED_MODEL bge-m3
 add OLLAMA_NUM_PARALLEL 1
 add LLM_CONCURRENCY 1
-# Optional Claude for the assistant (ADR 0030): off until LLM_PROVIDER=anthropic and a key are set.
-add LLM_PROVIDER ollama
+# Claude by default (ADR 0034): needs ANTHROPIC_API_KEY, else Ollama / local. Set ollama / local to keep everything on this machine.
+add LLM_PROVIDER anthropic
 grep -q '^ANTHROPIC_API_KEY=' .env || echo 'ANTHROPIC_API_KEY=' >> .env
 add ANTHROPIC_MODEL claude-haiku-5-5
 add ANTHROPIC_DAILY_CALLS 2000
-# Who reads paper photos (ADR 0031): local (Tesseract + Ollama) until PAPER_PROVIDER=anthropic and a key are set.
-add PAPER_PROVIDER local
+# Who reads paper photos (ADR 0031, 0034): Claude by default, needs ANTHROPIC_API_KEY, else local (Tesseract + Ollama). Set local to keep the photos on this machine.
+add PAPER_PROVIDER anthropic
 add PAPER_MAX_FILES 4
 # Optional e-mail of a checklist (ADR 0032): off until SMTP_HOST is set. Empty values are written once and left to the operator.
 for name in SMTP_HOST SMTP_USER SMTP_PASS MAIL_FROM; do grep -q "^$name=" .env || echo "$name=" >> .env; done

@@ -59,8 +59,8 @@ const publicField = ({ lineId, ...field }) => field
 const hasText = (pages) => pages.some((p) => p.lines.length)
 
 /**
- * With PAPER_PROVIDER=anthropic the photo goes to a vision model whose answer is checked against the OCR lines (ADR 0031);
- * when that gives nothing, or the provider is local, the text is read with the local model, from the pages already read.
+ * By default (anthropic, which needs a key) the photo goes to a vision model whose answer is checked against the OCR lines (ADR 0031, 0034);
+ * when that gives nothing, or the provider is local (PAPER_PROVIDER=local, or no key), the text is read with the local model, from the pages already read.
  */
 export default async function paperRoutes(app, { gw, bffToken, chat = agentChat, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, areaIndex, fetch, now = () => new Date() }) {
   // The forms depend on the published procedures, so they are read per request and only when a reader or the reply needs them.

@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0030: Claude Haiku là nhà cung cấp mô hình tuỳ chọn của trợ lý
 
-Trạng thái: chấp nhận. Bổ sung [ADR 0006](0006-ollama-qwen3.md) và [ADR 0011](0011-arm64-va-mo-hinh.md).
+Trạng thái: chấp nhận. Bổ sung [ADR 0006](0006-ollama-qwen3.md) và [ADR 0011](0011-arm64-va-mo-hinh.md). Phần «tuỳ chọn, mặc định tắt» được thay bởi [ADR 0034](0034-claude-mac-dinh.md).
 
 ## Bối cảnh
 

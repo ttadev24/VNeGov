@@ -153,9 +153,10 @@ curl -s -o "$pdf" -X POST -H 'Content-Type: application/json' -d "{\"values\":$v
 check "scenario 1: the prefilled declaration is a PDF" %PDF "$(head -c 4 "$pdf")"
 rm -f "$pdf"
 
-# Photos of papers in the chat (design 2026-11-16-chat-anh-giay-to, section 6.7), on the local path: Tesseract reads the lines, the local
-# model picks them, the server checks the readings and writes the reply. Handwriting, telling a paper from a picture by sight and
-# the intent of the message are checked only on PAPER_PROVIDER=anthropic, by hand (scripts/eval-ocr.mjs --vision).
+# Photos of papers in the chat (design 2026-11-16-chat-anh-giay-to, section 6.7). These checks run on whichever path PAPER_PROVIDER
+# selects: Claude when a key is set (the default), else the local path, where Tesseract reads the lines, the local model picks them
+# and the server checks the readings and writes the reply. Run with PAPER_PROVIDER=local to test the local path. Handwriting, telling
+# a paper from a picture by sight and the intent of the message are checked only on Claude, by hand (scripts/eval-ocr.mjs --vision).
 read_paper() { curl -s -X POST -H 'Content-Type: image/png' --data-binary @"app/data/sample-papers/$1" "$PUB/public/papers/read?anh=$2"; } # file number
 as_reading() { jq -c --arg s "anh-$2" '{source: $s, docType: .docType, fields: [.fields[]? | {id, value, checked: (.checked != false)}]}' <<<"$1"; } # reading number
 paper_reply() { curl -s -X POST -H 'Content-Type: application/json' -d "$(jq -nc --argjson r "$1" '{message: "", readings: $r}')" "$PUB/public/papers/reply"; } # readings
