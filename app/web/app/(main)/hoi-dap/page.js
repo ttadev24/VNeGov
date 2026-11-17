@@ -838,9 +838,10 @@ export default function AskPage() {
           <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
             ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked },
             session: { onNew: newConversation, onEnd: endSessionRequested, onLeave: leaveReceipt, receipt } }} />
+          {/* Inside the provider: the dialog tells the page how Back closes it. */}
+          {closing && <EndSessionDialog open size="lg" questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
+            onCancel={() => setEnding(false)} onConfirm={endSession} />}
         </OfficerPage.Provider>
-        {closing && <EndSessionDialog open size="lg" questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
-          onCancel={() => setEnding(false)} onConfirm={endSession} />}
       </>
     )
   }

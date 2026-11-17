@@ -16,10 +16,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Trash, X } from '@phosphor-icons/react'
+import { useOfficerScope } from '../answer/officerScope.js'
 
 /** What a session clears, as the lines of the end-session dialog and of the receipt; a count of 0 gives no line. */
 export function clearedLines(questions, papers) {
@@ -33,6 +35,19 @@ function Box({ questions, papers, hasCodes, onCancel, onConfirm, size }) {
   const opener = useRef(null)
   const confirmed = useRef(false)
   const lines = clearedLines(questions, papers)
+
+  // The page's Back button (Chữ lớn) closes this dialog through the page, the way it closes "Hỏi cán bộ": it learns how while the
+  // dialog is open. Where the page gives no scope (the normal mode) there is nothing to register.
+  const setCloseFn = useOfficerScope().dialog?.setCloseFn
+  useEffect(() => {
+    if (!setCloseFn) return undefined
+    setCloseFn(() => {
+      if (!box.current?.open) return false
+      box.current.close()
+      return true
+    })
+    return () => setCloseFn(null)
+  }, [setCloseFn])
 
   useEffect(() => {
     opener.current ??= document.activeElement
