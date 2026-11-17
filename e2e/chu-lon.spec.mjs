@@ -99,3 +99,24 @@ test('the screen that asks back, and the summary of the sheet, can be read aloud
   await expect(summary.getByRole('button', { name: READ_CONTROLS }).first()).toBeVisible()
   await tallEnough(summary.getByRole('button', { name: READ_CONTROLS }))
 })
+
+// The two ways out of an answer in Chữ lớn: start over, or end the session and clear the device (design 2026-11-17-hoi-dap-hai-cot).
+test('Chữ lớn can start over and end the session', async ({ page }) => {
+  await page.route('**/public/ask', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ json: { kind: 'answer', text: 'Bạn mang tờ khai và giấy tờ tùy thân tới UBND phường nơi cư trú (kiểm thử).', serviceCode: SERVICE, citations: [], blocks: [], asOf: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()) } })
+    : route.fallback()), { times: 1 })
+  await page.goto('/?chu-lon=1')
+  await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill(`Một câu hỏi có trả lời (kiểm thử ${Date.now()})`)
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+
+  const answer = page.getByRole('region', { name: 'Câu trả lời' })
+  await expect(answer).toBeVisible()
+  const startOver = answer.getByRole('button', { name: 'Cuộc hỏi mới' })
+  const end = answer.getByRole('button', { name: 'Xong, xoá khỏi máy' })
+  await tallEnough(startOver.or(end))
+  await end.click()
+  await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
+  await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
+  await expect(page.getByText('Biên nhận chỉ có mã, không có ảnh hay số giấy tờ.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cuộc hỏi mới' })).toBeVisible()
+})

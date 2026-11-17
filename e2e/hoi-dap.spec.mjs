@@ -485,3 +485,141 @@ test('in Chữ lớn the words sent with a photo are asked when the citizen leav
     await expect(page.getByRole('region', { name: 'Câu trả lời' })).toContainText('Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng', { timeout: LLM_MS })
   }).toPass({ intervals: [20_000], timeout: 150_000 + LLM_MS })
 })
+
+// Design 2026-11-17-hoi-dap-hai-cot: the session bar, the side panels and the tools under an answer. Every test fixes what
+// /public/ask, /public/papers/read and /public/papers/reply return, so none of them needs the model.
+const NO_BASIS = { kind: 'no-basis', text: 'Trợ lý chưa tìm thấy căn cứ cho câu này (kiểm thử).', suggestions: [] }
+const PAPER_READING = {
+  kind: 'paper',
+  docType: 'can-cuoc',
+  name: 'Căn cước (kiểm thử)',
+  provider: 'local',
+  pages: [{ width: 100, height: 100 }],
+  fields: [{ id: 'holderName', label: 'Họ và tên', value: 'NGUYEN VAN MAU', checked: true, page: 0, box: [0.1, 0.1, 0.5, 0.2] }],
+}
+const PAPER_REPLY = { text: 'Đây là một giấy tờ mẫu (kiểm thử).', blocks: [], suggestions: [] }
+const stubPapers = async (page) => {
+  await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_READING }) : route.fallback()))
+  await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_REPLY }) : route.fallback()))
+}
+const sessionKey = (page, key) => page.evaluate((k) => sessionStorage.getItem(k), key)
+const sideSession = (page) => page.locator('aside[aria-label="Trong phiên này"]')
+const wide = (page) => page.viewportSize().width >= 1280
+
+test('a new conversation empties the chat and keeps the papers', async ({ page }) => {
+  await stubPapers(page)
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  await ask(page, `Câu hỏi trước khi hỏi mới (kiểm thử ${Date.now()})`)
+  await sendPhotosWith(page, 'đây là gì', 'can-cuoc.png')
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: PAPER_READING.name })).toBeVisible()
+  await page.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' }).click()
+  await expect(page.getByText('Đã thêm vào phiếu')).toBeVisible()
+  if (wide(page)) await expect(sideSession(page).getByRole('heading', { name: 'Giấy tờ đã đọc' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Cuộc hỏi mới' }).click()
+  await expect(chat(page).locator('.msg, .msg-photos, .paper-card')).toHaveCount(0)
+  expect(JSON.parse((await sessionKey(page, 'chat')) ?? '[]'), 'the stored chat is empty').toHaveLength(0)
+  expect(await sessionKey(page, 'vnegov.giay'), 'the confirmed paper stays on the device').not.toBeNull()
+  if (wide(page)) {
+    await expect(sideSession(page).getByRole('heading', { name: 'Giấy tờ đã đọc' })).toBeVisible()
+    // The card that carried its name left with the chat, so the panel falls back to its general name.
+    await expect(sideSession(page).getByRole('listitem').filter({ hasText: 'Đã xác nhận' })).toHaveCount(1)
+  }
+})
+
+test('ending the session leaves only a receipt of codes', async ({ page }) => {
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  await ask(page, `Câu hỏi trước khi kết thúc (kiểm thử ${Date.now()})`)
+  await page.evaluate(() => sessionStorage.setItem('vnegov.asOf', '2027-03-01'))
+
+  await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' })
+  await dialog.getByRole('button', { name: 'Kết thúc và xoá' }).click()
+  await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
+  await expect(page.getByText('Biên nhận chỉ có mã, không có ảnh hay số giấy tờ.')).toBeVisible()
+  // The page writes the emptied chat back as "[]", so an empty chat is either no key or "[]".
+  for (const key of ['chat', 'officer-marks']) expect([null, '[]'], `${key} holds nothing`).toContain(await sessionKey(page, key))
+  for (const key of ['vnegov.giay', 'vnegov.asOf']) expect(await sessionKey(page, key), `${key} is gone`).toBeNull()
+
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Câu hỏi của bạn' })).toBeVisible()
+  await expect(chat(page).locator('.msg, .msg-photos, .paper-card')).toHaveCount(0)
+})
+
+test('stop leaves no error card', async ({ page }) => {
+  await page.route('**/public/ask', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await new Promise((resolve) => setTimeout(resolve, 5000))
+    // The page has given up by then, so the browser no longer takes the reply.
+    await route.fulfill({ json: { ...NO_BASIS, asOf: todayVN() } }).catch(() => {})
+  }, { times: 1 })
+  await page.goto('/hoi-dap')
+  await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(`Câu hỏi bị dừng (kiểm thử ${Date.now()})`)
+  await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await page.locator('.composer').getByRole('button', { name: 'Dừng', exact: true }).click()
+  await expect(chat(page).getByText('Đã dừng. Bạn có thể hỏi lại.')).toBeVisible()
+  await expect(page.locator(".notice-card[data-tone='error']")).toHaveCount(0)
+})
+
+test('copy and feedback stay on this device', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await askReturns(page, PROCEDURE_ANSWER)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, `Câu hỏi để chép (kiểm thử ${Date.now()})`)
+  const tools = reply.locator('.answer-tools')
+  const requests = []
+  // Next prefetches the pages of the links in view with _rsc requests; only the page's own calls count here.
+  page.on('request', (r) => { if (!new URL(r.url()).searchParams.has('_rsc')) requests.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+
+  await tools.getByRole('button', { name: 'Sao chép' }).click()
+  await expect(tools.getByRole('button', { name: 'Đã chép' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(PROCEDURE_ANSWER.text)
+  const helpful = tools.getByRole('button', { name: 'Hữu ích' })
+  await helpful.click()
+  await expect(helpful).toHaveAttribute('aria-pressed', 'true')
+  await tools.getByRole('button', { name: 'Chưa đúng' }).click()
+  await expect(tools.getByRole('button', { name: 'Chưa đúng' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(helpful).toHaveAttribute('aria-pressed', 'false')
+  await page.waitForTimeout(1000)
+  expect(requests, 'copy and feedback send nothing').toEqual([])
+})
+
+test('only the newest turn offers Hỏi cán bộ', async ({ page }) => {
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  await ask(page, `Câu hỏi thứ nhất chưa có căn cứ (kiểm thử ${Date.now()})`)
+  await askReturns(page, NO_BASIS)
+  await ask(page, `Câu hỏi thứ hai chưa có căn cứ (kiểm thử ${Date.now()})`)
+  await expect(chat(page).getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toHaveCount(1)
+  await expect(chat(page).locator('.btn-primary').filter({ hasText: 'Hỏi cán bộ' })).toHaveCount(1)
+})
+
+test('a sent code stays on an older turn', async ({ page }) => {
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  await ask(page, `Câu hỏi sẽ gửi Sở (kiểm thử ${Date.now()})`)
+  const first = chat(page).locator('.msg.ai:not([role=status])').first() // the newest reply (lastReply) becomes another one on the second question
+  await sendToOfficer(first)
+  await expect(first.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
+  const code = (await first.locator('code').textContent()).trim()
+  expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+
+  await askReturns(page, NO_BASIS)
+  await ask(page, `Câu hỏi thứ hai sau khi gửi (kiểm thử ${Date.now()})`)
+  await expect(first.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
+  await expect(first.locator('code')).toHaveText(code)
+  await expect(first.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toHaveCount(0)
+})
+
+test('three columns only on wide screens', async ({ page }) => {
+  test.skip(!wide(page), 'the panels are checked at three widths from the desktop project')
+  for (const [width, shown] of [[1280, true], [1024, false], [360, false]]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/hoi-dap')
+    await expect(page.getByRole('textbox', { name: 'Câu hỏi của bạn' })).toBeVisible()
+    if (shown) await expect(sideSession(page), `visible at ${width}`).toBeVisible()
+    else await expect(sideSession(page), `hidden at ${width}`).toBeHidden()
+  }
+})
