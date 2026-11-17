@@ -87,6 +87,24 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The ask box stays at the bottom of the window; on a phone it stands above the bottom bar (which already counts the safe area). */
   .ask-dock { position: sticky; bottom: var(--bottom-bar-h, 0px); z-index: 5; padding: 8px 0; background: var(--bg); }
   .ask-jump { position: absolute; left: 50%; bottom: 100%; translate: -50% -4px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
+  /* A phone leaves the chat at least half of its window: the box shows one line until it has the focus or holds words, and the
+     padding, gaps and help line tighten (the help line keeps its words, DESIGN.md section 5). Every control stays 44px high. */
+  @media (max-width: 639px) {
+    .ask-session { padding: 4px 0; }
+    .ask-dock { padding: 4px 0; }
+    .ask-dock .composer { gap: 4px; padding: 8px 12px; }
+    .ask-dock .composer textarea { box-sizing: border-box; height: 44px; min-height: 0; padding: 8px 0; }
+    .ask-dock .composer textarea:placeholder-shown:not(:focus) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ask-dock .composer textarea:focus, .ask-dock .composer textarea:not(:placeholder-shown) { height: 72px; }
+    .ask-dock .composer-bar { gap: 4px 8px; }
+    .ask-dock .composer .help-line { font-size: 12px; line-height: 1.3; }
+  }
+  /* A short window (a phone turned sideways, a laptop zoomed to 200%) has no room for two sticky bars: the page scrolls as a whole,
+     and the jump button, which no longer has a dock to stand on, floats above the bottom bar. */
+  @media (max-height: 600px) {
+    .ask-session, .ask-dock { position: static; }
+    .ask-jump { position: fixed; z-index: 5; bottom: calc(var(--bottom-bar-h, 0px) + 12px); }
+  }
   .ask-side-left, .ask-side-right { display: none; }
   @container (min-width: 1100px) {
     .ask-layout { grid-template-columns: 248px minmax(0, 1fr) 296px; gap: 24px; }
