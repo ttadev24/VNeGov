@@ -104,7 +104,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .suggest-chips { display: grid; gap: 12px; }
   .large-text .suggest-chip { width: 100%; min-height: 64px; padding: 12px 20px; border-radius: var(--r); font-size: 20px; line-height: 1.3; }
   .large-text .greeting-links { display: grid; gap: 12px; }
-  .large-text .nobasis-note { padding: 16px; }
+  .large-text .nobasis-note { padding-top: 16px; }
   .large-text .nobasis-note .chip { border-radius: var(--r-sm); font-size: 17px; }
   .large-text .notice-card .nobasis-note p { font-size: 20px; }
   .large-text .blk-choice-type { gap: 8px; }
