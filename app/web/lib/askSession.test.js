@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes } from './askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes } from './askSession.js'
 import { deadlineText } from './checklistView.js'
 
 const memory = () => {
@@ -152,4 +152,13 @@ test('requestOf keeps what a retry sends', () => {
   })
   assert.deepEqual(requestOf({ id: 8, role: 'bot', question: 'Q', history: [], result: { kind: 'stopped' } }), { question: 'Q', history: [] })
   assert.equal('wardCode' in requestOf({ question: 'Q', wardCode: undefined }), false)
+})
+
+test('editing drops the old pair only when the new question goes', () => {
+  assert.deepEqual(dropFrom([{ id: 1 }, { id: 2 }, { id: 3 }], 2), [{ id: 1 }])
+  const messages = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  assert.deepEqual(editSend(messages, 2, '  Câu mới  '), { messages: [{ id: 1 }], ask: true })
+  assert.deepEqual(editSend(messages, 2, '   '), { messages, ask: false })
+  assert.deepEqual(editSend(messages, 2, ''), { messages, ask: false })
+  assert.deepEqual(editSend(messages, null, 'Câu mới'), { messages, ask: true })
 })

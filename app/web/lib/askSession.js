@@ -115,3 +115,12 @@ const RETRY_FIELDS = ['question', 'history', 'wardCode', 'serviceCode', 'prevSer
 
 /** What /public/ask took for the bot turn `m`, to send again: only the fields of the request, those the turn has. */
 export const requestOf = (m) => Object.fromEntries(RETRY_FIELDS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]))
+
+/** The chat without the turn `id` and every turn after it (ids only grow). */
+export const dropFrom = (messages, id) => messages.filter((m) => m.id < id)
+
+/** What sending `text` does to the chat: while a question is being edited, the old pair goes only when the new words are not empty. */
+export function editSend(messages, editingId, text) {
+  const ask = text.trim() !== ''
+  return { messages: ask && editingId !== null ? dropFrom(messages, editingId) : messages, ask }
+}

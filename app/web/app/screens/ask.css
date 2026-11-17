@@ -70,6 +70,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-empty { display: grid; gap: 12px; justify-items: start; color: var(--ink-2); }
   .ask-empty p { margin: 0; }
   .msg-stopped { margin: 0; font-size: 14px; color: var(--ink-3); }
+  /* The row under the newest answer (DESIGN.md, Answer tools): light buttons, 44px high. */
+  .answer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+  .answer-tools .act { min-height: 44px; padding-inline: 12px; gap: 6px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+  .answer-tools .act svg { flex: none; width: 16px; height: 16px; }
+  .answer-tools .act[aria-pressed='true'] { background: var(--surface-2); color: var(--ink); }
+  .answer-tools-sep { align-self: center; width: 1px; height: 20px; margin-inline: 6px; background: var(--line); }
+  .answer-tools-note { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .ask-chat .msg-edit { justify-self: end; min-height: 44px; padding-inline: 12px; gap: 6px; font-size: 14px; font-weight: 500; }
+  .ask-chat .msg-edit svg { flex: none; width: 16px; height: 16px; }
   .ask-examples, .home-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .ask-example { min-height: 44px; padding: 0 16px; cursor: pointer; font: 500 14px var(--font-body); color: var(--ink); }
   .ask-example:hover { border-color: var(--accent); }

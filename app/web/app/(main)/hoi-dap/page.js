@@ -18,8 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowClockwise, FileImage, FilePdf, PencilSimple } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
@@ -27,12 +27,13 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { requestOf } from '../../../lib/askSession.js'
+import { canEdit, copyText, editSend, requestOf } from '../../../lib/askSession.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
+import AnswerTools from '../../../components/answer/AnswerTools.js'
 import GreetingCard from '../../../components/answer/GreetingCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
 import PaperReplyCard from '../../../components/answer/PaperReplyCard.js'
@@ -88,6 +89,8 @@ export default function AskPage() {
   const live = useRef({}) // speak and readMode as they are now: an answer can arrive after the person changed them
   live.current = { speak, readMode }
   const inputRef = useRef(null)
+  // The id of the question being edited ("Sửa câu hỏi"); sending the new words drops that turn and every one after it.
+  const editing = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
   const [attached, setAttached] = useState([]) // { key, file, name, url } of the files that go with the next question
@@ -153,6 +156,7 @@ export default function AskPage() {
   // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, prevServiceCode, facts and clarifyRounds.
   async function send(req, askedByVoice = false) {
     inFlight.current = true
+    editing.current = null // any request ends an edit: later turns are not the ones being edited
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
@@ -394,14 +398,30 @@ export default function AskPage() {
   const pickLocked = large && busy
 
   function submit(text) {
-    if (attached.length) return sendPapers(attached, text)
+    if (attached.length) {
+      editing.current = null
+      return sendPapers(attached, text)
+    }
     setRefused([])
-    return ask(text)
+    // The old pair goes with the new question, so its words are not in the history the new one carries.
+    const { messages: kept, ask: goes } = editSend(messages, editing.current, text)
+    if (goes && kept !== messages && !busy && !inFlight.current) setMessages(kept)
+    return ask(text, undefined, undefined, undefined, undefined, kept)
+  }
+
+  function editQuestion(m) {
+    setInput(m.text)
+    editing.current = m.id
+    // After the render that puts the words in the box, so there is something to select.
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    })
   }
 
   // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
   // stays out of the history so the question is not sent twice. `withPhotos` tells the server the question is about those photos.
-  function ask(text, byVoice = heard.current, shown, withPhotos, suggested) {
+  function ask(text, byVoice = heard.current, shown, withPhotos, suggested, list = messages) {
     const question = text.trim()
     if (!question || busy || inFlight.current) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
@@ -410,10 +430,10 @@ export default function AskPage() {
     // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
     // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions. A paper
     // reply that chose a procedure after the last answer gives the hint instead.
-    const prev = messages.findLast((m) => m.role === 'bot' && m.result && m.result.kind !== 'stopped')
-    const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
+    const prev = list.findLast((m) => m.role === 'bot' && m.result && m.result.kind !== 'stopped')
+    const paperTurn = list.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
-    const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
+    const history = askHistory(list.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
     if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question, ...(suggested && { suggested: true }) }])
     if (shown === undefined) setInput('')
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
@@ -470,6 +490,12 @@ export default function AskPage() {
   const readingOf = (m) => (reading?.id === m.id ? reading : null)
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
+  // The row under the newest answer only, and never in Chữ lớn: its screens have their own buttons. A paper reply has no
+  // "Hỏi lại" (its photos are gone after a reload); `officer` is the "Hỏi cán bộ" for a turn whose card has none.
+  const tools = (m, copy, retry, officer) => !large && isLatest(m) && (
+    <AnswerTools copy={copy} onRetry={retry ? () => askAgain(m) : undefined} feedback={m.feedback} onFeedback={(v) => patchTurn(m.id, { feedback: v })} officer={officer || undefined} />
+  )
+
   function paperTurn(m) {
     return (
       <div className="paper-turn">
@@ -485,6 +511,7 @@ export default function AskPage() {
           </div>
         )}
         {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={askSuggested} onUpload={() => openPicker('files')} disabled={busy} />}
+        {m.reply && tools(m, copyText(m.reply), false, (m.message ?? '').trim().length >= 5 && <OfficerAsk question={m.message} reason="Người dân thấy câu trả lời về giấy chưa đúng" />)}
         {m.replyError && (
           <article className="notice-card" data-tone="error" role="alert">
             <p className="notice-title">Chưa trả lời được lúc này</p>
@@ -503,6 +530,8 @@ export default function AskPage() {
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
   // "Hỏi cán bộ" on a card only for the newest turn, even when an older answer is still the primary one.
   const lastId = messages.at(-1)?.id
+  // "Sửa câu hỏi" only under the newest question of the person: an older one would drop the answers after it.
+  const lastUserId = messages.findLast((m) => m.role === 'user')?.id
 
   const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
   // setCloseFn(fn) stores fn itself: a bare function passed to a state setter would be called as an updater.
@@ -541,13 +570,23 @@ export default function AskPage() {
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
+      return (
+        <>
+          <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
+          {tools(m, copyText(r), true)}
+        </>
+      )
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
     if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askSuggested} disabled={busy} />
     if (view?.kind === 'no-basis') {
-      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} officer={m.id === lastId} />
+      return (
+        <>
+          <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} officer={m.id === lastId} />
+          {tools(m, copyText(r), true)}
+        </>
+      )
     }
     return null
   }
@@ -602,7 +641,14 @@ export default function AskPage() {
       <OfficerPage.Provider value={officerPage}>
         <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
           {messages.map((m) => (m.role === 'user'
-            ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+            ? m.files ? photoBubble(m) : (
+              <Fragment key={m.id}>
+                <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                {m.id === lastUserId && canEdit(m) && !busy && (
+                  <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
+                )}
+              </Fragment>
+            )
             : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
           {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
           {busy && !photosRunning(messages.at(-1)) && (
