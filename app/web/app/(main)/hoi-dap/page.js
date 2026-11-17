@@ -377,6 +377,7 @@ export default function AskPage() {
     const kept = sessionSnapshot()
     resetChat(END_SESSION_KEYS)
     edits.current.clear()
+    setKept((k) => ({ ...k, papers: [], sheets: [], since: null })) // the panels are redrawn from the tab only after the receipt: until then they hold nothing of this session
     chooseDay(null)
     setReceipt({ at: new Date(), ...kept })
   }
