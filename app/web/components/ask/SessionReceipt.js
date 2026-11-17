@@ -39,8 +39,8 @@ function download(text) {
 /**
  * What replaces the chat after "Kết thúc và xoá": what was cleared (the counts) and the codes that still work. It holds only the
  * time and the codes: no question and no value read from a paper. `className` and `data-size` let Chữ lớn restyle it; there the
- screen's own title ("Đã kết thúc phiên hỏi") is the page's h1 and takes the focus, so with size="lg" the receipt draws no heading
- of its own (it keeps the name as aria-label).
+ * screen's own title ("Đã kết thúc phiên hỏi") is the page's h1 and takes the focus, so with size="lg" the receipt draws no heading
+ * of its own (it keeps the name as aria-label).
  */
 export default function SessionReceipt({ at, questions, papers, sheets, sent, onNew, className, size }) {
   const title = useRef(null)

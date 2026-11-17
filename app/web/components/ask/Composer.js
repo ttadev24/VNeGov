@@ -41,7 +41,6 @@ import { useMailOn } from '../../lib/useMailOn.js'
  * officer adds "Hỏi cán bộ", which opens the ask-officer dialog with the text in the box as the last question; a text too short
  * for an officer, a greeting or a question already sent shows no button. The tracking code stays until the next question is sent,
  * whatever happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
-
  * onStop, while busy, turns "Hỏi" into "Dừng", which calls it: the page gives it only while a question is being answered.
  * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
