@@ -347,6 +347,38 @@ test('visionChat does not redact the text of the turn', async (t) => {
   assert.equal(sent[0].messages[0].content[0].text, 'Số 079123456789')
 })
 
+test('an aborted signal takes a waiting job out and cuts the fetch', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
+  const seen = []
+  t.mock.method(globalThis, 'fetch', (_url, opts) => new Promise((_resolve, reject) => {
+    seen.push(opts.signal)
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'))
+    if (opts.signal.aborted) abort()
+    else opts.signal.addEventListener('abort', abort, { once: true })
+  }))
+  const c = new AbortController()
+  const p = agent.localChat([{ role: 'user', content: 'x' }], undefined, { signal: c.signal })
+  c.abort()
+  await assert.rejects(p, { name: 'AbortError' })
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].aborted, true)
+})
+
+test('an already aborted signal rejects without calling fetch', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
+  const fetched = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+  await assert.rejects(agent.localChat([{ role: 'user', content: 'x' }], undefined, { signal: AbortSignal.abort() }), { name: 'AbortError' })
+  assert.equal(fetched.mock.callCount(), 0)
+})
+
+test('chat hands the signal to the Ollama fallback when Claude fails', async (t) => {
+  useProvider(t, ANTHROPIC, async () => { throw new Error('boom') })
+  t.mock.method(console, 'warn', () => {})
+  const fetched = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+  await assert.rejects(agent.chat([{ role: 'user', content: 'x' }], undefined, { signal: AbortSignal.abort() }), { name: 'AbortError' })
+  assert.equal(fetched.mock.callCount(), 0)
+})
+
 test('start-up warns once per condition: no key under the default, an unknown provider value', () => {
   const load = (env) => spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./agent.js')"], { cwd: import.meta.dirname, env: { ...process.env, LLM_PROVIDER: '', PAPER_PROVIDER: '', ANTHROPIC_API_KEY: '', ...env }, encoding: 'utf8' })
   const noKey = load({})

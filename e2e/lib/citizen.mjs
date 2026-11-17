@@ -51,6 +51,20 @@ async function nextReply(page, before) {
   return reply
 }
 
+// The ask-officer dialog behind every "Hỏi cán bộ" (DESIGN.md section 5, Ask-officer dialog).
+export const officerDialog = (page) => page.getByRole('dialog', { name: 'Gửi câu hỏi cho cán bộ Sở' })
+export const OFFICER_BOX = 'Câu hỏi gửi Sở'
+export const DRAFT_MS = 15_000 // the page gives up on the summary after 9 s and keeps the last question
+
+/** Presses "Hỏi cán bộ" in `scope`, waits until the dialog's question box is ready and sends it with "Gửi cho Sở". */
+export async function sendToOfficer(scope) {
+  await scope.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
+  const dialog = officerDialog(scope.page())
+  await expect(dialog.getByRole('textbox', { name: OFFICER_BOX })).toBeEnabled({ timeout: DRAFT_MS })
+  await dialog.getByRole('button', { name: 'Gửi cho Sở' }).click()
+  await expect(dialog).toBeHidden()
+}
+
 /** Asks `question` in the box of /hoi-dap and returns the reply. */
 export async function ask(page, question) {
   const before = await replies(page).count()

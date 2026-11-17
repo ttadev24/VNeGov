@@ -28,6 +28,7 @@ import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { useNow } from '../../../../lib/useNow.js'
 import DueChip from '../../../../components/so/DueChip.js'
+import AskedBefore from '../../../../components/so/AskedBefore.js'
 import Exchange from '../../../../components/so/Exchange.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 
@@ -237,6 +238,7 @@ export default function ClarifyPane({ row, me, onChanged }) {
         {row.status === 'cho-dan' ? <span className="chip">Hạn trả lời: tạm dừng</span> : <DueChip dueAt={row.dueAt} now={now} />}
       </p>
       {reasonText(row.context?.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
+      <AskedBefore askedBefore={row.askedBefore} />
       {note && <p className="so-banner" role="status">{note}</p>}
       {row.notifies && <p className="so-note"><EnvelopeSimple aria-hidden="true" />Người dân nhận thông báo qua email</p>}
       <ServicePicker code={serviceCode} canAct={canAct} disabled={Boolean(busy)} onPick={(code) => perform({ kind: 'service', code })} />

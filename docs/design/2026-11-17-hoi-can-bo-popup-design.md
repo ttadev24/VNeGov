@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Hộp "Gửi câu hỏi cho cán bộ Sở": một ô email, câu hỏi tóm tắt đủ ý
 
-Ngày: 17/11/2026. Trạng thái: chờ duyệt. Làm trên nhánh mới từ `main` (không trộn với nhánh `fix/bong-bong-anh`).
+Ngày: 17/11/2026. Trạng thái: đã duyệt 17/11/2026. Làm trên nhánh mới từ `main` (không trộn với nhánh `fix/bong-bong-anh`).
 
 ## 1. Vì sao
 
@@ -82,14 +82,14 @@ Hàm thuần mới trong `app/web/lib/` (để có test `node --test`), nhận d
   1. lượt trả lời có thủ tục **khác** thủ tục hiện tại: chuyện cũ, đã chuyển sang việc khác;
   2. một lần đã gửi Sở trên trang này: phần trước đó đã giao cho Sở rồi;
   3. đủ 6 câu người dân (cùng mức `MAX_HISTORY = 6` của trợ lý).
-- **Dấu "đã gửi Sở"** (quyết định của người viết doc): trạng thái gửi hiện nằm riêng trong `OfficerAsk` (`useState`) và `officerBox`, không có trong `messages`, và mất khi tải lại. Trang giữ thêm một mốc: id của tin nhắn cuối cùng có trên trang lúc gửi thành công (từ `OfficerAsk` lẫn `Composer`, qua một callback `onSent`). Mốc lưu cùng hội thoại trong `chatToSave`/`readChat` nên còn sau khi tải lại. Quy tắc 2 dừng ở mốc gần nhất trước điểm cuối. Không đổi cách thẻ cũ hiển thị.
-- `turns`: chữ người dân gõ (`role:'user'`, không phải `choice`, có `text`), cắt 500 ký tự mỗi câu, theo thứ tự cũ → mới, **không gồm** câu cuối.
+- **Dấu "đã gửi Sở"** (quyết định của người viết doc): trạng thái gửi hiện nằm riêng trong `OfficerAsk` (`useState`) và `officerBox`, không có trong `messages`, và mất khi tải lại. Trang giữ thêm một mốc: id của tin nhắn cuối cùng có trên trang lúc gửi thành công (từ `OfficerAsk` lẫn `Composer`, qua một callback `onSent`). Mốc lưu ở khoá `sessionStorage` riêng `officer-marks` (không nằm trong `chatToSave`/`readChat`), nên còn sau khi tải lại và bị `clearChat()` xoá cùng hội thoại. Quy tắc 2 dừng ở mốc gần nhất trước điểm cuối. Không đổi cách thẻ cũ hiển thị.
+- `turns`: chữ người dân gõ (`role:'user'`, không phải `choice`, không phải câu gợi ý do người dân bấm (`suggested`, chữ của trợ lý), có `text`), cắt 500 ký tự mỗi câu, theo thứ tự cũ → mới, **không gồm** câu cuối.
 - `papers`: mã loại giấy (`reading.docType`) của các giấy đọc được trong khoảng đó, bỏ trùng, tối đa 10. Chỉ gửi **mã**, không gửi `reading.name` hay giá trị. Mã hợp lệ là mọi mã `paperCatalog` (`app/server/paperCatalog.js`) biết: loại trong `doc-types.json`, tờ khai `to-khai-<id>` và `giay-to-khac`. Tên luôn do máy chủ tra từ `paperCatalog` (tờ khai → "Tờ khai …", `giay-to-khac` → "Giấy tờ khác"), không bao giờ lấy từ trình duyệt.
 - `Composer` vẫn gửi `context` như hiện nay (không thêm `serviceCode`/`wardCode`/`reason`), chỉ thêm `history`.
 
 ### 5.2 Endpoint tóm tắt (phía máy chủ)
 
-`POST /public/questions/draft`, giới hạn 10 lần/phút theo IP, `bodyLimit` 16384. Thân `{ question, turns, papers }`, kiểm như trên (`question` 1–500 ký tự, `turns` ≤ 6 × 500, `papers` ≤ 10 mã khớp `[\w-]{1,40}`); sai thì 400.
+`POST /public/questions/draft`, giới hạn 10 lần/phút theo IP, `bodyLimit` 16384. Thân `{ question, turns, papers }`, kiểm như trên (`question` 1–500 ký tự, `turns` ≤ 6 × 500, `papers` ≤ 10 mã khớp `[\w.-]{1,60}`); sai thì 400.
 
 - **Không gọi AI** khi `turns` rỗng và `papers` rỗng: trả `{ question }` nguyên văn.
 - Mô hình: `chat()` như trợ lý. Theo [ADR 0034](../adr/0034-claude-mac-dinh.md) mặc định là Claude (không vào hàng đợi GPU). Khi chạy Ollama (`LLM_PROVIDER=ollama`, thiếu khoá, quá lượt trong ngày, hay Claude lỗi rồi lui), lời gọi phải bị **huỷ ở máy chủ sau 7 giây** để không giữ chỗ trong `llmQueue`: truyền `AbortSignal` qua `chat()` / `localChat()` vào hàng đợi (bỏ việc còn chờ) và `fetch` (cắt lời gọi đang chạy). Giới hạn 7 giây áp cho cả Claude, để máy chủ luôn trả lời trước khi trình duyệt bỏ chờ.

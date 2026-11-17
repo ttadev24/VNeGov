@@ -18,10 +18,10 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
-import { readChat, saveChat } from '../../../lib/intent.js'
+import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
@@ -39,6 +39,7 @@ import PaperCard from '../../../components/paper/PaperCard.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
+import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
 import AsOfControl from '../../../components/AsOfControl.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
@@ -63,9 +64,11 @@ const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ??
 export default function AskPage() {
   const large = useLargeText()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
-  // { id, role: 'user', text, choice?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
+  // { id, role: 'user', text, choice?, suggested?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
   // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError?, followUp?: { question, bubble } }
   const [messages, setMessages] = useState(readChat)
+  // Ids of the last message covered by each question sent to the Sở: the next one hands over only what came after (officerDraft.js).
+  const [marks, setMarks] = useState(readOfficerMarks)
   const [restored] = useState(() => restoredCounters(messages)) // a reload brings back turns of photos: new keys and photos go past theirs
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,6 +122,8 @@ export default function AskPage() {
 
   // The large-text mode reads answers aloud by default; a choice the person made before always wins.
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
+
+  useEffect(() => { saveOfficerMarks(marks) }, [marks])
 
   useEffect(() => {
     saveChat(chatToSave(messages))
@@ -374,7 +379,7 @@ export default function AskPage() {
 
   // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
   // stays out of the history so the question is not sent twice. `withPhotos` tells the server the question is about those photos.
-  function ask(text, byVoice = heard.current, shown, withPhotos) {
+  function ask(text, byVoice = heard.current, shown, withPhotos, suggested) {
     const question = text.trim()
     if (!question || busy || inFlight.current) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
@@ -387,10 +392,14 @@ export default function AskPage() {
     const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
     const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
-    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
+    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question, ...(suggested && { suggested: true }) }])
     if (shown === undefined) setInput('')
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
   }
+
+  // A suggestion chip asks its question as the person's own turn, but the words are the assistant's: `suggested` keeps them out of
+  // what the Hỏi cán bộ dialog drafts from and hands the Sở as the person's words.
+  const askSuggested = (q) => ask(q, false, undefined, undefined, true)
 
   // The words sent with the photos of turn `m`, asked once. Without a paper read in the turn there is nothing they can be about, so
   // they are dropped. Returns whether the question went.
@@ -453,7 +462,7 @@ export default function AskPage() {
             <span className="visually-hidden" role="status">Đang kiểm các giấy</span>
           </div>
         )}
-        {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={(q) => ask(q, false)} onUpload={() => openPicker('files')} disabled={busy} />}
+        {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={askSuggested} onUpload={() => openPicker('files')} disabled={busy} />}
         {m.replyError && (
           <article className="notice-card" data-tone="error" role="alert">
             <p className="notice-title">Chưa trả lời được lúc này</p>
@@ -471,7 +480,21 @@ export default function AskPage() {
   // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
 
-  function reply(m) {
+  const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
+  // setCloseFn(fn) stores fn itself: a bare function passed to a state setter would be called as an updater.
+  const [closeFn, storeCloseFn] = useState(null)
+  const setCloseFn = useCallback((fn) => storeCloseFn(() => fn), [])
+  const dialog = { closeFn, setCloseFn }
+  const officerPage = { messages, marks, markSent, dialog }
+
+  // Each card tells its "Hỏi cán bộ" which message it is, so an older card's question stops there (also in Chữ lớn, which draws it).
+  // A message with no card stays null, without the wrapper: Chữ lớn then draws a card of its own.
+  const reply = (m) => {
+    const shown = card(m)
+    return shown && <OfficerTurn.Provider value={{ at: m.id }}>{shown}</OfficerTurn.Provider>
+  }
+
+  function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
     if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply, withPhotos: m.withPhotos }, m.askedByVoice)} />
     const r = m.result
@@ -480,7 +503,7 @@ export default function AskPage() {
       return (
         <>
           <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
-          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
+          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
         </>
       )
     }
@@ -490,10 +513,9 @@ export default function AskPage() {
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
-    const askNew = (q) => ask(q, false)
-    if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askNew} disabled={busy} />
+    if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askSuggested} disabled={busy} />
     if (view?.kind === 'no-basis') {
-      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askNew} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
     }
     return null
   }
@@ -528,8 +550,10 @@ export default function AskPage() {
     return (
       <>
         {pickers}
-        <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-          ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+        <OfficerPage.Provider value={officerPage}>
+          <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
+            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+        </OfficerPage.Provider>
       </>
     )
   }
@@ -543,31 +567,33 @@ export default function AskPage() {
       <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
 
       {pickers}
-      <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-        {messages.map((m) => (m.role === 'user'
-          ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-          : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-        {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-        {busy && !photosRunning(messages.at(-1)) && (
-          <div className="msg ai" role="status">
-            <div className="skeleton" style={{ '--sk-w': '70%' }} />
-            <div className="skeleton" style={{ '--sk-w': '45%' }} />
-            <span className="visually-hidden">Đang tìm căn cứ</span>
-          </div>
-        )}
-        {!messages.length && !busy && (
-          <div className="ask-empty">
-            <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-            <ul className="ask-examples">
-              {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-            </ul>
-          </div>
-        )}
-      </div>
+      <OfficerPage.Provider value={officerPage}>
+        <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+          {messages.map((m) => (m.role === 'user'
+            ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+            : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+          {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+          {busy && !photosRunning(messages.at(-1)) && (
+            <div className="msg ai" role="status">
+              <div className="skeleton" style={{ '--sk-w': '70%' }} />
+              <div className="skeleton" style={{ '--sk-w': '45%' }} />
+              <span className="visually-hidden">Đang tìm căn cứ</span>
+            </div>
+          )}
+          {!messages.length && !busy && (
+            <div className="ask-empty">
+              <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+              <ul className="ask-examples">
+                {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
 
-      <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-        onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-        officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
+          onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+          officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+      </OfficerPage.Provider>
       {speak && (
         <label className="read-mode">
           Tự đọc:

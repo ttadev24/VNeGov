@@ -33,6 +33,10 @@ import {
 import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
+import { draftBody, draftQuestion } from '../officerDraft.js'
+import { paperNames } from '../officerHistory.js'
+import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
+import { chat as agentChat } from '../agent.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
@@ -62,7 +66,7 @@ const waitClock = (row) => {
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
 export default async function questionRoutes(app, {
-  gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts,
+  gw, bffToken, signer, now = () => new Date(), chat = agentChat, catalog, retrieve, sync, embed = embedTexts,
   env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
 }) {
   const similar = createSimilar({ embed, log: app.log })
@@ -72,6 +76,18 @@ export default async function questionRoutes(app, {
     if (!view || !signer) return view
     const sign = (part) => ({ ...part, speech: speechFor(part.text, signer) })
     return { ...view, ...(view.answer && { answer: sign(view.answer) }), ...(view.ask && { ask: sign(view.ask) }) }
+  }
+
+  // The declaration forms depend on the published procedures, so they are read only when a form code is among the papers. Unreadable,
+  // the forms drop out of the names (the document types and "Giấy tờ khác" still resolve) and the page still opens.
+  async function paperCatalogFor(codes, log, token) {
+    if (!codes.some((c) => c.startsWith(FORM_PREFIX))) return catalogOf([])
+    try {
+      return catalogOf((await catalog.publishedServices(token ?? await bffToken())).map((r) => r.jsonld))
+    } catch (err) {
+      log.warn({ errName: err?.name }, 'published procedures unreadable; paper names are given without the forms')
+      return catalogOf([])
+    }
   }
 
   // A usage count is not worth losing the citizen's question over.
@@ -87,13 +103,19 @@ export default async function questionRoutes(app, {
   // track page does: the day's mails cannot be spent from one place. A question without an address, or without SMTP, does not count.
   const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
 
-  app.post('/public/questions', { bodyLimit: 8192, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/public/questions', { bodyLimit: 16384, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
     const { question, context, email } = req.body ?? {}
     if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
     const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)
     return made
+  })
+
+  // Capped at 7 seconds inside draftQuestion, so the page always gets an answer; a model failure is a 200 with the last question.
+  app.post('/public/questions/draft', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const body = draftBody(req.body)
+    return draftQuestion({ ...body, catalog: await paperCatalogFor(body.papers, req.log), chat, log: req.log })
   })
 
   // The tracking page reads every 5 seconds while open (12 a minute); 120 leaves room for several tabs or a shared address. The
@@ -175,10 +197,12 @@ export default async function questionRoutes(app, {
       gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`),
       openRows(svc),
     ])
-    const [knowledge, near, ruleSet] = await Promise.all([
+    const history = row.context?.history
+    const [knowledge, near, ruleSet, papers] = await Promise.all([
       suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
       similar.near(row, open),
       ruleSetFor(gw, svc, row.context?.serviceCode, req.log),
+      history ? paperCatalogFor(history.papers, req.log, svc) : null,
     ])
     return {
       ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
@@ -195,6 +219,7 @@ export default async function questionRoutes(app, {
       mergedInto: row.merged_into ?? null,
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
+      askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, papers), summarized: history.summarized === true } : null,
     }
   })
 

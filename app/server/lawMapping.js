@@ -126,9 +126,8 @@ function userMessage(oldArticle, newArticles, listed) {
   ].join('\n')
 }
 
-// The chat of agent.js has its own timeout but takes no signal, so the wait is raced against the signal here.
-// shortcut: an abort ends the wait, not the request, which keeps its LLM queue slot up to the 60 s of agent.js; pass the
-// signal into agent.js's fetch when aborted lines are seen holding the queue.
+// The chat of agent.js takes the signal, but only its Ollama call obeys it (the job leaves the LLM queue and the fetch is cut);
+// Claude keeps its own 20 s bound, so the wait is raced against the signal here.
 async function ask(chat, messages, signal) {
   if (!signal) return chat(messages, [TOOL], SAMPLING)
   signal.throwIfAborted()
