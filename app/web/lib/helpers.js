@@ -122,12 +122,9 @@ export function wardView(graph, query) {
     const docs = [...documents.values()]
     return { id: s['@id'], name: s.name ?? s['@id'], code: s.identifier ?? '', href: citationHref(s['@id']), articleCount: docs.reduce((n, d) => n + d.articles.length, 0), documents: docs }
   }) : []
-  const articles = new Set(services.flatMap((s) => s.documents.flatMap((d) => d.articles.map((a) => a.id))))
-  const documents = new Set(services.flatMap((s) => s.documents.map((d) => d.id)))
   return {
     merges, services,
     total: legacyAll.length + areaAll.length, shown: legacyHit.length + areaHit.length,
-    counts: { olds: new Set(merges.flatMap((m) => m.olds.map((o) => o.id))).size, areas: merges.length, services: services.length, articles: articles.size, documents: documents.size },
   }
 }
 
