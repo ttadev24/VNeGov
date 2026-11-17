@@ -33,7 +33,7 @@ function download(text) {
   document.body.append(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 0) // the browser starts the download after the click returns
 }
 
 /**
