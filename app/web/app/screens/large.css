@@ -142,4 +142,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-dialog[data-size="lg"] .officer-dialog-actions { display: grid; gap: 12px; }
   .officer-dialog[data-size="lg"] .officer-dialog-actions .btn { width: 100%; justify-content: center; text-align: center; }
   .officer-dialog[data-size="lg"] .error { font-size: 20px; }
+  /* "Kết thúc phiên hỏi?" is the same dialog: what it clears and what it keeps at 20px. */
+  .end-session-dialog[data-size="lg"] :is(.end-session-body p, .end-session-body ul, .end-session-keep) { font-size: 20px; }
+  .end-session-dialog[data-size="lg"] .end-session-body ul { padding-left: 24px; }
+
+  /* The receipt after "Kết thúc và xoá" inside its step: the title is the step's, so the box holds the rest at 20px, one control per row. */
+  .session-receipt[data-size="lg"] { gap: 20px; padding: 20px; }
+  .session-receipt[data-size="lg"] .session-receipt-time, .session-receipt[data-size="lg"] .session-receipt-note { font-size: 17px; }
+  .session-receipt[data-size="lg"] .session-receipt-block h3 { font-size: 20px; }
+  .session-receipt[data-size="lg"] .session-receipt-block ul { font-size: 20px; }
+  .session-receipt[data-size="lg"] .session-receipt-code { font-size: 20px; }
+  .session-receipt[data-size="lg"] .session-receipt-label { flex-basis: 100%; font-size: 17px; }
+  .session-receipt[data-size="lg"] .session-receipt-codes li .btn { width: 100%; justify-content: center; }
+  .session-receipt[data-size="lg"] .session-receipt-actions { display: grid; gap: 12px; }
+  .session-receipt[data-size="lg"] .session-receipt-actions .btn { justify-content: center; }
 }

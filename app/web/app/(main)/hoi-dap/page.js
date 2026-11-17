@@ -836,8 +836,11 @@ export default function AskPage() {
         {pickers}
         <OfficerPage.Provider value={officerPage}>
           <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked },
+            session: { onNew: newConversation, onEnd: endSessionRequested, onLeave: leaveReceipt, receipt } }} />
         </OfficerPage.Provider>
+        {closing && <EndSessionDialog open size="lg" questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
+          onCancel={() => setEnding(false)} onConfirm={endSession} />}
       </>
     )
   }

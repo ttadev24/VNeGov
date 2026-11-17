@@ -37,17 +37,20 @@ function download(text) {
 
 /**
  * What replaces the chat after "Kết thúc và xoá": what was cleared (the counts) and the codes that still work. It holds only the
- * time and the codes: no question and no value read from a paper. `className` and `data-size` let Chữ lớn restyle it.
+ * time and the codes: no question and no value read from a paper. `className` and `data-size` let Chữ lớn restyle it; there the
+ screen's own title ("Đã kết thúc phiên hỏi") is the page's h1 and takes the focus, so with size="lg" the receipt draws no heading
+ of its own (it keeps the name as aria-label).
  */
 export default function SessionReceipt({ at, questions, papers, sheets, sent, onNew, className, size }) {
   const title = useRef(null)
   const lines = clearedLines(questions, papers)
-  useEffect(() => { title.current?.focus() }, [])
+  const large = size === 'lg'
+  useEffect(() => { if (!large) title.current?.focus() }, [large])
 
   return (
-    <section className={`session-receipt${className ? ` ${className}` : ''}`} data-size={size} aria-labelledby="h-receipt">
+    <section className={`session-receipt${className ? ` ${className}` : ''}`} data-size={size} aria-labelledby={large ? undefined : 'h-receipt'} aria-label={large ? 'Đã kết thúc phiên hỏi' : undefined}>
       <p className="session-receipt-time">{receiptWhen(at)}</p>
-      <h2 id="h-receipt" ref={title} tabIndex={-1}>Đã kết thúc phiên hỏi</h2>
+      {!large && <h2 id="h-receipt" ref={title} tabIndex={-1}>Đã kết thúc phiên hỏi</h2>}
       {lines.length > 0 && (
         <div className="session-receipt-block">
           <h3>Đã xoá khỏi máy này</h3>

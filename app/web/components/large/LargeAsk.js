@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
-import { Camera, ListChecks, Lock, PhoneCall } from '@phosphor-icons/react'
+import { Camera, ListChecks, Lock, PhoneCall, Plus, Power } from '@phosphor-icons/react'
 import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { ASK_BACK_REASON, choiceView } from '../../lib/blocks.js'
@@ -30,6 +30,7 @@ import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
 import NoBasisCard from '../answer/NoBasisCard.js'
 import OfficerAsk from '../answer/OfficerAsk.js'
+import SessionReceipt from '../ask/SessionReceipt.js'
 import Skeleton from '../ui/Skeleton.js'
 import Step from './Step.js'
 
@@ -60,6 +61,16 @@ function CallScreen({ a, onBack }) {
   )
 }
 
+/** The two ways out of an answer: start the next matter, or end the session and clear the device (the dialog that asks first is the page's). */
+function SessionLinks({ session }) {
+  return (
+    <div className="step-links step-after">
+      <button type="button" className="btn" onClick={session.onNew}><Plus aria-hidden="true" />Cuộc hỏi mới</button>
+      <button type="button" className="btn btn-danger" onClick={session.onEnd}><Power aria-hidden="true" />Xong, xoá khỏi máy</button>
+    </div>
+  )
+}
+
 /**
  * Asking in the large-text mode: one task on each screen (DESIGN.md section 7, Asking in Chữ lớn). The page keeps the assistant's
  * logic and hands it over as `a`; what is on screen is derived from the chat (lib/askScreen.js), so this flow keeps only "the person
@@ -87,7 +98,17 @@ export default function LargeAsk({ a }) {
     else if (screen !== 'searching') setComposing(true)
   }, (calling || screen !== 'ask' ? 1 : 0) + (dialogOpen ? 1 : 0))
   const askAgain = () => history.back()
+  const { session } = a
   const submit = () => { setComposing(false); a.ask(a.input) }
+
+  // After "Kết thúc và xoá": the receipt alone. Its "Cuộc hỏi mới" is the screen's one primary button, so the Step draws none.
+  if (session.receipt) {
+    return (
+      <Step title="Đã kết thúc phiên hỏi">
+        <SessionReceipt {...session.receipt} size="lg" onNew={session.onLeave} />
+      </Step>
+    )
+  }
 
   if (calling) return <CallScreen a={a} onBack={() => history.back()} />
 
@@ -147,7 +168,7 @@ export default function LargeAsk({ a }) {
   if (screen === 'answer') {
     const own = opensChecklist(r)
     return (
-      <Step title="Câu trả lời" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp">
+      <Step title="Câu trả lời" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp" after={<SessionLinks session={session} />}>
         {a.reply(m)}
       </Step>
     )
@@ -178,7 +199,7 @@ export default function LargeAsk({ a }) {
   // No basis: the assistant has no sure answer, so the screen offers the officer with the question already filled in. A reply kind
   // this page does not know has no card of its own, so it gets the same card from its text.
   return (
-    <Step title="Hỏi cán bộ giúp bác" onBack={askAgain} backLabel="Hỏi lại">
+    <Step title="Hỏi cán bộ giúp bác" onBack={askAgain} backLabel="Hỏi lại" after={<SessionLinks session={session} />}>
       {a.reply(m) ?? <NoBasisCard text={r?.text} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />}
     </Step>
   )
