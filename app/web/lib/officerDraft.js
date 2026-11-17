@@ -42,15 +42,20 @@ export function officerWindow(messages, { at, question, marks = [] }) {
   const current = [...range].reverse().map(procedureOf).find(Boolean)
   const turns = []
   const papers = []
+  let newest = true // the question is not an earlier turn: only the newest citizen turn can be it
+  const own = String(question ?? '').trim()
   for (let i = range.length - 1; i >= 0 && turns.length < MAX_TURNS; i--) {
     const m = range[i]
     if (marks.includes(m.id)) break
     const procedure = procedureOf(m)
     if (procedure && procedure !== current) break
     papers.push(...paperCodes(m))
-    if (m.role === 'user' && !m.choice && typeof m.text === 'string' && m.text.trim()) turns.push(m.text.trim().slice(0, MAX_QUESTION))
+    if (m.role === 'user' && !m.choice && typeof m.text === 'string' && m.text.trim()) {
+      const text = m.text.trim()
+      if (!(newest && text === own)) turns.push(text.slice(0, MAX_QUESTION))
+      newest = false
+    }
   }
-  if (turns[0] === String(question ?? '').trim()) turns.shift()
   return { turns: turns.reverse(), papers: [...new Set(papers.reverse())].slice(0, MAX_PAPERS) }
 }
 

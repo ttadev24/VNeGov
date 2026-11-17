@@ -75,6 +75,13 @@ test('officerWindow keeps six turns, skips choices and photo-only turns, takes p
   assert.ok(!JSON.stringify(r).includes('Nguyễn Văn A'))
 })
 
+test('officerWindow counts six earlier turns, not the question itself', () => {
+  const messages = []
+  for (let i = 1; i <= 9; i++) messages.push(user(i, `Câu số ${i}`))
+  const r = officerWindow(messages, { question: 'Câu số 9', marks: [] })
+  assert.deepEqual(r.turns, ['Câu số 3', 'Câu số 4', 'Câu số 5', 'Câu số 6', 'Câu số 7', 'Câu số 8'])
+})
+
 test('officerWindow drops the newest turn only when it is the question itself, and cuts long turns', () => {
   const long = 'x'.repeat(600)
   const r = officerWindow([user(1, long), user(2, 'Hỏi gì đó')], { question: '  Hỏi gì đó ', marks: [] })

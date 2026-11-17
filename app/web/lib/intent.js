@@ -48,7 +48,10 @@ export const clearChat = () => {
 }
 
 /** Ids of the last message on the page at each question sent to the Sở; they outlive a reload with the chat they point into. */
-export const readOfficerMarks = () => (Array.isArray(read(OFFICER_MARKS)) ? read(OFFICER_MARKS).filter(Number.isInteger) : [])
+export const readOfficerMarks = () => {
+  const saved = read(OFFICER_MARKS)
+  return Array.isArray(saved) ? saved.filter(Number.isInteger) : []
+}
 export const saveOfficerMarks = (ids) => write(OFFICER_MARKS, ids.filter(Number.isInteger))
 
 /** Saved chat messages; anything that is not an array of messages is ignored. A turn of photos is checked for the shape the page draws. */

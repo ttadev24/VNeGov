@@ -45,7 +45,6 @@ export function readAskParam(search) {
   return text || null
 }
 
-
 /** Title and busy line of the dialog that sends a question to the Sở (DESIGN.md section 5). */
 export const OFFICER_DIALOG_TITLE = 'Gửi câu hỏi cho cán bộ Sở'
 export const OFFICER_SUMMARY_BUSY = 'Đang tóm tắt câu hỏi…'
