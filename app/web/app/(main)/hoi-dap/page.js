@@ -27,6 +27,7 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
+import { requestOf } from '../../../lib/askSession.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
@@ -74,6 +75,9 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false)
   // Set at once, while `busy` only changes with the next render: a tap in between must not send a second question.
   const inFlight = useRef(false)
+  // The /ask call that is running, so "Dừng" can cancel it. Only that call: reading a photo has its own progress on each card.
+  const asker = useRef(null)
+  const [asking, setAsking] = useState(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
   const [readMode, setReadMode] = useState('voice')
@@ -112,6 +116,7 @@ export default function AskPage() {
     document.addEventListener('keydown', onKey)
     return () => {
       mounted.current = false
+      asker.current?.abort() // an answer that arrives after the person left the page is not written
       document.removeEventListener('keydown', onKey)
       player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
       player.current = null
@@ -156,19 +161,35 @@ export default function AskPage() {
     const papers = fitPapers(body, pagePapers(messages, earlierPapers()))
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
+    const call = new AbortController()
+    asker.current = call
+    setAsking(true)
     try {
-      bot.result = await publicApi('/ask', { method: 'POST', body })
+      bot.result = await publicApi('/ask', { method: 'POST', body, signal: call.signal })
     } catch (e) {
-      bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
+      // Whoever stopped it decides, not the shape of the error: a stopped call is not a failure, so no error card.
+      if (call.signal.aborted) bot.result = { kind: 'stopped' }
+      else bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
     }
+    asker.current = null
     inFlight.current = false
     setBusy(false)
+    setAsking(false)
     // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
     if (bot.result?.serviceCode) rememberConversation({ serviceCode: bot.result.serviceCode, wardCode: bot.result.ward?.code ?? bot.wardCode, facts: bot.facts })
     scrollTo.current = bot.id
     setMessages((list) => [...list, bot])
     // An answer that arrives after the person left the page is not read.
     if (mounted.current && live.current.speak && bot.result?.speech?.length && shouldAutoRead(live.current.readMode, askedByVoice)) startReading(bot)
+  }
+
+  const stopAsking = () => asker.current?.abort()
+
+  // "Hỏi lại" on a stopped turn: the turn goes, and the same question is sent again.
+  function askAgain(m) {
+    if (busy || inFlight.current) return
+    setMessages((list) => list.filter((x) => x.id !== m.id))
+    return send(requestOf(m), m.askedByVoice)
   }
 
   // A question brought by the ask box of the home page (?hoi=) is asked once, then dropped from the address so a reload does
@@ -389,7 +410,7 @@ export default function AskPage() {
     // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
     // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions. A paper
     // reply that chose a procedure after the last answer gives the hint instead.
-    const prev = messages.findLast((m) => m.role === 'bot' && m.result)
+    const prev = messages.findLast((m) => m.role === 'bot' && m.result && m.result.kind !== 'stopped')
     const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
     const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
@@ -497,8 +518,16 @@ export default function AskPage() {
 
   function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply, withPhotos: m.withPhotos }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send(requestOf(m), m.askedByVoice)} />
     const r = m.result
+    if (r.kind === 'stopped') {
+      return (
+        <>
+          <p className="msg-stopped">Đã dừng. Bạn có thể hỏi lại.</p>
+          {isLatest(m) && <div className="blk-actions"><button type="button" className="btn" onClick={() => askAgain(m)}><ArrowClockwise aria-hidden="true" />Hỏi lại</button></div>}
+        </>
+      )
+    }
     const choices = choiceView(r)
     if (choices) {
       return (
@@ -591,7 +620,7 @@ export default function AskPage() {
           )}
         </div>
 
-        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
+        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
           onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
           officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
       </OfficerPage.Provider>

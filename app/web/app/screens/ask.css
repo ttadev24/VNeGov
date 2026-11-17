@@ -69,6 +69,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (min-width: 640px) { .msg-thumbs { --thumb-h: 160px; } }
   .ask-empty { display: grid; gap: 12px; justify-items: start; color: var(--ink-2); }
   .ask-empty p { margin: 0; }
+  .msg-stopped { margin: 0; font-size: 14px; color: var(--ink-3); }
   .ask-examples, .home-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .ask-example { min-height: 44px; padding: 0 16px; cursor: pointer; font: 500 14px var(--font-body); color: var(--ink); }
   .ask-example:hover { border-color: var(--accent); }

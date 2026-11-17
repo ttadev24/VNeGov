@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, nextStepService, paperCount, receiptText, sessionCountText, sessionStart, splitCodes } from './askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes } from './askSession.js'
 import { deadlineText } from './checklistView.js'
 
 const memory = () => {
@@ -139,4 +139,17 @@ test('canEdit only for typed questions', () => {
   assert.equal(canEdit({ role: 'user', text: 'A', files: [{ name: 'a.jpg' }] }), false)
   assert.equal(canEdit({ role: 'user', text: '' }), false)
   assert.equal(canEdit({ role: 'bot', text: 'A' }), false)
+})
+
+test('requestOf keeps what a retry sends', () => {
+  const m = {
+    id: 7, role: 'bot', question: 'Q', history: [{ role: 'user', text: 'a' }], wardCode: '26734', serviceCode: '1.1', prevServiceCode: '2.2',
+    facts: { f: 1 }, clarifyRounds: 1, replyTo: 'r', wardReply: 'w', withPhotos: true, result: { kind: 'stopped' }, askedByVoice: true,
+  }
+  assert.deepEqual(requestOf(m), {
+    question: 'Q', history: [{ role: 'user', text: 'a' }], wardCode: '26734', serviceCode: '1.1', prevServiceCode: '2.2',
+    facts: { f: 1 }, clarifyRounds: 1, replyTo: 'r', wardReply: 'w', withPhotos: true,
+  })
+  assert.deepEqual(requestOf({ id: 8, role: 'bot', question: 'Q', history: [], result: { kind: 'stopped' } }), { question: 'Q', history: [] })
+  assert.equal('wardCode' in requestOf({ question: 'Q', wardCode: undefined }), false)
 })

@@ -45,6 +45,8 @@ export function askScreen({ messages, busy, composing }) {
       return 'greeting'
     case 'answer':
       return 'answer'
+    case 'stopped': // the person stopped it: back to asking, not an officer offer for a question that was never answered
+      return 'ask'
     default: // `no-basis`, or a kind this page does not know: offering the officer is better than an empty screen
       return 'ask-officer'
   }

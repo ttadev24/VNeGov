@@ -20,7 +20,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowUp, Camera, ChatCircleDots, FilePdf, Lock, Paperclip, X } from '@phosphor-icons/react'
+import { ArrowUp, Camera, ChatCircleDots, FilePdf, Lock, Paperclip, Stop, X } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
 import { OfficerSent } from '../answer/OfficerAsk.js'
 import OfficerDialog from '../answer/OfficerDialog.js'
@@ -41,9 +41,11 @@ import { useMailOn } from '../../lib/useMailOn.js'
  * officer adds "Hỏi cán bộ", which opens the ask-officer dialog with the text in the box as the last question; a text too short
  * for an officer, a greeting or a question already sent shows no button. The tracking code stays until the next question is sent,
  * whatever happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
+
+ * onStop, while busy, turns "Hỏi" into "Dừng", which calls it: the page gives it only while a question is being answered.
  * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
-export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false, primary = false, attach }) {
+export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, onStop, large = false, placeholder = '', help = '', officer = false, primary = false, attach }) {
   const own = useRef(null)
   const ref = inputRef ?? own
   const [micNote, setMicNote] = useState('')
@@ -100,7 +102,9 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           <span className="contents" onClickCapture={onMicTap}>
             <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { onChange(text); if (final) { onHeard?.(); ref.current?.focus() } }} />
           </span>
-          <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>
+          {busy && onStop
+            ? <button type="button" className="btn btn-danger composer-send" onClick={onStop}><Stop aria-hidden="true" weight="bold" />Dừng</button>
+            : <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>}
         </span>
       </div>
       {officer && (row.button || row.sent) && (

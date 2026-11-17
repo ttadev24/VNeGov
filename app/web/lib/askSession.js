@@ -110,3 +110,8 @@ export function nextStepService(messages, services) {
 
 /** A question can be edited only when the person typed it: not a tapped choice or suggestion, not a photo. */
 export const canEdit = (m) => m.role === 'user' && Boolean(m.text) && !m.files?.length && !m.choice && !m.suggested
+
+const RETRY_FIELDS = ['question', 'history', 'wardCode', 'serviceCode', 'prevServiceCode', 'facts', 'clarifyRounds', 'replyTo', 'wardReply', 'withPhotos']
+
+/** What /public/ask took for the bot turn `m`, to send again: only the fields of the request, those the turn has. */
+export const requestOf = (m) => Object.fromEntries(RETRY_FIELDS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]))
