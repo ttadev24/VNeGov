@@ -54,8 +54,10 @@ export default function AnswerTools({ copy, onRetry, feedback, onFeedback, offic
     <>
       <div className="answer-tools">
         <button type="button" className="btn btn-ghost act" onClick={copyAnswer}>
-          <Copy aria-hidden="true" /><span role="status">{COPY_LABEL[copied]}</span>
+          <Copy aria-hidden="true" />{COPY_LABEL[copied]}
         </button>
+        {/* Outside the button: a status inside it leaves the button with no name. */}
+        <span className="sr-only" role="status">{copied === 'idle' ? '' : COPY_LABEL[copied]}</span>
         {onRetry && <button type="button" className="btn btn-ghost act" onClick={onRetry}><ArrowClockwise aria-hidden="true" />Hỏi lại</button>}
         <span className="answer-tools-sep" aria-hidden="true" />
         <button type="button" className="btn btn-ghost act" aria-pressed={feedback === 'good'} onClick={() => pick('good')}>
