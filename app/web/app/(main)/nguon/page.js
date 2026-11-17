@@ -19,7 +19,8 @@
 // ============================================================================
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, CaretRight, Warning } from '@phosphor-icons/react'
+import Link from 'next/link'
+import { ArrowRight, CaretDown, CaretRight, Warning } from '@phosphor-icons/react'
 import { Chip } from '../../../components/ui/Chip.js'
 import Disclosure from '../../../components/answer/Disclosure.js'
 import {
@@ -29,10 +30,14 @@ import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 
 const SECTIONS = [
-  { id: 'bang-chung', label: 'Bằng chứng', short: 'Bằng chứng' },
-  { id: 'doi-chieu', label: 'Đối chiếu Luật 2014 và 2026', short: 'Đối chiếu luật' },
-  { id: 'quy-trinh', label: 'Quy trình nội bộ', short: 'Quy trình' },
-  { id: 'can-xac-minh', label: 'Cần xác minh', short: 'Cần xác minh' },
+  { id: 'bang-chung', label: 'Bằng chứng' },
+  { id: 'doi-chieu', label: 'Đối chiếu Luật 2014 và 2026' },
+  { id: 'quy-trinh', label: 'Quy trình nội bộ' },
+  { id: 'can-xac-minh', label: 'Cần xác minh' },
+]
+const MORE = [
+  { href: '/do-thi', label: 'Đồ thị phường, thủ tục, luật' },
+  { href: '/id/graph.jsonld', label: 'Tải JSON-LD', download: 'graph.jsonld' },
 ]
 const ALL = 'all'
 const FAILED = 'Không tải được dữ liệu của phần này. Hãy thử lại sau ít phút.'
@@ -112,35 +117,23 @@ function contentsOf(sections, groups) {
 
 const Count = ({ n }) => (n == null ? null : <span className="nguon-toc-count">{n}</span>)
 
-function Contents({ items }) {
-  const top = useInView(items.map((i) => i.id), true)
-  const sub = useInView(items.flatMap((i) => i.children.map((c) => c.id)), false)
-  const row = useRef(null)
-  // Below 1024px the contents are one row of pills that scrolls inside itself: keep the pill of the part being read in view.
-  useEffect(() => {
-    const list = row.current
-    const pill = list?.querySelector(':scope > li > a[aria-current]')
-    if (list && pill && list.scrollWidth > list.clientWidth) list.scrollTo({ left: pill.offsetLeft - 16 })
-  }, [top])
+// The one list behind the left column and the dialog: the four sections, the groups of each (shown where there is no right
+// column), then the other open-data pages.
+function TocList({ items, top, sub, onPick }) {
   return (
-    <nav className="nguon-toc" aria-label="Mục lục">
-      <p className="nguon-toc-title" aria-hidden="true">Mục lục</p>
-      <ol className="nguon-toc-list" ref={row}>
+    <>
+      <p className="nguon-toc-group">Nguồn dữ liệu</p>
+      <ol className="nguon-toc-list">
         {items.map((i) => {
           const here = top === i.id
-          const child = here ? i.children.find((c) => c.id === sub) : undefined
           return (
             <li key={i.id}>
-              <a href={`#${i.id}`} aria-current={here ? 'location' : undefined}>
-                <span className="nguon-toc-long">{i.label}</span>
-                <span className="nguon-toc-short">{i.short}</span>
-                <Count n={i.count} />
-              </a>
+              <a href={`#${i.id}`} aria-current={here ? 'location' : undefined} onClick={onPick}><span>{i.label}</span><Count n={i.count} /></a>
               {i.children.length > 0 && (
                 <ol className="nguon-toc-sub">
                   {i.children.map((c) => (
                     <li key={c.id}>
-                      <a href={`#${c.id}`} aria-current={child === c ? 'true' : undefined}><span>{c.label}</span><Count n={c.count} /></a>
+                      <a href={`#${c.id}`} aria-current={here && sub === c.id ? 'true' : undefined} onClick={onPick}><span>{c.label}</span><Count n={c.count} /></a>
                     </li>
                   ))}
                 </ol>
@@ -149,7 +142,78 @@ function Contents({ items }) {
           )
         })}
       </ol>
-    </nav>
+      <div className="nguon-toc-rule" aria-hidden="true" />
+      <p className="nguon-toc-group">Dữ liệu mở</p>
+      <ul className="nguon-toc-list">
+        {MORE.map((m) => (
+          <li key={m.href}>
+            {m.download
+              ? <a href={m.href} download={m.download}>{m.label}</a>
+              : <Link href={m.href}>{m.label}</Link>}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function useContents(items) {
+  const top = useInView(items.map((i) => i.id), true)
+  const sub = useInView(items.flatMap((i) => i.children.map((c) => c.id)), false)
+  return { top, sub }
+}
+
+const Left = ({ items, top, sub }) => (
+  <div className="nguon-left">
+    <nav aria-label="Mục lục"><TocList items={items} top={top} sub={sub} /></nav>
+  </div>
+)
+
+// Below 1024px and in Chữ lớn: one button under the top bar opens the list in a modal dialog, which keeps the focus inside, closes
+// on Escape and gives the focus back to the button.
+function TocBar({ items, top, sub }) {
+  const box = useRef(null)
+  const [open, setOpen] = useState(false)
+  const here = items.find((i) => i.id === top)
+  const show = () => {
+    box.current.showModal()
+    setOpen(true)
+  }
+  const shut = () => box.current.close()
+  return (
+    <div className="nguon-bar">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={show}>
+        <span>Mục lục</span>
+        <span className="nguon-bar-here">{here?.label}</span>
+        <CaretDown aria-hidden="true" weight="bold" />
+      </button>
+      <dialog ref={box} className="nguon-sheet" aria-labelledby="nguon-sheet-h" onClose={() => setOpen(false)}>
+        <div className="nguon-sheet-head">
+          <h2 id="nguon-sheet-h">Mục lục</h2>
+          <button type="button" className="btn" onClick={shut}>Đóng</button>
+        </div>
+        <nav aria-label="Mục lục"><TocList items={items} top={top} sub={sub} onPick={shut} /></nav>
+      </dialog>
+    </div>
+  )
+}
+
+// From 1280px: the groups of the section being read. A section without groups leaves the column empty.
+function OnPage({ items, top, sub }) {
+  const here = items.find((i) => i.id === top)
+  return (
+    <div className="nguon-onpage">
+      {here?.children.length > 0 && (
+        <nav aria-label="Trên trang này">
+          <p className="nguon-onpage-title">Trên trang này</p>
+          <ol>
+            {here.children.map((c) => (
+              <li key={c.id}><a href={`#${c.id}`} aria-current={sub === c.id ? 'true' : undefined}>{c.label}</a></li>
+            ))}
+          </ol>
+        </nav>
+      )}
+    </div>
   )
 }
 
@@ -500,35 +564,41 @@ export default function SourcesPage() {
   const sections = view.status === 'ready' ? view.sections : null
   const groups = useMemo(() => (sections ? filterClaimGroups(sections.claimGroups, claimFilter) : []), [sections, claimFilter])
   const shared = { view }
+  const items = contentsOf(sections, groups)
+  const spy = useContents(items)
   return (
     <div className="nguon-page">
-      <div className="nguon-head">
-        <h1 id="h-nguon">Nguồn dữ liệu</h1>
-        <p className="nguon-banner"><Warning aria-hidden="true" weight="bold" /> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
-        <p className="lead">Dữ liệu pháp lý của VNeGov lấy từ đâu và đã đối chiếu đến đâu. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
-        {view.status === 'error' && <ErrorBlock message="Không tải được dữ liệu nguồn." kept={null} onRetry={() => { document.getElementById('h-bang-chung')?.focus(); retry() }} />}
-        <Summary view={view} />
+      <div className="nguon-main">
+        <div className="nguon-head">
+          <h1 id="h-nguon">Nguồn dữ liệu</h1>
+          <p className="nguon-banner"><Warning aria-hidden="true" weight="bold" /> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
+          <p className="lead">Dữ liệu pháp lý của VNeGov lấy từ đâu và đã đối chiếu đến đâu. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
+          {view.status === 'error' && <ErrorBlock message="Không tải được dữ liệu nguồn." kept={null} onRetry={() => { document.getElementById('h-bang-chung')?.focus(); retry() }} />}
+          <Summary view={view} />
+        </div>
+        <TocBar items={items} {...spy} />
+        <div className="nguon-body">
+          <Section id="bang-chung" title="Bằng chứng" lead="Từng khẳng định về thủ tục và luật, mức đã đối chiếu và văn bản nguyên văn làm căn cứ." first {...shared}>
+            {(s) => <Evidence all={s.claimGroups} groups={groups} filter={claimFilter} onFilter={setClaimFilter} />}
+          </Section>
+          <Section id="doi-chieu" title="Đối chiếu Luật 2014 và 2026" lead="Điều của Luật Hộ tịch 2014 và điều tương ứng của Luật Hộ tịch 2026, kèm loại thay đổi." {...shared}>
+            {(s) => <Crosswalk rows={s.crosswalk} />}
+          </Section>
+          <Section id="quy-trinh" title="Quy trình nội bộ" lead="Quy trình nội bộ giải quyết thủ tục 2.000635 ở các tỉnh, và các quy trình của TP.HCM." {...shared}>
+            {(s) => (
+              <>
+                <Comparison rows={s.provinces} />
+                <Hcm hcm={s.hcm} />
+              </>
+            )}
+          </Section>
+          <Section id="can-xac-minh" title="Cần xác minh" lead="Những điểm chỉ người có chuyên môn pháp lý mới kết luận được." {...shared}>
+            {(s) => <Verify items={s.verify} />}
+          </Section>
+        </div>
+        <OnPage items={items} {...spy} />
       </div>
-      <Contents items={contentsOf(sections, groups)} />
-      <div className="nguon-body">
-        <Section id="bang-chung" title="Bằng chứng" lead="Từng khẳng định về thủ tục và luật, mức đã đối chiếu và văn bản nguyên văn làm căn cứ." first {...shared}>
-          {(s) => <Evidence all={s.claimGroups} groups={groups} filter={claimFilter} onFilter={setClaimFilter} />}
-        </Section>
-        <Section id="doi-chieu" title="Đối chiếu Luật 2014 và 2026" lead="Điều của Luật Hộ tịch 2014 và điều tương ứng của Luật Hộ tịch 2026, kèm loại thay đổi." {...shared}>
-          {(s) => <Crosswalk rows={s.crosswalk} />}
-        </Section>
-        <Section id="quy-trinh" title="Quy trình nội bộ" lead="Quy trình nội bộ giải quyết thủ tục 2.000635 ở các tỉnh, và các quy trình của TP.HCM." {...shared}>
-          {(s) => (
-            <>
-              <Comparison rows={s.provinces} />
-              <Hcm hcm={s.hcm} />
-            </>
-          )}
-        </Section>
-        <Section id="can-xac-minh" title="Cần xác minh" lead="Những điểm chỉ người có chuyên môn pháp lý mới kết luận được." {...shared}>
-          {(s) => <Verify items={s.verify} />}
-        </Section>
-      </div>
+      <Left items={items} {...spy} />
     </div>
   )
 }
