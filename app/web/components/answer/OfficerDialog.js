@@ -24,7 +24,7 @@ import { X } from '@phosphor-icons/react'
 import Disclosure from './Disclosure.js'
 import { useOfficerScope } from './officerScope.js'
 import { publicApi } from '../../lib/api.js'
-import { MAIL_NOTE, NO_ID_NUMBERS, OFFICER_DIALOG_TITLE, OFFICER_SUMMARY_BUSY, officerAskProblem } from '../../lib/askParam.js'
+import { MAIL_NOTE, MIN_OFFICER_QUESTION, NO_ID_NUMBERS, OFFICER_DIALOG_TITLE, OFFICER_SUMMARY_BUSY, officerAskProblem } from '../../lib/askParam.js'
 import { DRAFT_WAIT_MS, draftNote, historyOf, officerWindow, papersLine } from '../../lib/officerDraft.js'
 import { rememberCode } from '../../lib/recentCodes.js'
 import { useMailOn } from '../../lib/useMailOn.js'
@@ -117,6 +117,7 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
   const kept = picked.turns.filter((_, i) => !removed.includes(i))
   const note = draftNote({ summarized: draft.summarized, failed: draft.phase === 'fallback', count: picked.turns.length + 1 })
   const problem = officerAskProblem(text)
+  const tooShort = Boolean(problem) && text.trim() !== ''
   const shut = () => { if (!sending) box.current.close() }
   function drop(index) {
     setRemoved((list) => [...list, index])
@@ -148,6 +149,12 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
     <dialog ref={box} className="officer-dialog" aria-labelledby={`${ids}-h`}
       onCancel={(e) => { if (sending) e.preventDefault() }}
       onClose={() => {
+        // Some closes cannot be refused (a phone's back gesture fires no cancelable cancel): while a send is under way the dialog
+        // opens again, so its result, and a failure above all, is still shown.
+        if (sending && !sent.current && box.current?.isConnected) {
+          box.current.showModal()
+          return
+        }
         // After a send the opener is gone and the sent line takes the focus (OfficerSent).
         if (!sent.current && opener.current?.isConnected) opener.current.focus()
         onClose()
@@ -162,6 +169,7 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
           aria-describedby={`${ids}-note${text.length >= COUNT_FROM ? ` ${ids}-count` : ''} ${ids}-help`} onChange={(e) => { setText(e.target.value); setError(null) }} />
         {/* One polite region: it says the summary is on its way, then what came of it. */}
         <p id={`${ids}-note`} className="help-line" role="status">{loading ? OFFICER_SUMMARY_BUSY : note}</p>
+        {tooShort && <p id={`${ids}-short`} className="help-line">Câu hỏi gửi cán bộ cần ít nhất {MIN_OFFICER_QUESTION} ký tự.</p>}
         {text.length >= COUNT_FROM && <p id={`${ids}-count`} className="help-line">{text.length}/{MAX_SENT} ký tự</p>}
         <p id={`${ids}-help`} className="help-line">{NO_ID_NUMBERS}</p>
       </div>
@@ -186,6 +194,7 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
         <button ref={cancel} type="button" className="btn" disabled={sending} onClick={shut}>Huỷ</button>
         {/* Not disabled while sending: the focus stays on it, and a failure is read out where the citizen is. */}
         <button type="button" className="btn btn-primary" disabled={loading || Boolean(problem) || (error && !error.retry)} aria-disabled={sending || undefined} aria-busy={sending}
+          aria-describedby={tooShort ? `${ids}-short` : undefined}
           onClick={send}>{sending ? 'Đang gửi…' : 'Gửi cho Sở'}</button>
       </div>
     </dialog>

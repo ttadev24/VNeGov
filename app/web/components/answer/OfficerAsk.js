@@ -18,12 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleDots, Check } from '@phosphor-icons/react'
 import OfficerDialog from './OfficerDialog.js'
 import { useOfficerScope } from './officerScope.js'
-import { NO_ID_NUMBERS, officerAskProblem } from '../../lib/askParam.js'
+import { officerAskProblem } from '../../lib/askParam.js'
+import { useMailOn } from '../../lib/useMailOn.js'
 
 /**
  * The line after a question reached the Sở: its tracking code and where to follow it. It takes the focus when a code arrives, as
@@ -44,14 +45,13 @@ export function OfficerSent({ code }) {
 /**
  * "Hỏi cán bộ": opens the dialog that sends the question to the department (no account, no phone number), then shows the
  * tracking code. serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions
- * accepts, and the dialog adds the citizen's earlier words to it. reminder false leaves out the line about ID numbers, for a
- * screen that already shows it at its input.
+ * accepts, and the dialog adds the citizen's earlier words to it. The ID-number reminder is in the dialog, not under the button.
  */
-export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false, reminder = true }) {
-  const helpId = useId()
+export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false }) {
   const { at } = useOfficerScope()
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState(null)
+  useMailOn() // asked now, so the dialog's e-mail block is known before it opens (one shared request)
   const context = { ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason }
   // A question the server would refuse is explained here: the dialog could never send it as it is.
   const problem = officerAskProblem(question)
@@ -59,10 +59,9 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
   if (code) return <OfficerSent code={code} />
   return (
     <>
-      <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} aria-haspopup="dialog" aria-describedby={reminder ? helpId : undefined} onClick={() => setOpen(true)}>
+      <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <ChatCircleDots aria-hidden="true" />Hỏi cán bộ
       </button>
-      {reminder && <p id={helpId} className="help-line">{NO_ID_NUMBERS}</p>}
       <OfficerDialog open={open} lastQuestion={question} context={context} at={at} onClose={() => setOpen(false)} onSent={setCode} />
     </>
   )

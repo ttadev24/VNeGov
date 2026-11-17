@@ -54,7 +54,7 @@ function CallScreen({ a, onBack }) {
         <p id="call-input-help" className="help-line">{NO_ID_NUMBERS}</p>
       </div>
       {note && <p className="mic-note" role="status">{note}</p>}
-      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} reminder={false} /></div>}
+      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} /></div>}
     </Step>
   )
 }
@@ -129,7 +129,7 @@ export default function LargeAsk({ a }) {
         <span id={questionId} hidden>{choices.text}</span>
         <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)}
           onType={choices.freeText ? (text) => a.typed(m, text) : undefined} describedBy={questionId} />
-        {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
+        {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
       </Step>
     )
   }

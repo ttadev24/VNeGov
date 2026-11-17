@@ -480,7 +480,7 @@ export default function AskPage() {
   const officerPage = { messages, marks, markSent }
 
   // Each card tells its "Hỏi cán bộ" which message it is, so an older card's question stops there (also in Chữ lớn, which draws it).
-  // No card stays null: Chữ lớn draws its own card in that case.
+  // A message with no card stays null, without the wrapper: Chữ lớn then draws a card of its own.
   const reply = (m) => {
     const shown = card(m)
     return shown && <OfficerTurn.Provider value={{ at: m.id }}>{shown}</OfficerTurn.Provider>
@@ -495,7 +495,7 @@ export default function AskPage() {
       return (
         <>
           <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
-          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
+          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
         </>
       )
     }

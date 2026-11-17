@@ -27,6 +27,7 @@ import OfficerDialog from '../answer/OfficerDialog.js'
 import { useOfficerScope } from '../answer/officerScope.js'
 import { MAX_QUESTION } from '../../lib/askParam.js'
 import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
+import { useMailOn } from '../../lib/useMailOn.js'
 
 /**
  * The question box: text, the microphone, and the two doors to a paper (DESIGN.md section 5, Papers in the chat).
@@ -53,6 +54,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
   const row = officerRow(typed, toOfficer)
   const [asking, setAsking] = useState(null) // the text the dialog was opened with, while it is open
   const { messages } = useOfficerScope()
+  useMailOn(officer) // asked now, so the dialog's e-mail block is known before it opens (one shared request)
   return (
     <form className="composer" data-size={large ? 'lg' : 'md'} onSubmit={(e) => { e.preventDefault(); if (ready) onSubmit(value) }}>
       {files.length > 0 && (
