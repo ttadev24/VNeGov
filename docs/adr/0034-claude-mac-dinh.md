@@ -39,7 +39,7 @@ ADR 0030 và 0031 để Claude là tuỳ chọn, mặc định tắt: `LLM_PROVI
 
 ## Hệ quả
 
-- Cài từ mã nguồn vẫn chạy trên máy sạch không có khoá: thiếu khoá thì mọi thứ chạy Ollama / `local`. Thêm khoá vào `.env` là bật Claude cho cả trợ lý lẫn đọc giấy, không cần đặt thêm biến.
+- Cài từ mã nguồn vẫn chạy trên máy sạch không có khoá: thiếu khoá thì mọi thứ chạy Ollama / `local`. Với `.env` mới tạo, thêm khoá vào `.env` là bật Claude cho cả trợ lý lẫn đọc giấy, không cần đặt thêm biến. `.env` đã có `LLM_PROVIDER=ollama` / `PAPER_PROVIDER=local` từ trước giữ nguyên hai giá trị đó cho đến khi được sửa.
 - Khi có khoá, mặc định câu hỏi (đã ẩn số) **và ảnh giấy tờ nguyên vẹn** của người dân được gửi tới Anthropic ở nước ngoài. Đơn vị đặt khoá là đã chọn chuyển dữ liệu này; đơn vị không muốn thì đặt `LLM_PROVIDER=ollama` và `PAPER_PROVIDER=local`. README ("Cấu hình", "Hạn chế đã biết") nói rõ điều này.
 - Claude không phải mô hình mã nguồn mở và không được đóng gói kèm; mọi mô hình trong bản cài vẫn có giấy phép OSI. Đường Ollama vẫn được giữ, kiểm thử và chạy trong CI.
 - Test của `agent.js` đổi theo mặc định mới; `.env` của máy phát triển đã tạo trước đó vẫn là `ollama` / `local` cho tới khi sửa tay.

@@ -68,6 +68,7 @@ async function replyWith(t, content, tools) {
 }
 
 test('a tool call written as text is read as that call, only for a tool that was offered', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
   for (const content of RECORDED) {
     const message = await replyWith(t, content, [tool('answer'), tool('hoi_lai')])
     assert.equal(agent.toolArgs(message, 'answer').citations.length, 0, content)
@@ -83,6 +84,7 @@ test('a tool call written as text is read as that call, only for a tool that was
 })
 
 test('a tool call written as text under a name that was not offered is refused', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
   for (const content of ['tra_loi{"text":"x","citations":[]}', '<tool_call>{"name": "tra_loi", "arguments": {"text": "x"}}</tool_call>']) {
     const message = await replyWith(t, content, [tool('answer')])
     assert.equal(message.tool_calls, undefined)
@@ -92,6 +94,7 @@ test('a tool call written as text under a name that was not offered is refused',
 })
 
 test('a tool call written as text with partial or trailing JSON is refused', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
   for (const content of [
     'answer{"text":"x","citations":[',
     'answer({"text":"x","citations":[]}',
@@ -108,6 +111,7 @@ test('a tool call written as text with partial or trailing JSON is refused', asy
 })
 
 test('a real tool call and plain text are passed on unchanged', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
   const call = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'answer', arguments: '{"text":"x","citations":[]}' } }] }
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: call }] })))
   assert.deepEqual(await agent.chat([{ role: 'user', content: 'x' }], [tool('answer')]), { ...call, model: LLM_MODEL })
@@ -116,6 +120,7 @@ test('a real tool call and plain text are passed on unchanged', async (t) => {
 })
 
 test('a body that is not JSON fails without quoting the body', async (t) => {
+  useProvider(t, { LLM_PROVIDER: 'ollama' })
   const body = 'Họ tên: Nguyễn Văn Bình, số 079123456789'
   t.mock.method(globalThis, 'fetch', async () => new Response(body, { status: 200 }))
   await assert.rejects(agent.chat([{ role: 'user', content: 'x' }]), (err) => {
