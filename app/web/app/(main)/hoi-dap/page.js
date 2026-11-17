@@ -27,7 +27,7 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes } from '../../../lib/askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
 import { recentCodes } from '../../../lib/recentCodes.js'
 import { chooseDay } from '../../../lib/viewDay.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
@@ -837,7 +837,8 @@ export default function AskPage() {
   )
 
   const onMicTap = () => { getPlayer().stop(); getPlayer().unlock() } // stops the reading and unlocks sound for the answer
-  const onInput = (text) => { setInput(text); if (!text) heard.current = false }
+  // Emptying the box abandons "Sửa câu hỏi": the next words are a new question and must not delete the old pair.
+  const onInput = (text) => { setInput(text); editing.current = stillEditing(editing.current, text); if (!text) heard.current = false }
   const onMicText = (text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }
 
   const pickers = (

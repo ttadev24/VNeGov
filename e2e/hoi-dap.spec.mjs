@@ -528,6 +528,28 @@ test('a new conversation empties the chat and keeps the papers', async ({ page }
   }
 })
 
+test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandons the edit', async ({ page }) => {
+  await page.route('**/public/ask', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: { ...NO_BASIS, asOf: todayVN() } }) : route.fallback()))
+  await page.goto('/hoi-dap')
+  const box = page.getByRole('textbox', { name: 'Câu hỏi của bạn' })
+  const mine = chat(page).locator('.msg.me')
+  await ask(page, 'Câu hỏi thứ nhất (kiểm thử)')
+
+  await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
+  await expect(box).toHaveValue('Câu hỏi thứ nhất (kiểm thử)')
+  await box.fill('Câu hỏi đã sửa (kiểm thử)')
+  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)'])
+
+  // Tap "Sửa câu hỏi", then clear the box: the edit is given up, and the next question is a new one that deletes nothing.
+  await expect(chat(page)).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
+  await box.fill('')
+  await box.fill('Câu hỏi khác hẳn (kiểm thử)')
+  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)', 'Câu hỏi khác hẳn (kiểm thử)'])
+})
+
 test('a new conversation while a photo is being read cancels the read: no card, no reply call, and the box asks again', async ({ page }) => {
   const READ_DELAY = 3000
   const replies = []

@@ -124,6 +124,9 @@ export const requestOf = (m) => Object.fromEntries(RETRY_FIELDS.filter((k) => m[
 /** The chat without the turn `id` and every turn after it (ids only grow). */
 export const dropFrom = (messages, id) => messages.filter((m) => m.id < id)
 
+/** The question being edited after the box holds `text`: emptying the box drops the edit, so words typed afterwards are a new question and delete nothing. */
+export const stillEditing = (editingId, text) => (text.trim() === '' ? null : editingId)
+
 /** What sending `text` does to the chat: while a question is being edited, the old pair goes only when the new words are not empty. */
 export function editSend(messages, editingId, text) {
   const ask = text.trim() !== ''

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes } from './askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from './askSession.js'
 import { deadlineText } from './checklistView.js'
 
 const memory = () => {
@@ -161,4 +161,13 @@ test('editing drops the old pair only when the new question goes', () => {
   assert.deepEqual(editSend(messages, 2, '   '), { messages, ask: false })
   assert.deepEqual(editSend(messages, 2, ''), { messages, ask: false })
   assert.deepEqual(editSend(messages, null, 'Câu mới'), { messages, ask: true })
+})
+
+test('emptying the box drops the edit, so the next words are a new question', () => {
+  assert.equal(stillEditing(2, 'Câu đã sửa'), 2, 'words replacing the old ones keep the edit')
+  assert.equal(stillEditing(2, ''), null)
+  assert.equal(stillEditing(2, '   '), null)
+  assert.equal(stillEditing(null, 'Câu mới'), null)
+  const messages = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  assert.deepEqual(editSend(messages, stillEditing(2, ''), 'Câu khác'), { messages, ask: true }, 'nothing is deleted')
 })
