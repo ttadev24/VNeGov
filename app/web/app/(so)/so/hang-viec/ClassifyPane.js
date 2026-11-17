@@ -26,6 +26,7 @@ import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { SOURCE_LABEL, reasonText } from '../../../../lib/queue.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
+import AskedBefore from '../../../../components/so/AskedBefore.js'
 
 /**
  * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the four
@@ -67,6 +68,7 @@ export default function ClassifyPane({ row, canAct, onDone }) {
       {detail && (
         <>
           {reasonText(detail.context.reason) && row.source !== 'tro-ly' && <p className="so-note">Lý do chuyển lên: {reasonText(detail.context.reason)}</p>}
+          <AskedBefore askedBefore={detail.askedBefore} />
           {detail.context.wardCode && <p className="so-note">Phường, xã mã {detail.context.wardCode}</p>}
           <h3>Mục tri thức gần nhất</h3>
           {detail.suggestions.knowledge.length === 0

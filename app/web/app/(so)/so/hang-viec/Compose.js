@@ -30,6 +30,7 @@ import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { useNow } from '../../../../lib/useNow.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
+import AskedBefore from '../../../../components/so/AskedBefore.js'
 import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
 import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import DueChip from '../../../../components/so/DueChip.js'
@@ -226,6 +227,7 @@ export default function Compose({ id }) {
               <p className="so-label">Câu hỏi</p>
               <h2 id="h-question" className="so-question">{row.question}</h2>
               {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
+              <AskedBefore askedBefore={row.askedBefore} />
               {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
               {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
               {(row.messages.length > 0 || row.facts?.length > 0) && <Exchange messages={row.messages} facts={row.facts} title="Trao đổi với người dân" />}
