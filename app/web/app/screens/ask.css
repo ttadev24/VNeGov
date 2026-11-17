@@ -64,12 +64,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-options-modes { display: flex; flex-wrap: wrap; gap: 8px; }
   .ask-options-modes .btn[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
   .ask-options .asof-toggle { margin-left: 0; justify-self: start; }
-  /* 640px is the one small breakpoint: below it the bar shows the short labels and drops the count. */
+  /* 640px is the one small breakpoint. Below it the bar is one row of the three buttons with short labels: the count is dropped and the
+     h1 stays for screen readers only (the same declarations as .visually-hidden, which a media query cannot toggle by class). */
   @media (max-width: 639px) {
+    .ask-session { flex-wrap: nowrap; gap: 4px; }
+    .ask-page .ask-session h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .ask-session-title { flex: none; }
     .ask-session-count, .ask-session-full { display: none; }
     .ask-session-short { display: inline; }
-    .ask-session .btn { padding: 0 10px; gap: 4px; font-size: 13px; }
-    .ask-session-tools { gap: 4px; }
+    .ask-session-tools { flex: 1; min-width: 0; justify-content: space-between; gap: 4px; }
+    .ask-session .btn { min-width: 0; padding: 0 8px; gap: 4px; font-size: 14px; }
   }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
