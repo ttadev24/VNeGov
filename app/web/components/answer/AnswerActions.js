@@ -29,9 +29,9 @@ const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
 
 /**
  * The actions row of the answer card: "Lập phiếu chuẩn bị" when the answer has a procedure, the read-aloud buttons when the server
- * can read, and "Hỏi cán bộ" as a small link. The ID-number reminder is in the dialog it opens.
+ * can read, and "Hỏi cán bộ" as a small link, only while `officer` (this is the newest turn; `latest` can be an older answer). The ID-number reminder is in the dialog it opens.
  */
-export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts, latest = true }) {
+export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts, latest = true, officer = true }) {
   const has = (kind) => items.some((a) => a.kind === kind)
   const checklist = checklistHref(items, serviceCode)
   // In Chữ lớn the answer fills the phone screen, so its main button rides in the action bar (DESIGN.md section 5).
@@ -42,7 +42,7 @@ export default function AnswerActions({ items, read, speechTotal, question, serv
     <div className="answer-actions">
       {primary && (large ? <ActionBar>{primary}</ActionBar> : primary)}
       {read && <ReadBar total={speechTotal} reading={read.reading} onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />}
-      {has('ask-officer') && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} />}
+      {has('ask-officer') && officer && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} />}
     </div>
   )
 }

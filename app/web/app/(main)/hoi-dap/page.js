@@ -501,6 +501,8 @@ export default function AskPage() {
 
   // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
+  // "Hỏi cán bộ" on a card only for the newest turn, even when an older answer is still the primary one.
+  const lastId = messages.at(-1)?.id
 
   const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
   // setCloseFn(fn) stores fn itself: a bare function passed to a state setter would be called as an updater.
@@ -518,7 +520,7 @@ export default function AskPage() {
 
   function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send(requestOf(m), m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} officer={m.id === lastId} canRetry={isLatest(m)} onRetry={() => send(requestOf(m), m.askedByVoice)} />
     const r = m.result
     if (r.kind === 'stopped') {
       return (
@@ -533,19 +535,19 @@ export default function AskPage() {
       return (
         <>
           <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
-          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
+          {choices.officer && m.id === lastId && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
         </>
       )
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} />
+      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
     if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askSuggested} disabled={busy} />
     if (view?.kind === 'no-basis') {
-      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} officer={m.id === lastId} />
     }
     return null
   }

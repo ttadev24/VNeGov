@@ -37,7 +37,7 @@ import { answerView } from '../../lib/blocks.js'
  * answerView decides which chips stand under the answer and when the basis is folded, so that every basis line can be reached.
  * `read` is { speech, reading, onRead, onPause, onResume, onStop } when the server can read aloud, else null.
  */
-export default function AnswerCard({ uid, result, question, facts, read, asOfNote, latest = true }) {
+export default function AnswerCard({ uid, result, question, facts, read, asOfNote, latest = true, officer = true }) {
   const [open, setOpen] = useState(null) // { n, row } of the excerpt being shown; row is 'text' or 'facts'
   const blocks = Array.isArray(result.blocks) ? result.blocks : []
   const { basis, chips, docs, steps, line, basisFold } = answerView(result)
@@ -70,7 +70,7 @@ export default function AnswerCard({ uid, result, question, facts, read, asOfNot
         </div>
       )}
       {asOfNote && <p className="asof-note">{asOfNote}</p>}
-      <AnswerActions latest={latest} items={blocks.find((b) => b.type === 'actions')?.items ?? []} read={read} speechTotal={read?.speech?.length ?? 0} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />
+      <AnswerActions latest={latest} officer={officer} items={blocks.find((b) => b.type === 'actions')?.items ?? []} read={read} speechTotal={read?.speech?.length ?? 0} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />
     </article>
   )
 }

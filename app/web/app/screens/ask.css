@@ -80,12 +80,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .notice-card p { margin: 0; }
   .notice-card[data-tone='error'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .notice-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
+  .notice-card:not([data-tone]) .notice-title svg { color: var(--warn); }
   .notice-keep { font-size: 14px; }
   .officer-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; }
   .officer-sent code { font: 500 14px var(--font-mono); }
   .officer-sent a { display: inline-flex; align-items: center; min-height: 44px; }
   /* No-basis note (DESIGN.md section 5): the model's general note under its label, never styled like an answer. */
-  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
   .nobasis-note .chip { font-size: 13px; font-weight: 600; white-space: normal; }
   .notice-card .nobasis-note p { font-size: 14px; }
   /* Greeting and suggestion chips (DESIGN.md section 5): a tap on a chip asks that question as a new one. */
