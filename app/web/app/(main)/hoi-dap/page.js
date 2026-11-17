@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
-import { readChat, saveChat } from '../../../lib/intent.js'
+import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
@@ -39,6 +39,7 @@ import PaperCard from '../../../components/paper/PaperCard.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
+import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
 import AsOfControl from '../../../components/AsOfControl.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
@@ -66,6 +67,8 @@ export default function AskPage() {
   // { id, role: 'user', text, choice?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
   // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError?, followUp?: { question, bubble } }
   const [messages, setMessages] = useState(readChat)
+  // Ids of the last message covered by each question sent to the Sở: the next one hands over only what came after (officerDraft.js).
+  const [marks, setMarks] = useState(readOfficerMarks)
   const [restored] = useState(() => restoredCounters(messages)) // a reload brings back turns of photos: new keys and photos go past theirs
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,6 +122,8 @@ export default function AskPage() {
 
   // The large-text mode reads answers aloud by default; a choice the person made before always wins.
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
+
+  useEffect(() => { saveOfficerMarks(marks) }, [marks])
 
   useEffect(() => {
     saveChat(chatToSave(messages))
@@ -471,7 +476,17 @@ export default function AskPage() {
   // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
 
-  function reply(m) {
+  const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
+  const officerPage = { messages, marks, markSent }
+
+  // Each card tells its "Hỏi cán bộ" which message it is, so an older card's question stops there (also in Chữ lớn, which draws it).
+  // No card stays null: Chữ lớn draws its own card in that case.
+  const reply = (m) => {
+    const shown = card(m)
+    return shown && <OfficerTurn.Provider value={{ at: m.id }}>{shown}</OfficerTurn.Provider>
+  }
+
+  function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
     if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply, withPhotos: m.withPhotos }, m.askedByVoice)} />
     const r = m.result
@@ -528,8 +543,10 @@ export default function AskPage() {
     return (
       <>
         {pickers}
-        <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-          ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+        <OfficerPage.Provider value={officerPage}>
+          <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
+            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+        </OfficerPage.Provider>
       </>
     )
   }
@@ -543,31 +560,33 @@ export default function AskPage() {
       <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
 
       {pickers}
-      <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-        {messages.map((m) => (m.role === 'user'
-          ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-          : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-        {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-        {busy && !photosRunning(messages.at(-1)) && (
-          <div className="msg ai" role="status">
-            <div className="skeleton" style={{ '--sk-w': '70%' }} />
-            <div className="skeleton" style={{ '--sk-w': '45%' }} />
-            <span className="visually-hidden">Đang tìm căn cứ</span>
-          </div>
-        )}
-        {!messages.length && !busy && (
-          <div className="ask-empty">
-            <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-            <ul className="ask-examples">
-              {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-            </ul>
-          </div>
-        )}
-      </div>
+      <OfficerPage.Provider value={officerPage}>
+        <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+          {messages.map((m) => (m.role === 'user'
+            ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+            : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+          {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+          {busy && !photosRunning(messages.at(-1)) && (
+            <div className="msg ai" role="status">
+              <div className="skeleton" style={{ '--sk-w': '70%' }} />
+              <div className="skeleton" style={{ '--sk-w': '45%' }} />
+              <span className="visually-hidden">Đang tìm căn cứ</span>
+            </div>
+          )}
+          {!messages.length && !busy && (
+            <div className="ask-empty">
+              <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+              <ul className="ask-examples">
+                {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
 
-      <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-        onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-        officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
+          onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+          officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+      </OfficerPage.Provider>
       {speak && (
         <label className="read-mode">
           Tự đọc:

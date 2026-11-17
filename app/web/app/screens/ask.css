@@ -96,13 +96,25 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .suggest-chip { min-height: 44px; padding: 8px 16px; cursor: pointer; font: 500 14px/1.55 var(--font-body); color: var(--ink); text-align: left; white-space: normal; }
   .suggest-chip:hover:not(:disabled) { border-color: var(--accent); }
   .suggest-chip:disabled { color: var(--ink-3); cursor: default; }
-  /* Hỏi cán bộ under the question box: its sent line and error take the whole row. */
+  /* Hỏi cán bộ under the question box: its sent line and the button. */
   .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .composer-officer .error { flex-basis: 100%; margin: 0; }
-  /* The optional address of a question sent to the Sở (DESIGN.md section 5, Ask-officer e-mail box): a row of its own above the button. */
-  .officer-mail { display: grid; gap: 4px; flex-basis: 100%; }
-  .officer-mail label { font-size: 14px; font-weight: 600; }
-  .officer-mail input { width: 100%; max-width: 360px; }
+  /* Ask-officer dialog (DESIGN.md section 5): one modal over a dimmed page; a phone keeps 16px each side, from 640px at most 560px. */
+  .officer-dialog { width: calc(100% - 32px); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 16px; overflow-y: auto;
+    border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .officer-dialog[open] { display: grid; gap: 16px; }
+  .officer-dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+  .officer-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .officer-dialog-head h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .officer-dialog-field, .officer-mail { display: grid; gap: 4px; }
+  .officer-dialog-field label, .officer-mail label { font-size: 14px; font-weight: 600; }
+  .officer-dialog textarea { min-height: 128px; font-size: 17px; line-height: 1.55; }
+  .officer-turns ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .officer-turns li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
+  .officer-turns li span { min-width: 0; overflow-wrap: anywhere; }
+  .officer-turns .btn { flex: none; }
+  .officer-dialog .error { margin: 0; }
+  .officer-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  @media (min-width: 640px) { .officer-dialog { max-width: 560px; } }
 
   /* Answer card (DESIGN.md section 5): the short answer and its chips, one facts line, folded groups, the actions; one column. */
   .answer-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
