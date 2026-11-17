@@ -498,16 +498,17 @@ export default function AskPage() {
     return null
   }
 
-  // The person's photos as thumbnails above their message; a PDF has no picture of its own here, so it shows its name.
+  // The person's photos above their message, outside its bubble (DESIGN.md, Photo bubble); a PDF has no picture of its own
+  // here, so it shows its name.
   const photoBubble = (m) => (
-    <div key={m.id} id={`m-${m.id}`} className="msg me msg-photos">
+    <div key={m.id} id={`m-${m.id}`} className="msg-photos">
       {m.files.length > 0 && (
         <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
           {/* After a reload the photo is gone (its object URL died with the page): the file's name stands in its place. */}
           {m.files.map((f) => <li key={f.key}>{f.url ? <img src={f.url} alt={f.name} /> : <span className="msg-thumb-file">{/\.pdf$/i.test(f.name) ? <FilePdf aria-hidden="true" /> : <FileImage aria-hidden="true" />}{f.name}</span>}</li>)}
         </ul>
       )}
-      {m.text && <p>{m.text}</p>}
+      {m.text && <p className="msg me">{m.text}</p>}
     </div>
   )
 
