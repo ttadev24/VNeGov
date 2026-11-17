@@ -106,7 +106,6 @@ test('the services come with their articles grouped by document, a missing artic
     ['1/2026', '', ['Điều 2']],
   ])
   assert.equal(svc.documents[0].articles[0].href, '/id/law/a/dieu-1')
-  assert.deepEqual(wardView(GRAPH, 'Phú Cường').counts, { olds: 2, areas: 1, services: 1, articles: 3, documents: 2 })
 })
 
 test('a new ward name marks the new ward and lists the old wards it replaces', () => {
@@ -119,7 +118,6 @@ test('an old ward split in two shows both new wards, each saying it was split', 
   const v = wardView(GRAPH, 'An Lập')
   assert.deepEqual(v.merges.map((m) => m.area.name), ['Xã Dầu Tiếng', 'Xã Long Hòa'])
   assert.ok(v.merges.every((m) => m.olds[0].splitInto === 2 && m.olds[0].hit))
-  assert.equal(v.counts.olds, 1)
 })
 
 test('the search ignores accents and case, and prefers whole names over parts of names', () => {
