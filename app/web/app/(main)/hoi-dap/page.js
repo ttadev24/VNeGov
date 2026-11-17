@@ -24,7 +24,7 @@ import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, earlierPapers, genericName, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
+import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes } from '../../../lib/askSession.js'
@@ -847,7 +847,7 @@ export default function AskPage() {
     </>
   )
 
-  const canEnd = !receipt && (messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0)
+  const canEnd = !receipt && (messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0 || hasConversations(tabStorage()))
 
   const closing = ending ? sessionSnapshot() : null
 

@@ -181,6 +181,9 @@ export function rememberConversation({ serviceCode, wardCode, facts }, storage =
   } catch { /* private mode or full: the sheet then lists what may be needed */ }
 }
 
+/** Whether the conversation memo holds anything: a tab with only this still has something of the person's to clear. */
+export const hasConversations = (storage = globalThis.sessionStorage) => Object.keys(loadConversations(storage)).length > 0
+
 /** { wardCode?, facts } the conversation settled for the procedure; facts is empty when it settled nothing. */
 export function conversationFor(serviceCode, storage = globalThis.sessionStorage) {
   const hit = loadConversations(storage)[serviceCode]

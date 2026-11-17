@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, hasConversations, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -317,4 +317,16 @@ test('rememberedSheets lists the sheets of this tab', () => {
   rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
   rememberSheet({ serviceCode: '1.001193', code: 'PCB-CCCC-DD' }, s)
   assert.deepEqual(rememberedSheets(s), [{ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, { serviceCode: '1.001193', code: 'PCB-CCCC-DD' }])
+})
+
+test('hasConversations tells whether the conversation memo holds a procedure', () => {
+  const s = memory()
+  assert.equal(hasConversations(s), false)
+  rememberConversation({ serviceCode: '1.004873', wardCode: '26734', facts: { 'da-ket-hon': true } }, s)
+  assert.equal(hasConversations(s), true)
+  s.setItem(HOI_KEY, 'not json')
+  assert.equal(hasConversations(s), false, 'a broken memo counts as empty')
+  s.setItem(HOI_KEY, '{}')
+  assert.equal(hasConversations(s), false)
+  assert.equal(hasConversations(null), false, 'blocked storage counts as empty')
 })
