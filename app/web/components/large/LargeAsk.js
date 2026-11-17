@@ -24,6 +24,7 @@ import { Camera, ListChecks, Lock, PhoneCall } from '@phosphor-icons/react'
 import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { ASK_BACK_REASON, choiceView } from '../../lib/blocks.js'
+import { useOfficerScope } from '../answer/officerScope.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
@@ -77,7 +78,14 @@ export default function LargeAsk({ a }) {
   const m = a.messages.at(-1)
   const r = m?.result
   // Every screen but the first is one level deep. Back while the question is on its way does nothing: the reply must not be hidden.
-  const history = useStepHistory(() => { if (calling) setCalling(false); else if (screen !== 'searching') setComposing(true) }, calling || screen !== 'ask' ? 1 : 0)
+  // The open "Hỏi cán bộ" dialog is one level deeper still: Back closes it, and the screen under it stays. While it cannot close
+  // (a send is under way) the entry Back took is put back, so the next Back is still the dialog's.
+  const { dialog } = useOfficerScope()
+  const dialogOpen = Boolean(dialog?.closeFn)
+  const history = useStepHistory(() => {
+    if (dialog?.closeFn) { if (!dialog.closeFn()) history.keep() } else if (calling) setCalling(false)
+    else if (screen !== 'searching') setComposing(true)
+  }, (calling || screen !== 'ask' ? 1 : 0) + (dialogOpen ? 1 : 0))
   const askAgain = () => history.back()
   const submit = () => { setComposing(false); a.ask(a.input) }
 

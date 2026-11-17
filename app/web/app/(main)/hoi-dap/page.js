@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
@@ -477,7 +477,11 @@ export default function AskPage() {
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
 
   const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
-  const officerPage = { messages, marks, markSent }
+  // setCloseFn(fn) stores fn itself: a bare function passed to a state setter would be called as an updater.
+  const [closeFn, storeCloseFn] = useState(null)
+  const setCloseFn = useCallback((fn) => storeCloseFn(() => fn), [])
+  const dialog = { closeFn, setCloseFn }
+  const officerPage = { messages, marks, markSent, dialog }
 
   // Each card tells its "Hỏi cán bộ" which message it is, so an older card's question stops there (also in Chữ lớn, which draws it).
   // A message with no card stays null, without the wrapper: Chữ lớn then draws a card of its own.

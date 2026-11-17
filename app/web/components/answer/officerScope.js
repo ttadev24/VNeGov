@@ -22,7 +22,9 @@ import { createContext, useContext } from 'react'
 
 /**
  * What a "Hỏi cán bộ" needs from the page around it to hand the Sở the citizen's recent words (lib/officerDraft.js). Hỏi đáp
- * provides { messages, marks, markSent(atId) }: the chat, the ids marked at each question sent, and the call that adds a mark.
+ * provides { messages, marks, markSent(atId) }: the chat, the ids marked at each question sent, and the call that adds a mark. It
+ * also holds dialog: { closeFn, setCloseFn }, where the open dialog leaves a function that closes it (returning whether it did), so
+ * the page's Back button can close it instead of stepping the flow back.
  */
 export const OfficerPage = createContext(null)
 

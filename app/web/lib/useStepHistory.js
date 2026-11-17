@@ -22,16 +22,19 @@ import { bindStepHistory } from './stepHistory.js'
 
 /**
  * The browser's Back button for a flow: `depth` is how many screens deep the flow is (0 at its first), onBack steps it back one
- * screen. Returns { back } for the screen's own "Quay lại". onBack may change on every render; the latest one always runs.
+ * screen. Returns { back } for the screen's own "Quay lại", and { keep } to put back the entry a Back press took when onBack chose
+ * to stay on the screen. onBack may change on every render; the latest one always runs.
  */
 export function useStepHistory(onBack, depth) {
   const latest = useRef(onBack)
   latest.current = onBack
+  const deep = useRef(depth)
+  deep.current = depth
   const bound = useRef(null)
   useEffect(() => {
     bound.current = bindStepHistory(window, () => latest.current())
     return () => bound.current.unbind()
   }, [])
   useEffect(() => { bound.current?.sync(depth) }, [depth]) // runs after the binding above, in the same commit
-  return { back: () => bound.current?.back() }
+  return { back: () => bound.current?.back(), keep: () => bound.current?.sync(deep.current) }
 }

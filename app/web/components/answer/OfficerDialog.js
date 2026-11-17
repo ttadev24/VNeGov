@@ -28,6 +28,7 @@ import { MAIL_NOTE, MIN_OFFICER_QUESTION, NO_ID_NUMBERS, OFFICER_DIALOG_TITLE, O
 import { DRAFT_WAIT_MS, draftNote, historyOf, officerWindow, papersLine } from '../../lib/officerDraft.js'
 import { rememberCode } from '../../lib/recentCodes.js'
 import { useMailOn } from '../../lib/useMailOn.js'
+import { useLargeText } from '../LargeTextContext.js'
 
 const MAX_EMAIL = 254
 const MAX_SENT = 1000 // the CHECK on api.questions.question (018)
@@ -61,6 +62,8 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
   const sent = useRef(false)
   const scope = useOfficerScope()
   const mailOn = useMailOn()
+  // The dialog is drawn in the page body, outside the `.large-text` wrapper, so its CSS cannot follow that class; the context can.
+  const large = useLargeText()
   // The words on the page when the dialog opened: an answer or a paper arriving meanwhile must not redraft over the citizen's edits.
   const [picked] = useState(() => officerWindow(scope.messages, { at, question: lastQuestion, marks: scope.marks }))
   // One question and no paper has nothing to summarise: the box holds it at once, with no request.
@@ -72,6 +75,21 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
   const loading = draft.phase === 'loading'
+  const sendingNow = useRef(false)
+  sendingNow.current = sending
+
+  // The page's Back button (Chữ lớn) closes this dialog through the page: it learns how for as long as the dialog is open.
+  const setCloseFn = scope.dialog?.setCloseFn
+  useEffect(() => {
+    if (!setCloseFn) return undefined
+    // Returns whether the dialog closed: while a send is under way it stays, so its result is still shown.
+    setCloseFn(() => {
+      if (sendingNow.current || !box.current?.open) return false
+      box.current.close()
+      return true
+    })
+    return () => setCloseFn(null)
+  }, [setCloseFn])
 
   useEffect(() => {
     opener.current ??= document.activeElement
@@ -146,7 +164,7 @@ function DialogBox({ lastQuestion, context, at, onClose, onSent }) {
   }
 
   return (
-    <dialog ref={box} className="officer-dialog" aria-labelledby={`${ids}-h`}
+    <dialog ref={box} className="officer-dialog" data-size={large ? 'lg' : undefined} aria-labelledby={`${ids}-h`}
       onCancel={(e) => { if (sending) e.preventDefault() }}
       onClose={() => {
         // Some closes cannot be refused (a phone's back gesture fires no cancelable cancel): while a send is under way the dialog

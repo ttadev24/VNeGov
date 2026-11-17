@@ -237,6 +237,20 @@ test('a button in Chữ lớn is 64px high and keeps the small radius', () => {
   assert.match(body, /border-radius:\s*var\(--r-sm\)/)
 })
 
+// The dialog sits in the page body, outside `.large-text`, so Chữ lớn reaches it through its own data-size flag.
+test('the officer dialog is full screen in Chữ lớn with 64px controls', () => {
+  const css = read('../app/screens/large.css')
+  const box = rules(css, '.officer-dialog[data-size="lg"]').join(' ')
+  assert.match(box, /width:\s*100%/)
+  assert.match(box, /height:\s*100dvh/)
+  assert.match(box, /max-width:\s*none/)
+  assert.match(box, /font-size:\s*20px/)
+  // `rules` splits a selector at its commas, so the :is() lists are read straight from the text.
+  assert.match(css, /\.officer-dialog\[data-size="lg"\] :is\(\.btn, \.icon-btn\) \{[^}]*min-height:\s*64px/)
+  assert.match(css, /\.officer-dialog\[data-size="lg"\] :is\(textarea, input\) \{[^}]*min-height:\s*64px/)
+  assert.doesNotMatch(css, /\.large-text \.officer-mail/)
+})
+
 // DESIGN.md sections 3 and 5: one radius scale; cards and chips are drawn once, in components.css.
 test('a card has the card radius and no shadow', () => {
   const body = rules(components, '.card').join(' ')
