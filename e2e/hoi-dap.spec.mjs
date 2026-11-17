@@ -19,8 +19,8 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIED_BEFORE, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, openFold, suggest, typeReply } from './lib/citizen.mjs'
-import { SERVICE, publicApi } from './lib/stack.mjs'
+import { DRAFT_MS, LLM_MS, MARRIED_BEFORE, OFFICER_BOX, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, officerDialog, openFold, sendToOfficer, suggest, typeReply } from './lib/citizen.mjs'
+import { SERVICE, publicApi, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
 // Out of scope for every procedure, in no case of app/eval/assistant-cases.json, scripts/e2e.sh or scripts/seed-demo.py, and
@@ -46,7 +46,7 @@ test('a question asked on the home page lands on Hỏi đáp; without basis it g
   await expect(answer, 'a question without basis gets no answer card').toHaveCount(0)
   const branch = (await noBasis.isVisible()) ? 'no-basis' : 'ask-back'
   test.info().annotations.push({ type: 'outcome', description: branch === 'no-basis' ? 'no basis, then Hỏi cán bộ' : `the model asked back (${await asked.getAttribute('aria-label')}), then Hỏi cán bộ` })
-  await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
+  await sendToOfficer(reply)
   await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
   const code = (await reply.locator('code').textContent()).trim()
   expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
@@ -85,7 +85,7 @@ test('the assistant\'s own ask-back offers Hỏi cán bộ, which sends the ques
 
   const options = reply.getByRole('group', { name: AI_ASK_BACK.text })
   await expect(options.getByRole('button')).toHaveText(AI_ASK_BACK.options.map((o) => o.label))
-  await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
+  await sendToOfficer(reply)
   await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
   const code = (await reply.locator('code').textContent()).trim()
   expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
@@ -95,6 +95,60 @@ test('the assistant\'s own ask-back offers Hỏi cán bộ, which sends the ques
   await page.goto(`/theo-doi?ma=${code}`)
   await expect(page.getByText(code, { exact: true })).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
+})
+
+// Three questions on one matter: the dialog holds the model's summary, or the last question when the summary does not come (no
+// model on the stack), and the two earlier questions go along word for word for the officer.
+test('Hỏi cán bộ after three questions sends a summary or the last question, with the earlier words attached', async ({ page }) => {
+  const stamp = Math.floor(Date.now() / 1000)
+  const questions = [
+    `Con tôi sinh năm 2025 ở bệnh viện quận (kiểm thử ${stamp})`,
+    `Cha mẹ cháu chưa đăng ký kết hôn (kiểm thử ${stamp})`,
+    `Vậy làm khai sinh cho cháu cần những giấy gì? (kiểm thử ${stamp})`,
+  ]
+  await page.goto('/hoi-dap')
+  let reply
+  for (const question of questions) {
+    await askReturns(page, AI_ASK_BACK)
+    reply = await ask(page, question)
+  }
+  await expect(page.locator('label', { hasText: 'Email (không bắt buộc)' }), 'no e-mail box outside the dialog').toHaveCount(0)
+
+  await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
+  const dialog = officerDialog(page)
+  const box = dialog.getByRole('textbox', { name: OFFICER_BOX })
+  await expect(box).toBeEnabled({ timeout: DRAFT_MS })
+  const summarised = dialog.getByText('Tóm tắt từ 3 câu bạn đã hỏi. Hãy đọc và sửa nếu chưa đúng.', { exact: true })
+  const fallback = dialog.getByText('Chưa tóm tắt được. Ô đang là câu cuối của bạn; các câu trước vẫn gửi kèm bên dưới.', { exact: true })
+  await expect(summarised.or(fallback)).toBeVisible()
+  const isSummary = await summarised.isVisible()
+  test.info().annotations.push({ type: 'draft', description: isSummary ? 'summarised by the model' : 'not summarised, the last question kept' })
+  if (!isSummary) await expect(box).toHaveValue(questions[2])
+  await expect(dialog.getByText('Gửi kèm nguyên văn 2 câu bạn đã hỏi')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Gửi cho Sở' }).click()
+  await expect(dialog).toBeHidden()
+
+  await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
+  const code = (await reply.locator('code').textContent()).trim()
+  expect((await publicApi(`/questions/${code}`)).question.length).toBeGreaterThanOrEqual(5)
+  const row = (await staffApi('cv', '/questions')).find((q) => q.code === code)
+  expect(row, `question ${code} is in the queue`).toBeTruthy()
+  const { askedBefore } = await staffApi('cv', `/questions/${row.id}`)
+  expect(askedBefore).toMatchObject({ turns: questions.slice(0, 2), papers: [], summarized: isSummary })
+})
+
+test('the dialog closes on Escape and gives focus back to Hỏi cán bộ', async ({ page }) => {
+  await askReturns(page, AI_ASK_BACK)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, `Tôi muốn hỏi cán bộ một việc (kiểm thử ${Math.floor(Date.now() / 1000)})`)
+  const officer = reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true })
+  await officer.click()
+  const dialog = officerDialog(page)
+  await expect(dialog.getByRole('textbox', { name: OFFICER_BOX })).toBeFocused() // one question: nothing to summarise
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(officer).toBeFocused()
+  await expect(reply.getByText('Đã gửi cho Sở', { exact: true }), 'nothing was sent').toHaveCount(0)
 })
 
 // A rule's options cover every case, so its question back offers no officer.
