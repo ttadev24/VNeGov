@@ -24,13 +24,15 @@ import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
+import { addPaper, confirmed, earlierPapers, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { canEdit, copyText, editSend, requestOf } from '../../../lib/askSession.js'
+import { NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, paperCount, requestOf, sessionCountText } from '../../../lib/askSession.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
+import SessionBar from '../../../components/ask/SessionBar.js'
+import AskOptions from '../../../components/ask/AskOptions.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
 import AnswerTools from '../../../components/answer/AnswerTools.js'
@@ -42,7 +44,6 @@ import Skeleton from '../../../components/ui/Skeleton.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
-import AsOfControl from '../../../components/AsOfControl.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
@@ -61,6 +62,14 @@ const DEFAULT_MAX_FILES = 4
 const CLOUD_NOTE = 'Ảnh được gửi tới dịch vụ AI để đọc và không được lưu lại.'
 const LOCAL_NOTE = 'Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.'
 const ASK_TOO_BIG = 'Câu hỏi kèm các giấy đã đọc trên trang này quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
+// Reading `sessionStorage` itself throws when site data is blocked, so it is read here, where a throw cannot reach a render or a handler.
+const tabStorage = () => {
+  try {
+    return globalThis.sessionStorage ?? null
+  } catch {
+    return null
+  }
+}
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
 
 export default function AskPage() {
@@ -78,6 +87,8 @@ export default function AskPage() {
   const inFlight = useRef(false)
   // The /ask call that is running, so "Dừng" can cancel it. Only that call: reading a photo has its own progress on each card.
   const asker = useRef(null)
+  // Counts the "Cuộc hỏi mới" presses: a call that was running when one happened must not write its answer into the new chat.
+  const epoch = useRef(0)
   const [asking, setAsking] = useState(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
@@ -166,6 +177,7 @@ export default function AskPage() {
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     const call = new AbortController()
+    const began = epoch.current
     asker.current = call
     setAsking(true)
     try {
@@ -175,6 +187,7 @@ export default function AskPage() {
       if (call.signal.aborted) bot.result = { kind: 'stopped' }
       else bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
     }
+    if (began !== epoch.current) return // newConversation() already reset the state of this call
     asker.current = null
     inFlight.current = false
     setBusy(false)
@@ -188,6 +201,37 @@ export default function AskPage() {
   }
 
   const stopAsking = () => asker.current?.abort()
+
+  // "Cuộc hỏi mới": a clean chat for a different matter. The papers read (vnegov.giay), the sheet codes and the codes sent to the Sở
+  // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
+  function newConversation() {
+    if (asker.current) {
+      epoch.current += 1
+      stopAsking()
+      asker.current = null
+      inFlight.current = false
+      setBusy(false)
+      setAsking(false)
+    }
+    getPlayer().stop()
+    setReading(null)
+    clearKeys(NEW_CONVERSATION_KEYS, tabStorage())
+    setMessages([])
+    setMarks([])
+    setInput('')
+    heard.current = false
+    editing.current = null
+    scrollTo.current = null
+    setAttached([])
+    setRefused([])
+    // The photos of the cleared chat are gone with it, so every object URL of the page can be freed, not only the attached ones.
+    urls.current.forEach((u) => URL.revokeObjectURL(u))
+    urls.current.clear()
+    inputRef.current?.focus()
+  }
+
+  // Task 7 opens the "Kết thúc phiên hỏi?" dialog from here.
+  const endSessionRequested = () => {}
 
   // "Hỏi lại" on a stopped turn: the turn goes, and the same question is sent again.
   function askAgain(m) {
@@ -616,6 +660,8 @@ export default function AskPage() {
     </>
   )
 
+  const canEnd = messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0
+
   if (large) {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
@@ -631,11 +677,9 @@ export default function AskPage() {
 
   return (
     <section className="ask-page" aria-labelledby="h-ask">
-      <div className="ask-head">
-        <h1 id="h-ask">Hỏi về thủ tục</h1>
-        <AsOfControl />
-      </div>
-      <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0} canEnd={canEnd}
+        onNew={newConversation} onEnd={endSessionRequested}
+        options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
 
       {pickers}
       <OfficerPage.Provider value={officerPage}>
@@ -660,6 +704,7 @@ export default function AskPage() {
           )}
           {!messages.length && !busy && (
             <div className="ask-empty">
+              <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
               <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
               <ul className="ask-examples">
                 {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
@@ -672,16 +717,6 @@ export default function AskPage() {
           onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
           officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
       </OfficerPage.Provider>
-      {speak && (
-        <label className="read-mode">
-          Tự đọc:
-          <select value={readMode} onChange={(e) => { setReadMode(e.target.value); saveReadMode(e.target.value) }}>
-            <option value="voice">Khi hỏi bằng giọng</option>
-            <option value="always">Luôn luôn</option>
-            <option value="off">Không</option>
-          </select>
-        </label>
-      )}
     </section>
   )
 }

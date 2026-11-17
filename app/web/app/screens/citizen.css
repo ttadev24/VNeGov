@@ -201,8 +201,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Reading aloud: controls under an answer, the lit sentence, the setting next to the question box. */
   .contents { display: contents; }
   mark.reading { background: var(--info-soft); color: inherit; border-bottom: 2px solid var(--info); border-radius: var(--r-sm); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-  .read-mode { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--ink-3); font-weight: 600; }
-  .read-mode select { width: auto; min-width: 12rem; }
   /* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
   .reader { margin: 0.5rem 0 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
   /* The designer form gives each fieldset a divider, spacing and a serif legend; the reader's groups are not sections. */

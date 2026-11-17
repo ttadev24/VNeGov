@@ -50,8 +50,27 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi đáp */
   .ask-page { display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
-  /* The title shares its row with "Xem như ngày" (AsOfControl), whose panel wraps under them. */
-  .ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  /* Session bar (DESIGN.md, Session bar): sticky just under the 64px top bar, below its z-index 20. Its popover opens inside it. */
+  .ask-session { position: sticky; top: 64px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .ask-session-title { min-width: 0; }
+  .ask-page .ask-session h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .ask-session-count { margin: 0; color: var(--ink-3); font-size: 13px; }
+  .ask-session-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .ask-session-short { display: none; }
+  .ask-options-wrap { position: relative; }
+  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+  .ask-options-group { display: grid; gap: 8px; }
+  .ask-options-label { margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+  .ask-options-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ask-options-modes .btn[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+  .ask-options .asof-toggle { margin-left: 0; justify-self: start; }
+  /* 640px is the one small breakpoint: below it the bar shows the short labels and drops the count. */
+  @media (max-width: 639px) {
+    .ask-session-count, .ask-session-full { display: none; }
+    .ask-session-short { display: inline; }
+    .ask-session .btn { padding: 0 10px; gap: 4px; font-size: 13px; }
+    .ask-session-tools { gap: 4px; }
+  }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
   .msg { margin: 0; min-width: 0; overflow-wrap: anywhere; }
