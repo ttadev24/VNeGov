@@ -413,6 +413,18 @@ test('a diploma sent with "is it still valid" gets the paper reply, then the ser
   await expect(tapped).not.toContainText('tình trạng hôn nhân')
 })
 
+test('a photo sent with "đây là gì" gets the paper card and one reply saying what it is, no answer repeating it', async ({ page }) => {
+  test.setTimeout(READ_MS + REPLY_MS + 30_000)
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'đây là gì', 'van-bang.png')
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible({ timeout: READ_MS })
+  await expect(paperReply(page)).toBeVisible({ timeout: REPLY_MS })
+  // Before the fix the message was asked at once after the reply, and its answer card came within seconds.
+  await page.waitForTimeout(15_000)
+  await expect(answers(page)).toHaveCount(0)
+  await expect(page.locator('.msg.me')).toHaveCount(1)
+})
+
 test('a card sent with "còn hạn không?" is answered from the date printed on it', async ({ page }) => {
   test.setTimeout(ANSWER_MS + 150_000)
   await page.goto('/hoi-dap')

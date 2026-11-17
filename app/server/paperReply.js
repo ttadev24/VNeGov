@@ -49,6 +49,10 @@ const asksSomething = (text) => {
   const said = String(text ?? '').normalize('NFC').trim()
   return ASKS.test(said.replace(NOT_ASKING, ' ')) || ASKS_FOLDED.test(fold(said).replace(NOT_ASKING_FOLDED, ' '))
 }
+// The same rule as the page's asksWhatItIs (web/lib/paperTurn.js): words that only ask what the paper is are answered by this reply,
+// and the page asks no question after it.
+const WHAT_IT_IS = /^(cho (toi|em|minh|chau) hoi )?((day|nay|(cai|giay|giay to|to|anh|tam|ban|van ban) (nay|day|do|kia)) )?(la )?((cai|giay|giay to|loai giay|loai giay to|to|van ban|ban) )?gi( (day|vay|the|a|ha|nhi|ne|nhe|vay a|day a|the a))*$/
+const asksWhatItIs = (text) => WHAT_IT_IS.test(fold(String(text ?? '').normalize('NFC')).replace(/[?!.,…]+/g, ' ').replace(/\s+/g, ' ').trim())
 const NOTHING_READ = 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.'
 
 export const REPLY_TOOL = (serviceCodes) => ({
@@ -138,9 +142,11 @@ function prompt({ message, readings, catalog, checks, options }) {
         'Bạn là trợ lý thủ tục hành chính. Người dân vừa gửi ảnh giấy tờ; máy chủ đã đọc và kiểm các giấy, kết quả nằm trong tin nhắn của người dân. ' +
         'Hãy gọi công cụ paper_reply. ' +
         // Only a flag reaches the system prompt, never the message: a question in it is answered by the server right after this reply.
-        (asksSomething(message)
-          ? 'Lời nhắn có một câu hỏi; máy chủ sẽ trả lời câu hỏi đó ngay sau, nên text là một hoặc hai câu ngắn chỉ tóm tắt các giấy đã đọc, không trả lời câu hỏi. '
-          : 'text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ') +
+        (asksWhatItIs(message)
+          ? 'Lời nhắn hỏi đây là giấy gì; không có câu trả lời nào khác sau, nên text là một hoặc hai câu ngắn nói mỗi giấy là giấy gì và tóm tắt điều đọc được. '
+          : asksSomething(message)
+            ? 'Lời nhắn có một câu hỏi; máy chủ sẽ trả lời câu hỏi đó ngay sau, nên text là một hoặc hai câu ngắn chỉ tóm tắt các giấy đã đọc, không trả lời câu hỏi. '
+            : 'text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ') +
         'Không nêu lệ phí, số tiền, thời hạn hay điều luật nào; không chép lại số giấy tờ; chỉ nói về kết quả kiểm đã có, không tự kết luận giấy đã đầy đủ hay hợp lệ. ' +
         'serviceCode chỉ chọn một mã trong danh sách thủ tục dưới đây khi lời nhắn hoặc loại giấy hợp với thủ tục đó; không hợp thì bỏ trống. ' +
         `suggestions là 2 đến 4 câu hỏi ngắn người dân có thể hỏi tiếp, mỗi câu dưới ${SUGGESTION_MAX} ký tự, không chứa số tiền, thời hạn hay điều luật.\n` +

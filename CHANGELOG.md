@@ -144,6 +144,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Hỏi đáp: gửi ảnh kèm «đây là gì» chỉ còn thẻ đọc giấy và một lời đáp nói đó là giấy gì; trước đây trợ lý trả lời thêm một tin thứ ba lặp lại nội dung đó.
 - Hỏi đáp: ảnh người dân gửi kèm lời nhắn không còn bị ép thành ô 64px ở góc bong bóng tối; ảnh đứng riêng bên phải, cao 128px (160px từ 640px) theo đúng tỉ lệ, lời nhắn nằm trong bong bóng thường bên dưới.
 - Màn soạn của Sở ghi «Người dân» cho tin của người dân; trước đây tin đó hiện mã người gửi `dan`.
 - Hỏi đáp: lời dẫn của thẻ trả lời giấy tờ không còn bị thay bằng câu mặc định chỉ vì chép một ngày từ giấy («cấp ngày 20 tháng 09 năm 2019»): máy kiểm bỏ các ngày trước khi tìm thời hạn, lệ phí hay điều luật; «6 tháng», «30 ngày», «15 ngày làm việc», số tiền và «Điều 5» vẫn bị bỏ. Dòng nhật ký «paper reply» ghi lời dẫn là của mô hình hay câu mặc định và lý do bỏ (`empty`, `warned`, `long`, `law-or-fee`), không ghi chữ. Câu hỏi tiếp sau một ảnh chưa xác nhận không còn trả lời về một loại giấy khác (ví dụ Giấy xác nhận tình trạng hôn nhân khi người dân gửi bằng tốt nghiệp).

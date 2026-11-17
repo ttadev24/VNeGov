@@ -25,7 +25,7 @@ import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../..
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
-import { asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
+import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -277,8 +277,9 @@ export default function AskPage() {
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
       // Words that ask something are asked as a question once the papers are read (followUp): at once in the normal mode, and in
-      // Chữ lớn, which keeps one task per screen, when the person leaves the screen of the papers with "Hỏi tiếp".
-      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(asksSomething(message) && { followUp: { question: message, bubble: userId } }) }])
+      // Chữ lớn, which keeps one task per screen, when the person leaves the screen of the papers with "Hỏi tiếp". Words that only ask
+      // what the paper is are not: the paper reply says it, and a second answer would only repeat it.
+      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(asksSomething(message) && !asksWhatItIs(message) && { followUp: { question: message, bubble: userId } }) }])
     setInput('')
     setAttached([])
     setRefused([])
