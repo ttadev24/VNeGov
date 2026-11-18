@@ -214,7 +214,8 @@ export default function AskPage() {
   useEffect(() => {
     const box = scrollRef.current
     if (!box || typeof ResizeObserver === 'undefined') return undefined
-    const watcher = new ResizeObserver(() => setTail())
+    // A box that shrinks without a window resize (the ask box grows) also moves the newest question away from its view.
+    const watcher = new ResizeObserver(() => { setTail(); measure.current() })
     watcher.observe(box)
     return () => watcher.disconnect()
   }, [large, receipt])
