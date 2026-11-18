@@ -27,7 +27,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-page .btn, .paper-card .btn { height: auto; min-height: 44px; }
 
   .paper-turn { display: grid; gap: 12px; min-width: 0; }
-  .paper-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  /* The card and its field list follow their own width (container queries): the chat column is narrower than the window, and narrower again
+     beside the side panels of Hỏi đáp. */
+  .paper-card { container: paper-card / inline-size; display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .paper-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
   .paper-card-name { margin: 0; font: 700 17px/1.2 var(--font-heading); text-wrap: balance; }
   .paper-card-source { margin: 0; color: var(--ink-3); font-size: 13px; }
@@ -51,8 +53,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-error svg, .paper-error .chip { flex: none; }
   .paper-none { margin: 0; padding: 16px; border-radius: var(--r); background: var(--surface-2); color: var(--ink-2); font-size: 15px; }
 
-  .field-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .field-confirm { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  .field-list { container: field-list / inline-size; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .field-confirm { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
   /* A field only the AI read is lit, so the citizen looks at it before confirming; its chip says so in words. */
   .field-confirm[data-state='ai'] { border-color: var(--warn); background: var(--warn-soft); }
   .field-confirm[data-state='ai'] .field-label { color: var(--ink-2); }
@@ -74,11 +76,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-issues ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .paper-issues li { padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); font-size: 14px; }
 
-  @media (max-width: 639px) {
-    .field-confirm { grid-template-columns: 26px 1fr; }
+  @container field-list (max-width: 519px) {
+    .field-confirm { grid-template-columns: 26px minmax(0, 1fr); }
     .field-tools { grid-column: 2; justify-content: space-between; }
+    .field-edit { margin-left: auto; }
   }
-  @media (min-width: 1024px) {
+  @container paper-card (min-width: 520px) {
     .paper-card-grid:has(.paper-view) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
   }
 }

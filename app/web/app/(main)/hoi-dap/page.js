@@ -27,7 +27,7 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, revealDelta, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
 import { recentCodes } from '../../../lib/recentCodes.js'
 import { chooseDay } from '../../../lib/viewDay.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
@@ -178,7 +178,8 @@ export default function AskPage() {
   useEffect(() => {
     saveChat(chatToSave(messages))
     if (scrollTo.current === null) return
-    document.getElementById(`m-${scrollTo.current}`)?.scrollIntoView({ block: 'nearest' })
+    const turn = document.getElementById(`m-${scrollTo.current}`)
+    if (turn) reveal(turn)
     scrollTo.current = null
   }, [messages])
 
@@ -270,6 +271,29 @@ export default function AskPage() {
     page.querySelectorAll('.ask-session, .ask-dock').forEach((el) => watcher.observe(el))
     return () => watcher.disconnect()
   }, [receipt, large])
+
+  // Brings a new turn into the band between the session bar and the ask box (revealDelta). scrollIntoView({ block: 'nearest' }) left
+  // a turn that was partly in view where it was, its end under the ask box. A sticky bar counts where it stands once stuck: at the
+  // top of the page the session bar still sits lower. A bar that is not sticky (a short window) scrolls away with the page and does
+  // not count; the bottom bar shows below 1024px only.
+  function reveal(turn) {
+    const sticky = (selector, edge) => {
+      const el = document.querySelector(selector)
+      if (!el || getComputedStyle(el).position !== 'sticky') return null
+      const offset = parseFloat(getComputedStyle(el)[edge]) + el.getBoundingClientRect().height
+      return edge === 'top' ? offset : window.innerHeight - offset
+    }
+    const bottomBar = document.querySelector('.bottom-bar')?.getBoundingClientRect()
+    const band = {
+      top: Math.max(sticky('.top-bar', 'top') ?? 0, sticky('.ask-session', 'top') ?? 0) + 16,
+      bottom: Math.min(sticky('.ask-dock', 'bottom') ?? Infinity, bottomBar?.height ? bottomBar.top : Infinity, window.innerHeight) - 16,
+    }
+    const delta = revealDelta(turn.getBoundingClientRect(), band)
+    if (delta) window.scrollBy(0, delta)
+  }
+
+  // A turn of photos grows as its papers are read and its reply comes: each step follows it, unless the person scrolled away.
+  const followTurn = (turnId) => { if (!awayNow.current) scrollTo.current = turnId }
 
   function jumpToLatest() {
     const smooth = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -508,7 +532,7 @@ export default function AskPage() {
     ]
     const userId = nextId.current++
     const turnId = nextId.current++
-    scrollTo.current = userId
+    scrollTo.current = turnId
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
       // Words that ask something are asked as a question once the papers are read (followUp): at once in the normal mode, and in
@@ -558,6 +582,7 @@ export default function AskPage() {
         if (call.stale()) throw new Error('stopped')
         const card = settled(reading)
         if (card.values) edits.current.set(item.key, card.values)
+        followTurn(turnId)
         patchItem(turnId, item.key, card)
         return reading
       } catch (e) {
@@ -582,7 +607,9 @@ export default function AskPage() {
     patchTurn(turnId, { replying: true, replyError: undefined })
     try {
       const reply = await publicApi('/papers/reply', { method: 'POST', body, signal: call.signal })
-      if (!call.stale()) patchTurn(turnId, { replying: false, reply })
+      if (call.stale()) return
+      followTurn(turnId)
+      patchTurn(turnId, { replying: false, reply })
     } catch (e) {
       if (!call.stale()) patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
     }

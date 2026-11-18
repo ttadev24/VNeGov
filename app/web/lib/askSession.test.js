@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from './askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, revealDelta, sessionCountText, sessionStart, splitCodes, stillEditing } from './askSession.js'
 import { deadlineText } from './checklistView.js'
 
 const memory = () => {
@@ -170,4 +170,15 @@ test('emptying the box drops the edit, so the next words are a new question', ()
   assert.equal(stillEditing(null, 'Câu mới'), null)
   const messages = [{ id: 1 }, { id: 2 }, { id: 3 }]
   assert.deepEqual(editSend(messages, stillEditing(2, ''), 'Câu khác'), { messages, ask: true }, 'nothing is deleted')
+})
+
+test('a new turn is brought up until its end clears the ask box, never past its own top', () => {
+  const band = { top: 141, bottom: 680 }
+  assert.equal(revealDelta({ top: 300, bottom: 600 }, band), 0, 'already in the band')
+  assert.equal(revealDelta({ top: 600, bottom: 800 }, band), 120, 'its end goes just above the ask box')
+  assert.equal(revealDelta({ top: 900, bottom: 1100 }, band), 420, 'a turn wholly under the box comes up too')
+  assert.equal(revealDelta({ top: 500, bottom: 1500 }, band), 359, 'a turn taller than the band shows its top under the session bar')
+  assert.equal(revealDelta({ top: 141, bottom: 1500 }, band), 0, 'a tall turn whose top is in place stays: what grows below it moves nothing')
+  assert.equal(revealDelta({ top: -200, bottom: 900 }, band), 0, 'a person reading inside the turn is never pulled back up')
+  assert.equal(revealDelta({ top: -400, bottom: 100 }, band), 0, 'the page never scrolls up to follow')
 })
