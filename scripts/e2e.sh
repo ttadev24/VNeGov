@@ -381,7 +381,7 @@ src=$(curl -s -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H "Cont
 sha=$(jq -r '.sha256 // empty' <<<"$src")
 check "workflow: the fixture is stored as a source" true "$([ -n "$sha" ] && echo true || echo false)"
 # The route is called for real (the stack has the model), but only the shape of the stream is checked, never its content.
-nd=$(curl -sN -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H 'Content-Type: application/json' \
+nd=$(curl -sN --max-time 300 -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg s "$sha" '{prompt: "Tạo quy trình cấp bản sao từ sổ gốc", sources: [$s]}')" "$APP/designer/services/$WF_SERVICE/workflow/sketch")
 check "workflow sketch: the stream starts with start" start "$(head -n1 <<<"$nd" | jq -r .t)"
 check "workflow sketch: the stream ends with done or error" true "$(tail -n1 <<<"$nd" | jq '.t == "done" or .t == "error"')"
