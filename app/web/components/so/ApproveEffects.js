@@ -17,10 +17,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { CalendarCheck, Graph, LinkSimple, ListChecks, UserSound } from '@phosphor-icons/react'
+import { CalendarCheck, Graph, LinkSimple, ListChecks, TreeStructure, UserSound } from '@phosphor-icons/react'
 import { effectsFor } from '../../lib/approvals.js'
 
-const ICONS = { CalendarCheck, Graph, LinkSimple, ListChecks, UserSound }
+const ICONS = { CalendarCheck, Graph, LinkSimple, ListChecks, TreeStructure, UserSound }
 
 /** What pressing Duyệt does, said before it is pressed (screen 10). `today` is the Vietnam day, used when a procedure names none. */
 export default function ApproveEffects({ item, today }) {
