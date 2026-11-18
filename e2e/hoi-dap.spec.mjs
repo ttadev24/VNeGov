@@ -741,6 +741,12 @@ const newestQuestion = (page) => page.evaluate(() => {
   const mine = [...box.querySelectorAll('.msg.me[id], .msg-photos')].at(-1)
   return { offset: mine.getBoundingClientRect().top - box.getBoundingClientRect().top, scrollTop: box.scrollTop }
 })
+/** How far turn `id` stands under the top of what scrolls: the conversation in the frame, else the page under its top bar. */
+const placeOf = (page, id) => page.evaluate((q) => {
+  const box = document.querySelector('.ask-scroll')
+  const top = getComputedStyle(box).overflowY === 'auto' ? box.getBoundingClientRect().top : Math.max(0, document.querySelector('.top-bar').getBoundingClientRect().bottom)
+  return Math.round(document.getElementById(q).getBoundingClientRect().top - top)
+}, id)
 async function tallTurns(page, count, body = TALL_NO_BASIS) {
   for (let n = 1; n <= count; n++) {
     await askReturns(page, body)
@@ -878,6 +884,42 @@ test.describe('the frame', () => {
     await unfold.click()
     await expect(sideSession(page).getByRole('button', { name: 'Thu gọn cột phiên' })).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('vnegov.cotPhien')), 'open is the default, nothing kept').toBeNull()
+  })
+
+  test('a question picked in the session column comes up and takes the focus', async ({ page }) => {
+    test.skip(!wide(page), 'the session column shows on wide screens only')
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 4)
+    const rows = sideSession(page).locator('.ask-side-turn')
+    await expect(rows).toHaveCount(4)
+    for (const n of [0, 1]) {
+      const row = rows.nth(n)
+      const id = (await row.getAttribute('href')).slice(1)
+      await row.click()
+      // The first question cannot go higher than the chat's own top padding, so it stands 24px down; the others 16px.
+      await expect.poll(async () => { const o = await placeOf(page, id); return o >= 0 && o <= 24 ? 'at the top' : o }, { message: `question ${n + 1} comes up` }).toBe('at the top')
+      await expect(row, `row ${n + 1} is marked as the one being read`).toHaveAttribute('aria-current', 'true')
+      expect(await page.evaluate(() => document.activeElement?.id), `the focus is on question ${n + 1}`).toBe(id)
+    }
+    // The keyboard reaches the fold button, and its ring is drawn whole inside the column that scrolls.
+    let onFold = false
+    for (let i = 0; i < 40 && !onFold; i++) {
+      await page.keyboard.press('Shift+Tab')
+      onFold = await page.evaluate(() => document.activeElement?.classList.contains('ask-fold'))
+    }
+    expect(onFold, 'Shift+Tab reaches the fold button').toBe(true)
+    const ring = await page.evaluate(() => {
+      const el = document.activeElement
+      const s = getComputedStyle(el)
+      const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+      const r = el.getBoundingClientRect()
+      let clip = el.parentElement
+      while (clip && getComputedStyle(clip).overflowY === 'visible' && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement
+      const c = clip.getBoundingClientRect()
+      return { visible: el.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+        inside: r.left - out >= c.left && r.right + out <= c.right && r.top - out >= c.top && r.bottom + out <= c.bottom }
+    })
+    expect(ring, 'the fold button shows a whole focus ring').toEqual({ visible: true, inside: true })
   })
 
   test('a short window scrolls the page', async ({ page }) => {
