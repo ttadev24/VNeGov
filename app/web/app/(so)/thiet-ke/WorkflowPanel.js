@@ -133,7 +133,7 @@ function useStoredQuote(step, source) {
     return () => { live = false }
   }, [sha])
   const ready = doc.sha === sha && (doc.lines || doc.failed || !sha)
-  if (!step?.src?.quote) return { text: '', state: 'none' }
+  if (!step?.src?.quote || step.src.from == null) return { text: '', state: 'none' }
   if (!ready) return { text: '', state: 'loading' }
   const text = spanText(doc.lines, step.src.from, step.src.to)
   return { text, state: text ? 'ok' : 'unread' }
@@ -159,7 +159,7 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
             {time && <span className="chip">{time}</span>}
             {tone && <span className="chip" data-tone={tone[1]}>{tone[0]}</span>}
           </p>
-          {step.src?.quote ? (
+          {stored.state !== 'none' ? (
             <blockquote className="wf-quote">
               <p className="wf-quote-from">Câu gốc{source ? `, ${source.name}` : ''}{lines ? `, ${lines}` : ''}:</p>
               {stored.state === 'loading' && 'Đang đọc câu gốc từ tài liệu…'}

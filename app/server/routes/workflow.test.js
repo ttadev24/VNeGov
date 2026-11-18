@@ -282,6 +282,8 @@ test('submit refuses a quote that is not in its source document, and an unknown 
   const moved = await draft('2.000006', { src: { source: 's1', from: other.n, to: other.n, quote: line.text } }, sources)
   assert.equal(moved.statusCode, 422)
   assert.ok(moved.json().errors.some((e) => e.includes('«a»')))
+  const unsourced = await draft('2.000007', { src: { source: null, from: null, to: null, quote: 'some AI text' } }, sources)
+  assert.notEqual(unsourced.statusCode, 422, JSON.stringify(unsourced.json()))
   const good = await draft('2.000003', { src: { source: 's1', from: line.n, to: line.n, quote: line.text } }, sources)
   assert.notEqual(good.statusCode, 422, JSON.stringify(good.json())) // past the checks; the fake gateway has no Flowable, so the start of the process is where it stops
   assert.notEqual((await draft('2.000005', { src: { source: null, from: null, to: null, quote: '' } }, sources)).statusCode, 422)
