@@ -15,6 +15,9 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+
 /**
  * Swimlane layout of a luong: one row per lane, one column per rank. Never throws or loops on broken input
  * (unknown lanes, dangling edges, cycles, no start, unreachable steps).
@@ -87,7 +90,7 @@ export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, g
       } else {
         const y1 = a.y + a.h / 2
         const y2 = b.y + b.h / 2
-        const mx = (a.x + a.w + b.x) / 2
+        const mx = b.x - gap / 2
         points = [[a.x + a.w, y1], [mx, y1], [mx, y2], [b.x, y2]]
       }
       edges.push({ from: s.id, to: e.to, points, back: isBack, ...(e.label ? { label: e.label } : {}) })

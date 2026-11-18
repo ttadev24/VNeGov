@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { layoutLuong } from './luongLayout.js'
@@ -75,4 +77,18 @@ test('40 steps never overlap', () => {
   const r = layoutLuong({ lanes, steps })
   assert.equal(r.nodes.length, 40)
   for (let i = 0; i < 40; i++) for (let j = i + 1; j < 40; j++) assert.ok(!overlap(r.nodes[i], r.nodes[j]), `${i} overlaps ${j}`)
+})
+
+test('a normal edge spanning several columns never crosses a cell', () => {
+  const l3 = [...lanes, { id: 'c', name: 'C', color: 2 }]
+  const r = layoutLuong({ lanes: l3, steps: [st('1', 'a', ['2', '5'], 'start'), st('2', 'b', ['3']), st('3', 'b', ['4']), st('4', 'b', ['5']), st('5', 'c', [], 'end')] })
+  const e = r.edges.find((x) => x.from === '1' && x.to === '5')
+  assert.equal(e.back, false)
+  for (let i = 0; i < 3; i++) {
+    const [[x1, y1], [x2, y2]] = [e.points[i], e.points[i + 1]]
+    const seg = { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }
+    for (const n of r.nodes.filter((q) => q.id !== '1' && q.id !== '5')) {
+      assert.ok(!(seg.x <= n.x + n.w && n.x <= seg.x + seg.w && seg.y <= n.y + n.h && n.y <= seg.y + seg.h), `segment ${i} crosses node ${n.id}`)
+    }
+  }
 })
