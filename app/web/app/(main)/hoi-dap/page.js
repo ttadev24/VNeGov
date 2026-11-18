@@ -318,6 +318,13 @@ export default function AskPage() {
     return true
   }
 
+  // A question picked in the session column comes up, and the focus goes to it so the next Tab or arrow starts from there; the
+  // scroll is already under way (smooth), which a focus that scrolled too would cut short.
+  function showTurn(id) {
+    pinTurn(id, true)
+    document.getElementById(`m-${id}`)?.focus({ preventScroll: true })
+  }
+
   // Sizes the room at the end of the chat from the top of the newest question to the end of what follows it, the room itself left
   // out. None without a question or in a short window, where the page goes on with the ask box below.
   function setTail() {
@@ -897,7 +904,7 @@ export default function AskPage() {
   // The person's photos above their message, outside its bubble (DESIGN.md, Photo bubble); a PDF has no picture of its own
   // here, so it shows its name.
   const photoBubble = (m) => (
-    <div key={m.id} id={`m-${m.id}`} className="msg-photos">
+    <div key={m.id} id={`m-${m.id}`} tabIndex={-1} className="msg-photos">
       {m.files.length > 0 && (
         <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
           {/* After a reload the photo is gone (its object URL died with the page): the file's name stands in its place. */}
@@ -963,7 +970,7 @@ export default function AskPage() {
       {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
         <OfficerPage.Provider value={officerPage}>
           <div className="ask-layout" data-fold={folded ? '' : undefined}>
-            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={(id) => pinTurn(id, true)}
+            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={showTurn}
               folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} />
             <div className="ask-chatcol">
               {sessionBar}
@@ -972,7 +979,7 @@ export default function AskPage() {
                   {messages.map((m) => (m.role === 'user'
                     ? m.files ? photoBubble(m) : (
                       <Fragment key={m.id}>
-                        <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                        <p id={`m-${m.id}`} tabIndex={-1} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
                         {m.id === lastUserId && canEdit(m) && !busy && (
                           <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
                         )}

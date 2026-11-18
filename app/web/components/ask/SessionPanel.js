@@ -61,7 +61,12 @@ export default function SessionPanel({ turns, papers, sheets, sent, current, onS
                 {turns.map((t) => (
                   <li key={t.id}>
                     <a className="ask-side-turn" href={`#m-${t.id}`} aria-current={t.id === current ? 'true' : undefined}
-                      onClick={onShow && ((e) => { e.preventDefault(); onShow(t.id) })}>
+                      onClick={onShow && ((e) => {
+                        // A new tab, a new window or a download of the link is the browser's own, so the click is left alone.
+                        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+                        e.preventDefault()
+                        onShow(t.id)
+                      })}>
                       <span className="ask-side-n">{t.n}</span>
                       <span className="ask-side-q">{t.label}</span>
                     </a>
