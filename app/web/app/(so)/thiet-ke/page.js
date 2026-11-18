@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowClockwise, Check, Info, ListChecks, Notebook, Warning, X } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, FlowArrow, Info, ListChecks, Notebook, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, moved } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
@@ -31,6 +31,7 @@ import { JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, e
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import { BuildColumn, CitationWarnings, IngredientsColumn, Workshop } from './Workshop.js'
 import RulesTab from './RulesTab.js'
+import WorkflowTab from './WorkflowTab.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { workshopAccess } from '../../../lib/roles.js'
@@ -62,7 +63,7 @@ export default function DesignerPage() {
   const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the footer question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
-  const [view, setView] = useState('thong-tin') // 'thong-tin' | 'quy-tac': the tab of the procedure on screen
+  const [view, setView] = useState('thong-tin') // 'thong-tin' | 'quy-tac' | 'quy-trinh': the tab of the procedure on screen
   const [effective, setEffective] = useState(() => todayVN()) // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
@@ -106,6 +107,8 @@ export default function DesignerPage() {
     remove: (i) => changeList(name, (list) => list.filter((_, j) => j !== i)),
     patch: (i, change) => changeList(name, (list) => list.map((x, j) => (j === i ? edited(x, typeof change === 'function' ? change(x) : { ...x, ...change }) : x))),
   })
+  // The steps a citizen meets, from the workflow, added after the ones already there (at most ten); the officer saves them like any edit.
+  const useWorkflowSteps = (list) => changeList('x:steps', (cur) => [...cur, ...list.slice(0, Math.max(0, 10 - cur.length)).map((x) => ({ title: x.title.slice(0, 120), ...(x.note ? { note: x.note.slice(0, 300) } : {}) }))])
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -467,7 +470,9 @@ export default function DesignerPage() {
   const moveView = (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
-    const next = view === 'thong-tin' ? 'quy-tac' : 'thong-tin'
+    const order = ['thong-tin', 'quy-tac', 'quy-trinh']
+    const at = order.indexOf(view)
+    const next = { Home: order[0], End: order.at(-1), ArrowLeft: order.at((at - 1) % order.length), ArrowRight: order[(at + 1) % order.length] }[e.key]
     setView(next)
     e.currentTarget.querySelector(`#pt-${next}`).focus()
   }
@@ -508,6 +513,17 @@ export default function DesignerPage() {
                   onClick={() => setView('quy-tac')}>
                   <ListChecks aria-hidden="true" />Quy tắc tính hồ sơ
                 </button>
+                <button id="pt-quy-trinh" type="button" role="tab" aria-selected={view === 'quy-trinh'} aria-controls="pp-quy-trinh" tabIndex={view === 'quy-trinh' ? 0 : -1}
+                  onClick={() => setView('quy-trinh')}>
+                  <FlowArrow aria-hidden="true" />Quy trình
+                </button>
+              </div>
+              <div id="pp-quy-trinh" role="tabpanel" aria-labelledby="pt-quy-trinh" hidden={view !== 'quy-trinh'}>
+                {isNew ? (
+                  <p className="rule-note" role="status">Lưu nháp thủ tục trước. Quy trình gắn với một thủ tục đã có mã, nên tab này mở sau lần lưu đầu tiên.</p>
+                ) : (
+                  <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={useWorkflowSteps} />
+                )}
               </div>
               <div id="pp-quy-tac" role="tabpanel" aria-labelledby="pt-quy-tac" hidden={view !== 'quy-tac'}>
                 {isNew ? (

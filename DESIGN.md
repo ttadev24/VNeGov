@@ -172,6 +172,16 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
   --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
 
+  /* Roles in the workflow chart only (DESIGN.md section 5, Workflow chart): bold fill, white text 4.5:1, and the pale lane */
+  --lane-0: #6d28d9;  --lane-1: #0369a1;
+  --lane-2: #047857;  --lane-3: #b45309;
+  --lane-4: #be185d;  --lane-5: #4338ca;
+  --lane-6: #0f766e;  --lane-7: #9a3412;
+  --lane-0-soft: #f5f0ff;  --lane-1-soft: #eef8ff;
+  --lane-2-soft: #ecfdf5;  --lane-3-soft: #fffaf0;
+  --lane-4-soft: #fdf2f8;  --lane-5-soft: #eef2ff;
+  --lane-6-soft: #f0fdfa;  --lane-7-soft: #fff7ed;
+
   /* Neutral and status scales: older components still read these (DESIGN.md section 3) */
   --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
   --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
@@ -237,6 +247,8 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
 ```
 
 The interface has one light theme, at every width and whatever the device's `prefers-color-scheme`: no stylesheet defines a dark set and there is no toggle.
+
+The `--lane-N` pairs are the one exception to "new screens use only the first group": they belong to the workflow chart alone (section 5, Workflow chart).
 
 Colour pairs that have been checked: `--ink` on `--bg` and `--surface`; `--ink-2` and `--ink-3` on `--surface`; `--accent-ink` on `--accent-soft`; `--ok`, `--warn`, `--info` on `--surface` and on their own `-soft`.
 
@@ -380,6 +392,18 @@ Components use English `kebab-case` class names. Every component has hover, focu
   - **Path**: hovering, focusing or tapping a box marks its path: what leads to it and what it leads to (an old ward lights its new ward, every service and every document; a document lights the services that cite it and every ward). Marked boxes take an `--ink` border, the chosen one 2px on `--surface-2`, and marked lines 3px `--ink-2`; nothing else fades, so every text keeps its contrast. A tap pins the path, a second tap or "Bỏ chọn" or Escape clears it.
   - **Zoom and size**: "Thu nhỏ" and "Phóng to" (secondary, with icons) step through 50, 75, 100, 125 and 150%, the level shown between them. Below 100% the drawing is an overview and its targets are smaller than 44px by the reader's own choice; 100% is the default and restores them. The graph scrolls inside its own `--surface` box (a labelled, focusable region, at most 80% of the window high), never the page; the help line under the tools says to tap a box and to drag sideways. In Chữ lớn the boxes are taller, the side controls and tool buttons 64px, names 20px and notes 17px.
   - No result: one sentence that no ward has that name and to try another spelling, in `role="status"`. Loading: one placeholder the height of a graph.
+### Workflow chart
+
+The tab "Quy trình" of the Workshop (`docs/design/2026-11-18-phac-quy-trinh-design.md`, sections 6 and 7) draws one procedure as swimlanes. `WorkflowChart` is an SVG laid out by `layoutLuong` (one row per role, one column per rank), reused read-only in the leader's queue.
+
+- **Role palette** (`--lane-0` to `--lane-7`, each with a `-soft` pair): the bold colour fills the lane label and the step boxes under white text (4.5:1 or more: 7.1, 5.9, 5.5, 5.0, 6.0, 7.9, 5.5, 7.3), the soft one is the lane's background. These sixteen tokens are used **only** inside the workflow chart and its legend; nothing else in the interface takes them, and `--accent` is never one of them. A role takes the colour of its `color` index in order of appearance; the role is always named in the lane label and the panel, so colour never carries it alone.
+- **Layout** (`.wf-chart`): a `--surface` box with border `--line` and radius `--r`, scrolling sideways inside itself (labelled, focusable region), never the page. The lane label column is 112px wide, bold fill, white 12px/700 text with the number of steps below it. A step box is `--r-sm`, bold fill, white 12px text: the number and title (at most two lines, the full title in the panel), and a time chip (a pill, white text on a lighter fill of the same box). A decision is a diamond filled `--ink`. A start and an end are pills. Arrows are `--ink-2` 1.5px with square joins; a step that goes back is a dashed line under the lane's floor; the label of a branch sits on its arrow.
+- **Status mark** on the top right of each box: a 18px circle. "✓" on `--ok` = kept or edited by the officer; "AI" on `--ink` = proposed by the AI, not yet looked at; "?" with a `--warn` border on `--surface` = no source sentence, needs a look. Each carries a letter or sign and the box's `aria-label` says it in words. The slowest step (only steps with a number count, 1 day = 8 hours) has a dashed `--ink` outline; the selected box has a `--surface` ring and an `--ink` ring outside it. The footer line says the working hours of the main path (from the start along the first branch of every decision) and "chưa tính N bước không có số".
+- **Side panel** (`.wf-panel`, 280 to 320px at 1024px and above; below that a drawer under the chart, one open at a time like the reader's cards): the step's title, role chip (the lane's colour pair, text `--ink`), time chip, the source sentence in a `--surface-2` quote with a 4px `--ok` left border and the matched words marked `--warn-soft`, with the file name and line, and "Giữ", "Sửa", "Bỏ" (all secondary, "Bỏ" in the danger style; the one primary of the tab is "Gửi Lãnh đạo duyệt"). "Sửa" opens title, role (a lane that exists, or a new name), time as text (the server reads the number), the next steps with their branch labels, and the kind (step or branch). Keys are the reader's: arrows move between steps in order, Enter keeps, E or F2 edits, Delete drops.
+- **Prompt strip** above the chart: the file chips (Paperclip icon, name, a remove button labelled "Bỏ <tên tệp>"), the one-sentence box and "Phác quy trình" (secondary; "Phác lại" once a chart exists). A drop zone like the form reader's takes up to five files. The privacy line under the zone names Claude when the line is `anthropic` and says "phác bằng mô hình trên máy" when it is `ollama`.
+- **Submit**: "Gửi Lãnh đạo duyệt" is the one primary button; it is shut until every step is kept or edited and the server lists no structure error, and the line beside it says how many steps are left. The errors are one list in the error style. After approval: "Tải SVG" and "Tải PNG" (secondary) and a small table of the steps a citizen meets, with "Đưa vào các bước của thủ tục".
+- **Screen reader**: the SVG is `role="img"` with a one-sentence label; a visually hidden ordered list says each step ("Bước 3, Công chức, 3 giờ, đã giữ, tiếp theo Bước 4"). Each box is a button with `aria-pressed`.
+
 ### Papers in the chat
 
 A citizen sends photos of papers straight into Hỏi đáp, with or without a message (`docs/design/2026-11-16-chat-anh-giay-to-design.md`, sections 6.4 to 6.6). `/doc-giay` is no longer a screen: it redirects to `/hoi-dap?dinh-kem=1` and keeps `thu-tuc` and `chup`. Every "Tải giấy tờ" and "Chụp" leads to the chat: `?dinh-kem=1`, plus `&chup=1` for the camera and `&thu-tuc=` when a procedure is known. There is no separate reading screen and no procedure picker: the reply names the procedure, so nothing asks "Giấy này dùng cho thủ tục nào?".

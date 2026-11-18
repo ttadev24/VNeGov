@@ -26,6 +26,7 @@ import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
 import { structureErrors } from './luong.js'
+import { parseTime } from './qtnb.js'
 
 const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
@@ -86,6 +87,17 @@ function checkShape(kind, body) {
   if (kind === 'quy-trinh' && !(Array.isArray(body.steps) && Array.isArray(body.lanes))) throw new HttpError(400, 'Quy trình cần có danh sách steps và lanes')
 }
 
+// An officer's edit of a step's time is text; the numbers come from the same reader the sketch uses, never from the page.
+const readTimes = (kind, body) => {
+  if (kind !== 'quy-trinh') return body
+  const read = (s) => {
+    if (s?.status !== 'edited') return s
+    const text = typeof s.time?.text === 'string' ? s.time.text.trim() : ''
+    return { ...s, time: text ? { text, ...parseTime(text) } : null }
+  }
+  return { ...body, steps: body.steps.map(read) }
+}
+
 function checkRef(kind, ref) {
   if (kind === 'tri-thuc' ? !ITEM_ID.test(ref ?? '') : !CODE.test(ref ?? '')) throw new HttpError(400, kind === 'tri-thuc' ? 'Mã mục tri thức không hợp lệ' : 'Mã thủ tục không hợp lệ')
 }
@@ -114,7 +126,7 @@ export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, u
   checkRef(kind, ref)
   checkShape(kind, body)
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
-  let stored = body
+  let stored = readTimes(kind, body)
   if (kind === 'tri-thuc') {
     await revisableItem(gw, token, ref)
     stored = (await buildDraft({ gw, token, body, now })).draft
@@ -135,7 +147,7 @@ export async function updateDraft({ gw, token, row, body, effectiveFrom, user, n
   if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo đang chờ duyệt hoặc đã duyệt, không sửa được')
   checkShape(row.kind, body)
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
-  const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : body
+  const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : readTimes(row.kind, body)
   const patch = { body: stored, drafted_by: user.username }
   if (row.kind === 'thu-tuc') patch.effective_from = effectiveFrom ?? null
   const saved = await claimDraft(gw, token, row, row.status, patch)

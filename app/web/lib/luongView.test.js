@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LUONG_IDLE, canSubmit, citizenSteps, luongKey, luongReducer, pathSummary, stepsText } from './luongView.js'
+import { LUONG_IDLE, canSubmit, citizenSteps, luongKey, luongReducer, pathSummary, stepsText, wrap } from './luongView.js'
 
 const run = (events, from = LUONG_IDLE) => events.reduce(luongReducer, from)
 const lanes = [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'cong-chuc', name: 'Công chức được phân công', color: 1 }]
@@ -122,4 +122,45 @@ test('luongKey maps keys to reducer events through cardKey', () => {
   assert.equal(k('Delete', { editing: true }), null)
   assert.equal(k('Enter', { onCard: false }), null)
   assert.equal(luongReducer(s, { t: 'edit', id: 'b3' }), s)
+})
+
+test('an error puts back the last good steps, so partial steps never reach a revise', () => {
+  const good = run([done()])
+  const s = qt01().steps
+  const failed = run([{ t: 'start', provider: 'claude', fresh: true }, { t: 'step', step: s[0] }, { t: 'error', code: 'x', message: 'm' }], good)
+  assert.deepEqual([failed.status, failed.error.code], ['done', 'x'])
+  assert.equal(failed.steps.length, 7)
+  assert.equal(canSubmit(luongReducer(failed, { t: 'saved', errors: [] })), false, 'steps still ai')
+  assert.equal(failed.steps[0].status, 'ai')
+  // A first sketch that fails leaves nothing behind.
+  const first = run([{ t: 'start', fresh: true }, { t: 'step', step: s[0] }, { t: 'error', code: 'x', message: 'm' }])
+  assert.deepEqual([first.steps, first.lanes, first.status], [[], [], 'error'])
+  // A call that failed before any stream started leaves the chart alone.
+  assert.deepEqual([luongReducer(good, { t: 'error', code: 'y', message: 'm' }).steps.length, luongReducer(good, { t: 'error', code: 'y', message: 'm' }).status], [7, 'done'])
+  // A sketch in progress shows only its own steps.
+  assert.equal(run([{ t: 'start', fresh: true }], good).steps.length, 0)
+})
+
+test('saved refreshes the errors from the server', () => {
+  const s = run([done(qt01(), ['Còn 7 bước chưa giữ'])])
+  assert.deepEqual(luongReducer(s, { t: 'saved', errors: [] }).errors, [])
+  assert.deepEqual(luongReducer(s, { t: 'saved', errors: ['Một lỗi khác'] }).errors, ['Một lỗi khác'])
+})
+
+test('edit with newLane reuses a lane of that name or adds one, and undo takes it back', () => {
+  const s0 = run([done()])
+  const reused = luongReducer(s0, { t: 'edit', id: 'b3', patch: { newLane: '  bộ phận   MỘT cửa ' } })
+  assert.equal(reused.steps[2].lane, 'mot-cua')
+  const added = luongReducer(s0, { t: 'edit', id: 'b3', patch: { newLane: 'Văn thư' } })
+  const lane = added.lanes.find((l) => l.name === 'Văn thư')
+  assert.deepEqual([added.steps[2].lane, lane.color], [lane.id, 2])
+  assert.equal(luongReducer(added, { t: 'undo' }).lanes.length, 2)
+  assert.equal(luongReducer(s0, { t: 'edit', id: 'zz', patch: { newLane: 'X' } }), s0)
+})
+
+test('wrap fills lines greedily and ends a cut title with an ellipsis', () => {
+  assert.deepEqual(wrap('Tiếp nhận hồ sơ', 18, 2), ['Tiếp nhận hồ sơ'])
+  assert.deepEqual(wrap('Thẩm định, xử lý hồ sơ và dự thảo', 14, 2), ['Thẩm định, xử', 'lý hồ sơ và d…'])
+  assert.deepEqual(wrap('Siêu_dài_không_có_khoảng_trắng', 10, 2), ['Siêu_dài_…'])
+  assert.deepEqual(wrap('', 10, 2), [])
 })
