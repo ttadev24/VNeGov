@@ -320,10 +320,11 @@ export default function AskPage() {
   }, [messages])
 
   // What scrolls the conversation: the box in the frame, the page in a short window, where the box does not scroll (shell.css).
-  // On the page the top bar stays stuck over the text, so what is seen starts under it.
+  // On the page the top bar stays stuck over the text, so what is seen starts under it. The box counts only while the shell holds
+  // the frame: a browser without :has() still gives the box its `overflow-y` but lets it grow, and then the page scrolls.
   function scrollBox() {
     const box = scrollRef.current
-    if (box && getComputedStyle(box).overflowY === 'auto') {
+    if (box && getComputedStyle(box).overflowY === 'auto' && getComputedStyle(box.closest('.shell-main') ?? box).overflowY === 'hidden') {
       const { top, bottom } = box.getBoundingClientRect()
       return { el: box, target: box, view: { top, bottom } }
     }
