@@ -92,3 +92,32 @@ test('a normal edge spanning several columns never crosses a cell', () => {
     }
   }
 })
+
+// A segment touches a box when their closed ranges meet; endpoints' own boxes are the only ones an edge may touch.
+const touches = ([x1, y1], [x2, y2], n) => Math.min(x1, x2) <= n.x + n.w && n.x <= Math.max(x1, x2) && Math.min(y1, y2) <= n.y + n.h && n.y <= Math.max(y1, y2)
+const cleanEdges = (r) => {
+  for (const e of r.edges) {
+    for (let i = 0; i + 1 < e.points.length; i++) {
+      for (const n of r.nodes.filter((q) => q.id !== e.from && q.id !== e.to)) assert.ok(!touches(e.points[i], e.points[i + 1], n), `${e.from}>${e.to} segment ${i} crosses ${n.id}`)
+    }
+  }
+}
+
+test('a skip edge on the same row goes through the lane gutter and does not share its tail with the edge it skips', () => {
+  const r = layoutLuong({ lanes, steps: [st('1', 'a', ['2'], 'start'), st('2', 'a', [{ to: '3', label: 'Đạt' }, { to: '4', label: 'Đủ' }], 'decision'), st('3', 'a', ['4']), st('4', 'a', [], 'end')] })
+  cleanEdges(r)
+  const skip = r.edges.find((e) => e.from === '2' && e.to === '4')
+  const near = r.edges.find((e) => e.from === '3' && e.to === '4')
+  assert.equal(skip.gutter, true)
+  assert.notDeepEqual(skip.points.slice(-2), near.points.slice(-2))
+})
+
+test('skip edges across lanes (down and up) and back edges never run through another step', () => {
+  const l3 = [...lanes, { id: 'c', name: 'C', color: 2 }]
+  const down = layoutLuong({ lanes: l3, steps: [st('1', 'a', ['2', '4'], 'start'), st('2', 'a', ['3']), st('3', 'a', ['4']), st('4', 'c', [], 'end')] })
+  cleanEdges(down)
+  const up = layoutLuong({ lanes: l3, steps: [st('1', 'c', ['2', '4'], 'start'), st('2', 'c', ['3']), st('3', 'c', ['4']), st('4', 'a', [], 'end')] })
+  cleanEdges(up)
+  const back = layoutLuong({ lanes, steps: [st('1', 'a', ['2']), st('2', 'a', ['3']), st('3', 'a', ['4']), st('4', 'b', ['3'])] })
+  cleanEdges(back)
+})

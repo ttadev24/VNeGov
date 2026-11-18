@@ -83,17 +83,30 @@ export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, g
       const b = at.get(e.to)
       const isBack = back.has(`${s.id}>${e.to}`) || b.col <= a.col
       let points
+      let gutter = false
       if (isBack) {
         const by = lanes[a.row].y + laneH - gap / 2
         const toBottom = by >= b.y + b.h
         points = [[a.x + a.w / 2, a.y + a.h], [a.x + a.w / 2, by], [b.x + b.w / 2, by], [b.x + b.w / 2, toBottom ? b.y + b.h : b.y]]
+      } else if (nodes.some((n) => n.row === a.row && n.col > a.col && n.col < b.col)) {
+        // A step sits between them on the source row: leave through the lane gutter instead of running under it.
+        const up = b.row < a.row
+        const gy = up ? lanes[a.row].y + gap / 2 : lanes[a.row].y + laneH - gap / 2
+        const ay = up ? a.y : a.y + a.h
+        if (b.row === a.row) points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [b.x + b.w / 2, gy], [b.x + b.w / 2, b.y + b.h]]
+        else {
+          const mx = b.x - gap / 2
+          const y2 = b.y + b.h / 2
+          points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [mx, gy], [mx, y2], [b.x, y2]]
+        }
+        gutter = true
       } else {
         const y1 = a.y + a.h / 2
         const y2 = b.y + b.h / 2
         const mx = b.x - gap / 2
         points = [[a.x + a.w, y1], [mx, y1], [mx, y2], [b.x, y2]]
       }
-      edges.push({ from: s.id, to: e.to, points, back: isBack, ...(e.label ? { label: e.label } : {}) })
+      edges.push({ from: s.id, to: e.to, points, back: isBack, ...(gutter ? { gutter } : {}), ...(e.label ? { label: e.label } : {}) })
     }
   }
 

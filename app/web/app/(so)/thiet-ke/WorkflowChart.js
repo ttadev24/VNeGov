@@ -149,10 +149,11 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
         {laid.edges.filter((e) => e.label).map((e, i) => {
           const [, p1, p2] = e.points
           const flat = Math.abs(p2[1] - p1[1]) < 20
-          const lx = e.back ? (p1[0] + p2[0]) / 2 : p1[0]
-          const ly = e.back ? p1[1] - 5 : flat ? p1[1] - 6 : (p1[1] + p2[1]) / 2
+          const along = e.back || e.gutter
+          const lx = along ? (p1[0] + p2[0]) / 2 : p1[0]
+          const ly = along ? p1[1] - 5 : flat ? p1[1] - 6 : (p1[1] + p2[1]) / 2
           return (
-            <text key={i} x={lx} y={ly} textAnchor={e.back || flat ? 'middle' : 'start'} dx={e.back || flat ? 0 : 4}
+            <text key={i} x={lx} y={ly} textAnchor={along || flat ? 'middle' : 'start'} dx={along || flat ? 0 : 4}
               style={{ ...TEXT, fontWeight: 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
           )
         })}
