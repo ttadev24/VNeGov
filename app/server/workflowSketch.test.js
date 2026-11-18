@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sketch, revise } from './workflowSketch.js'
@@ -152,4 +153,15 @@ test('revise: an edit of a locked step is refused, a new step is added', async (
 test('revise: bad answer twice is reader-failed', async () => {
   const luong = (await sketch({ prompt: 'p', sources, chat: fakeChat([GOOD]).chat })).luong
   await assert.rejects(revise({ luong, prompt: 'x', sources, chat: fakeChat(['zzz']).chat }), (e) => e.code === 'reader-failed')
+})
+
+test('revise: sources are required', async () => {
+  await assert.rejects(revise({ luong: { lanes: [], steps: [] }, prompt: 'x', chat: fakeChat([GOOD]).chat }), TypeError)
+})
+
+test('the prompt example ends with an end step that points nowhere', async () => {
+  const { PROMPT_SKETCH } = await import('./workflowSketch.js')
+  const ex = JSON.parse(PROMPT_SKETCH.slice(PROMPT_SKETCH.indexOf('Trả về: {') + 8))
+  assert.deepEqual(ex.steps.map((s) => s.kind), ['start', 'task', 'end'])
+  assert.deepEqual(ex.steps.at(-1).next, [])
 })

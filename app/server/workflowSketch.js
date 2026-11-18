@@ -31,8 +31,8 @@ const EXAMPLE = (() => {
   const done = processes[0].branches[0].steps.slice(0, 3)
   const rows = done.map((s) => `${s.no} | ${s.content} | ${s.role} | ${s.time.trim()}`)
   const steps = done.map((s, i) => ({
-    id: `b${i + 1}`, title: s.content, lane: s.role, kind: i === 0 ? 'start' : 'task',
-    next: [{ to: `b${i + 2}` }], source: 's1', quote: rows[i],
+    id: `b${i + 1}`, title: s.content, lane: s.role, kind: i === 0 ? 'start' : i === done.length - 1 ? 'end' : 'task',
+    next: i === done.length - 1 ? [] : [{ to: `b${i + 2}` }], source: 's1', quote: rows[i],
   }))
   return `Ví dụ (tài liệu s1):\n<<<\n${rows.map((row, i) => `[${i + 1}] ${row}`).join('\n')}\n>>>\nTrả về: ${JSON.stringify({ steps })}`
 })()
@@ -189,10 +189,12 @@ export async function sketch({ prompt, sources, signal, chat = sketchChat, onSte
 
 /**
  * Asks for edits to `luong` (steps `kept` or `edited` are marked locked) and applies them with applyOps, which refuses any
- * op that touches a locked step. `sources` are all documents available; ones luong does not know yet are added to its sources.
+ * op that touches a locked step. `sources` is required: the lines of every source in luong.sources plus any new ones (a missing
+ * or non-array value throws TypeError); ones luong does not know yet are added to its sources.
  * @returns {Promise<{ luong: object, refused: string[], model: string, provider: string, seconds: number }>}
  */
 export async function revise({ luong, prompt, sources, signal, chat = sketchChat, onReset = () => {} }) {
+  if (!Array.isArray(sources)) throw new TypeError('revise needs sources: the lines of every source of the workflow')
   const docs = redactSources(sources)
   const messages = [{ role: 'system', content: PROMPT_REVISE }, { role: 'user', content: userRevise(luong, prompt, docs) }]
   let ops = []
