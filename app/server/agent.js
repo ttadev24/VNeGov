@@ -20,6 +20,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { enqueue } from './llmQueue.js'
 import { anthropicChat, anthropicStream } from './llmAnthropic.js'
+import { ReadError } from './readErrors.js'
 import { readerChat, readerConfig } from './readerLlm.js'
 import { redact } from './redact.js'
 import { todayVN } from './lawTime.js'
@@ -242,7 +243,7 @@ export async function sketchChat(messages, { schema, signal, onContent, onFallba
       return { ...answer, provider: 'anthropic' }
     } catch (err) {
       if (callbackError) throw callbackError
-      if (signal?.aborted) throw err
+      if (signal?.aborted || err instanceof ReadError) throw err
       console.warn(`Anthropic sketch failed (${describe(err)}): this sketch is read with Ollama`)
       onFallback?.()
     }

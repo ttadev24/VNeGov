@@ -20,13 +20,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as agent from './agent.js'
+import { ReadError } from './readErrors.js'
 
 const KEYS = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_DAILY_CALLS', 'SKETCH_MAX_CHARS']
 const SCHEMA = { type: 'object' }
 const MESSAGES = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'tai lieu' }]
 
 // A fake Messages client: stream() hands back an emitter-like object; `fail` throws after that many deltas.
-function fakeClient(deltas, { failAfter } = {}) {
+function fakeClient(deltas, { failAfter, stop_reason } = {}) {
   const sent = []
   const client = {
     messages: {
@@ -40,7 +41,7 @@ function fakeClient(deltas, { failAfter } = {}) {
               if (failAfter === i) throw new Error('boom')
               handlers.forEach((fn) => fn(d))
             }
-            return { content: [{ type: 'text', text: deltas.join('') }], model: 'claude-x', usage: { input_tokens: 7 } }
+            return { content: [{ type: 'text', text: deltas.join('') }], model: 'claude-x', stop_reason, usage: { input_tokens: 7 } }
           },
         }
       },
@@ -76,7 +77,7 @@ test('Claude streams three deltas through onContent', async (t) => {
   assert.equal(out.content, 'abc')
   assert.equal(out.promptTokens, 7)
   assert.equal(sent[0].body.max_tokens, 8192)
-  assert.deepEqual(sent[0].body.output_config, { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } })
+  assert.deepEqual(sent[0].body.output_config, { effort: 'low', format: { type: 'json_schema', schema: { ...SCHEMA, additionalProperties: false } } })
   assert.equal(sent[0].body.system, 'sys')
 })
 
@@ -127,4 +128,48 @@ test('sketchConfig: Claude gets SKETCH_MAX_CHARS (default 120000), Ollama the re
   assert.equal(agent.sketchConfig({ ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '5000' }).maxChars, 5000)
   assert.equal(agent.sketchConfig({ LLM_PROVIDER: 'ollama', ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '5000' }).maxChars, 18000)
   assert.equal(agent.sketchConfig({}).maxChars, 18000)
+})
+
+const NESTED = {
+  type: 'object',
+  properties: { steps: { type: 'array', items: { type: 'object', properties: { next: { type: 'array', items: { type: 'object', properties: { to: { type: 'string' } } } } } } } },
+}
+
+test('stop_reason max_tokens throws too-long and does not fall back', async (t) => {
+  const { client } = fakeClient(['a'], { stop_reason: 'max_tokens' })
+  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  await assert.rejects(
+    agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => assert.fail('no fallback'), reader: () => assert.fail('no ollama') }),
+    (err) => err instanceof ReadError && err.code === 'too-long',
+  )
+})
+
+test('stop_reason refusal falls back to Ollama', async (t) => {
+  const { client } = fakeClient(['a'], { stop_reason: 'refusal' })
+  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  let fell = 0
+  const out = await agent.sketchChat(MESSAGES, { schema: SCHEMA, onContent() {}, onFallback: () => fell++, reader: reader([]) })
+  assert.equal(fell, 1)
+  assert.equal(out.provider, 'ollama')
+})
+
+test('the schema sent to Claude has additionalProperties:false on every object, and the caller schema is untouched', async (t) => {
+  const { client, sent } = fakeClient(['a'])
+  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  await agent.sketchChat(MESSAGES, { schema: NESTED })
+  const objects = []
+  const walk = (n) => { if (n && typeof n === 'object') { if (n.type === 'object') objects.push(n); Object.values(n).forEach(walk) } }
+  walk(sent[0].body.output_config.format.schema)
+  assert.equal(objects.length, 3)
+  assert.ok(objects.every((o) => o.additionalProperties === false))
+  assert.equal(NESTED.additionalProperties, undefined)
+})
+
+test('no key and a used-up daily count go to Ollama without onFallback or the client', async (t) => {
+  const touched = { get messages() { assert.fail('client used') } }
+  for (const env of [{}, { ANTHROPIC_API_KEY: 'k', ANTHROPIC_DAILY_CALLS: '0' }]) {
+    setup(t, env, touched)
+    const out = await agent.sketchChat(MESSAGES, { schema: SCHEMA, onContent() {}, onFallback: () => assert.fail('no fallback'), reader: reader([]) })
+    assert.equal(out.provider, 'ollama')
+  }
 })
