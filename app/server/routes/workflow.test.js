@@ -50,8 +50,8 @@ function fakeGateway(tables) {
       tables[table].push(row)
       return [row]
     }
-    const filters = query.split('&').map((q) => /^(\w+)=(eq|neq)\.(.*)$/.exec(q)).filter(Boolean).map(([, k, op, v]) => [k, op, decodeURIComponent(v)])
-    const hits = tables[table].filter((row) => filters.every(([k, op, v]) => (String(row[k]) === v) === (op === 'eq')))
+    const filters = query.split('&').map((q) => /^(\w+)=(eq|neq|in)\.(.*)$/.exec(q)).filter(Boolean).map(([, k, op, v]) => [k, op, decodeURIComponent(v)])
+    const hits = tables[table].filter((row) => filters.every(([k, op, v]) => (op === 'in' ? v.slice(1, -1).split(',').includes(String(row[k])) : (String(row[k]) === v) === (op === 'eq'))))
     const limit = /(?:^|&)limit=(\d+)/.exec(query)
     return limit ? hits.slice(0, Number(limit[1])) : hits
   }
@@ -278,6 +278,10 @@ test('submit refuses a quote that is not in its source document, and an unknown 
   assert.equal(unknown.statusCode, 422)
   const lost = await draft('2.000004', { src: { source: 's1', from: 1, to: 1, quote: line.text } }, [{ id: 's1', name: 'x', sha256: 'f'.repeat(64), lines: 1 }])
   assert.equal(lost.statusCode, 422)
+  const other = (await call('GET', `/api/designer/workflow/sources/${sha256}`)).json().lines.find((l) => l.n !== line.n)
+  const moved = await draft('2.000006', { src: { source: 's1', from: other.n, to: other.n, quote: line.text } }, sources)
+  assert.equal(moved.statusCode, 422)
+  assert.ok(moved.json().errors.some((e) => e.includes('«a»')))
   const good = await draft('2.000003', { src: { source: 's1', from: line.n, to: line.n, quote: line.text } }, sources)
   assert.notEqual(good.statusCode, 422, JSON.stringify(good.json())) // past the checks; the fake gateway has no Flowable, so the start of the process is where it stops
   assert.notEqual((await draft('2.000005', { src: { source: null, from: null, to: null, quote: '' } }, sources)).statusCode, 422)

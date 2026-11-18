@@ -19,20 +19,13 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { quoteMatches, spanText } from './workflowSource.js'
+import { spanText } from './workflowSource.js'
 
 const lines = [{ n: 1, text: 'Bước một' }, { n: 2, text: 'Thẩm định | 03 giờ' }, { n: 3, text: 'Trả kết quả' }]
 
-test('a quote matches when the stored lines it points at contain it, after NFC and whitespace', () => {
+test('the span is the stored lines from..to, rows joined by " | "; no span or no document gives an empty text', () => {
   assert.equal(spanText(lines, 2, 3), 'Thẩm định | 03 giờ | Trả kết quả')
-  assert.equal(quoteMatches(lines, 2, 2, 'Thẩm  định | 03 giờ'), true)
-  assert.equal(quoteMatches(lines, 2, 2, 'Thẩm định | 03 giờ'.normalize('NFD')), true)
-})
-
-test('a forged quote, a span that misses it, an empty quote or an unread document do not match', () => {
-  assert.equal(quoteMatches(lines, 2, 2, 'Duyệt trong 1 giờ'), false)
-  assert.equal(quoteMatches(lines, 1, 1, 'Thẩm định'), false)
-  assert.equal(quoteMatches(lines, null, null, 'Bước một'), false)
-  assert.equal(quoteMatches(lines, 1, 1, ''), false)
-  assert.equal(quoteMatches(undefined, 1, 1, 'Bước một'), false)
+  assert.equal(spanText(lines, 1, null), 'Bước một')
+  assert.equal(spanText(lines, null, null), '')
+  assert.equal(spanText(undefined, 1, 1), '')
 })

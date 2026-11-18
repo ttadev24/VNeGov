@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { loadSource, quoteMatches, spanText } from '../../../lib/workflowSource.js'
+import { loadSource, spanText } from '../../../lib/workflowSource.js'
 import { ArrowUUpLeft, Check, PencilSimple, Plus, Trash, X } from '@phosphor-icons/react'
 
 const STATUS = { ai: ['AI đề xuất, chưa xem', 'info'], unsourced: ['Chưa có câu gốc', 'warn'], kept: ['Đã giữ', 'ok'], edited: ['Đã sửa', 'ok'] }
@@ -123,7 +123,7 @@ function EditForm({ step, luong, onSave, onCancel }) {
  * (keep, drop, undo, edit with a patch); `editing` is owned by the tab so the keys E and F2 can open the form.
  * `children` is what the tab puts under the step (the submit block).
  */
-// The sentence shown is read from the stored document, never from the draft: a quote the draft carries that the document does not hold is flagged.
+// The sentence shown is read from the stored document, never from the draft; the server alone judges whether the quote matches (it refuses a forged one on submit).
 function useStoredQuote(step, source) {
   const sha = source?.sha256
   const [doc, setDoc] = useState({ sha, lines: null, failed: false })
@@ -136,7 +136,7 @@ function useStoredQuote(step, source) {
   if (!step?.src?.quote) return { text: '', state: 'none' }
   if (!ready) return { text: '', state: 'loading' }
   const text = spanText(doc.lines, step.src.from, step.src.to)
-  return { text, state: quoteMatches(doc.lines, step.src.from, step.src.to, step.src.quote) ? 'ok' : 'mismatch' }
+  return { text, state: text ? 'ok' : 'unread' }
 }
 
 export default function WorkflowPanel({ luong, step, readOnly, editing, setEditing, canUndo, act, children }) {
@@ -164,7 +164,7 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
               <p className="wf-quote-from">Câu gốc{source ? `, ${source.name}` : ''}{lines ? `, ${lines}` : ''}:</p>
               {stored.state === 'loading' && 'Đang đọc câu gốc từ tài liệu…'}
               {stored.state === 'ok' && <>«{parts(stored.text, [step.title, time]).map(([t, hit], i) => (hit ? <mark key={i}>{t}</mark> : t))}»</>}
-              {stored.state === 'mismatch' && <span className="chip" data-tone="warn" role="status">Câu gốc không khớp tài liệu</span>}
+              {stored.state === 'unread' && 'Không đọc được tài liệu gốc'}
             </blockquote>
           ) : (
             <p className="wf-quote wf-quote-none">Bước này không có câu gốc trong tài liệu. Hãy xem lại trước khi giữ.</p>

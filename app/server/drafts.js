@@ -211,15 +211,15 @@ async function workflowErrors({ gw, token, row }) {
   const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim())
   if (!quoted.length) return errors
   const sources = Array.isArray(row.body.sources) ? row.body.sources : []
-  const docs = new Map()
-  for (const src of sources) {
-    if (typeof src?.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(src.sha256)) continue
-    const [doc] = await gw(token, `/data/workflow_sources?sha256=eq.${src.sha256}&select=lines`)
-    if (doc) docs.set(src.id, doc.lines.map((l) => ({ ...l, text: redact(l.text) })))
-  }
+  const hashes = [...new Set(sources.map((x) => x?.sha256).filter((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))]
+  const rows = hashes.length ? await gw(token, `/data/workflow_sources?sha256=in.(${hashes.join(',')})&select=sha256,lines`) : []
+  const docs = new Map(sources.map((x) => [x?.id, rows.find((r) => r.sha256 === x?.sha256)?.lines?.map((l) => ({ ...l, text: redact(l.text) }))]))
   for (const s of quoted) {
     const lines = docs.get(s.src.source)
-    if (!lines || evidence(s.src.quote, lines).status === 'missing') errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn`)
+    const found = lines && evidence(s.src.quote, lines)
+    // The sentence must sit on the lines the step points at: a real quote with a forged line range is as wrong as a forged quote.
+    const there = found?.span && found.span.from <= s.src.to && found.span.to >= s.src.from
+    if (!there) errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`)
   }
   return errors
 }

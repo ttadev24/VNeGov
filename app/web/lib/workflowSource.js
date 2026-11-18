@@ -19,7 +19,6 @@
 // ============================================================================
 import { api } from './api.js'
 
-const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 const cache = new Map()
 
 /** The stored document behind a step ({ sha256, name, lines }), read from the server once per page; a failed read is not kept. */
@@ -34,9 +33,3 @@ export function loadSource(sha256) {
 export const spanText = (lines, from, to) => (Array.isArray(lines) && from != null
   ? lines.filter((l) => l.n >= from && l.n <= (to ?? from)).map((l) => l.text).join(' | ')
   : '')
-
-/** True when the quote the draft carries sits in the stored lines it points at: the draft's own text is never taken as proof. */
-export function quoteMatches(lines, from, to, quote) {
-  const q = norm(quote)
-  return q !== '' && norm(spanText(lines, from, to)).includes(q)
-}
