@@ -25,13 +25,16 @@ const toAnthropicTool = ({ function: { name, description, parameters } }) => ({ 
  * Claude Haiku 5.5 refuses values other than its defaults. toolChoice names a tool the model must call; content given as
  * an array of blocks (images) goes through as it is.
  */
-export async function anthropicChat(messages, tools, { client, model, toolChoice }) {
+const split = (messages) => {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
+  return { ...(system ? { system } : {}), messages: messages.filter((m) => m.role !== 'system').map(({ role, content }) => ({ role, content })) }
+}
+
+export async function anthropicChat(messages, tools, { client, model, toolChoice }) {
   const request = {
     model,
     max_tokens: 4096,
-    ...(system ? { system } : {}),
-    messages: messages.filter((m) => m.role !== 'system').map(({ role, content }) => ({ role, content })),
+    ...split(messages),
     ...(tools?.length ? { tools: tools.map(toAnthropicTool), tool_choice: toolChoice ? { type: 'tool', name: toolChoice } : { type: 'auto' } } : {}),
     output_config: { effort: 'low' },
   }
@@ -40,4 +43,26 @@ export async function anthropicChat(messages, tools, { client, model, toolChoice
   const calls = response.content.filter((b) => b.type === 'tool_use')
     .map((b) => ({ type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } }))
   return { role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}), model: response.model ?? model }
+}
+
+/**
+ * One streaming Messages API call whose answer must follow the JSON schema (output_config.format). onContent gets every
+ * text delta; a signal aborts the request. Returns what readerChat returns: { content, model, seconds, promptTokens }.
+ */
+export async function anthropicStream(messages, { client, model, schema, signal, onContent }) {
+  const started = performance.now()
+  const stream = client.messages.stream({
+    model,
+    max_tokens: 8192,
+    ...split(messages),
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+  }, { signal })
+  if (onContent) stream.on('text', (delta) => onContent(delta))
+  const final = await stream.finalMessage()
+  return {
+    content: final.content.filter((b) => b.type === 'text').map((b) => b.text).join(''),
+    model: final.model ?? model,
+    seconds: Math.round((performance.now() - started) / 100) / 10,
+    promptTokens: final.usage?.input_tokens ?? null,
+  }
 }

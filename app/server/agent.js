@@ -19,7 +19,8 @@
 // ============================================================================
 import Anthropic from '@anthropic-ai/sdk'
 import { enqueue } from './llmQueue.js'
-import { anthropicChat } from './llmAnthropic.js'
+import { anthropicChat, anthropicStream } from './llmAnthropic.js'
+import { readerChat, readerConfig } from './readerLlm.js'
 import { redact } from './redact.js'
 import { todayVN } from './lawTime.js'
 
@@ -95,6 +96,10 @@ function takeCall() {
 
 // One client for chat() and visionChat(). No retries and a short bound: a failed or hung call falls back at once, well inside the MCP's 70 s wait.
 const anthropicClient = () => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 0 }))
+
+// A workflow sketch reads a whole document, so it gets its own client with a longer bound than the 20 s of chat().
+let sketchClient = null
+const streamClient = () => client ?? (sketchClient ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 90_000, maxRetries: 0 }))
 
 // The error message can quote the request, so only its class and status are logged.
 const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}`
@@ -203,4 +208,44 @@ export function toolArgs(message, name) {
   const value = args(calls[0])
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid AI tool arguments')
   return value
+}
+
+/** How much of a document a workflow sketch may read: SKETCH_MAX_CHARS (default 120000) with Claude, the reader's limit with Ollama. */
+export function sketchConfig(env = process.env) {
+  if (llmProvider(env) === 'ollama' || !env.ANTHROPIC_API_KEY) return { maxChars: readerConfig(env).maxChars }
+  const n = Math.floor(Number(env.SKETCH_MAX_CHARS))
+  return { maxChars: Number.isSafeInteger(n) && n >= 1 ? n : 120000 }
+}
+
+/**
+ * Streams a workflow sketch: Claude when it is the provider and today's calls are not used up, else (or when Claude
+ * fails, even mid-stream) Ollama through readerChat. onFallback() runs once before Ollama starts a fresh stream through
+ * the same onContent. Errors from onContent and an aborted signal pass through without a fallback. `reader` is for tests.
+ */
+export async function sketchChat(messages, { schema, signal, onContent, onFallback, reader = readerChat } = {}) {
+  if (useAnthropic() && takeCall()) {
+    const stop = new AbortController()
+    let callbackError = null
+    const forward = onContent && ((text) => {
+      try {
+        onContent(text)
+      } catch (err) {
+        callbackError = err
+        stop.abort()
+      }
+    })
+    try {
+      const answer = await anthropicStream(redacted(messages), {
+        client: streamClient(), model: anthropicModel(), schema, onContent: forward,
+        signal: AbortSignal.any([signal, stop.signal].filter(Boolean)),
+      })
+      return { ...answer, provider: 'anthropic' }
+    } catch (err) {
+      if (callbackError) throw callbackError
+      if (signal?.aborted) throw err
+      console.warn(`Anthropic sketch failed (${describe(err)}): this sketch is read with Ollama`)
+      onFallback?.()
+    }
+  }
+  return { ...(await reader(messages, { schema, signal, onContent })), provider: 'ollama' }
 }
