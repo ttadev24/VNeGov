@@ -113,7 +113,7 @@ Giữ quy tắc theo bề rộng thẻ của PR #120 (ảnh và các trường c
 
 ### 4.6 Biên nhận khi kết thúc phiên
 
-Khi `SessionReceipt` hiện (sau "Kết thúc và xoá"), trang không dùng khung cao bằng cửa sổ: biên nhận thay cả bố cục như hiện nay và trang cuộn bình thường. "Bắt đầu phiên mới" đưa trang về khung ứng dụng (quyết định của người viết).
+Khi `SessionReceipt` hiện (sau "Kết thúc và xoá"), trang không dùng khung cao bằng cửa sổ: biên nhận thay cả bố cục như hiện nay và trang cuộn bình thường. "Cuộc hỏi mới" đưa trang về khung ứng dụng (quyết định của người viết).
 
 ### 4.7 Bàn phím điện thoại
 
