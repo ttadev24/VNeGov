@@ -27,9 +27,9 @@ const NOTE_LABEL = 'Tham khảo, chưa có căn cứ pháp lý. Hãy hỏi cán 
 /**
  * The assistant has no sure answer (DESIGN.md section 5, No-basis card): it says so, shows its general note under a label that it
  * is no legal basis, offers questions it can answer (a tap asks one) and the officer, with the question already filled in.
- * Without onAsk the questions are not offered (a screen that has nowhere to ask them).
+ * Without onAsk the questions are not offered (a screen that has nowhere to ask them). Only the newest turn offers the officer; an older one keeps just the sent line.
  */
-export default function NoBasisCard({ text, question, serviceCode, wardCode, facts, note = null, suggestions = [], onAsk, disabled = false }) {
+export default function NoBasisCard({ text, question, serviceCode, wardCode, facts, note = null, suggestions = [], onAsk, disabled = false, officer = true }) {
   return (
     <article className="notice-card">
       <p className="notice-title"><Question aria-hidden="true" weight="bold" />Chưa có câu trả lời chắc chắn</p>
@@ -41,7 +41,7 @@ export default function NoBasisCard({ text, question, serviceCode, wardCode, fac
         </div>
       )}
       {onAsk && <SuggestionChips questions={suggestions} onAsk={onAsk} disabled={disabled} />}
-      <div className="blk-actions"><OfficerAsk primary question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} /></div>
+      <div className="blk-actions"><OfficerAsk primary offer={officer} question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} /></div>
     </article>
   )
 }

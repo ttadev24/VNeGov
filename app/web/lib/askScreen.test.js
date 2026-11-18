@@ -80,6 +80,10 @@ test('a reply kind nobody planned for is not a dead end: it offers the officer',
   assert.equal(screen({ kind: 'something-new' }), 'ask-officer')
 })
 
+test('a stopped turn goes back to asking', () => {
+  assert.equal(screen({ kind: 'stopped' }), 'ask')
+})
+
 test('an answer opens the sheet only when it offers the checklist for a real procedure code', () => {
   const actions = (...kinds) => ({ type: 'actions', items: kinds.map((kind) => ({ kind })) })
   assert.equal(opensChecklist({ serviceCode: '1.001193', blocks: [actions('checklist', 'ask-officer')] }), true)

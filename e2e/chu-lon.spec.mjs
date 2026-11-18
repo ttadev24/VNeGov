@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { LLM_MS, MARRIAGE, MARRIED_BEFORE } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
@@ -98,4 +99,53 @@ test('the screen that asks back, and the summary of the sheet, can be read aloud
   const summary = page.getByRole('region').filter({ has: code })
   await expect(summary.getByRole('button', { name: READ_CONTROLS }).first()).toBeVisible()
   await tallEnough(summary.getByRole('button', { name: READ_CONTROLS }))
+})
+
+// The two ways out of an answer in Chữ lớn: start over, or end the session and clear the device (design 2026-11-17-hoi-dap-hai-cot).
+test('Chữ lớn can start over and end the session', async ({ page }) => {
+  await page.route('**/public/ask', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ json: { kind: 'answer', text: 'Bạn mang tờ khai và giấy tờ tùy thân tới UBND phường nơi cư trú (kiểm thử).', serviceCode: SERVICE, citations: [], blocks: [], asOf: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()) } })
+    : route.fallback()), { times: 1 })
+  await page.goto('/?chu-lon=1')
+  await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill(`Một câu hỏi có trả lời (kiểm thử ${Date.now()})`)
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+
+  const answer = page.getByRole('region', { name: 'Câu trả lời' })
+  await expect(answer).toBeVisible()
+  const startOver = answer.getByRole('button', { name: 'Cuộc hỏi mới' })
+  const end = answer.getByRole('button', { name: 'Xong, xoá khỏi máy' })
+  await tallEnough(startOver.or(end))
+  await end.click()
+  await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
+  await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
+  await expect(page.getByText('Biên nhận chỉ có mã, không có ảnh hay số giấy tờ.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cuộc hỏi mới' })).toBeVisible()
+})
+
+// The screen of the papers just sent also leads out of the session, but only while nothing is being read.
+test('Chữ lớn offers "Xong, xoá khỏi máy" on the papers screen once the reading is done', async ({ page }) => {
+  await page.route('**/public/papers/read**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.fulfill({ json: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước (kiểm thử)', provider: 'local', pages: [{ width: 100, height: 100 }], fields: [{ id: 'holderName', label: 'Họ và tên', value: 'NGUYEN VAN MAU', checked: true, page: 0, box: [0.1, 0.1, 0.5, 0.2] }] } })
+  })
+  await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ json: { text: 'Đây là một giấy tờ mẫu (kiểm thử).', blocks: [], suggestions: [] } })
+    : route.fallback()))
+  await page.goto('/?chu-lon=1')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Chụp giấy tờ' }).click()
+  await (await chooser).setFiles(fileURLToPath(new URL('../app/data/sample-papers/can-cuoc.png', import.meta.url)))
+
+  const papers = page.getByRole('region', { name: 'Giấy bác vừa gửi' })
+  await expect(papers).toBeVisible()
+  const end = papers.getByRole('button', { name: 'Xong, xoá khỏi máy' })
+  await expect(end, 'not while the paper is being read').toHaveCount(0)
+  await expect(papers.getByRole('heading', { name: 'Căn cước (kiểm thử)' })).toBeVisible()
+  await expect(papers.locator('.paper-reply')).toBeVisible()
+  await expect(end).toBeVisible()
+  await tallEnough(end)
+  await end.click()
+  await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
+  await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
 })

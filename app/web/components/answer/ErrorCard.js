@@ -25,7 +25,7 @@ import OfficerAsk from './OfficerAsk.js'
  * The question did not get an answer (the assistant is busy or off, or the line dropped). The page stays usable: the question is
  * kept, the person can try again, ask an officer, or read the procedures without the assistant.
  */
-export default function ErrorCard({ message, question, onRetry, canRetry }) {
+export default function ErrorCard({ message, question, onRetry, canRetry, officer = true }) {
   return (
     <article className="notice-card" data-tone="error" role="alert">
       <p className="notice-title">Chưa trả lời được lúc này</p>
@@ -33,7 +33,7 @@ export default function ErrorCard({ message, question, onRetry, canRetry }) {
       <p className="notice-keep">Câu hỏi của bạn vẫn được giữ.</p>
       <div className="blk-actions">
         <button type="button" className="btn btn-primary" disabled={!canRetry} onClick={onRetry}>Thử lại</button>
-        <OfficerAsk question={question} reason="Trợ lý không trả lời được" />
+        <OfficerAsk offer={officer} question={question} reason="Trợ lý không trả lời được" />
         <Link className="btn btn-ghost" href="/thu-tuc"><ListMagnifyingGlass aria-hidden="true" />Xem thủ tục</Link>
       </div>
     </article>

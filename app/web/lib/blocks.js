@@ -56,7 +56,7 @@ export const checklistHref = (items, serviceCode) => (
   Array.isArray(items) && items.some((a) => a.kind === 'checklist') ? actionHref({ kind: 'checklist' }, { serviceCode }) : null
 )
 
-const dots = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+export const dots = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
 /** The figures strip of a procedure page, read from its JSON-LD record; a figure the record does not hold is left out. */
@@ -109,7 +109,7 @@ export function factsLine(blocks) {
 }
 
 // "[2]", "[1, 3]" or "[2-4]" in an answer; one or two digits only, so "[5000000]" is an amount, not a marker.
-const MARKER = /\[\s*(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\s*\]/g
+export const MARKER = /\[\s*(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\s*\]/g
 /**
  * The basis lines whose chips stand under the answer: those the text cites with [n], in basis order; when it cites none of them,
  * the first `uncited` lines.
