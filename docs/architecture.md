@@ -46,7 +46,7 @@ flowchart TB
     TTS["tts: VieNeu-TTS v3 Turbo + onnxruntime (CPU)"]
     OCR["ocr: Tesseract + dữ liệu tiếng Việt (CPU)"]
     DATA["app/data: địa giới, điều luật, thủ tục, quy tắc,<br/>loại giấy, mẫu tờ khai"]
-    SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>questions, drafts, knowledge_items, approval_events,<br/>service_rules, service_versions, checklists, usage_events"]
+    SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>questions, drafts, knowledge_items, approval_events,<br/>service_rules, service_versions, checklists, usage_events,<br/>workflow_sources, service_workflows"]
     PROC["app/processes: vong-tra-loi, duyet-ban-thao"]
     MCP["mcp: FastMCP :3100, năm công cụ chỉ đọc<br/>(tuỳ chọn, compose.mcp.yml)"]
   end
@@ -337,7 +337,7 @@ Phần này nằm ở Tầng 2, trong BFF. Thiết kế và các quyết định
 
 ## Xưởng thủ tục và quy tắc
 
-Trang `/thiet-ke` (Chuyên viên làm mọi việc; Lãnh đạo Sở chỉ xem, các tuyến ghi dùng `cvOnly`). Hai tab, cả hai giữ trong trang khi chuyển tab:
+Trang `/thiet-ke` (Chuyên viên làm mọi việc; Lãnh đạo Sở chỉ xem, các tuyến ghi dùng `cvOnly`). Ba tab (tab thứ ba, «Quy trình», ở mục "Phác quy trình" bên dưới), giữ trong trang khi chuyển tab:
 
 - **Thông tin thủ tục:** thông tin chung, nơi nộp, danh sách giấy tờ (mỗi giấy chọn một loại trong `doc-types.json`, nên quy tắc tham chiếu được), các bước người dân thấy (`x:steps`: thêm, xoá, sửa, kéo thả sắp xếp bằng SortableJS), trường tờ khai, căn cứ chọn từ kho điều luật (`GET /api/designer/articles`, theo «Xem như ngày»). Tra mã (`GET /api/designer/lookup/:code`, 30 lần mỗi phút mỗi người) điền một bản nháp từ ảnh chụp thủ tục đi kèm `app/data/snapshots/services/`; Đọc từ tài liệu (mục dưới) điền trường tờ khai. Lưu nháp là `PUT /api/designer/services/:code`.
 - **Quy tắc tính hồ sơ** (`RulesTab.js`, `components/so/RuleEditor.js`): sự kiện hoàn cảnh (câu hỏi hiển thị và các lựa chọn, chính là nguồn của hỏi lại), quy tắc NẾU/THÌ, căn cứ bắt buộc (điều khoản và đoạn trích; chip «Khớp nguyên văn» sau khi `POST /api/rules/:code/check` kiểm đoạn trích), «AI đề xuất từ điều luật» (`de_xuat_quy_tac` qua `POST /api/rules/:code/suggest`, 10 lần mỗi phút; đề xuất được dựng lại từ khoá cho phép, không qua `validateRuleSet` thì bị bỏ), và «Thử hoàn cảnh» (`POST /api/rules/:code/try`, gọi đúng `evaluateChecklist`).
@@ -349,6 +349,16 @@ Chân trang có «Lưu nháp» và «Trình duyệt» kèm «Ngày hiệu lực�
 ## Điều hành
 
 `GET /api/dashboard?days=` (7 hoặc 30 ngày; hàm SQL `api.dashboard_stats(days)`, ngày tính theo giờ Việt Nam) gom từ `api.usage_events` (loại sự kiện, thủ tục, phường, thời điểm, kết quả; không có nội dung câu hỏi) và `api.questions`: câu hỏi theo ngày, tỉ lệ trả lời ngay, không có căn cứ và chuyển cán bộ, câu đang chờ và quá hạn, phiếu đã lập và tỉ lệ có dùng ảnh (đếm lượt đọc giấy trong ±1 giờ quanh lúc lập phiếu), năm thủ tục và năm phường được hỏi nhiều nhất, thủ tục chưa có quy tắc (`coverage`). `GET /api/dashboard/law-changes` trả bảng tác động. Mọi con số bấm vào ra danh sách nguồn. Nút «Đối soát» gọi `POST /api/ledger/verify`. Trang `/so/dieu-hanh` vẽ biểu đồ bằng SVG thuần (`components/so/LineChart.js`, `BarList.js`, `Kpi.js`).
+
+## Phác quy trình
+
+Tab thứ ba «Quy trình» của Xưởng ([ADR 0035](adr/0035-phac-quy-trinh.md), thiết kế: [docs/design/2026-11-18-phac-quy-trinh-design.md](design/2026-11-18-phac-quy-trinh-design.md)). Cùng bộ rút chữ với «Đọc tài liệu», khác ở chỗ AI trả cả một đồ thị bước và có hai nhà cung cấp.
+
+- **Đường dẫn** (`routes/workflow.js`, chỉ `chuyen-vien-so` ghi): `POST /api/designer/services/:code/workflow/sources` (thân tệp thô, lưu dòng chữ vào `api.workflow_sources`, trả `sha256`), `POST …/workflow/sketch` và `POST …/workflow/revise` (JSON, trả NDJSON gồm `start`, `step`, `reset`, `done`, `error`), `GET …/workflow` (bản đã duyệt và bản thảo đang mở) và `GET /api/designer/workflow/sources/:sha256` (các dòng chữ đã lưu, cho bảng bên; mọi vai của Sở đọc được).
+- **Phác** (`workflowSketch.js`, `luong.js`): mỗi dòng qua `redact()` rồi tới `sketchChat` (`agent.js`): Claude qua `anthropicStream` (`llmAnthropic.js`) khi `LLM_PROVIDER` không phải `ollama`, có khoá và còn lượt trong ngày; ngược lại, hoặc khi Claude lỗi (kể cả giữa chừng, lúc đó phát `reset`), chạy Ollama qua `readerChat`. Máy chủ tách từng bước bằng `createItemScanner`, kiểm câu trích (`quoteSpan`), đọc vai và thời gian từ dòng gốc, gộp vai trùng tên, bỏ cạnh trỏ tới bước không có rồi báo lỗi cấu trúc (`structureErrors`). Giới hạn đầu vào: `sketchConfig` (`SKETCH_MAX_CHARS` hoặc `READER_MAX_CHARS`).
+- **Bản thảo:** loại `quy-trinh` trong `api.drafts` (chỉ mục duy nhất một phần: một bản mở cho mỗi thủ tục), cùng vòng `duyet-ban-thao` và các route `/api/drafts/*`. `drafts.js` đọc lại số thời gian của bước đã sửa bằng `parseTime` và, lúc gửi duyệt và lúc duyệt, kiểm mỗi câu trích có trong tài liệu đã lưu ở đúng dòng ghi. Hàm SQL `api.approve_draft` ghi bản đã duyệt vào `api.service_workflows` và một dòng sổ.
+- **Vẽ:** `app/web/lib/luongLayout.js` (xếp làn, hàm thuần), `luongView.js` (số liệu hiển thị) và `Workflow*.js` trong `app/web/app/(so)/thiet-ke/`, SVG thuần; bảng bên và hàng việc của Lãnh đạo (`so/duyet`) hiện câu gốc từ các dòng đã lưu. `web/` và `server/` không import nhau nên bộ giảm trạng thái của tab có bản riêng của phép bỏ-và-nối bước.
+- **Đo:** `app/eval/workflow-sketch.mjs` (không chạy trong CI); một ca của `scripts/e2e.sh` chạy phần không cần mô hình (tải tệp, bản thảo dựng tay từ các dòng thật, giữ, gửi, từ chối câu giả, duyệt).
 
 ## Đọc tài liệu
 
@@ -418,5 +428,6 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0032](adr/0032-gui-phieu-qua-email.md) | Gửi phiếu chuẩn bị qua email bằng SMTP của đơn vị triển khai |
 | [0033](adr/0033-chang-lam-ro-trong-flowable.md) | Chặng Làm rõ với người dân trong quy trình Flowable, đồng hồ chờ do Flowable chạy |
 | [0034](adr/0034-claude-mac-dinh.md) | Claude là nhà cung cấp mặc định, Ollama khi đơn vị chọn |
+| [0035](adr/0035-phac-quy-trinh.md) | Phác quy trình bằng một câu, tự vẽ biểu đồ chia làn |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
