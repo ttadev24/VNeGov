@@ -629,8 +629,10 @@ test('copy and feedback stay on this device', async ({ page, context }) => {
   const reply = await ask(page, `Câu hỏi để chép (kiểm thử ${Date.now()})`)
   const tools = reply.locator('.answer-tools')
   const requests = []
-  // Next prefetches the pages of the links in view with _rsc requests; only the page's own calls count here.
-  page.on('request', (r) => { if (!new URL(r.url()).searchParams.has('_rsc')) requests.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+  // Next prefetches the pages of the links in view (a HEAD, then _rsc requests and the chunks they need), and the prefetch of the
+  // answer's "Lập phiếu chuẩn bị" can still be under way; only the page's own calls count here.
+  const prefetch = (r, url) => r.method() === 'HEAD' || url.searchParams.has('_rsc') || url.pathname.startsWith('/_next/static/')
+  page.on('request', (r) => { const url = new URL(r.url()); if (!prefetch(r, url)) requests.push(`${r.method()} ${url.pathname}`) })
 
   await tools.getByRole('button', { name: 'Sao chép' }).click()
   await expect(tools.getByRole('button', { name: 'Đã chép' })).toBeVisible()
@@ -754,168 +756,175 @@ async function send(page, question) {
 }
 const answered = (page) => expect(chat(page)).toHaveAttribute('aria-busy', 'false')
 
-test('a new turn starts at the top of the conversation, above the ask box', async ({ page }) => {
-  await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
-  await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_REPLY }) : route.fallback()))
-  await page.goto('/hoi-dap')
-  const dockTop = async () => (await box(page.locator('.ask-dock'))).top
-  for (const n of [1, 2]) {
-    await askReturns(page, LONG_NO_BASIS)
-    await ask(page, `Câu hỏi thứ ${n} để trang dài ra (kiểm thử ${Date.now()})`)
-    const { offset } = await newestQuestion(page)
-    expect(offset, `question ${n} stands at the top of the conversation`).toBeGreaterThanOrEqual(0)
-    expect(offset, `question ${n} stands at the top of the conversation`).toBeLessThanOrEqual(24)
-    expect((await box(chat(page).locator('.msg.ai').last())).top, `answer ${n} starts above the ask box`).toBeLessThan(await dockTop())
-  }
-  await sendPhotosWith(page, 'đây là gì', 'van-bang.png')
-  await expect(paperReply(page)).toBeVisible()
-  const { offset } = await newestQuestion(page)
-  expect(offset, 'the photos sent stand at the top of the conversation').toBeGreaterThanOrEqual(0)
-  expect(offset, 'the photos sent stand at the top of the conversation').toBeLessThanOrEqual(24)
-  const card = await box(page.locator('.paper-card').last())
-  expect(card.top, 'the paper card starts above the ask box').toBeLessThan(await dockTop())
-  expect(card.top, 'and inside the conversation').toBeGreaterThanOrEqual((await box(conversation(page))).top)
-})
+// These tests load the page many times, and /public/voice takes 60 calls a minute from the one address the whole suite asks from;
+// nothing here reads aloud, so the page is told the server cannot speak and the budget is left to the flows that read aloud.
+const NO_VOICE = { speak: false }
+test.describe('the frame', () => {
+  test.beforeEach(({ page }) => page.route('**/public/voice', (route) => route.fulfill({ json: NO_VOICE })))
 
-test('the page does not scroll and the conversation does', async ({ page }) => {
-  test.skip(page.viewportSize().height < 600, 'a window under 600px high scrolls the page')
-  await page.goto('/hoi-dap')
-  await tallTurns(page, 3)
-  const m = await page.evaluate(() => {
-    const box = document.querySelector('.ask-scroll')
-    const answers = box.querySelectorAll('.msg.ai')
-    const content = answers[answers.length - 1].getBoundingClientRect().bottom - box.querySelector('.ask-chat').getBoundingClientRect().top
-    box.scrollTop = 0
-    box.scrollTop = 200
-    return { page: document.scrollingElement.scrollHeight, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
-  })
-  expect(m.page, 'the page is no higher than the window').toBeLessThanOrEqual(m.inner + 1)
-  expect(m.content, 'the turns alone are higher than the conversation').toBeGreaterThan(m.clientHeight)
-  expect(m.scrollHeight, 'the conversation has more than it shows').toBeGreaterThan(m.clientHeight)
-  expect(m.moved, 'the conversation scrolls').toBe(200)
-})
-
-test('a sent question goes to the top and the answer does not move it', async ({ page }) => {
-  await page.goto('/hoi-dap')
-  await tallTurns(page, 2, LONG_NO_BASIS)
-  await askReturnsAfter(page, LONG_NO_BASIS, 1500)
-  await send(page, `Câu hỏi thứ ba (kiểm thử ${Date.now()})`)
-  await expect(chat(page)).toHaveAttribute('aria-busy', 'true')
-  const sent = await newestQuestion(page)
-  expect(sent.offset, 'the question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
-  expect(sent.offset, 'the question stands at the top of the conversation').toBeLessThanOrEqual(24)
-  await expect(chat(page).locator('.msg.ai:not([role=status])')).toHaveCount(3)
-  await answered(page)
-  expect((await newestQuestion(page)).scrollTop, 'the answer did not scroll the conversation').toBe(sent.scrollTop)
-})
-
-test('an answer that comes while reading above leaves the place alone', async ({ page }) => {
-  await page.goto('/hoi-dap')
-  // The newest question must stand more than one height of the conversation below the top for the button to show.
-  await tallTurns(page, 4)
-  await askReturnsAfter(page, LONG_NO_BASIS, 1500)
-  await send(page, `Câu hỏi khi đang đọc phía trên (kiểm thử ${Date.now()})`)
-  await conversation(page).evaluate((el) => { el.scrollTop = 0 })
-  await expect(page.getByRole('button', { name: 'Về câu mới nhất' })).toBeVisible()
-  await expect(chat(page).locator('.msg.ai:not([role=status])')).toHaveCount(4)
-  await answered(page)
-  expect(await conversation(page).evaluate((el) => el.scrollTop), 'the answer left the place being read').toBe(0)
-  await page.getByRole('button', { name: 'Có câu trả lời mới' }).click()
-  await expect.poll(async () => (await newestQuestion(page)).offset, { message: 'the button brings the newest question to the top' }).toBeLessThanOrEqual(24)
-  expect((await newestQuestion(page)).offset).toBeGreaterThanOrEqual(0)
-})
-
-test('a long question goes to the top by its first line', async ({ page }) => {
-  await page.goto('/hoi-dap')
-  await tallTurns(page, 1, LONG_NO_BASIS)
-  await askReturnsAfter(page, NO_BASIS, 1500)
-  await send(page, `Tôi muốn hỏi về thủ tục (kiểm thử ${Date.now()}) `.repeat(40).slice(0, 1200))
-  const { offset } = await newestQuestion(page)
-  expect(offset, 'the first line of the question stands at the top').toBeGreaterThanOrEqual(0)
-  expect(offset, 'the first line of the question stands at the top').toBeLessThanOrEqual(24)
-  await answered(page)
-})
-
-test('the chat is wide and the columns follow the width', async ({ page }) => {
-  test.skip(!wide(page), 'the widths are checked from the desktop project')
-  const right = page.locator('aside[aria-label="Việc tiếp theo"]')
-  for (const [width, height, chatMin, left, shown] of [[2130, 780, 900, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
-    await page.setViewportSize({ width, height })
+  test('a new turn starts at the top of the conversation, above the ask box', async ({ page }) => {
+    await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
+    await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_REPLY }) : route.fallback()))
     await page.goto('/hoi-dap')
+    const dockTop = async () => (await box(page.locator('.ask-dock'))).top
+    for (const n of [1, 2]) {
+      await askReturns(page, LONG_NO_BASIS)
+      await ask(page, `Câu hỏi thứ ${n} để trang dài ra (kiểm thử ${Date.now()})`)
+      const { offset } = await newestQuestion(page)
+      expect(offset, `question ${n} stands at the top of the conversation`).toBeGreaterThanOrEqual(0)
+      expect(offset, `question ${n} stands at the top of the conversation`).toBeLessThanOrEqual(24)
+      expect((await box(chat(page).locator('.msg.ai').last())).top, `answer ${n} starts above the ask box`).toBeLessThan(await dockTop())
+    }
+    await sendPhotosWith(page, 'đây là gì', 'van-bang.png')
+    await expect(paperReply(page)).toBeVisible()
+    const { offset } = await newestQuestion(page)
+    expect(offset, 'the photos sent stand at the top of the conversation').toBeGreaterThanOrEqual(0)
+    expect(offset, 'the photos sent stand at the top of the conversation').toBeLessThanOrEqual(24)
+    const card = await box(page.locator('.paper-card').last())
+    expect(card.top, 'the paper card starts above the ask box').toBeLessThan(await dockTop())
+    expect(card.top, 'and inside the conversation').toBeGreaterThanOrEqual((await box(conversation(page))).top)
+  })
+
+  test('the page does not scroll and the conversation does', async ({ page }) => {
+    test.skip(page.viewportSize().height < 600, 'a window under 600px high scrolls the page')
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 3)
+    const m = await page.evaluate(() => {
+      const box = document.querySelector('.ask-scroll')
+      const answers = box.querySelectorAll('.msg.ai')
+      const content = answers[answers.length - 1].getBoundingClientRect().bottom - box.querySelector('.ask-chat').getBoundingClientRect().top
+      box.scrollTop = 0
+      box.scrollTop = 200
+      return { page: document.scrollingElement.scrollHeight, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
+    })
+    expect(m.page, 'the page is no higher than the window').toBeLessThanOrEqual(m.inner + 1)
+    expect(m.content, 'the turns alone are higher than the conversation').toBeGreaterThan(m.clientHeight)
+    expect(m.scrollHeight, 'the conversation has more than it shows').toBeGreaterThan(m.clientHeight)
+    expect(m.moved, 'the conversation scrolls').toBe(200)
+  })
+
+  test('a sent question goes to the top and the answer does not move it', async ({ page }) => {
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 2, LONG_NO_BASIS)
+    await askReturnsAfter(page, LONG_NO_BASIS, 1500)
+    await send(page, `Câu hỏi thứ ba (kiểm thử ${Date.now()})`)
+    await expect(chat(page)).toHaveAttribute('aria-busy', 'true')
+    const sent = await newestQuestion(page)
+    expect(sent.offset, 'the question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
+    expect(sent.offset, 'the question stands at the top of the conversation').toBeLessThanOrEqual(24)
+    await expect(chat(page).locator('.msg.ai:not([role=status])')).toHaveCount(3)
+    await answered(page)
+    expect((await newestQuestion(page)).scrollTop, 'the answer did not scroll the conversation').toBe(sent.scrollTop)
+  })
+
+  test('an answer that comes while reading above leaves the place alone', async ({ page }) => {
+    await page.goto('/hoi-dap')
+    // The newest question must stand more than one height of the conversation below the top for the button to show.
+    await tallTurns(page, 4)
+    await askReturnsAfter(page, LONG_NO_BASIS, 1500)
+    await send(page, `Câu hỏi khi đang đọc phía trên (kiểm thử ${Date.now()})`)
+    await conversation(page).evaluate((el) => { el.scrollTop = 0 })
+    await expect(page.getByRole('button', { name: 'Về câu mới nhất' })).toBeVisible()
+    await expect(chat(page).locator('.msg.ai:not([role=status])')).toHaveCount(4)
+    await answered(page)
+    expect(await conversation(page).evaluate((el) => el.scrollTop), 'the answer left the place being read').toBe(0)
+    await page.getByRole('button', { name: 'Có câu trả lời mới' }).click()
+    await expect.poll(async () => (await newestQuestion(page)).offset, { message: 'the button brings the newest question to the top' }).toBeLessThanOrEqual(24)
+    expect((await newestQuestion(page)).offset).toBeGreaterThanOrEqual(0)
+  })
+
+  test('a long question goes to the top by its first line', async ({ page }) => {
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 1, LONG_NO_BASIS)
+    await askReturnsAfter(page, NO_BASIS, 1500)
+    await send(page, `Tôi muốn hỏi về thủ tục (kiểm thử ${Date.now()}) `.repeat(40).slice(0, 1200))
+    const { offset } = await newestQuestion(page)
+    expect(offset, 'the first line of the question stands at the top').toBeGreaterThanOrEqual(0)
+    expect(offset, 'the first line of the question stands at the top').toBeLessThanOrEqual(24)
+    await answered(page)
+  })
+
+  test('the chat is wide and the columns follow the width', async ({ page }) => {
+    test.skip(!wide(page), 'the widths are checked from the desktop project')
+    const right = page.locator('aside[aria-label="Việc tiếp theo"]')
+    for (const [width, height, chatMin, left, shown] of [[2130, 780, 900, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
+      await page.setViewportSize({ width, height })
+      await page.goto('/hoi-dap')
+      await expect(askBox(page)).toBeVisible()
+      expect((await box(page.locator('.ask-chatcol'))).width, `the chat at ${width}px`).toBeGreaterThan(chatMin)
+      if (left) await expect(sideSession(page), `the session column at ${width}px`).toBeVisible()
+      if (shown) await expect(right, `the right column at ${width}px`).toBeVisible()
+      else await expect(right, `no right column at ${width}px`).toBeHidden()
+    }
+  })
+
+  test('the session column folds and stays folded', async ({ page }) => {
+    test.skip(!wide(page), 'the session column shows on wide screens only')
+    // At this width the chat is narrower than its 880px text with the column open, so folding it moves the turns.
+    await page.setViewportSize({ width: 1150, height: 900 })
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 3)
+    await sideSession(page).getByRole('button', { name: 'Thu gọn cột phiên' }).click()
+    await page.reload()
+    const unfold = sideSession(page).getByRole('button', { name: 'Mở cột phiên' })
+    await expect(unfold).toBeVisible()
+    await expect(unfold).toHaveAttribute('aria-expanded', 'false')
+    expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBe(56)
+    // The conversation opens at its newest question, measured with the column folded.
+    const { offset } = await newestQuestion(page)
+    expect(offset, 'the newest question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
+    expect(offset, 'the newest question stands at the top of the conversation').toBeLessThanOrEqual(24)
+    await unfold.click()
+    await expect(sideSession(page).getByRole('button', { name: 'Thu gọn cột phiên' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('vnegov.cotPhien')), 'open is the default, nothing kept').toBeNull()
+  })
+
+  test('a short window scrolls the page', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 })
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 3)
+    const m = await page.evaluate(() => ({ page: document.scrollingElement.scrollHeight, inner: innerHeight, box: getComputedStyle(document.querySelector('.ask-scroll')).overflowY }))
+    expect(m.page, 'the page is higher than the window').toBeGreaterThan(m.inner)
+    expect(m.box, 'the conversation does not scroll by itself').not.toBe('auto')
+    // Read from the top: the jump button stands at the foot of the window, above the phone bar.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const jump = page.getByRole('button', { name: 'Về câu mới nhất' })
+    await expect(jump).toBeVisible()
+    const foot = await page.evaluate(() => document.querySelector('.bottom-bar')?.getBoundingClientRect().top ?? innerHeight)
+    const at = await box(jump)
+    expect(at.top, 'the jump button is in the window').toBeGreaterThanOrEqual(0)
+    expect(at.bottom, 'the jump button is above the phone bar').toBeLessThanOrEqual(foot)
+    await askReturns(page, NO_BASIS)
+    await askBox(page).scrollIntoViewIfNeeded()
+    await ask(page, `Câu hỏi trong cửa sổ thấp (kiểm thử ${Date.now()})`)
+    await expect(chat(page).locator('.msg.me')).toHaveCount(4)
+  })
+
+  test('the frame leaves with Chữ lớn and the receipt', async ({ page }) => {
+    const frame = () => page.evaluate(() => ({ app: Boolean(document.querySelector('.ask-app')), overflow: getComputedStyle(document.querySelector('.shell-main')).overflow }))
+    await askReturns(page, NO_BASIS)
+    await page.goto('/hoi-dap')
+    await ask(page, `Câu hỏi trước khi đổi chế độ (kiểm thử ${Date.now()})`)
+    expect(await frame(), 'the frame').toEqual({ app: true, overflow: 'hidden' })
+
+    const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
+    await large.click()
+    await expect(large).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.ask-app')).toHaveCount(0)
+    expect((await frame()).overflow, 'Chữ lớn scrolls the page').not.toBe('hidden')
+    await large.click()
+    await expect(large).toHaveAttribute('aria-pressed', 'false')
     await expect(askBox(page)).toBeVisible()
-    expect((await box(page.locator('.ask-chatcol'))).width, `the chat at ${width}px`).toBeGreaterThan(chatMin)
-    if (left) await expect(sideSession(page), `the session column at ${width}px`).toBeVisible()
-    if (shown) await expect(right, `the right column at ${width}px`).toBeVisible()
-    else await expect(right, `no right column at ${width}px`).toBeHidden()
-  }
-})
+    expect(await frame(), 'the frame is back').toEqual({ app: true, overflow: 'hidden' })
 
-test('the session column folds and stays folded', async ({ page }) => {
-  test.skip(!wide(page), 'the session column shows on wide screens only')
-  // At this width the chat is narrower than its 880px text with the column open, so folding it moves the turns.
-  await page.setViewportSize({ width: 1150, height: 900 })
-  await page.goto('/hoi-dap')
-  await tallTurns(page, 3)
-  await sideSession(page).getByRole('button', { name: 'Thu gọn cột phiên' }).click()
-  await page.reload()
-  const unfold = sideSession(page).getByRole('button', { name: 'Mở cột phiên' })
-  await expect(unfold).toBeVisible()
-  await expect(unfold).toHaveAttribute('aria-expanded', 'false')
-  expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBe(56)
-  // The conversation opens at its newest question, measured with the column folded.
-  const { offset } = await newestQuestion(page)
-  expect(offset, 'the newest question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
-  expect(offset, 'the newest question stands at the top of the conversation').toBeLessThanOrEqual(24)
-  await unfold.click()
-  await expect(sideSession(page).getByRole('button', { name: 'Thu gọn cột phiên' })).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('vnegov.cotPhien')), 'open is the default, nothing kept').toBeNull()
-})
-
-test('a short window scrolls the page', async ({ page }) => {
-  await page.setViewportSize({ width: 740, height: 360 })
-  await page.goto('/hoi-dap')
-  await tallTurns(page, 3)
-  const m = await page.evaluate(() => ({ page: document.scrollingElement.scrollHeight, inner: innerHeight, box: getComputedStyle(document.querySelector('.ask-scroll')).overflowY }))
-  expect(m.page, 'the page is higher than the window').toBeGreaterThan(m.inner)
-  expect(m.box, 'the conversation does not scroll by itself').not.toBe('auto')
-  // Read from the top: the jump button stands at the foot of the window, above the phone bar.
-  await page.evaluate(() => window.scrollTo(0, 0))
-  const jump = page.getByRole('button', { name: 'Về câu mới nhất' })
-  await expect(jump).toBeVisible()
-  const foot = await page.evaluate(() => document.querySelector('.bottom-bar')?.getBoundingClientRect().top ?? innerHeight)
-  const at = await box(jump)
-  expect(at.top, 'the jump button is in the window').toBeGreaterThanOrEqual(0)
-  expect(at.bottom, 'the jump button is above the phone bar').toBeLessThanOrEqual(foot)
-  await askReturns(page, NO_BASIS)
-  await askBox(page).scrollIntoViewIfNeeded()
-  await ask(page, `Câu hỏi trong cửa sổ thấp (kiểm thử ${Date.now()})`)
-  await expect(chat(page).locator('.msg.me')).toHaveCount(4)
-})
-
-test('the frame leaves with Chữ lớn and the receipt', async ({ page }) => {
-  const frame = () => page.evaluate(() => ({ app: Boolean(document.querySelector('.ask-app')), overflow: getComputedStyle(document.querySelector('.shell-main')).overflow }))
-  await askReturns(page, NO_BASIS)
-  await page.goto('/hoi-dap')
-  await ask(page, `Câu hỏi trước khi đổi chế độ (kiểm thử ${Date.now()})`)
-  expect(await frame(), 'the frame').toEqual({ app: true, overflow: 'hidden' })
-
-  const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
-  await large.click()
-  await expect(large).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.ask-app')).toHaveCount(0)
-  expect((await frame()).overflow, 'Chữ lớn scrolls the page').not.toBe('hidden')
-  await large.click()
-  await expect(large).toHaveAttribute('aria-pressed', 'false')
-  await expect(askBox(page)).toBeVisible()
-  expect(await frame(), 'the frame is back').toEqual({ app: true, overflow: 'hidden' })
-
-  await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
-  await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
-  await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
-  const receipt = await frame()
-  expect(receipt.app, 'no frame on the receipt').toBe(false)
-  expect(receipt.overflow, 'the receipt scrolls the page').not.toBe('hidden')
-  await page.locator('.session-receipt').getByRole('button', { name: 'Cuộc hỏi mới' }).click()
-  await expect(askBox(page)).toBeVisible()
-  expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, overflow: 'hidden' })
+    await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
+    await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
+    await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
+    const receipt = await frame()
+    expect(receipt.app, 'no frame on the receipt').toBe(false)
+    expect(receipt.overflow, 'the receipt scrolls the page').not.toBe('hidden')
+    await page.locator('.session-receipt').getByRole('button', { name: 'Cuộc hỏi mới' }).click()
+    await expect(askBox(page)).toBeVisible()
+    expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, overflow: 'hidden' })
+  })
 })

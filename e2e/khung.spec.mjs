@@ -117,6 +117,7 @@ test('the top bar is 64 px on a computer too, and only one strip names the day o
 
 // The strip takes its row in the frame of Hỏi đáp (DESIGN.md section 5, Chat frame): the ask box stays whole above the phone bar.
 test('the composer stays whole under the Xem như ngày banner', async ({ page }) => {
+  await page.route('**/public/voice', (route) => route.fulfill({ json: { speak: false } })) // leaves the address's 60 calls a minute to the flows that read aloud
   await chooseDay(page)
   await expect(page.locator('.asof-banner')).toContainText(SHOWN)
   const m = await page.evaluate(() => {
