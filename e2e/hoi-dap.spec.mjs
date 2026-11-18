@@ -695,3 +695,50 @@ test('the left panel stays inside its column with a long question', async ({ pag
   expect(column.length, 'the panel has blocks').toBeGreaterThan(0)
   for (const { block, column: width } of column) expect(block, 'a block is no wider than its column').toBeLessThanOrEqual(width)
 })
+
+// Fix of 2026-11-18: in the reading column a paper's fields were squeezed to one letter a line, and the page did not follow a new
+// turn that landed behind the ask box. A field the AI read alone carries the long chip "AI đọc, hãy kiểm tra lại".
+const PAPER_FOR_AI = {
+  ...PAPER_READING,
+  docType: 'van-bang',
+  name: 'Bằng tốt nghiệp/Văn bằng (kiểm thử)',
+  fields: [
+    { id: 'title', label: 'Tên văn bằng Cử nhân', value: 'Bachelor of Arts', checked: false, page: 0, box: [0.1, 0.1, 0.5, 0.2] },
+    { id: 'major', label: 'Ngành đào tạo', value: 'Ngôn ngữ Anh', checked: false, page: 0, box: [0.1, 0.3, 0.5, 0.4] },
+    { id: 'holderName', label: 'Họ và tên', value: 'NGUYEN VAN MAU', checked: true, page: 0, box: [0.5, 0.5, 0.8, 0.6] },
+  ],
+}
+const LONG_NO_BASIS = { ...NO_BASIS, text: NO_BASIS.text.repeat(5) }
+const box = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width } })
+
+test('a paper read in the chat keeps its fields readable', async ({ page }) => {
+  await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
+  await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_REPLY }) : route.fallback()))
+  await page.goto('/hoi-dap')
+  await sendPhotosWith(page, 'đây là gì', 'van-bang.png')
+  await expect(page.locator('.field-confirm')).toHaveCount(3)
+  for (const row of await page.locator('.field-body').all()) {
+    expect((await box(row)).width, 'the label and value of a field get a readable width').toBeGreaterThanOrEqual(160)
+  }
+})
+
+test('a new turn comes up above the ask box', async ({ page }) => {
+  await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
+  await page.route('**/public/papers/reply', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_REPLY }) : route.fallback()))
+  await page.goto('/hoi-dap')
+  const dockTop = async () => (await box(page.locator('.ask-dock'))).top
+  for (const n of [1, 2]) {
+    await askReturns(page, LONG_NO_BASIS)
+    await ask(page, `Câu hỏi thứ ${n} để trang dài ra (kiểm thử ${Date.now()})`)
+    const answer = await box(chat(page).locator('.msg.ai').last())
+    const barBottom = (await box(page.locator('.ask-session'))).bottom
+    expect(answer.top, `answer ${n} starts in view`).toBeGreaterThanOrEqual(barBottom)
+    // Its end clears the ask box, unless it is taller than the space between the bars: then its top stands under the session bar.
+    if (answer.bottom > await dockTop()) expect(answer.top, `a tall answer ${n} shows its top`).toBeLessThanOrEqual(barBottom + 17)
+  }
+  await sendPhotosWith(page, 'đây là gì', 'van-bang.png')
+  await expect(paperReply(page)).toBeVisible()
+  const card = await box(page.locator('.paper-card').last())
+  expect(card.top, 'the paper card starts above the ask box').toBeLessThan(await dockTop())
+  expect(card.top, 'and below the session bar').toBeGreaterThanOrEqual((await box(page.locator('.ask-session'))).bottom)
+})
