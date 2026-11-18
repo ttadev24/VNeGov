@@ -18,20 +18,30 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowClockwise, FileImage, FilePdf } from '@phosphor-icons/react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowClockwise, ArrowDown, FileImage, FilePdf, PencilSimple } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, earlierPapers, rememberConversation } from '../../../lib/paperSession.js'
-import { asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
+import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
+import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
+import { recentCodes } from '../../../lib/recentCodes.js'
+import { chooseDay } from '../../../lib/viewDay.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
+import SessionBar from '../../../components/ask/SessionBar.js'
+import EndSessionDialog from '../../../components/ask/EndSessionDialog.js'
+import SessionReceipt from '../../../components/ask/SessionReceipt.js'
+import AskOptions from '../../../components/ask/AskOptions.js'
+import SessionPanel from '../../../components/ask/SessionPanel.js'
+import NextStepPanel from '../../../components/ask/NextStepPanel.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
+import AnswerTools from '../../../components/answer/AnswerTools.js'
 import GreetingCard from '../../../components/answer/GreetingCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
 import PaperReplyCard from '../../../components/answer/PaperReplyCard.js'
@@ -40,7 +50,6 @@ import Skeleton from '../../../components/ui/Skeleton.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
-import AsOfControl from '../../../components/AsOfControl.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
@@ -59,6 +68,21 @@ const DEFAULT_MAX_FILES = 4
 const CLOUD_NOTE = 'Ảnh được gửi tới dịch vụ AI để đọc và không được lưu lại.'
 const LOCAL_NOTE = 'Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.'
 const ASK_TOO_BIG = 'Câu hỏi kèm các giấy đã đọc trên trang này quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
+// Reading `sessionStorage` itself throws when site data is blocked, so it is read here, where a throw cannot reach a render or a handler.
+const tabStorage = () => {
+  try {
+    return globalThis.sessionStorage ?? null
+  } catch {
+    return null
+  }
+}
+// A confirmed paper's name: the printed title the tab kept for a generic paper, else the name its card in the chat carries.
+const PAPER_FALLBACK = 'Giấy tờ đã xác nhận'
+const paperName = (messages, { source, stored }) => stored
+  ?? messages.flatMap((m) => (m.kind === 'papers' ? m.items : [])).find((i) => i.source === source && i.reading?.name)?.reading.name
+  ?? PAPER_FALLBACK
+// The jump button shows when the newest turn starts more than one screen below the bottom edge of the window.
+const farBelow = (el) => el.getBoundingClientRect().top - window.innerHeight > window.innerHeight
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
 
 export default function AskPage() {
@@ -74,6 +98,13 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false)
   // Set at once, while `busy` only changes with the next render: a tap in between must not send a second question.
   const inFlight = useRef(false)
+  // The /ask call that is running, so "Dừng" can cancel it. Only that call: reading a photo has its own progress on each card.
+  const asker = useRef(null)
+  // The turn of photos that is running (reading, then the reply), so "Cuộc hỏi mới" and leaving the page can cancel it, like `asker`.
+  const photoCall = useRef(null)
+  // Counts the "Cuộc hỏi mới" presses: a call that was running when one happened must not write its answer into the new chat.
+  const epoch = useRef(0)
+  const [asking, setAsking] = useState(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
   const [readMode, setReadMode] = useState('voice')
@@ -84,6 +115,8 @@ export default function AskPage() {
   const live = useRef({}) // speak and readMode as they are now: an answer can arrive after the person changed them
   live.current = { speak, readMode }
   const inputRef = useRef(null)
+  // The id of the question being edited ("Sửa câu hỏi"); sending the new words drops that turn and every one after it.
+  const editing = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
   const [attached, setAttached] = useState([]) // { key, file, name, url } of the files that go with the next question
@@ -97,12 +130,27 @@ export default function AskPage() {
   const pageService = useRef(null) // the procedure named by ?thu-tuc=
   const services = useRef(null)
   const edits = useRef(new Map()) // key -> values of each paper card as corrected so far, read when a turn's reply is asked for
+  const [ending, setEnding] = useState(false) // the "Kết thúc phiên hỏi?" dialog is open
+  const [receipt, setReceipt] = useState(null) // { at, questions, papers, sheets, sent } after "Kết thúc và xoá"; in memory only, so a reload drops it
+  const focusAsk = useRef(false) // the box takes the focus once the receipt is gone and the box is drawn again
   const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
+  const pageRef = useRef(null)
+  const chatRef = useRef(null)
+  // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
+  const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
+  const [serviceList, setServiceList] = useState(null) // the procedure list `loai` uses; null until asked for
+  const [current, setCurrent] = useState(null) // id of the question the person is reading, for the "Đã hỏi" list
+  const [away, setAway] = useState(false) // the newest turn is more than one screen below: "Về câu mới nhất" shows
+  const [fresh, setFresh] = useState(false) // an answer arrived while away
+  const awayNow = useRef(false) // the same as `away`, readable inside a handler that must not wait for a render
+  const newestBot = useRef(messages.findLast((m) => m.role === 'bot')?.id ?? -1)
+  const measure = useRef(() => {})
 
   const getPlayer = () => (player.current ??= createPlayer())
 
   useEffect(() => {
     mounted.current = true
+    sessionStart(tabStorage()) // the tab's session mark exists from the first visit, so codes sent later can be told from earlier ones
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
     publicApi('/assistant').then(
       (a) => setPaperInfo({ note: a.paperCloud === false ? LOCAL_NOTE : CLOUD_NOTE, max: Number.isInteger(a.paperMaxFiles) && a.paperMaxFiles > 0 ? a.paperMaxFiles : DEFAULT_MAX_FILES }),
@@ -112,6 +160,8 @@ export default function AskPage() {
     document.addEventListener('keydown', onKey)
     return () => {
       mounted.current = false
+      asker.current?.abort() // an answer that arrives after the person left the page is not written
+      photoCall.current?.abort()
       document.removeEventListener('keydown', onKey)
       player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
       player.current = null
@@ -132,6 +182,101 @@ export default function AskPage() {
     scrollTo.current = null
   }, [messages])
 
+  // The side panels' data. Not while the receipt shows: ending the session cleared the tab's session mark, and reading it would make a new one.
+  useEffect(() => {
+    if (receipt) return
+    const tab = tabStorage()
+    setKept({ papers: confirmed(tab).map((p) => ({ ...p, stored: genericName(p.source, tab) })), sheets: rememberedSheets(tab), recent: recentCodes(), since: sessionStart(tab) })
+  }, [messages, marks, receipt])
+
+  // The procedure list is asked for once and shared with `loai`, and only when a name from it can be drawn.
+  const wantsServices = kept.sheets.length > 0 || messages.some((m) => m.role === 'bot' && (m.result?.serviceCode || m.reply?.serviceCode))
+  useEffect(() => {
+    if (!wantsServices || serviceList !== null) return
+    loadServices().then((list) => { if (mounted.current) setServiceList(Array.isArray(list) ? list : []) })
+  }, [wantsServices, serviceList])
+
+  // The question the person is reading: the last one whose top has passed the middle of the window. The observer only says when a
+  // question crosses the middle line; the choice is made from where the questions are then.
+  const turnIds = askedTurns(messages).map((t) => t.id).join(',')
+  useEffect(() => {
+    const els = (turnIds ? turnIds.split(',') : []).map((id) => document.getElementById(`m-${id}`)).filter(Boolean)
+    if (receipt || !els.length || typeof IntersectionObserver === 'undefined') {
+      setCurrent(null)
+      return undefined
+    }
+    const pick = () => {
+      const hit = els.findLast((el) => el.getBoundingClientRect().top <= window.innerHeight / 2)
+      setCurrent(hit ? Number(hit.id.slice('m-'.length)) : null)
+    }
+    // A jump (a link, Page Down, a fling) can carry a question over the band without a callback, so every scroll picks again too.
+    let frame = 0
+    const schedule = () => { frame ||= requestAnimationFrame(() => { frame = 0; pick() }) }
+    const watcher = new IntersectionObserver(pick, { rootMargin: '-49% 0px -49% 0px' })
+    els.forEach((el) => watcher.observe(el))
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    pick()
+    return () => {
+      watcher.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [turnIds, receipt, large])
+
+  // "Về câu mới nhất": shown while the newest turn is more than one screen out of view.
+  useEffect(() => {
+    let frame = 0
+    const run = () => {
+      frame = 0
+      const last = chatRef.current?.lastElementChild
+      const far = Boolean(last) && farBelow(last)
+      awayNow.current = far
+      setAway(far)
+      if (!far) setFresh(false)
+    }
+    const schedule = () => { frame ||= requestAnimationFrame(run) }
+    measure.current = run
+    run()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [])
+
+  // A new answer while the button shows turns its label into "Có câu trả lời mới". `awayNow` still holds the state from before the answer.
+  useEffect(() => {
+    const id = messages.findLast((m) => m.role === 'bot')?.id ?? -1
+    if (id > newestBot.current && awayNow.current) setFresh(true)
+    newestBot.current = id
+    measure.current()
+  }, [messages])
+
+  // The heights the sticky parts need, as variables on the page: the side panels start under the session bar, and the newest turn
+  // scrolls to above the ask box.
+  useEffect(() => {
+    const page = pageRef.current
+    if (!page || typeof ResizeObserver === 'undefined') return undefined
+    const watcher = new ResizeObserver(() => {
+      for (const [selector, name] of [['.ask-session', '--ask-session-h'], ['.ask-dock', '--ask-dock-h']]) {
+        const el = page.querySelector(selector)
+        if (el) page.style.setProperty(name, `${Math.ceil(el.getBoundingClientRect().height)}px`)
+      }
+    })
+    page.querySelectorAll('.ask-session, .ask-dock').forEach((el) => watcher.observe(el))
+    return () => watcher.disconnect()
+  }, [receipt, large])
+
+  function jumpToLatest() {
+    const smooth = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    chatRef.current?.lastElementChild?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' })
+    setFresh(false)
+  }
+
   const patchReading = (id, patch) => setReading((r) => (r?.id === id ? { ...r, ...patch } : r))
 
   function startReading(m) {
@@ -148,6 +293,7 @@ export default function AskPage() {
   // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, prevServiceCode, facts and clarifyRounds.
   async function send(req, askedByVoice = false) {
     inFlight.current = true
+    editing.current = null // any request ends an edit: later turns are not the ones being edited
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
@@ -156,19 +302,107 @@ export default function AskPage() {
     const papers = fitPapers(body, pagePapers(messages, earlierPapers()))
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
+    const call = new AbortController()
+    const began = epoch.current
+    asker.current = call
+    setAsking(true)
     try {
-      bot.result = await publicApi('/ask', { method: 'POST', body })
+      bot.result = await publicApi('/ask', { method: 'POST', body, signal: call.signal })
     } catch (e) {
-      bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
+      // Whoever stopped it decides, not the shape of the error: a stopped call is not a failure, so no error card.
+      if (call.signal.aborted) bot.result = { kind: 'stopped' }
+      else bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
     }
+    if (began !== epoch.current) return // newConversation() already reset the state of this call
+    asker.current = null
     inFlight.current = false
     setBusy(false)
+    setAsking(false)
     // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
     if (bot.result?.serviceCode) rememberConversation({ serviceCode: bot.result.serviceCode, wardCode: bot.result.ward?.code ?? bot.wardCode, facts: bot.facts })
-    scrollTo.current = bot.id
+    scrollTo.current = awayNow.current ? null : bot.id // a person who scrolled up keeps their place; the jump button says an answer came
     setMessages((list) => [...list, bot])
     // An answer that arrives after the person left the page is not read.
     if (mounted.current && live.current.speak && bot.result?.speech?.length && shouldAutoRead(live.current.readMode, askedByVoice)) startReading(bot)
+  }
+
+  const stopAsking = () => asker.current?.abort()
+
+  // The chat and what hangs on it, emptied: shared by "Cuộc hỏi mới" and "Kết thúc phiên", which differ only in the keys they clear.
+  function resetChat(keys) {
+    if (asker.current || photoCall.current) {
+      epoch.current += 1
+      stopAsking()
+      photoCall.current?.abort() // a read that ends after this writes nothing: no card, no value, no reply call
+      asker.current = null
+      photoCall.current = null
+      inFlight.current = false
+      setBusy(false)
+      setAsking(false)
+    }
+    getPlayer().stop()
+    setReading(null)
+    clearKeys(keys, tabStorage())
+    setMessages([])
+    setMarks([])
+    setInput('')
+    heard.current = false
+    editing.current = null
+    scrollTo.current = null
+    setAttached([])
+    setRefused([])
+    // The photos of the cleared chat are gone with it, so every object URL of the page can be freed, not only the attached ones.
+    urls.current.forEach((u) => URL.revokeObjectURL(u))
+    urls.current.clear()
+  }
+
+  // "Cuộc hỏi mới": a clean chat for a different matter. The papers read (vnegov.giay), the sheet codes and the codes sent to the Sở
+  // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
+  function newConversation() {
+    resetChat(NEW_CONVERSATION_KEYS)
+    inputRef.current?.focus()
+  }
+
+  // What "Kết thúc phiên" will clear and what survives it, read from the page and the tab as they are now (before any clearing).
+  const sessionSnapshot = () => ({
+    questions: askedTurns(messages).length,
+    papers: paperCount(messages, confirmed(tabStorage())),
+    sheets: rememberedSheets(tabStorage()),
+    sent: splitCodes(recentCodes(), sessionStart(tabStorage())).session,
+  })
+
+  // "Kết thúc phiên": the next person on this device must find nothing of the last one. The codes are read first (they are cleared
+  // below), and only they go on the receipt, which lives in page memory.
+  function endSession() {
+    const kept = sessionSnapshot()
+    setEnding(false) // while the dialog stays open, every render reads the snapshot, which would make the session mark again
+    resetChat(END_SESSION_KEYS)
+    edits.current.clear()
+    setKept((k) => ({ ...k, papers: [], sheets: [], since: null })) // the panels are redrawn from the tab only after the receipt: until then they hold nothing of this session
+    chooseDay(null)
+    setReceipt({ at: new Date(), ...kept })
+  }
+
+  // "Cuộc hỏi mới" on the receipt: the page is a fresh one, with a new session mark.
+  function leaveReceipt() {
+    setReceipt(null)
+    sessionStart(tabStorage())
+    focusAsk.current = true
+  }
+
+  useEffect(() => {
+    if (receipt || !focusAsk.current) return
+    focusAsk.current = false
+    inputRef.current?.focus()
+  }, [receipt])
+
+  const endSessionRequested = () => setEnding(true)
+
+  // "Hỏi lại" on a stopped turn: the turn goes, and the same question is sent again.
+  function askAgain(m) {
+    if (busy || inFlight.current) return
+    setMessages((list) => list.filter((x) => x.id !== m.id))
+    return send(requestOf(m), m.askedByVoice)
   }
 
   // A question brought by the ask box of the home page (?hoi=) is asked once, then dropped from the address so a reload does
@@ -240,10 +474,11 @@ export default function AskPage() {
   }
 
   // The kinds of paper the procedure asks for: a hint for the reader, which guesses from the photo alone without it.
+  const loadServices = () => (services.current ??= publicApi('/services').catch(() => { services.current = null; return [] }))
+
   async function loai(code) {
     if (!code) return []
-    services.current ??= publicApi('/services').catch(() => { services.current = null; return [] })
-    return expectedTypes(await services.current, code)
+    return expectedTypes(await loadServices(), code)
   }
 
   // The procedure the photos are for: the one the address named, else the one the conversation is about.
@@ -277,59 +512,79 @@ export default function AskPage() {
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
       // Words that ask something are asked as a question once the papers are read (followUp): at once in the normal mode, and in
-      // Chữ lớn, which keeps one task per screen, when the person leaves the screen of the papers with "Hỏi tiếp".
-      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(asksSomething(message) && { followUp: { question: message, bubble: userId } }) }])
+      // Chữ lớn, which keeps one task per screen, when the person leaves the screen of the papers with "Hỏi tiếp". Words that only ask
+      // what the paper is are not: the paper reply says it, and a second answer would only repeat it.
+      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items, ...(asksSomething(message) && !asksWhatItIs(message) && { followUp: { question: message, bubble: userId } }) }])
     setInput('')
     setAttached([])
     setRefused([])
     setBusy(true)
+    const call = beginPhotoCall()
     try {
-      await readAndReply(turnId, { items, message, serviceCode })
+      await readAndReply(turnId, { items, message, serviceCode }, call)
     } catch (e) {
+      if (call.stale()) return // the chat was emptied meanwhile: the turn it belonged to is gone
       // A fault of this page, not of a file: the turn still ends, says so, and no card is left reading.
       setMessages((list) => list.map((m) => (m.id === turnId
         ? { ...m, replying: false, replyError: replyFailure(e), items: m.items.map((i) => (i.state === 'reading' ? { ...i, state: 'error', ...readFailure(e) } : i)) }
         : m)))
     } finally {
-      inFlight.current = false
-      setBusy(false)
+      // A stale call was ended by resetChat, and a new turn may be running since: it must keep its own busy state.
+      if (!call.stale()) {
+        photoCall.current = null
+        inFlight.current = false
+        setBusy(false)
+      }
     }
   }
 
-  async function readAndReply(turnId, { items, message, serviceCode }) {
+  // The abort handle of a turn of photos and the check every await of it makes: once "Cuộc hỏi mới" or leaving the page ended it
+  // (resetChat bumps `epoch` and aborts), nothing it still holds may be written to the page.
+  function beginPhotoCall() {
+    const controller = new AbortController()
+    const began = epoch.current
+    photoCall.current = controller
+    return { signal: controller.signal, stale: () => controller.signal.aborted || began !== epoch.current }
+  }
+
+  async function readAndReply(turnId, { items, message, serviceCode }, call) {
     const kinds = await loai(serviceCode)
+    if (call.stale()) return
     const readOne = async (item) => {
       const n = sourceNumber(item.source)
       const query = new URLSearchParams({ ...(serviceCode && { thuTuc: serviceCode }), ...(n <= 99 && { anh: String(n) }), ...(kinds.length && { loai: kinds.join(',') }) })
       try {
-        const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type } })
+        const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type }, signal: call.signal })
+        if (call.stale()) throw new Error('stopped')
         const card = settled(reading)
         if (card.values) edits.current.set(item.key, card.values)
         patchItem(turnId, item.key, card)
         return reading
       } catch (e) {
+        if (call.stale()) throw e
         const failed = readFailure(e)
         patchItem(turnId, item.key, { state: 'error', ...failed })
         throw new Error(failed.error)
       }
     }
     const results = await readAll(items.filter((i) => i.state === 'reading'), readOne)
+    if (call.stale()) return
     // The reply checks the papers as they are now: a card corrected while the next file was still read counts with its correction.
     const read = results.filter((r) => r.reading).map((r) => corrected({ source: r.file.source, reading: r.reading, values: edits.current.get(r.file.key) }))
-    await replyTo(turnId, { message, items: read, serviceCode })
+    await replyTo(turnId, { message, items: read, serviceCode }, call)
   }
 
   // The server's checks and reply for what was read. With no paper among the photos there is nothing to check: no call, and
   // the cards' own sentences are the reply. The papers confirmed before go along, so this turn's are checked against them too.
-  async function replyTo(turnId, { message, items, serviceCode }) {
+  async function replyTo(turnId, { message, items, serviceCode }, call) {
     const body = replyBody({ message, items, serviceCode, earlier: earlierPapers() })
-    if (!body) return
+    if (!body || call.stale()) return
     patchTurn(turnId, { replying: true, replyError: undefined })
     try {
-      const reply = await publicApi('/papers/reply', { method: 'POST', body })
-      patchTurn(turnId, { replying: false, reply })
+      const reply = await publicApi('/papers/reply', { method: 'POST', body, signal: call.signal })
+      if (!call.stale()) patchTurn(turnId, { replying: false, reply })
     } catch (e) {
-      patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
+      if (!call.stale()) patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
     }
   }
 
@@ -337,12 +592,16 @@ export default function AskPage() {
   async function retryReply(m) {
     if (busy) return
     setBusy(true)
+    const call = beginPhotoCall()
     try {
-      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode })
+      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode }, call)
     } catch (e) {
-      patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
+      if (!call.stale()) patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
     } finally {
-      setBusy(false)
+      if (!call.stale()) {
+        photoCall.current = null
+        setBusy(false)
+      }
     }
   }
 
@@ -372,14 +631,30 @@ export default function AskPage() {
   const pickLocked = large && busy
 
   function submit(text) {
-    if (attached.length) return sendPapers(attached, text)
+    if (attached.length) {
+      editing.current = null
+      return sendPapers(attached, text)
+    }
     setRefused([])
-    return ask(text)
+    // The old pair goes with the new question, so its words are not in the history the new one carries.
+    const { messages: kept, ask: goes } = editSend(messages, editing.current, text)
+    if (goes && kept !== messages && !busy && !inFlight.current) setMessages(kept)
+    return ask(text, undefined, undefined, undefined, undefined, kept)
+  }
+
+  function editQuestion(m) {
+    setInput(m.text)
+    editing.current = m.id
+    // After the render that puts the words in the box, so there is something to select.
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    })
   }
 
   // `shown` is the id of a bubble that already shows the question (the words sent with photos): no second bubble, and that bubble
   // stays out of the history so the question is not sent twice. `withPhotos` tells the server the question is about those photos.
-  function ask(text, byVoice = heard.current, shown, withPhotos, suggested) {
+  function ask(text, byVoice = heard.current, shown, withPhotos, suggested, list = messages) {
     const question = text.trim()
     if (!question || busy || inFlight.current) return
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
@@ -388,10 +663,10 @@ export default function AskPage() {
     // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
     // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions. A paper
     // reply that chose a procedure after the last answer gives the hint instead.
-    const prev = messages.findLast((m) => m.role === 'bot' && m.result)
-    const paperTurn = messages.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
+    const prev = list.findLast((m) => m.role === 'bot' && m.result && m.result.kind !== 'stopped')
+    const paperTurn = list.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
-    const history = askHistory(messages.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
+    const history = askHistory(list.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
     if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question, ...(suggested && { suggested: true }) }])
     if (shown === undefined) setInput('')
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
@@ -448,6 +723,12 @@ export default function AskPage() {
   const readingOf = (m) => (reading?.id === m.id ? reading : null)
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
+  // The row under the newest answer only, and never in Chữ lớn: its screens have their own buttons. A paper reply has no
+  // "Hỏi lại" (its photos are gone after a reload); `officer` is the "Hỏi cán bộ" for a turn whose card has none.
+  const tools = (m, copy, retry, officer) => !large && isLatest(m) && (
+    <AnswerTools copy={copy} onRetry={retry ? () => askAgain(m) : undefined} feedback={m.feedback} onFeedback={(v) => patchTurn(m.id, { feedback: v })} officer={officer || undefined} />
+  )
+
   function paperTurn(m) {
     return (
       <div className="paper-turn">
@@ -463,6 +744,7 @@ export default function AskPage() {
           </div>
         )}
         {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={askSuggested} onUpload={() => openPicker('files')} disabled={busy} />}
+        {m.reply && tools(m, copyText(m.reply), false, (m.message ?? '').trim().length >= 5 && <OfficerAsk question={m.message} reason="Người dân thấy câu trả lời về giấy chưa đúng" />)}
         {m.replyError && (
           <article className="notice-card" data-tone="error" role="alert">
             <p className="notice-title">Chưa trả lời được lúc này</p>
@@ -479,6 +761,10 @@ export default function AskPage() {
 
   // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
+  // "Hỏi cán bộ" on a card only for the newest turn, even when an older answer is still the primary one.
+  const lastId = messages.at(-1)?.id
+  // "Sửa câu hỏi" only under the newest question of the person: an older one would drop the answers after it.
+  const lastUserId = messages.findLast((m) => m.role === 'user')?.id
 
   const markSent = (at) => { if (Number.isInteger(at)) setMarks((list) => (list.includes(at) ? list : [...list, at])) }
   // setCloseFn(fn) stores fn itself: a bare function passed to a state setter would be called as an updater.
@@ -496,26 +782,44 @@ export default function AskPage() {
 
   function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply, withPhotos: m.withPhotos }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} officer={m.id === lastId} canRetry={isLatest(m)} onRetry={() => send(requestOf(m), m.askedByVoice)} />
     const r = m.result
+    if (r.kind === 'stopped') {
+      return (
+        <>
+          <p className="msg-stopped">Đã dừng. Bạn có thể hỏi lại.</p>
+          {isLatest(m) && <div className="blk-actions"><button type="button" className="btn" onClick={() => askAgain(m)}><ArrowClockwise aria-hidden="true" />Hỏi lại</button></div>}
+        </>
+      )
+    }
     const choices = choiceView(r)
     if (choices) {
       return (
         <>
           <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
-          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
+          {choices.officer && <div className="blk-actions"><OfficerAsk offer={m.id === lastId} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
         </>
       )
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} />
+      return (
+        <>
+          <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
+          {tools(m, copyText(r), true)}
+        </>
+      )
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
     if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askSuggested} disabled={busy} />
     if (view?.kind === 'no-basis') {
-      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+      return (
+        <>
+          <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askSuggested} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} officer={m.id === lastId} />
+          {tools(m, copyText(r), true)}
+        </>
+      )
     }
     return null
   }
@@ -535,7 +839,8 @@ export default function AskPage() {
   )
 
   const onMicTap = () => { getPlayer().stop(); getPlayer().unlock() } // stops the reading and unlocks sound for the answer
-  const onInput = (text) => { setInput(text); if (!text) heard.current = false }
+  // Emptying the box abandons "Sửa câu hỏi": the next words are a new question and must not delete the old pair.
+  const onInput = (text) => { setInput(text); editing.current = stillEditing(editing.current, text); if (!text) heard.current = false }
   const onMicText = (text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }
 
   const pickers = (
@@ -545,6 +850,16 @@ export default function AskPage() {
     </>
   )
 
+  const canEnd = !receipt && (messages.length > 0 || confirmed(tabStorage()).length > 0 || rememberedSheets(tabStorage()).length > 0 || hasConversations(tabStorage()))
+
+  const closing = ending ? sessionSnapshot() : null
+
+  // The side panels: this session's codes on the left, the earlier ones this device remembers (and are not on the left) on the right.
+  const listed = serviceList ?? []
+  const { session: sentCodes, earlier: earlierCodes } = splitCodes(kept.recent, kept.since)
+  const panelPapers = kept.papers.map((p) => ({ source: p.source, docType: p.docType, name: paperName(messages, p) }))
+  const panelSheets = kept.sheets.map((s) => ({ ...s, name: listed.find((x) => x.code === s.serviceCode)?.name }))
+
   if (large) {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
@@ -552,57 +867,71 @@ export default function AskPage() {
         {pickers}
         <OfficerPage.Provider value={officerPage}>
           <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+            ask: (text) => ask(text), askFollowUp, choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked },
+            session: { onNew: newConversation, onEnd: endSessionRequested, onLeave: leaveReceipt, receipt } }} />
+          {/* Inside the provider: the dialog tells the page how Back closes it. */}
+          {closing && <EndSessionDialog open size="lg" questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
+            onCancel={() => setEnding(false)} onConfirm={endSession} />}
         </OfficerPage.Provider>
       </>
     )
   }
 
   return (
-    <section className="ask-page" aria-labelledby="h-ask">
-      <div className="ask-head">
-        <h1 id="h-ask">Hỏi về thủ tục</h1>
-        <AsOfControl />
-      </div>
-      <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+    <section ref={pageRef} className="ask-page" aria-labelledby="h-ask">
+      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
+        onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
+        options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
 
       {pickers}
-      <OfficerPage.Provider value={officerPage}>
-        <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-          {messages.map((m) => (m.role === 'user'
-            ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-            : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-          {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-          {busy && !photosRunning(messages.at(-1)) && (
-            <div className="msg ai" role="status">
-              <div className="skeleton" style={{ '--sk-w': '70%' }} />
-              <div className="skeleton" style={{ '--sk-w': '45%' }} />
-              <span className="visually-hidden">Đang tìm căn cứ</span>
+      {closing && <EndSessionDialog open questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
+        onCancel={() => setEnding(false)} onConfirm={endSession} />}
+      {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
+        <OfficerPage.Provider value={officerPage}>
+          <div className="ask-layout">
+            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} />
+            <div className="ask-main">
+              <div ref={chatRef} className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+                {messages.map((m) => (m.role === 'user'
+                  ? m.files ? photoBubble(m) : (
+                    <Fragment key={m.id}>
+                      <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                      {m.id === lastUserId && canEdit(m) && !busy && (
+                        <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
+                      )}
+                    </Fragment>
+                  )
+                  : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+                {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+                {busy && !photosRunning(messages.at(-1)) && (
+                  <div className="msg ai" role="status">
+                    <div className="skeleton" style={{ '--sk-w': '70%' }} />
+                    <div className="skeleton" style={{ '--sk-w': '45%' }} />
+                    <span className="visually-hidden">Đang tìm căn cứ</span>
+                  </div>
+                )}
+                {!messages.length && !busy && (
+                  <div className="ask-empty">
+                    <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+                    <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+                    <ul className="ask-examples">
+                      {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+              {/* The page's one status region: it says when an answer came while the person was reading above. */}
+              <p className="visually-hidden" role="status">{away && fresh ? 'Có câu trả lời mới' : ''}</p>
+              <div className="ask-dock">
+                {away && <button type="button" className="btn ask-jump" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />{fresh ? 'Có câu trả lời mới' : 'Về câu mới nhất'}</button>}
+                <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
+                  onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+                  officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
+              </div>
             </div>
-          )}
-          {!messages.length && !busy && (
-            <div className="ask-empty">
-              <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-              <ul className="ask-examples">
-                {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-              </ul>
-            </div>
-          )}
-        </div>
-
-        <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-          onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-          officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
-      </OfficerPage.Provider>
-      {speak && (
-        <label className="read-mode">
-          Tự đọc:
-          <select value={readMode} onChange={(e) => { setReadMode(e.target.value); saveReadMode(e.target.value) }}>
-            <option value="voice">Khi hỏi bằng giọng</option>
-            <option value="always">Luôn luôn</option>
-            <option value="off">Không</option>
-          </select>
-        </label>
+            <NextStepPanel service={nextStepService(messages, listed)} earlier={earlierCodes} />
+          </div>
+        </OfficerPage.Provider>
       )}
     </section>
   )

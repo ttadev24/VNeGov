@@ -49,10 +49,17 @@ async function oneRow(page) {
   expect(m.scrollWidth, 'no horizontal scroll').toBeLessThanOrEqual(m.innerWidth)
 }
 
+// "Xem như ngày" sits in the "Tuỳ chọn" popover of Hỏi đáp; a click outside closes the popover again.
+async function openDayPanel(page) {
+  const day = page.getByRole('button', { name: 'Xem như ngày' })
+  if (!(await day.isVisible())) await page.getByRole('button', { name: 'Tuỳ chọn' }).click()
+  await day.click()
+}
+
 // A day other than today, picked in the "Xem như ngày" panel of Hỏi đáp; the commit waits for a pause or Enter.
 async function chooseDay(page) {
   await page.goto('/hoi-dap')
-  await page.getByRole('button', { name: 'Xem như ngày' }).click()
+  await openDayPanel(page)
   await page.getByLabel('Ngày xem').fill(DAY)
   await page.getByLabel('Ngày xem').press('Enter')
   await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), DAY_KEY)).toBe(DAY)
@@ -95,6 +102,7 @@ for (const [width, height] of [[360, 740], [320, 640]]) {
 test('the picker sits in Hỏi đáp and not in the top bar', async ({ page }) => {
   await page.goto('/hoi-dap')
   await expect(page.locator('.top-bar').getByRole('button', { name: 'Xem như ngày' })).toHaveCount(0)
+  await page.getByRole('main').getByRole('button', { name: 'Tuỳ chọn' }).click()
   await expect(page.getByRole('main').getByRole('button', { name: 'Xem như ngày' })).toBeVisible()
   await page.goto('/thu-tuc')
   await expect(page.getByRole('button', { name: 'Xem như ngày' })).toHaveCount(0)
@@ -238,7 +246,7 @@ test('"Về hôm nay" moves the focus to the page and is announced every time', 
   const notice = page.getByRole('status').filter({ hasText: 'Đã về xem theo ngày hôm nay.' })
   for (let round = 0; round < 2; round++) {
     // The panel stays open after a day is picked; the toggle would close it.
-    if (!(await page.getByLabel('Ngày xem').isVisible())) await page.getByRole('button', { name: 'Xem như ngày' }).click()
+    if (!(await page.getByLabel('Ngày xem').isVisible())) await openDayPanel(page)
     await page.getByLabel('Ngày xem').fill(DAY)
     await page.getByLabel('Ngày xem').press('Enter')
     await expect(page.locator('.asof-banner')).toContainText(SHOWN)

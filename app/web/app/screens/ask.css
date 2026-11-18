@@ -48,12 +48,91 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-page .btn, .proc-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }
 
   /* Hỏi đáp */
-  .ask-page { display: grid; gap: 16px; padding-top: 16px; }
+  /* The page is a container: the three columns follow its width (the sidebar and the window count), not the window's (DESIGN.md, Breakpoints). */
+  .ask-page { container-type: inline-size; display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
-  /* The title shares its row with "Xem như ngày" (AsOfControl), whose panel wraps under them. */
-  .ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  /* Session bar (DESIGN.md, Session bar): sticky just under the 64px top bar, below its z-index 20. Its popover opens inside it. */
+  .ask-session { position: sticky; top: 64px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .ask-session-title { min-width: 0; }
+  .ask-page .ask-session h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .ask-session-count { margin: 0; color: var(--ink-3); font-size: 13px; }
+  .ask-session-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .ask-session-short { display: none; }
+  .ask-options-wrap { position: relative; }
+  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+  .ask-options-group { display: grid; gap: 8px; }
+  .ask-options-label { margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+  .ask-options-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ask-options-modes .btn[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+  .ask-options .asof-toggle { margin-left: 0; justify-self: start; }
+  /* 640px is the one small breakpoint. Below it the bar is one row of the three buttons with short labels: the count is dropped and the
+     h1 stays for screen readers only (the same declarations as .visually-hidden, which a media query cannot toggle by class). */
+  @media (max-width: 639px) {
+    .ask-session { flex-wrap: nowrap; gap: 4px; }
+    .ask-page .ask-session h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .ask-session-title { flex: none; }
+    .ask-session-count, .ask-session-full { display: none; }
+    .ask-session-short { display: inline; }
+    .ask-session-tools { flex: 1; min-width: 0; justify-content: space-between; gap: 4px; }
+    .ask-session .btn { min-width: 0; padding: 0 8px; gap: 4px; font-size: 14px; }
+  }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
+  /* Layout: one column; from 1100px of the page the session panel and the next-step panel stand on each side of the reading column.
+     --ask-session-h (the session bar) and --ask-dock-h (the ask box) are measured by the page. */
+  .ask-layout { --ask-top: calc(64px + var(--ask-session-h, 61px) + 16px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+  .ask-main { display: grid; gap: 16px; min-width: 0; }
+  .ask-main .ask-chat, .ask-main .composer { box-sizing: border-box; width: 100%; max-width: 720px; margin-inline: auto; }
+  .ask-chat > * { scroll-margin-top: var(--ask-top); scroll-margin-bottom: calc(var(--ask-dock-h, 160px) + var(--bottom-bar-h, 0px) + 16px); }
+  /* The ask box stays at the bottom of the window; on a phone it stands above the bottom bar (which already counts the safe area). */
+  .ask-dock { position: sticky; bottom: var(--bottom-bar-h, 0px); z-index: 5; padding: 8px 0; background: var(--bg); }
+  .ask-jump { position: absolute; left: 50%; bottom: 100%; translate: -50% -4px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
+  /* A phone leaves the chat at least half of its window: the box shows one line until it has the focus or holds words, and the
+     padding, gaps and help line tighten (the help line keeps its words, DESIGN.md section 5). Every control stays 44px high. */
+  @media (max-width: 639px) {
+    .ask-session { padding: 4px 0; }
+    .ask-dock { padding: 4px 0; }
+    .ask-dock .composer { gap: 4px; padding: 8px 12px; }
+    .ask-dock .composer textarea { box-sizing: border-box; height: 44px; min-height: 0; padding: 8px 0; }
+    .ask-dock .composer textarea:placeholder-shown:not(:focus) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ask-dock .composer textarea:focus, .ask-dock .composer textarea:not(:placeholder-shown) { height: 72px; }
+    .ask-dock .composer-bar { gap: 4px 8px; }
+    .ask-dock .composer .help-line { font-size: 12px; line-height: 1.3; }
+  }
+  /* A short window (a phone turned sideways, a laptop zoomed to 200%) has no room for two sticky bars: the page scrolls as a whole,
+     and the jump button, which no longer has a dock to stand on, floats above the bottom bar. */
+  @media (max-height: 600px) {
+    .ask-session, .ask-dock { position: static; }
+    .ask-jump { position: fixed; z-index: 5; bottom: calc(var(--bottom-bar-h, 0px) + 12px); }
+  }
+  .ask-side-left, .ask-side-right { display: none; }
+  @container (min-width: 1100px) {
+    .ask-layout { grid-template-columns: 248px minmax(0, 1fr) 296px; gap: 24px; }
+    .ask-side-left, .ask-side-right { position: sticky; top: var(--ask-top); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; max-height: calc(100dvh - var(--ask-top) - 16px); overflow: auto; }
+  }
+  .ask-side-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .ask-side-block p { margin: 0; }
+  .ask-side-block h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .ask-side-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .ask-side-group h3 { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 600; }
+  .ask-side-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .ask-side-paper { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 4px 8px; align-items: start; font-size: 14px; }
+  .ask-side-paper svg { width: 20px; height: 20px; color: var(--ink-3); }
+  .ask-side-paper .chip { grid-column: 2; justify-self: start; }
+  .ask-side-turn, .ask-side-code { border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
+  .ask-side-turn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font-size: 14px; }
+  .ask-side-code { display: grid; gap: 2px; align-content: center; min-height: 44px; padding: 4px 8px; }
+  .ask-side-turn:hover, .ask-side-code:hover, .ask-side-turn[aria-current='true'] { background: var(--surface-2); }
+  .ask-side-left a:focus-visible, .ask-side-right a:focus-visible { outline-offset: -2px; }
+  .ask-side-n { flex: none; min-width: 20px; color: var(--ink-3); font: 500 13px var(--font-mono); }
+  .ask-side-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ask-side-mono { font: 500 15px var(--font-mono); overflow-wrap: anywhere; }
+  .ask-side-note, .ask-side-empty { color: var(--ink-3); font-size: 13px; }
+  .ask-side-service-name { font-size: 15px; font-weight: 600; }
+  .ask-side-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  .ask-side-right .facts-line { display: grid; gap: 4px; }
+  .ask-side-right .facts-line div + div::before { content: none; }
+  .ask-side-right .btn { justify-self: start; }
   .msg { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .msg.me { justify-self: end; max-width: min(640px, 92%); padding: 12px 16px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); background: var(--ink); color: var(--bg); font-size: 15px; }
   .msg.me[data-choice] { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line-2); font-weight: 600; }
@@ -69,6 +148,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (min-width: 640px) { .msg-thumbs { --thumb-h: 160px; } }
   .ask-empty { display: grid; gap: 12px; justify-items: start; color: var(--ink-2); }
   .ask-empty p { margin: 0; }
+  .msg-stopped { margin: 0; font-size: 14px; color: var(--ink-3); }
+  /* The row under the newest answer (DESIGN.md, Answer tools): light buttons, 44px high. */
+  .answer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+  .answer-tools .act { min-height: 44px; padding-inline: 12px; gap: 6px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+  .answer-tools .act svg { flex: none; width: 16px; height: 16px; }
+  .answer-tools .act[aria-pressed='true'] { background: var(--surface-2); color: var(--ink); }
+  .answer-tools-sep { align-self: center; width: 1px; height: 20px; margin-inline: 6px; background: var(--line); }
+  .answer-tools-note { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .ask-chat .msg-edit { justify-self: end; min-height: 44px; padding-inline: 12px; gap: 6px; font-size: 14px; font-weight: 500; }
+  .ask-chat .msg-edit svg { flex: none; width: 16px; height: 16px; }
   .ask-examples, .home-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .ask-example { min-height: 44px; padding: 0 16px; cursor: pointer; font: 500 14px var(--font-body); color: var(--ink); }
   .ask-example:hover { border-color: var(--accent); }
@@ -79,12 +168,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .notice-card p { margin: 0; }
   .notice-card[data-tone='error'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .notice-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
+  .notice-card:not([data-tone]) .notice-title svg { color: var(--warn); }
   .notice-keep { font-size: 14px; }
   .officer-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; }
   .officer-sent code { font: 500 14px var(--font-mono); }
   .officer-sent a { display: inline-flex; align-items: center; min-height: 44px; }
   /* No-basis note (DESIGN.md section 5): the model's general note under its label, never styled like an answer. */
-  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
   .nobasis-note .chip { font-size: 13px; font-weight: 600; white-space: normal; }
   .notice-card .nobasis-note p { font-size: 14px; }
   /* Greeting and suggestion chips (DESIGN.md section 5): a tap on a chip asks that question as a new one. */
@@ -115,6 +205,24 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-dialog .error { margin: 0; }
   .officer-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   @media (min-width: 640px) { .officer-dialog { max-width: 560px; } }
+  /* End-session dialog: the ask-officer frame (.officer-dialog); the list of what is cleared and the --ok-soft note. */
+  .end-session-body { display: grid; gap: 8px; }
+  .end-session-body p { margin: 0; font-size: 15px; }
+  .end-session-body ul { margin: 0; padding-left: 20px; font-size: 15px; font-weight: 600; }
+  .end-session-keep { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ok); font-size: 14px; font-weight: 600; }
+
+  /* Session receipt: one card in the place of the chat, with the codes that still work and the one primary button of the screen. */
+  .session-receipt { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .session-receipt-time { margin: 0; font-size: 13px; color: var(--ink-3); }
+  .session-receipt h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .session-receipt-block { display: grid; gap: 8px; }
+  .session-receipt-block h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .session-receipt-block ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+  .session-receipt-codes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .session-receipt-code { font: 500 17px var(--font-mono); }
+  .session-receipt-label { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); }
+  .session-receipt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .session-receipt-note { margin: 0; font-size: 12px; color: var(--ink-3); }
 
   /* Answer card (DESIGN.md section 5): the short answer and its chips, one facts line, folded groups, the actions; one column. */
   .answer-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
@@ -170,6 +278,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink-2); }
   .blk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .blk-actions .error, .blk-actions .help-line { flex-basis: 100%; margin: 0; }
+  /* An older turn offers no officer: its wrapper may hold nothing and must not leave a gap. */
+  .blk-actions:empty { display: none; }
 
   .blk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(144px, 1fr)); gap: 8px; margin: 0; }
   .blk-fact { padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); min-width: 0; }
