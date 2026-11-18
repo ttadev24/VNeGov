@@ -1,0 +1,199 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+import { normText, quoteSpan } from './readerChecks.js'
+import { parseTime } from './qtnb.js'
+
+export const MAX_STEPS = 40
+export const MAX_LANES = 8
+
+const KINDS = ['start', 'task', 'decision', 'end']
+const COLORS = 8
+const isLocked = (s) => s.status === 'kept' || s.status === 'edited'
+const label = (s) => `«${s.title}»`
+const laneKey = (name) => normText(name).toLowerCase()
+
+/** Lane name -> ASCII slug, made unique among the lanes already taken. */
+function slug(name, taken) {
+  const base = normText(name).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lan'
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+  return id
+}
+
+/** The id of the lane a role name or lane id points to; a name seen for the first time adds a lane (mutates `lanes`). */
+function laneFor(lanes, value) {
+  const name = normText(value)
+  if (!name) return null
+  const found = lanes.find((l) => l.id === value) ?? lanes.find((l) => laneKey(l.name) === laneKey(name))
+  if (found) return found.id
+  const lane = { id: slug(name, new Set(lanes.map((l) => l.id))), name, color: lanes.length % COLORS }
+  lanes.push(lane)
+  return lane.id
+}
+
+/**
+ * Cells of a table row are joined by " | ". The one cell that parseTime reads as a number gives hours or days;
+ * none or several give nulls, and `text` is the first cell that speaks of time («giờ», «ngày», «hẹn»), else null.
+ */
+export function stepTime(quoteLineText) {
+  const cells = String(quoteLineText ?? '').split(/\s\|\s/).map((c) => c.trim())
+  const numeric = cells.filter((c) => { const t = parseTime(c); return t.hours !== null || t.days !== null })
+  if (numeric.length === 1) return { text: numeric[0], ...parseTime(numeric[0]) }
+  return { text: cells.find((c) => /giờ|ngày|hẹn/i.test(c)) ?? null, hours: null, days: null }
+}
+
+const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
+  .filter((e) => e && typeof e.to === 'string' && e.to)
+  .map((e) => (typeof e.label === 'string' && e.label.trim() ? { to: e.to, label: normText(e.label) } : { to: e.to }))
+
+/**
+ * One step as the AI sent it -> a step of the spec. `lane` stays the role name until mergeLanes. Broken data gives
+ * `unsourced`, never an error; an empty title gives null (the step is dropped).
+ */
+export function checkStep(raw, { sources = [] } = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const title = normText(r.title)
+  if (!title) return null
+  const quote = typeof r.quote === 'string' ? normText(r.quote) : ''
+  const source = sources.find((s) => s.id === r.source)
+  const found = source && quote ? quoteSpan(quote, source.lines) : { status: 'missing', span: null }
+  const lane = normText(r.lane) || null
+  const matched = found.status !== 'missing'
+  const sourced = matched && lane !== null && laneKey(quote).includes(laneKey(lane))
+  let time = { text: null, hours: null, days: null }
+  if (sourced) {
+    const rows = source.lines.filter((l) => l.n >= found.span.from && l.n <= found.span.to).map((l) => l.text)
+    time = stepTime(rows.join(' | '))
+  }
+  return {
+    id: String(r.id ?? ''),
+    kind: KINDS.includes(r.kind) ? r.kind : 'task',
+    title,
+    lane,
+    time,
+    next: edgesOf(r.next),
+    src: { source: source ? source.id : null, from: matched ? found.span.from : null, to: matched ? found.span.to : null, quote },
+    status: sourced ? 'ai' : 'unsourced',
+  }
+}
+
+/** Merges role names that differ only in case or spacing; lanes get ASCII ids and a colour by order of appearance. */
+export function mergeLanes(steps) {
+  const lanes = []
+  return { steps: steps.map((s) => ({ ...s, lane: laneFor(lanes, s.lane) })), lanes }
+}
+
+/** Rules of spec 6.5, one Vietnamese sentence per problem. Never throws on a broken graph. */
+export function structureErrors({ lanes = [], steps = [] }) {
+  const errors = []
+  const ids = new Set()
+  for (const s of steps) {
+    if (ids.has(s.id)) errors.push(`Hai bước trùng mã «${s.id}», cần sửa lại.`)
+    ids.add(s.id)
+  }
+  const starts = steps.filter((s) => s.kind === 'start')
+  if (starts.length !== 1) errors.push(`Cần đúng một bước bắt đầu, hiện có ${starts.length}.`)
+  const ends = steps.filter((s) => s.kind === 'end')
+  if (!ends.length) errors.push('Cần ít nhất một bước kết thúc.')
+  if (steps.length > MAX_STEPS) errors.push(`Quy trình có ${steps.length} bước, tối đa ${MAX_STEPS}.`)
+  if (lanes.length > MAX_LANES) errors.push(`Quy trình có ${lanes.length} làn, tối đa ${MAX_LANES}.`)
+
+  const laneIds = new Set(lanes.map((l) => l.id))
+  for (const s of steps) {
+    if (!laneIds.has(s.lane)) errors.push(`Bước ${label(s)} chưa thuộc làn nào có thật.`)
+    for (const e of s.next) if (!ids.has(e.to)) errors.push(`Bước ${label(s)} nối tới «${e.to}» không tồn tại.`)
+    if (s.kind === 'decision') {
+      if (s.next.length < 2 || s.next.length > 4) errors.push(`Bước rẽ nhánh ${label(s)} cần 2 đến 4 nhánh, hiện có ${s.next.length}.`)
+      for (const e of s.next) if (!e.label) errors.push(`Một nhánh của bước ${label(s)} thiếu nhãn.`)
+    }
+  }
+
+  const walk = (from, edges) => {
+    const seen = new Set(from)
+    for (const id of seen) for (const to of edges.get(id) ?? []) seen.add(to)
+    return seen
+  }
+  const fwd = new Map(steps.map((s) => [s.id, s.next.map((e) => e.to)]))
+  const back = new Map()
+  for (const s of steps) for (const e of s.next) back.set(e.to, [...(back.get(e.to) ?? []), s.id])
+  const fromStart = starts.length ? walk(starts.map((s) => s.id), fwd) : null
+  const toEnd = ends.length ? walk(ends.map((s) => s.id), back) : null
+  for (const s of steps) {
+    if (fromStart && !fromStart.has(s.id)) errors.push(`Bước ${label(s)} không tới được từ bước bắt đầu.`)
+    else if (toEnd && !toEnd.has(s.id)) errors.push(`Bước ${label(s)} không dẫn tới bước kết thúc nào.`)
+  }
+  return errors
+}
+
+const prune = (luong) => ({ ...luong, lanes: luong.lanes.filter((l) => luong.steps.some((s) => s.lane === l.id)) })
+
+/** Removes a step and joins every step before it to every step after it; an empty lane goes with it. */
+export function dropStep(luong, id) {
+  const gone = luong.steps.find((s) => s.id === id)
+  if (!gone) return luong
+  const after = gone.next.map((e) => e.to).filter((to) => to !== id)
+  const steps = luong.steps.filter((s) => s.id !== id).map((s) => {
+    const edge = s.next.find((e) => e.to === id)
+    if (!edge) return s
+    const next = s.next.filter((e) => e.to !== id)
+    for (const to of after) if (to !== s.id && !next.some((e) => e.to === to)) next.push(edge.label ? { to, label: edge.label } : { to })
+    return { ...s, next }
+  })
+  return prune({ ...luong, steps })
+}
+
+/**
+ * Applies the AI's edits to a workflow. A step that is `kept` or `edited` is locked: an op that touches it goes to
+ * `refused`, the others still apply. Ops (each step is a checkStep result; `lane` may be a lane id or a role name,
+ * a new name adds a lane):
+ *   { op: 'add',  step }               a new step; its id must be free. It keeps the status checkStep gave it.
+ *   { op: 'edit', id, patch }          shallow-merges patch into an unlocked step (the id cannot change).
+ *   { op: 'drop', id }                 removes an unlocked step and joins its neighbours (dropStep).
+ *   { op: 'link', from, to, label? }   adds an edge; from a locked step only to a step added by these ops.
+ * @returns {{ luong: object, refused: string[] }}
+ */
+export function applyOps(luong, ops) {
+  let cur = structuredClone(luong)
+  const original = new Set(cur.steps.map((s) => s.id))
+  const refused = []
+  const find = (id) => cur.steps.find((s) => s.id === id)
+  for (const o of Array.isArray(ops) ? ops : []) {
+    const s = find(o?.id ?? o?.from)
+    if (o?.op === 'add') {
+      const step = o.step
+      if (!step || !step.id || find(step.id)) { refused.push(`Không thêm được bước «${step?.title ?? ''}»: mã trống hoặc đã có.`); continue }
+      cur.steps.push({ ...step, lane: laneFor(cur.lanes, step.lane) })
+    } else if (o?.op === 'edit' || o?.op === 'drop') {
+      if (!s) refused.push(`Không có bước «${o.id}».`)
+      else if (isLocked(s)) refused.push(`Bước ${label(s)} đã được giữ, không sửa hoặc bỏ được.`)
+      else if (o.op === 'drop') cur = dropStep(cur, s.id)
+      else {
+        const patch = { ...o.patch, id: s.id }
+        if ('lane' in patch) patch.lane = laneFor(cur.lanes, patch.lane)
+        if ('next' in patch) patch.next = edgesOf(patch.next)
+        Object.assign(s, patch)
+      }
+    } else if (o?.op === 'link') {
+      if (!s || !find(o.to)) refused.push(`Không nối được «${o.from}» tới «${o.to}».`)
+      else if (isLocked(s) && original.has(o.to)) refused.push(`Bước ${label(s)} đã được giữ, chỉ được nối thêm tới bước mới.`)
+      else if (!s.next.some((e) => e.to === o.to)) s.next.push(o.label ? { to: o.to, label: normText(o.label) } : { to: o.to })
+    } else refused.push('Lệnh không hợp lệ.')
+  }
+  return { luong: prune(cur), refused }
+}
