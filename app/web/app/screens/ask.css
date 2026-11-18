@@ -108,7 +108,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-layout[data-fold] .ask-side-head { justify-content: center; }
   .ask-fold { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
   .ask-fold:hover { background: var(--surface-2); }
-  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .ask-fold svg { width: 20px; height: 20px; }
   /* Chat frame (DESIGN.md, Chat frame): the session bar, the conversation, the ask box. */
   .ask-chatcol { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); }
