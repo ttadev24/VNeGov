@@ -96,7 +96,10 @@ test('pathSummary follows the first branch, counts days as 8 hours and stops on 
     { id: 'a', kind: 'start', time: { hours: null, days: 1 }, next: [{ to: 'b', label: 'Đạt' }, { to: 'z', label: 'Không' }] },
     { id: 'b', kind: 'decision', time: { hours: 2, days: null }, next: [{ to: 'a', label: 'Lại' }, { to: 'z' }] },
     { id: 'z', kind: 'end', time: { hours: 50, days: null }, next: [] }] }
-  assert.deepEqual(pathSummary(l), { hours: 10, missing: 0, slowest: 'z' })
+  // b's first branch goes back to a (already on the path), so the path goes on through its second branch to z.
+  assert.deepEqual(pathSummary(l), { hours: 60, missing: 0, slowest: 'z' })
+  const loop = { steps: [{ id: 'a', kind: 'start', time: { hours: 1, days: null }, next: [{ to: 'b' }] }, { id: 'b', kind: 'task', time: { hours: 2, days: null }, next: [{ to: 'a' }] }] }
+  assert.equal(pathSummary(loop).hours, 3)
 })
 
 test('stepsText gives one sentence per step', () => {
@@ -165,4 +168,19 @@ test('wrap fills lines greedily and ends a cut title with an ellipsis', () => {
   assert.deepEqual(wrap('Thẩm định, xử lý hồ sơ và dự thảo', 14, 2), ['Thẩm định, xử', 'lý hồ sơ và d…'])
   assert.deepEqual(wrap('Siêu_dài_không_có_khoảng_trắng', 10, 2), ['Siêu_dài_…'])
   assert.deepEqual(wrap('', 10, 2), [])
+})
+
+test('structure errors clear once the officer keeps, edits or drops a step', () => {
+  const failed = run([done(qt01(), ['Bước b3 trỏ tới bước không có'])])
+  assert.equal(luongReducer(failed, { t: 'keep', id: 'b1' }).errors.length, 0)
+  assert.equal(luongReducer(failed, { t: 'edit', id: 'b1', patch: { title: 'Mới' } }).errors.length, 0)
+  assert.equal(luongReducer(failed, { t: 'drop', id: 'b3' }).errors.length, 0)
+  const all = qt01().steps.map((s) => ({ t: 'keep', id: s.id }))
+  assert.equal(canSubmit(run(all, failed)), true)
+})
+
+test('reset names the provider the sketch fell back to', () => {
+  const s = run([{ t: 'start', provider: 'claude' }, { t: 'step', step: qt01().steps[0] }, { t: 'reset', provider: 'ollama' }])
+  assert.equal(s.provider, 'ollama')
+  assert.equal(run([{ t: 'start', provider: 'claude' }, { t: 'reset' }]).provider, 'claude')
 })

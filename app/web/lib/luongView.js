@@ -66,7 +66,7 @@ export function luongReducer(state, event) {
     // `before` is the last good luong: a failed run puts it back. `fresh` (a first sketch) starts from an empty chart.
     case 'start': return { ...state, ...(event.fresh ? { steps: [], lanes: [] } : {}), before: { steps: state.steps, lanes: state.lanes }, status: 'streaming', provider: event.provider ?? null, error: null, prev: null }
     case 'step': return { ...state, steps: [...state.steps, event.step] }
-    case 'reset': return { ...state, steps: [], lanes: [] }
+    case 'reset': return { ...state, steps: [], lanes: [], provider: event.provider ?? state.provider }
     case 'done': {
       const { luong, errors = [], refused = [], provider } = event
       const selected = luong.steps.some((s) => s.id === state.selected) ? state.selected : null
@@ -82,7 +82,7 @@ export function luongReducer(state, event) {
     case 'undo': return state.prev ? { ...state.prev, prev: null } : state
     case 'keep': {
       const next = change(state, event.id, (s) => (s.status === 'ai' || s.status === 'unsourced' ? { ...s, status: 'kept' } : s))
-      return next === state ? state : { ...next, prev: snapshot(state) }
+      return next === state ? state : { ...next, errors: [], prev: snapshot(state) }
     }
     case 'edit': {
       if (!event.patch) return state
@@ -96,11 +96,11 @@ export function luongReducer(state, event) {
           : s.time
         return { ...s, ...fields, time, status: 'edited' }
       })
-      return !state.steps.some((s) => s.id === event.id) ? state : { ...prune(next), prev: snapshot(state) }
+      return !state.steps.some((s) => s.id === event.id) ? state : { ...prune(next), errors: [], prev: snapshot(state) }
     }
     case 'drop': {
       const next = dropStep(state, event.id)
-      return next === state ? state : { ...next, prev: snapshot(state) }
+      return next === state ? state : { ...next, errors: [], prev: snapshot(state) }
     }
     default: return state
   }
@@ -111,13 +111,15 @@ export const canSubmit = (state) => state.status === 'done' && state.steps.lengt
 
 const hoursOf = (s) => s.time?.hours ?? (s.time?.days != null ? s.time.days * 8 : null)
 
-/** Main path = from `start`, first branch of every step; hours of the steps with a number, slowest of all steps. */
+/** Main path = from `start`, first branch of every step that is not yet on the path; hours of the steps with a number, slowest of all steps. */
 export function pathSummary({ steps = [] }) {
   const byId = new Map(steps.map((s) => [s.id, s]))
   let hours = 0
   let missing = 0
   const seen = new Set()
-  for (let s = steps.find((x) => x.kind === 'start'); s && !seen.has(s.id); s = byId.get(s.next?.[0]?.to)) {
+  // The first branch that does not lead back onto the path: a «quay lại» branch listed first must not end it early.
+  const onward = (s) => byId.get(s.next?.find((e) => byId.has(e.to) && !seen.has(e.to))?.to)
+  for (let s = steps.find((x) => x.kind === 'start'); s; s = onward(s)) {
     seen.add(s.id)
     const h = hoursOf(s)
     if (h === null) missing++
