@@ -25,10 +25,11 @@ import { buildDraft, approvedContent, claim, moveAndComplete } from './questions
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
+import { structureErrors } from './luong.js'
 
 const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
-export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc']
+export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc', 'quy-trinh']
 export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
 const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,created_at,updated_at'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -82,6 +83,7 @@ function checkShape(kind, body) {
   if (!isRecord(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
   if (kind === 'quy-tac' && !Array.isArray(body.rules)) throw new HttpError(400, 'Bộ quy tắc cần có danh sách rules')
   if (kind === 'thu-tuc' && typeof body.identifier !== 'string') throw new HttpError(400, 'Thủ tục cần có mã identifier')
+  if (kind === 'quy-trinh' && !(Array.isArray(body.steps) && Array.isArray(body.lanes))) throw new HttpError(400, 'Quy trình cần có danh sách steps và lanes')
 }
 
 function checkRef(kind, ref) {
@@ -96,8 +98,15 @@ async function revisableItem(gw, token, id) {
 }
 
 const insertDraft = async (gw, token, fields) => {
-  const [row] = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: fields })
-  return draftView(row)
+  let rows
+  try {
+    rows = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: fields })
+  } catch (err) {
+    // The unique index drafts_one_open_workflow: one open sketch per procedure.
+    if (/23505/.test(err.detail ?? '')) throw new HttpError(409, 'Thủ tục đã có một bản phác đang mở')
+    throw err
+  }
+  return draftView(rows[0])
 }
 
 export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, user, now = new Date() }) {
@@ -179,8 +188,15 @@ async function knowledgeErrors({ gw, token, row, now }) {
   return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
 }
 
+async function workflowErrors({ row }) {
+  const errors = structureErrors(row.body)
+  const open = (Array.isArray(row.body.steps) ? row.body.steps : []).filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
+  if (open) errors.push(`Còn ${open} bước chưa giữ`)
+  return errors
+}
+
 /** The checks that gate a submission and an approval, one list of Vietnamese messages; empty when the draft may go on. */
-export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors })[row.kind]({ gw, token, row, now })
+export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors, 'quy-trinh': workflowErrors })[row.kind]({ gw, token, row, now })
 
 export async function submitDraft({ gw, token, row, user, now = new Date(), log }) {
   if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo chưa ở bước soạn')

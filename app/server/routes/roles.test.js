@@ -39,6 +39,8 @@ const STAFF_ROUTES = [
   'GET /api/designer/lookup/:code',
   'GET /api/designer/services/:code/readings',
   'GET /api/readings/:id/source',
+  'GET /api/designer/workflow/sources/:sha256',
+  'GET /api/designer/services/:code/workflow',
   'GET /api/doc-types',
   'GET /api/rules/:code',
   'POST /api/rules/:code/try',
@@ -64,6 +66,9 @@ const CV_ROUTES = [
   'PUT /api/designer/services/:code',
   'POST /api/designer/services/:code/readings',
   'POST /api/designer/services/:code/readings/:id/apply',
+  'POST /api/designer/services/:code/workflow/sources',
+  'POST /api/designer/services/:code/workflow/sketch',
+  'POST /api/designer/services/:code/workflow/revise',
   'POST /api/rules/:code/suggest',
 ]
 const LD_ROUTES = [
