@@ -93,14 +93,23 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-side-left, .ask-side-right { display: none; }
   @container (min-width: 1100px) {
     .ask-layout { grid-template-columns: 264px minmax(0, 1fr); }
+    .ask-layout[data-fold] { grid-template-columns: 56px minmax(0, 1fr); }
     .ask-side-left { display: grid; }
     .ask-chatcol { border-inline: 1px solid var(--line); }
   }
   @container (min-width: 1440px) {
     .ask-layout { grid-template-columns: 264px minmax(0, 1fr) 300px; }
+    .ask-layout[data-fold] { grid-template-columns: 56px minmax(0, 1fr) 300px; }
     .ask-side-right { display: grid; }
   }
   .ask-side-left, .ask-side-right { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; }
+  /* The fold button heads the session column: at the right edge while it is open, centred in the 56px that remain when folded. */
+  .ask-side-head { display: flex; justify-content: flex-end; }
+  .ask-layout[data-fold] .ask-side-head { justify-content: center; }
+  .ask-fold { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
+  .ask-fold:hover { background: var(--surface-2); }
+  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ask-fold svg { width: 20px; height: 20px; }
   /* Chat frame (DESIGN.md, Chat frame): the session bar, the conversation, the ask box. */
   .ask-chatcol { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); }
   .ask-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

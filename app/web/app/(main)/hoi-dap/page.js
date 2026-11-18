@@ -52,6 +52,7 @@ import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
 import { createPlayer } from '../../../lib/player.js'
+import { readFolded, saveFolded } from '../../../lib/sessionFold.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -137,6 +138,7 @@ export default function AskPage() {
   const scrollRef = useRef(null) // the conversation, the one part of the frame that scrolls
   const tailRef = useRef(null) // the empty room at the end of the chat that lets the newest question reach the top
   const boxShown = useRef(false) // the conversation was drawn at the last layout: drawing it again opens it at the newest question
+  const [folded, setFolded] = useState(false) // the session column is folded to its button; read from the device once the page is on screen
   const [short, setShort] = useState(false) // a window under 600px high, where the page scrolls instead of the conversation
   // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
@@ -179,6 +181,8 @@ export default function AskPage() {
 
   // The large-text mode reads answers aloud by default; a choice the person made before always wins.
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
+
+  useEffect(() => { setFolded(readFolded()) }, [])
 
   useEffect(() => { saveOfficerMarks(marks) }, [marks])
 
@@ -958,8 +962,9 @@ export default function AskPage() {
         onCancel={() => setEnding(false)} onConfirm={endSession} />}
       {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
         <OfficerPage.Provider value={officerPage}>
-          <div className="ask-layout">
-            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={(id) => pinTurn(id, true)} />
+          <div className="ask-layout" data-fold={folded ? '' : undefined}>
+            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={(id) => pinTurn(id, true)}
+              folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} />
             <div className="ask-chatcol">
               {sessionBar}
               <div ref={scrollRef} className="ask-scroll" role="region" tabIndex={0} aria-label="Cuộc hỏi">
