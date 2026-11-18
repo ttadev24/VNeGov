@@ -81,6 +81,8 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   const open = state.steps.filter((s) => !kept(s)).length
   const files = [...(state.sources ?? []).map((s) => ({ sha256: s.sha256, name: s.name, locked: true })), ...extra.filter((f) => !state.sources?.some((s) => s.sha256 === f.sha256))]
   const streaming = state.status === 'streaming'
+  // Not while a stream or a save is about to replace the steps: an action then would be overwritten without a word.
+  const frozen = locked || streaming || Boolean(busy)
 
   useEffect(() => {
     let live = true
@@ -191,6 +193,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   })
 
   const key = (event, _id, e) => {
+    if (frozen) return
     const act = luongKey({ ...event, editing }, state)
     if (!act) return
     e.preventDefault()
@@ -258,7 +261,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
         <div className="wf-layout">
           <div>
             <div ref={box} className="wf-chart" role="region" aria-label="Biểu đồ quy trình" tabIndex={0}>
-              <WorkflowChart luong={luong} selected={state.selected} readOnly={locked} caption={caption}
+              <WorkflowChart luong={luong} selected={state.selected} readOnly={frozen} caption={caption}
                 onSelect={(id) => { setEditing(false); dispatch({ t: 'select', id }) }} onKey={key} />
             </div>
             <ul className="wf-legend" aria-label="Ý nghĩa các dấu">
@@ -267,9 +270,9 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
               <li><span className="wf-mark" data-kind="warn">?</span> không có câu gốc, cần xem</li>
               <li><span className="wf-dash" aria-hidden="true" /> bước lâu nhất</li>
             </ul>
-            {viewing && <CitizenSteps luong={luong} onUse={(list) => onUseSteps(list)} />}
+            {viewing && !readOnly && <CitizenSteps luong={luong} onUse={(list) => onUseSteps(list)} />}
           </div>
-          <WorkflowPanel luong={luong} step={step} readOnly={locked} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={dispatch}>
+          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={dispatch}>
             {!locked && (
               <div className="wf-submit">
                 <div className="wf-actions">

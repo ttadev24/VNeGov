@@ -90,7 +90,10 @@ export function luongReducer(state, event) {
       const { base, patch } = withLane(state, event.patch)
       const next = change(base, event.id, (s) => {
         const fields = Object.fromEntries(EDITABLE.filter((k) => k in patch).map((k) => [k, patch[k]]))
-        const time = typeof patch.time?.text === 'string' ? { ...s.time, text: patch.time.text } : s.time
+        // A new time text has no number until the server reads it again, so the old one must not stay on screen.
+        const time = typeof patch.time?.text === 'string'
+          ? (patch.time.text === s.time?.text ? s.time : { text: patch.time.text, hours: null, days: null })
+          : s.time
         return { ...s, ...fields, time, status: 'edited' }
       })
       return !state.steps.some((s) => s.id === event.id) ? state : { ...prune(next), prev: snapshot(state) }

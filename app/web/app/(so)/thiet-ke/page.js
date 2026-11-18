@@ -108,7 +108,7 @@ export default function DesignerPage() {
     patch: (i, change) => changeList(name, (list) => list.map((x, j) => (j === i ? edited(x, typeof change === 'function' ? change(x) : { ...x, ...change }) : x))),
   })
   // The steps a citizen meets, from the workflow, added after the ones already there (at most ten); the officer saves them like any edit.
-  const useWorkflowSteps = (list) => changeList('x:steps', (cur) => [...cur, ...list.slice(0, Math.max(0, 10 - cur.length)).map((x) => ({ title: x.title.slice(0, 120), ...(x.note ? { note: x.note.slice(0, 300) } : {}) }))])
+  const addWorkflowSteps = (list) => changeList('x:steps', (cur) => [...cur, ...list.slice(0, Math.max(0, 10 - cur.length)).map((x) => ({ title: x.title.slice(0, 120), ...(x.note ? { note: x.note.slice(0, 300) } : {}) }))])
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -522,7 +522,7 @@ export default function DesignerPage() {
                 {isNew ? (
                   <p className="rule-note" role="status">Lưu nháp thủ tục trước. Quy trình gắn với một thủ tục đã có mã, nên tab này mở sau lần lưu đầu tiên.</p>
                 ) : (
-                  <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={useWorkflowSteps} />
+                  <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} />
                 )}
               </div>
               <div id="pp-quy-tac" role="tabpanel" aria-labelledby="pt-quy-tac" hidden={view !== 'quy-tac'}>

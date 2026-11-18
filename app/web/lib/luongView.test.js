@@ -58,7 +58,9 @@ test('keep all steps makes canSubmit true; errors or an unkept step block it', (
 test('edit marks edited and merges only allowed fields; keep leaves edited alone', () => {
   const s = luongReducer(run([done()]), { t: 'edit', id: 'b3', patch: { title: 'Đổi', time: { text: '2 ngày' }, status: 'kept', id: 'zz' } })
   const b3 = s.steps[2]
-  assert.deepEqual([b3.title, b3.status, b3.id, b3.time.text, b3.time.hours], ['Đổi', 'edited', 'b3', '2 ngày', 3])
+  assert.deepEqual([b3.title, b3.status, b3.id, b3.time.text, b3.time.hours, b3.time.days], ['Đổi', 'edited', 'b3', '2 ngày', null, null])
+  const same = luongReducer(run([done()]), { t: 'edit', id: 'b3', patch: { time: { text: '3 giờ' } } })
+  assert.equal(same.steps[2].time.hours, 3, 'an unchanged time text keeps its number')
   assert.equal(luongReducer(s, { t: 'keep', id: 'b3' }).steps[2].status, 'edited')
 })
 

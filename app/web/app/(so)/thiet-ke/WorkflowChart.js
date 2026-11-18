@@ -71,11 +71,12 @@ function Node({ step, n, label, box, color, slow, selected, tab, onPick, onKey }
       </text>
       {time && !decision && (
         <g>
-          <rect x={x + (step.kind === 'task' ? 10 : 18)} y={y + h - 26} width={Math.min(w - 24, time.length * 7 + 16)} height={18} rx={9} style={{ fill: 'var(--on-accent)', fillOpacity: 0.25 }} />
-          <text x={x + (step.kind === 'task' ? 18 : 26)} y={y + h - 13} style={{ ...TEXT, fill: 'var(--on-accent)' }}>{time.length > 14 ? `${time.slice(0, 13)}…` : time}</text>
+          <rect x={x + (step.kind === 'task' ? 10 : 18)} y={y + h - 26} width={Math.min(w - 24, time.length * 7 + 16)} height={18} rx={9} style={{ fill: 'var(--surface)' }} />
+          <text x={x + (step.kind === 'task' ? 18 : 26)} y={y + h - 13} style={{ ...TEXT, fill: 'var(--ink)' }}>{time.length > 14 ? `${time.slice(0, 13)}…` : time}</text>
         </g>
       )}
-      {!decision && <Mark x={x + w - 4} y={y + 4} status={step.status} />}
+      {/* On a diamond the mark sits on the middle of its upper right edge, so it touches the shape. */}
+      <Mark x={decision ? x + (w * 3) / 4 : x + w - 4} y={decision ? y + h / 4 : y + 4} status={step.status} />
     </g>
   )
 }
@@ -123,7 +124,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   return (
     <>
       <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={W + 2 * PAD} height={H + 2 * PAD} viewBox={`${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD}`}
-        role="img" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${lanes.length} vai, ${hours} giờ làm việc ở đường chính`} style={{ fontFamily: 'var(--font-body)' }}>
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${lanes.length} vai, ${hours} giờ làm việc ở đường chính`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           <marker id={`${mid}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
             <path d="M0 0L10 5L0 10z" style={{ fill: 'var(--ink-2)' }} />
