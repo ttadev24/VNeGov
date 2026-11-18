@@ -1,0 +1,125 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { LUONG_IDLE, canSubmit, citizenSteps, luongKey, luongReducer, pathSummary, stepsText } from './luongView.js'
+
+const run = (events, from = LUONG_IDLE) => events.reduce(luongReducer, from)
+const lanes = [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'cong-chuc', name: 'Công chức được phân công', color: 1 }]
+const hours = [1, 1, 3, 1, 1, 1, null]
+const qt01 = () => ({
+  lanes,
+  steps: hours.map((h, i) => ({
+    id: `b${i + 1}`, kind: i === 0 ? 'start' : i === 6 ? 'end' : 'task', title: `Bước ${i + 1}`,
+    lane: i === 0 || i === 6 ? 'mot-cua' : 'cong-chuc',
+    time: h === null ? { text: 'Theo giấy hẹn', hours: null, days: null } : { text: `${h} giờ`, hours: h, days: null },
+    next: i < 6 ? [{ to: `b${i + 2}` }] : [], status: 'ai',
+  })),
+})
+const done = (luong = qt01(), errors = []) => ({ t: 'done', luong, errors, provider: 'ollama' })
+
+test('reset drops the streamed steps, done replaces everything', () => {
+  const s = qt01().steps
+  const mid = run([{ t: 'start', provider: 'claude' }, { t: 'step', step: s[0] }, { t: 'step', step: s[1] }])
+  assert.equal(mid.steps.length, 2)
+  assert.equal(luongReducer(mid, { t: 'reset' }).steps.length, 0)
+  const end = luongReducer(mid, done())
+  assert.equal(end.steps.length, 7)
+  assert.equal(end.status, 'done')
+  assert.equal(luongReducer(mid, { t: 'error', code: 'x', message: 'm' }).status, 'error')
+})
+
+test('keep all steps makes canSubmit true; errors or an unkept step block it', () => {
+  let s = run([done()])
+  assert.equal(canSubmit(s), false)
+  for (const st of s.steps) s = luongReducer(s, { t: 'keep', id: st.id })
+  assert.equal(canSubmit(s), true)
+  assert.equal(canSubmit({ ...s, errors: ['Lỗi'] }), false)
+  assert.equal(canSubmit(luongReducer(s, { t: 'edit', id: 'b2', patch: { title: 'Mới' } })), true)
+})
+
+test('edit marks edited and merges only allowed fields; keep leaves edited alone', () => {
+  const s = luongReducer(run([done()]), { t: 'edit', id: 'b3', patch: { title: 'Đổi', time: { text: '2 ngày' }, status: 'kept', id: 'zz' } })
+  const b3 = s.steps[2]
+  assert.deepEqual([b3.title, b3.status, b3.id, b3.time.text, b3.time.hours], ['Đổi', 'edited', 'b3', '2 ngày', 3])
+  assert.equal(luongReducer(s, { t: 'keep', id: 'b3' }).steps[2].status, 'edited')
+})
+
+test('drop joins the steps before to the steps after; undo restores', () => {
+  const s0 = run([done(), { t: 'select', id: 'b3' }])
+  const s = luongReducer(s0, { t: 'drop', id: 'b3' })
+  assert.equal(s.steps.length, 6)
+  assert.deepEqual(s.steps.find((x) => x.id === 'b2').next, [{ to: 'b4' }])
+  assert.equal(s.selected, null)
+  const back = luongReducer(s, { t: 'undo' })
+  assert.equal(back.steps.length, 7)
+  assert.equal(back.selected, 'b3')
+  assert.deepEqual(luongReducer(back, { t: 'undo' }), back)
+})
+
+test('drop removes an emptied lane and keeps decision labels', () => {
+  const l = { lanes, steps: [
+    { id: 'a', kind: 'start', title: 'a', lane: 'mot-cua', time: {}, next: [{ to: 'b', label: 'Đạt' }], status: 'kept' },
+    { id: 'b', kind: 'task', title: 'b', lane: 'cong-chuc', time: {}, next: [{ to: 'c' }], status: 'kept' },
+    { id: 'c', kind: 'end', title: 'c', lane: 'mot-cua', time: {}, next: [], status: 'kept' }] }
+  const s = luongReducer(run([done(l)]), { t: 'drop', id: 'b' })
+  assert.deepEqual(s.steps[0].next, [{ to: 'c', label: 'Đạt' }])
+  assert.deepEqual(s.lanes.map((x) => x.id), ['mot-cua'])
+})
+
+test('pathSummary of QT01: 8 hours, one step without a number, slowest is step 3', () => {
+  assert.deepEqual(pathSummary(qt01()), { hours: 8, missing: 1, slowest: 'b3' })
+  assert.deepEqual(pathSummary({ steps: [] }), { hours: 0, missing: 0, slowest: null })
+})
+
+test('pathSummary follows the first branch, counts days as 8 hours and stops on a cycle', () => {
+  const l = { steps: [
+    { id: 'a', kind: 'start', time: { hours: null, days: 1 }, next: [{ to: 'b', label: 'Đạt' }, { to: 'z', label: 'Không' }] },
+    { id: 'b', kind: 'decision', time: { hours: 2, days: null }, next: [{ to: 'a', label: 'Lại' }, { to: 'z' }] },
+    { id: 'z', kind: 'end', time: { hours: 50, days: null }, next: [] }] }
+  assert.deepEqual(pathSummary(l), { hours: 10, missing: 0, slowest: 'z' })
+})
+
+test('stepsText gives one sentence per step', () => {
+  const s = run([done(), { t: 'keep', id: 'b3' }])
+  const t = stepsText(s)
+  assert.equal(t[2], 'Bước 3, Công chức được phân công, 3 giờ, đã giữ, tiếp theo Bước 4')
+  assert.equal(t[0], 'Bước 1, Bộ phận một cửa, 1 giờ, AI đề xuất, tiếp theo Bước 2')
+  assert.equal(t[6], 'Bước 7, Bộ phận một cửa, Theo giấy hẹn, AI đề xuất')
+})
+
+test('citizenSteps lists the steps of the một cửa lane', () => {
+  assert.deepEqual(citizenSteps(qt01()), [{ title: 'Bước 1', note: '1 giờ' }, { title: 'Bước 7', note: 'Theo giấy hẹn' }])
+  assert.deepEqual(citizenSteps({ lanes: [{ id: 'x', name: 'Phòng' }], steps: [{ id: 'a', lane: 'x', title: 'a' }] }), [])
+})
+
+test('luongKey maps keys to reducer events through cardKey', () => {
+  const s = run([done(), { t: 'select', id: 'b3' }])
+  const k = (key, extra = {}) => luongKey({ key, onCard: true, ...extra }, s)
+  assert.deepEqual(k('ArrowDown'), { t: 'select', id: 'b4' })
+  assert.deepEqual(k('ArrowUp'), { t: 'select', id: 'b2' })
+  assert.deepEqual(k('Enter'), { t: 'keep', id: 'b3' })
+  assert.deepEqual(k('Delete'), { t: 'drop', id: 'b3' })
+  assert.deepEqual(k('F2'), { t: 'edit', id: 'b3' })
+  assert.deepEqual(k('e'), { t: 'edit', id: 'b3' })
+  assert.equal(k('Delete', { editing: true }), null)
+  assert.equal(k('Enter', { onCard: false }), null)
+  assert.equal(luongReducer(s, { t: 'edit', id: 'b3' }), s)
+})
