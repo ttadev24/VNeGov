@@ -73,11 +73,13 @@ export const paperMaxFiles = () => {
 }
 
 let client = null
+let injected = null // the fake client of a test; the real chat client (20 s) must never serve a sketch
 let count = { day: '', calls: 0 }
 
 /** Tests only: replaces the Anthropic client (null: build it from the key again) and starts a new daily count. */
 export function useAnthropicClient(fake) {
   client = fake
+  injected = fake
   count = { day: '', calls: 0 }
 }
 
@@ -100,7 +102,7 @@ const anthropicClient = () => (client ??= new Anthropic({ apiKey: process.env.AN
 
 // A workflow sketch reads a whole document, so it gets its own client with a longer bound than the 20 s of chat().
 let sketchClient = null
-const streamClient = () => client ?? (sketchClient ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 90_000, maxRetries: 0 }))
+const streamClient = () => injected ?? (sketchClient ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 90_000, maxRetries: 0 }))
 
 // The error message can quote the request, so only its class and status are logged.
 const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}`
@@ -211,11 +213,16 @@ export function toolArgs(message, name) {
   return value
 }
 
-/** How much of a document a workflow sketch may read: SKETCH_MAX_CHARS (default 120000) with Claude, the reader's limit with Ollama. */
+/**
+ * How much of a document a workflow sketch may read: SKETCH_MAX_CHARS (default 120000) with Claude, the reader's limit with Ollama.
+ * `timeoutMs` bounds a whole sketch: SKETCH_TIMEOUT_SECONDS (default 180).
+ */
 export function sketchConfig(env = process.env) {
-  if (llmProvider(env) === 'ollama' || !env.ANTHROPIC_API_KEY) return { maxChars: readerConfig(env).maxChars }
+  const seconds = Number(env.SKETCH_TIMEOUT_SECONDS)
+  const timeoutMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 180_000
+  if (llmProvider(env) === 'ollama' || !env.ANTHROPIC_API_KEY) return { maxChars: readerConfig(env).maxChars, timeoutMs }
   const n = Math.floor(Number(env.SKETCH_MAX_CHARS))
-  return { maxChars: Number.isSafeInteger(n) && n >= 1 ? n : 120000 }
+  return { maxChars: Number.isSafeInteger(n) && n >= 1 ? n : 120000, timeoutMs }
 }
 
 /**
@@ -223,7 +230,9 @@ export function sketchConfig(env = process.env) {
  * fails, even mid-stream) Ollama through readerChat. onFallback() runs once before Ollama starts a fresh stream through
  * the same onContent. Errors from onContent and an aborted signal pass through without a fallback. `reader` is for tests.
  */
-export async function sketchChat(messages, { schema, signal, onContent, onFallback, reader = readerChat } = {}) {
+export async function sketchChat(messages, { schema, signal: caller, onContent, onFallback, reader = readerChat } = {}) {
+  // A stalled stream must free the caller's per-user lock, so the whole sketch has a bound of its own.
+  const signal = AbortSignal.any([caller, AbortSignal.timeout(sketchConfig().timeoutMs)].filter(Boolean))
   if (useAnthropic() && takeCall()) {
     const stop = new AbortController()
     let callbackError = null

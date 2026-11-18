@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import * as agent from './agent.js'
 import { ReadError } from './readErrors.js'
 
-const KEYS = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_DAILY_CALLS', 'SKETCH_MAX_CHARS']
+const KEYS = ['SKETCH_TIMEOUT_SECONDS', 'LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_DAILY_CALLS', 'SKETCH_MAX_CHARS']
 const SCHEMA = { type: 'object' }
 const MESSAGES = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'tai lieu' }]
 
@@ -172,4 +172,11 @@ test('no key and a used-up daily count go to Ollama without onFallback or the cl
     const out = await agent.sketchChat(MESSAGES, { schema: SCHEMA, onContent() {}, onFallback: () => assert.fail('no fallback'), reader: reader([]) })
     assert.equal(out.provider, 'ollama')
   }
+})
+
+test('a stalled sketch is cut off after SKETCH_TIMEOUT_SECONDS, the stream and the fallback share one bound', { timeout: 3000 }, async (t) => {
+  const client = { messages: { stream: (_b, { signal }) => ({ on() {}, finalMessage: () => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')))) }) } }
+  setup(t, { ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
+  const stalled = (_m, { signal }) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('stalled'))))
+  await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, reader: stalled }), /aborted|stalled/)
 })
