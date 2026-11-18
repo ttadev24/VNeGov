@@ -167,6 +167,36 @@ Lượt chạy trên mã nguồn commit `2098fe8` của nhánh `feat/chat-anh-gi
 
 Các ca sai: `w04`, `w07` (trả `no-basis`), `p04`, `x01`, `l01`, `k01`, `k02`, `k03`, `v08`.
 
+### Phác quy trình (18/11/2026)
+
+Bộ đo `app/eval/workflow-sketch.mjs` đo tính năng «Phác quy trình bằng một câu» ([ADR 0035](adr/0035-phac-quy-trinh.md)), không chạy trong CI. Năm quy trình của QĐ 3424 trong `app/data/qtnb/hcm-3424.json` (mã 2.000908, 1.002211, 1.001193, 1.000894, 2.000815; nhánh đầu của mỗi quy trình, 7 bước) được dựng lại thành các dòng chữ đúng như `extractText` trả cho một bảng Word (các ô nối bằng « | »), kèm câu «Tạo quy trình <tên thủ tục>». Đáp án chuẩn là chính các bước trong tệp JSON:
+
+- **Bước đúng tên:** bước đáp án có một bước AI trả về trùng ít nhất 70 % số từ (so từ ngắn hơn, bỏ hoa thường).
+- **Vai đúng:** trong các bước đã tìm thấy, tên làn của bước AI và vai trong đáp án chứa nhau.
+- **Bước có câu gốc:** tỉ lệ bước AI trả về mà câu trích khớp dòng tài liệu (`src.from` có giá trị) trên tổng số bước AI trả về.
+
+Ngày chạy: 18/11/2026, commit `687b9e6`, nhà cung cấp Ollama, mô hình `qwen3:4b-instruct`, máy phát triển (Mac, Ollama cục bộ). Kết quả thô: `app/eval/results/workflow-sketch-2026-11-18-ollama.json`.
+
+| Chỉ số | `qwen3:4b-instruct` (Ollama) | Claude |
+|---|---|---|
+| Quy trình phác được | 4/5 | chưa đo |
+| Bước đúng tên | 28/28 (100 %) | chưa đo |
+| Vai đúng | 27/28 (96,4 %) | chưa đo |
+| Bước có câu gốc | 28/28 (100 %) | chưa đo |
+| Thời gian mỗi quy trình | 13 đến 16 giây | chưa đo |
+
+Các tỉ lệ tính trên 4 quy trình phác được (28 bước). Quy trình thứ năm, 1.002211 (Bầu hòa giải viên), thất bại cả ba lần chạy: hai lần đọc đều không ra JSON đúng cấu trúc nên máy chủ báo `reader-failed`. Mô hình 4B vì thế phác được 4/5, không phải 5/5. Bước sai vai duy nhất ở 1.000894. Đây là quy trình thẳng một nhánh nên số đo chưa nói gì về nhánh trả lại; mô hình 4B có thể bỏ sót nhánh (README, "Hạn chế đã biết"). **Số của Claude chưa đo**: máy chạy bộ đo không có `ANTHROPIC_API_KEY`. Khi có khoá, chạy lại và điền cột còn trống.
+
+Chạy lại (từ gốc kho, đã `npm ci` trong `app`, Ollama đang chạy trên máy với `qwen3:4b-instruct`):
+
+```bash
+cd app
+LLM_PROVIDER=ollama OLLAMA_URL=http://localhost:11434 node eval/workflow-sketch.mjs > eval/results/workflow-sketch-$(date +%F)-ollama.json
+LLM_PROVIDER=anthropic node eval/workflow-sketch.mjs > eval/results/workflow-sketch-$(date +%F)-anthropic.json
+```
+
+Lượt Claude cần `ANTHROPIC_API_KEY` đã export trong shell, gửi các tài liệu mẫu (nội dung công khai) sang Anthropic và tốn một khoản nhỏ tiền API. `EVAL_CASES=2.000908,1.001193` chạy một phần; `EVAL_SELFTEST=1` chỉ kiểm bộ chấm.
+
 ## 3. Những gì đã chỉnh và vì sao
 
 Lần chạy đầu cho thấy ba nguyên nhân chính; mỗi thay đổi có kiểm thử đơn vị trong `app/server/*.test.js`.

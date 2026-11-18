@@ -25,10 +25,14 @@ import { buildDraft, approvedContent, claim, moveAndComplete } from './questions
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
+import { sourcedTime, structureErrors } from './luong.js'
+import { evidence } from './readerChecks.js'
+import { redact } from './redact.js'
+import { parseTime } from './qtnb.js'
 
 const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
-export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc']
+export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc', 'quy-trinh']
 export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
 const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,created_at,updated_at'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -82,6 +86,23 @@ function checkShape(kind, body) {
   if (!isRecord(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
   if (kind === 'quy-tac' && !Array.isArray(body.rules)) throw new HttpError(400, 'Bộ quy tắc cần có danh sách rules')
   if (kind === 'thu-tuc' && typeof body.identifier !== 'string') throw new HttpError(400, 'Thủ tục cần có mã identifier')
+  if (kind === 'quy-trinh' && !(Array.isArray(body.steps) && Array.isArray(body.lanes))) throw new HttpError(400, 'Quy trình cần có danh sách steps và lanes')
+  if (kind === 'quy-trinh' && body.sources !== undefined) {
+    const sources = Array.isArray(body.sources) ? body.sources : null
+    const ok = sources && sources.every((s) => isRecord(s) && /^s\d+$/.test(s.id) && /^[0-9a-f]{64}$/.test(s.sha256)) && new Set(sources.map((s) => s.id)).size === sources.length
+    if (!ok) throw new HttpError(400, 'Danh sách tệp nguồn của quy trình không hợp lệ')
+  }
+}
+
+// An officer's edit of a step's time is text; the numbers come from the same reader the sketch uses, never from the page.
+const readTimes = (kind, body) => {
+  if (kind !== 'quy-trinh') return body
+  const read = (s) => {
+    if (s?.status !== 'edited') return s
+    const text = typeof s.time?.text === 'string' ? s.time.text.trim() : ''
+    return { ...s, time: text ? { text, ...parseTime(text) } : null }
+  }
+  return { ...body, steps: body.steps.map(read) }
 }
 
 function checkRef(kind, ref) {
@@ -96,8 +117,15 @@ async function revisableItem(gw, token, id) {
 }
 
 const insertDraft = async (gw, token, fields) => {
-  const [row] = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: fields })
-  return draftView(row)
+  let rows
+  try {
+    rows = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: fields })
+  } catch (err) {
+    // The unique index drafts_one_open_workflow: one open sketch per procedure.
+    if (/23505/.test(err.detail ?? '')) throw new HttpError(409, 'Thủ tục đã có một bản phác đang mở')
+    throw err
+  }
+  return draftView(rows[0])
 }
 
 export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, user, now = new Date() }) {
@@ -105,7 +133,7 @@ export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, u
   checkRef(kind, ref)
   checkShape(kind, body)
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
-  let stored = body
+  let stored = readTimes(kind, body)
   if (kind === 'tri-thuc') {
     await revisableItem(gw, token, ref)
     stored = (await buildDraft({ gw, token, body, now })).draft
@@ -126,7 +154,7 @@ export async function updateDraft({ gw, token, row, body, effectiveFrom, user, n
   if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo đang chờ duyệt hoặc đã duyệt, không sửa được')
   checkShape(row.kind, body)
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
-  const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : body
+  const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : readTimes(row.kind, body)
   const patch = { body: stored, drafted_by: user.username }
   if (row.kind === 'thu-tuc') patch.effective_from = effectiveFrom ?? null
   const saved = await claimDraft(gw, token, row, row.status, patch)
@@ -179,8 +207,37 @@ async function knowledgeErrors({ gw, token, row, now }) {
   return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
 }
 
+async function workflowErrors({ gw, token, row }) {
+  const errors = structureErrors(row.body)
+  const steps = Array.isArray(row.body.steps) ? row.body.steps : []
+  const open = steps.filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
+  if (open) errors.push(`Còn ${open} bước chưa giữ`)
+  // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote or without any line range claims no source and is allowed).
+  const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && (s.src.from != null || s.src.to != null))
+  if (!quoted.length) return errors
+  const sources = Array.isArray(row.body.sources) ? row.body.sources : []
+  const lanes = Array.isArray(row.body.lanes) ? row.body.lanes : []
+  const hashes = [...new Set(sources.map((x) => x?.sha256).filter((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))]
+  const rows = hashes.length ? await gw(token, `/data/workflow_sources?sha256=in.(${hashes.join(',')})&select=sha256,lines`) : []
+  const docs = new Map(sources.map((x) => [x?.id, rows.find((r) => r.sha256 === x?.sha256)?.lines?.map((l) => ({ ...l, text: redact(l.text) }))]))
+  for (const s of quoted) {
+    const lines = docs.get(s.src.source)
+    const found = lines && evidence(s.src.quote, lines)
+    // The sentence must sit on the lines the step points at: a real quote with a forged line range is as wrong as a forged quote.
+    const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
+    if (!there) { errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`); continue }
+    // A step the officer did not edit keeps the time the server read from its line; numbers forged in the body are refused.
+    if (s.status === 'edited') continue
+    const rowsText = lines.filter((l) => l.n >= s.src.from && l.n <= s.src.to).map((l) => l.text)
+    const want = sourcedTime(lanes.find((l) => l?.id === s.lane)?.name, rowsText)
+    const got = s.time ?? { text: null, hours: null, days: null }
+    if (got.text !== want.text || got.hours !== want.hours || got.days !== want.days) errors.push(`Bước «${s.title}»: thời gian không khớp dòng gốc trong tài liệu`)
+  }
+  return errors
+}
+
 /** The checks that gate a submission and an approval, one list of Vietnamese messages; empty when the draft may go on. */
-export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors })[row.kind]({ gw, token, row, now })
+export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors, 'quy-trinh': workflowErrors })[row.kind]({ gw, token, row, now })
 
 export async function submitDraft({ gw, token, row, user, now = new Date(), log }) {
   if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo chưa ở bước soạn')

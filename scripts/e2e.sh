@@ -372,6 +372,44 @@ check "rules: a specialist reads the rules of a procedure" 200 "$(code chuyenvie
 check "dashboard: a leader reads it" 200 "$(code lanhdao.so /dashboard)"
 check "rules: no login, no rules" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/rules/1.004873")"
 
+# Workflow sketch: no model on this path. The sources are uploaded for real and the sketch is built by hand from the fixture's own lines,
+# as an officer's kept steps would be; the model call of POST .../workflow/sketch is measured by app/eval/workflow-sketch.mjs, not here.
+WF_SERVICE=1.004873
+DOCX_MIME=application/vnd.openxmlformats-officedocument.wordprocessingml.document
+src=$(curl -s -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H "Content-Type: $DOCX_MIME" -H 'X-File-Name: QT-cap-ban-sao.docx' \
+  --data-binary @app/test-fixtures/qt-cap-ban-sao.docx "$APP/designer/services/$WF_SERVICE/workflow/sources")
+sha=$(jq -r '.sha256 // empty' <<<"$src")
+check "workflow: the fixture is stored as a source" true "$([ -n "$sha" ] && echo true || echo false)"
+# The route is called for real (the stack has the model), but only the shape of the stream is checked, never its content.
+nd=$(curl -sN --max-time 300 -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg s "$sha" '{prompt: "Tạo quy trình cấp bản sao từ sổ gốc", sources: [$s]}')" "$APP/designer/services/$WF_SERVICE/workflow/sketch")
+check "workflow sketch: the stream starts with start" start "$(head -n1 <<<"$nd" | jq -r .t)"
+check "workflow sketch: the stream ends with done or error" true "$(tail -n1 <<<"$nd" | jq '.t == "done" or .t == "error"')"
+check "workflow sketch: every step line has an id" true "$(jq -s '[.[] | select(.t == "step")] | all(.step.id | type == "string")' <<<"$nd")"
+src_lines=$(call chuyenvien.an "/designer/workflow/sources/$sha")
+# Steps 1, 2 and the last one, each quoting the first two cells of its stored line.
+cell() { jq -r --argjson n "$1" '.lines[] | select(.n == $n) | .text | split(" | ")[0:2] | join(" | ")' <<<"$src_lines"; } # line-number
+wf_luong() { # quote-of-step-2
+  jq -nc --arg sha "$sha" --arg q1 "$(cell 3)" --arg q2 "$1" --arg q3 "$(cell 9)" '
+    def step($id; $title; $lane; $kind; $n; $q; $next): {id: $id, kind: $kind, title: $title, lane: $lane, time: {text: null, hours: null, days: null}, next: $next, src: {source: "s1", from: $n, to: $n, quote: $q}, status: "kept"};
+    {prompt: "e2e", sources: [{id: "s1", name: "QT-cap-ban-sao.docx", sha256: $sha, lines: 9}],
+     lanes: [{id: "mot-cua", name: "Bộ phận một cửa", color: 0}, {id: "chuyen-mon", name: "Công chức xử lý", color: 1}],
+     steps: [step("b1"; "Tiếp nhận hồ sơ"; "mot-cua"; "start"; 3; $q1; [{to: "b2"}]), step("b2"; "Phân công giải quyết hồ sơ"; "chuyen-mon"; "task"; 4; $q2; [{to: "b3"}]), step("b3"; "Trả kết quả"; "mot-cua"; "end"; 9; $q3; [])]}'
+}
+wf=$(post chuyenvien.an /drafts "$(jq -nc --arg r "$WF_SERVICE" --argjson b "$(wf_luong "$(cell 4)")" '{kind: "quy-trinh", ref: $r, body: $b}')")
+wf_id=$(jq -r '.id // empty' <<<"$wf")
+check "workflow: the draft is created" true "$([ -n "$wf_id" ] && echo true || echo false)"
+check "workflow: a second open sketch for the procedure is refused" 409 \
+  "$(code chuyenvien.an /drafts -X POST -d "$(jq -nc --arg r "$WF_SERVICE" --argjson b "$(wf_luong "$(cell 4)")" '{kind: "quy-trinh", ref: $r, body: $b}')")"
+# A quote that is not in the stored document must stop the submission.
+put chuyenvien.an "/drafts/$wf_id" "$(jq -nc --argjson b "$(wf_luong 'Câu này không có trong tài liệu')" '{body: $b}')" >/dev/null
+check "workflow: a forged quote is refused on submit" 422 "$(code chuyenvien.an "/drafts/$wf_id/submit" -X POST -d '{}')"
+put chuyenvien.an "/drafts/$wf_id" "$(jq -nc --argjson b "$(wf_luong "$(cell 4)")" '{body: $b}')" >/dev/null
+check "workflow: submit for approval" cho-duyet "$(post chuyenvien.an "/drafts/$wf_id/submit" '{}' | jq -r .status)"
+check "workflow: the author cannot approve" 403 "$(code chuyenvien.an "/drafts/$wf_id/approve" -X POST -d '{}')"
+check "workflow: the leader approves it" da-duyet "$(post lanhdao.so "/drafts/$wf_id/approve" '{}' | jq -r .status)"
+check "workflow: GET shows the approved workflow" "3 null" "$(call chuyenvien.an "/designer/services/$WF_SERVICE/workflow" | jq -r '"\(.approved.steps | length) \(.draft)"')"
+
 # Page sweep, after scenario 2 so that the approved item has its page. A browser asks for HTML; the static shell answers.
 check "large-text mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
 for page in / /hoi-dap /thu-tuc /doc-giay /phieu /theo-doi /so/hang-viec /so/duyet /so/tri-thuc /so/dieu-hanh /thiet-ke /truy-cap-mcp /do-thi /nguon /id/area/26740 ${kt_id:+"/id/hoi-dap/$kt_id"}; do

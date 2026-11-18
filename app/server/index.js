@@ -55,6 +55,7 @@ import { createSigner } from './speechToken.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import readingRoutes from './routes/readings.js'
+import workflowRoutes from './routes/workflow.js'
 import ruleRoutes from './routes/rules.js'
 import paperRoutes from './routes/papers.js'
 import dashboardRoutes from './routes/dashboard.js'
@@ -129,7 +130,7 @@ export async function buildApp(deps = {}) {
   const env = deps.env ?? process.env
   const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }
   app.decorate('mail', mail) // the question sweep sends with the same mailer and the same count of the day
-  const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
@@ -142,6 +143,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(readingRoutes, ctx)
+  app.register(workflowRoutes, ctx)
   app.register(ruleRoutes, ctx)
   app.register(paperRoutes, ctx)
   app.register(dashboardRoutes, ctx)

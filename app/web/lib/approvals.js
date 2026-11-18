@@ -25,13 +25,15 @@ export const GROUPS = [
   { key: 'answer', label: 'Câu trả lời' },
   { key: 'rule', label: 'Quy tắc' },
   { key: 'procedure', label: 'Thủ tục' },
+  { key: 'workflow', label: 'Quy trình' },
 ]
-export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa tri thức', rule: 'Quy tắc', procedure: 'Thủ tục' }
+export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa tri thức', rule: 'Quy tắc', procedure: 'Thủ tục', workflow: 'Quy trình' }
 
-const DRAFT_KIND = { 'quy-tac': 'rule', 'thu-tuc': 'procedure', 'tri-thuc': 'revision' }
+const DRAFT_KIND = { 'quy-tac': 'rule', 'thu-tuc': 'procedure', 'tri-thuc': 'revision', 'quy-trinh': 'workflow' }
 
 function draftTitle(d) {
   if (d.kind === 'quy-tac') return `Bộ quy tắc của thủ tục ${d.ref}`
+  if (d.kind === 'quy-trinh') return `Quy trình của thủ tục ${d.ref}`
   if (d.kind === 'thu-tuc') return d.body?.name ? `${d.body.name} (${d.ref})` : `Thủ tục ${d.ref}`
   return d.body?.title ?? `Bản sửa của ${d.ref}`
 }
@@ -96,6 +98,13 @@ export function effectsFor(item, today) {
     return [
       { icon: 'ListChecks', title: `Bộ quy tắc của thủ tục ${item.ref} có hiệu lực`, note: 'Thay bộ quy tắc đang dùng' },
       { icon: 'UserSound', title: 'Câu trả lời và phiếu dùng quy tắc mới', note: 'Từ lần hỏi sau' },
+      LEDGER,
+    ]
+  }
+  if (item.kind === 'workflow') {
+    return [
+      { icon: 'TreeStructure', title: `Thành quy trình của thủ tục ${item.ref}`, note: 'Thay bản quy trình đã duyệt trước, nếu có' },
+      { icon: 'EyeSlash', title: 'Chỉ lưu kèm thủ tục', note: 'Không đổi các bước của thủ tục và không hiện cho người dân' },
       LEDGER,
     ]
   }

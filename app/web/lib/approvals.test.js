@@ -134,3 +134,12 @@ test('a procedure draft reads as name, code, fee, deadline and the day it takes 
   const bare = procedureRows({}, null)
   assert.deepEqual(bare.map((r) => r.value), ['Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Ngày duyệt'])
 })
+
+test('a sketched workflow draft is a workflow item titled by its procedure and filed under its own group', () => {
+  const [item] = approvalItems({ drafts: [{ id: 'w1', kind: 'quy-trinh', ref: '2.000908', body: { lanes: [], steps: [] }, draftedBy: 'an' }] })
+  assert.equal(item.kind, 'workflow')
+  assert.equal(item.group, 'workflow')
+  assert.equal(item.title, 'Quy trình của thủ tục 2.000908')
+  assert.equal(item.path, '/drafts/w1')
+  assert.equal(effectsFor(item, '2026-11-13')[0].title, 'Thành quy trình của thủ tục 2.000908')
+})

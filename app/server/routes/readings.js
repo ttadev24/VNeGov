@@ -28,12 +28,12 @@ import { readDocument } from '../docReader.js'
 import { cleanText, fieldIds, hasExpression } from '../readerChecks.js'
 import { ReadError, readMessage } from '../readErrors.js'
 
-const MAX_DOC_BYTES = 10 * 1024 * 1024
-const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+export const MAX_DOC_BYTES = 10 * 1024 * 1024
+export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const KINDS = new Set(['form'])
 // The first bytes of each format; the content type alone is only what the browser claims.
-const MAGIC = { pdf: Buffer.from('%PDF-'), docx: Buffer.from('PK\x03\x04', 'latin1') }
-const DOC_KIND = { 'application/pdf': 'pdf', [DOCX]: 'docx' }
+export const MAGIC = { pdf: Buffer.from('%PDF-'), docx: Buffer.from('PK\x03\x04', 'latin1') }
+export const DOC_KIND = { 'application/pdf': 'pdf', [DOCX]: 'docx' }
 const SOURCE_TYPE = { pdf: 'application/pdf', docx: DOCX }
 const NAME_MAX = 120
 
@@ -124,7 +124,7 @@ function applyForm(stored, decided, context) {
   return { result: { kind: 'form', fields }, after: new Map(built.map((b) => [b.key, b.field])) }
 }
 
-function fileName(header) {
+export function fileName(header) {
   let name = String(header ?? '')
   try { name = decodeURIComponent(name) } catch { /* a malformed escape keeps the raw header, which is cleaned below */ }
   // Format characters go too: a bidi override or zero-width space would spoof the name shown in the audit label.
