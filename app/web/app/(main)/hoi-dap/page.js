@@ -929,7 +929,7 @@ export default function AskPage() {
   // The person's photos above their message, outside its bubble (DESIGN.md, Photo bubble); a PDF has no picture of its own
   // here, so it shows its name.
   const photoBubble = (m) => (
-    <div key={m.id} id={`m-${m.id}`} tabIndex={-1} className="msg-photos">
+    <div key={m.id} id={`m-${m.id}`} tabIndex={-1} className="msg-photos" role="group" aria-label="Ảnh đã gửi">
       {m.files.length > 0 && (
         <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
           {/* After a reload the photo is gone (its object URL died with the page): the file's name stands in its place. */}
