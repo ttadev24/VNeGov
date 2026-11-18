@@ -134,8 +134,8 @@ export default function AskPage() {
   const [receipt, setReceipt] = useState(null) // { at, questions, papers, sheets, sent } after "Kết thúc và xoá"; in memory only, so a reload drops it
   const focusAsk = useRef(false) // the box takes the focus once the receipt is gone and the box is drawn again
   const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
-  const pageRef = useRef(null)
   const chatRef = useRef(null)
+  const scrollRef = useRef(null) // the conversation, the one part of the frame that scrolls
   // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
   const [serviceList, setServiceList] = useState(null) // the procedure list `loai` uses; null until asked for
@@ -256,21 +256,6 @@ export default function AskPage() {
     newestBot.current = id
     measure.current()
   }, [messages])
-
-  // The heights the sticky parts need, as variables on the page: the side panels start under the session bar, and the newest turn
-  // scrolls to above the ask box.
-  useEffect(() => {
-    const page = pageRef.current
-    if (!page || typeof ResizeObserver === 'undefined') return undefined
-    const watcher = new ResizeObserver(() => {
-      for (const [selector, name] of [['.ask-session', '--ask-session-h'], ['.ask-dock', '--ask-dock-h']]) {
-        const el = page.querySelector(selector)
-        if (el) page.style.setProperty(name, `${Math.ceil(el.getBoundingClientRect().height)}px`)
-      }
-    })
-    page.querySelectorAll('.ask-session, .ask-dock').forEach((el) => watcher.observe(el))
-    return () => watcher.disconnect()
-  }, [receipt, large])
 
   // Brings a new turn into the band between the session bar and the ask box (revealDelta). scrollIntoView({ block: 'nearest' }) left
   // a turn that was partly in view where it was, its end under the ask box. A sticky bar counts where it stands once stuck: at the
@@ -904,12 +889,16 @@ export default function AskPage() {
     )
   }
 
-  return (
-    <section ref={pageRef} className="ask-page" aria-labelledby="h-ask">
-      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
-        onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
-        options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
+  const sessionBar = (
+    <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
+      onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
+      options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
+  )
 
+  // .ask-app turns the shell into the window-high frame (shell.css); the receipt leaves it out, so its page scrolls as before.
+  return (
+    <section className={receipt ? 'ask-page' : 'ask-page ask-app'} aria-labelledby="h-ask">
+      {receipt && sessionBar}
       {pickers}
       {closing && <EndSessionDialog open questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
         onCancel={() => setEnding(false)} onConfirm={endSession} />}
@@ -917,40 +906,43 @@ export default function AskPage() {
         <OfficerPage.Provider value={officerPage}>
           <div className="ask-layout">
             <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} />
-            <div className="ask-main">
-              <div ref={chatRef} className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-                {messages.map((m) => (m.role === 'user'
-                  ? m.files ? photoBubble(m) : (
-                    <Fragment key={m.id}>
-                      <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-                      {m.id === lastUserId && canEdit(m) && !busy && (
-                        <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
-                      )}
-                    </Fragment>
-                  )
-                  : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-                {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-                {busy && !photosRunning(messages.at(-1)) && (
-                  <div className="msg ai" role="status">
-                    <div className="skeleton" style={{ '--sk-w': '70%' }} />
-                    <div className="skeleton" style={{ '--sk-w': '45%' }} />
-                    <span className="visually-hidden">Đang tìm căn cứ</span>
-                  </div>
-                )}
-                {!messages.length && !busy && (
-                  <div className="ask-empty">
-                    <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
-                    <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-                    <ul className="ask-examples">
-                      {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-                    </ul>
-                  </div>
-                )}
-              </div>
-              {/* The page's one status region: it says when an answer came while the person was reading above. */}
-              <p className="visually-hidden" role="status">{away && fresh ? 'Có câu trả lời mới' : ''}</p>
-              <div className="ask-dock">
+            <div className="ask-chatcol">
+              {sessionBar}
+              <div ref={scrollRef} className="ask-scroll" role="region" tabIndex={0} aria-label="Cuộc hỏi">
+                <div ref={chatRef} className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+                  {messages.map((m) => (m.role === 'user'
+                    ? m.files ? photoBubble(m) : (
+                      <Fragment key={m.id}>
+                        <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                        {m.id === lastUserId && canEdit(m) && !busy && (
+                          <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
+                        )}
+                      </Fragment>
+                    )
+                    : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+                  {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+                  {busy && !photosRunning(messages.at(-1)) && (
+                    <div className="msg ai" role="status">
+                      <div className="skeleton" style={{ '--sk-w': '70%' }} />
+                      <div className="skeleton" style={{ '--sk-w': '45%' }} />
+                      <span className="visually-hidden">Đang tìm căn cứ</span>
+                    </div>
+                  )}
+                  {!messages.length && !busy && (
+                    <div className="ask-empty">
+                      <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+                      <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+                      <ul className="ask-examples">
+                        {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {/* The page's one status region: it says when an answer came while the person was reading above. */}
+                <p className="visually-hidden" role="status">{away && fresh ? 'Có câu trả lời mới' : ''}</p>
                 {away && <button type="button" className="btn ask-jump" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />{fresh ? 'Có câu trả lời mới' : 'Về câu mới nhất'}</button>}
+              </div>
+              <div className="ask-dock">
                 <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
                   onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
                   officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
