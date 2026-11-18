@@ -119,12 +119,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-jump { display: flex; width: max-content; margin-inline: auto; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
   /* The frame, in a window at least 600px high (shell.css gives the page the window's height): the conversation is the one part
      that scrolls, the side panels scroll on their own, and the jump button floats at the foot of the conversation, its negative
-     margin taking back its own height so that showing it never changes the scroll height. */
+     margin taking back its own height so that showing it never changes the scroll height. The conversation holds its absolutely
+     placed children (the hidden status lines), which would otherwise hang below the window and make the page scroll. */
   @media (min-height: 600px) {
     .ask-page.ask-app { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); padding-top: 0; }
     .ask-app .ask-layout { grid-template-rows: minmax(0, 1fr); align-items: stretch; min-height: 0; }
     .ask-app .ask-chatcol { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
-    .ask-app .ask-scroll { overflow-y: auto; overscroll-behavior: contain; }
+    .ask-app .ask-scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; }
     .ask-app .ask-side-left, .ask-app .ask-side-right { min-height: 0; overflow-y: auto; padding-block: 16px; }
     .ask-app .ask-jump { position: sticky; bottom: 12px; z-index: 1; margin-block: -56px 12px; }
   }
