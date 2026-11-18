@@ -282,6 +282,8 @@ test('submit refuses a quote that is not in its source document, and an unknown 
   const moved = await draft('2.000006', { src: { source: 's1', from: other.n, to: other.n, quote: line.text } }, sources)
   assert.equal(moved.statusCode, 422)
   assert.ok(moved.json().errors.some((e) => e.includes('«a»')))
+  const half = await draft('2.000008', { src: { source: 's1', from: line.n, to: null, quote: 'x' } }, sources)
+  assert.equal(half.statusCode, 422)
   const unsourced = await draft('2.000007', { src: { source: null, from: null, to: null, quote: 'some AI text' } }, sources)
   assert.notEqual(unsourced.statusCode, 422, JSON.stringify(unsourced.json()))
   const good = await draft('2.000003', { src: { source: 's1', from: line.n, to: line.n, quote: line.text } }, sources)

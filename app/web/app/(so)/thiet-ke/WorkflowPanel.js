@@ -133,7 +133,7 @@ function useStoredQuote(step, source) {
     return () => { live = false }
   }, [sha])
   const ready = doc.sha === sha && (doc.lines || doc.failed || !sha)
-  if (!step?.src?.quote || step.src.from == null) return { text: '', state: 'none' }
+  if (!step?.src?.quote || step.src.from == null || step.src.to == null) return { text: '', state: 'none' }
   if (!ready) return { text: '', state: 'loading' }
   const text = spanText(doc.lines, step.src.from, step.src.to)
   return { text, state: text ? 'ok' : 'unread' }

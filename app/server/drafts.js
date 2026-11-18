@@ -207,8 +207,8 @@ async function workflowErrors({ gw, token, row }) {
   const steps = Array.isArray(row.body.steps) ? row.body.steps : []
   const open = steps.filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
   if (open) errors.push(`Còn ${open} bước chưa giữ`)
-  // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote or a line range claims no source and is allowed).
-  const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && s.src.from != null && s.src.to != null)
+  // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote or without any line range claims no source and is allowed).
+  const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && (s.src.from != null || s.src.to != null))
   if (!quoted.length) return errors
   const sources = Array.isArray(row.body.sources) ? row.body.sources : []
   const hashes = [...new Set(sources.map((x) => x?.sha256).filter((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))]
@@ -218,7 +218,7 @@ async function workflowErrors({ gw, token, row }) {
     const lines = docs.get(s.src.source)
     const found = lines && evidence(s.src.quote, lines)
     // The sentence must sit on the lines the step points at: a real quote with a forged line range is as wrong as a forged quote.
-    const there = found?.span && found.span.from <= s.src.to && found.span.to >= s.src.from
+    const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
     if (!there) errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`)
   }
   return errors

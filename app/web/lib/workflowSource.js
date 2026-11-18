@@ -30,6 +30,6 @@ export function loadSource(sha256) {
 }
 
 /** The text of lines `from` to `to` of a document, rows joined by " | " as the server reads table cells; '' when the span is empty. */
-export const spanText = (lines, from, to) => (Array.isArray(lines) && from != null
-  ? lines.filter((l) => l.n >= from && l.n <= (to ?? from)).map((l) => l.text).join(' | ')
+export const spanText = (lines, from, to) => (Array.isArray(lines) && from != null && to != null
+  ? lines.filter((l) => l.n >= from && l.n <= to).map((l) => l.text).join(' | ')
   : '')

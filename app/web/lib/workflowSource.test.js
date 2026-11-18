@@ -25,7 +25,7 @@ const lines = [{ n: 1, text: 'Bước một' }, { n: 2, text: 'Thẩm định | 
 
 test('the span is the stored lines from..to, rows joined by " | "; no span or no document gives an empty text', () => {
   assert.equal(spanText(lines, 2, 3), 'Thẩm định | 03 giờ | Trả kết quả')
-  assert.equal(spanText(lines, 1, null), 'Bước một')
+  assert.equal(spanText(lines, 1, null), '')
   assert.equal(spanText(lines, null, null), '')
   assert.equal(spanText(undefined, 1, 1), '')
 })
