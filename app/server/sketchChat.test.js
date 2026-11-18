@@ -174,9 +174,23 @@ test('no key and a used-up daily count go to Ollama without onFallback or the cl
   }
 })
 
-test('a stalled sketch is cut off after SKETCH_TIMEOUT_SECONDS, the stream and the fallback share one bound', { timeout: 3000 }, async (t) => {
-  const client = { messages: { stream: (_b, { signal }) => ({ on() {}, finalMessage: () => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')))) }) } }
+// AbortSignal.timeout does not keep the event loop alive, so a test waiting on it holds the loop open itself.
+const keepAlive = (t) => { const id = setInterval(() => {}, 20); t.after(() => clearInterval(id)) }
+const onAbort = (signal, fail) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(fail)))
+
+test('SKETCH_TIMEOUT_SECONDS cuts a stalled Claude stream without a fallback', { timeout: 3000 }, async (t) => {
+  keepAlive(t)
+  const client = { messages: { stream: (_b, { signal }) => ({ on() {}, finalMessage: () => onAbort(signal, new Error('aborted')) }) } }
   setup(t, { ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
-  const stalled = (_m, { signal }) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('stalled'))))
-  await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, reader: stalled }), /aborted|stalled/)
+  await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => assert.fail('no fallback'), reader: () => assert.fail('no ollama') }), /aborted/)
+})
+
+test('the same bound cuts Ollama when Claude has failed fast', { timeout: 3000 }, async (t) => {
+  keepAlive(t)
+  const { client } = fakeClient(['a'], { failAfter: 0 })
+  setup(t, { ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
+  let fell = 0
+  const stalled = (_m, { signal }) => onAbort(signal, new Error('stalled'))
+  await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => fell++, reader: stalled }), /stalled/)
+  assert.equal(fell, 1)
 })
