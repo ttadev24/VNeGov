@@ -146,6 +146,7 @@ export default function AskPage() {
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
   const [serviceList, setServiceList] = useState(null) // the procedure list `loai` uses; null until asked for
   const [current, setCurrent] = useState(null) // id of the question the person is reading, for the "Đã hỏi" list
+  const readingAt = useRef(null) // the same as `current`, readable before the render that a crossing of 600px high brings
   const [away, setAway] = useState(false) // the newest question is more than one height of the conversation below it: "Về câu mới nhất" shows
   const [fresh, setFresh] = useState(false) // an answer arrived while away
   const awayNow = useRef(false) // the same as `away`, readable inside a handler that must not wait for a render
@@ -195,8 +196,15 @@ export default function AskPage() {
     if (!query) return undefined
     const change = () => setShort(!query.matches)
     change()
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
+    // Crossing 600px moves the conversation between its box and the page, and neither keeps the other's place. The question being
+    // read is taken now, before a scroll in the new layout picks another one, and the layout effect brings it back to the top.
+    // A send waiting to be pinned keeps its turn.
+    const cross = () => {
+      pinId.current ??= readingAt.current ?? latest.current.ask ?? null
+      change()
+    }
+    query.addEventListener('change', cross)
+    return () => query.removeEventListener('change', cross)
   }, [])
 
   // Before the paint, so a sent question is never seen at the foot first: the room at the end is set, then the question marked by
@@ -240,13 +248,15 @@ export default function AskPage() {
   useEffect(() => {
     const els = (turnIds ? turnIds.split(',') : []).map((id) => document.getElementById(`m-${id}`)).filter(Boolean)
     if (receipt || large || !els.length || typeof IntersectionObserver === 'undefined') {
+      readingAt.current = null
       setCurrent(null)
       return undefined
     }
     const { el, target } = scrollBox()
     const pick = () => {
       const i = readingIndex(els.map((q) => q.getBoundingClientRect().top), scrollBox().view)
-      setCurrent(i < 0 ? null : Number(els[i].id.slice('m-'.length)))
+      readingAt.current = i < 0 ? null : Number(els[i].id.slice('m-'.length))
+      setCurrent(readingAt.current)
     }
     // A jump (a link, Page Down, a fling) can carry a question over the band without a callback, so every scroll picks again too.
     let frame = 0
