@@ -86,6 +86,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
+  /* The room under the newest question (page.js sizes it): it takes back the grid gap before it, so it adds only its own height. */
+  .ask-tail { margin-top: -16px; }
   /* Layout: the chat alone; from 1100px of the page the session panel on its left, from 1440px the next-step panel on its right. */
   .ask-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; }
   .ask-side-left, .ask-side-right { display: none; }

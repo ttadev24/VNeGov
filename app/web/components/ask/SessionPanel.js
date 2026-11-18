@@ -22,10 +22,11 @@ import Link from 'next/link'
 import { FileText } from '@phosphor-icons/react'
 
 /**
- * The left column of Hỏi đáp (wide screens only): the papers read, the questions asked (each a link to its turn, the one in the middle
- * of the screen marked) and the codes of this session. `current` is the id of that turn, or null; a sheet's `name` is its procedure's.
+ * The left column of Hỏi đáp (wide screens only): the papers read, the questions asked (each a link to its turn, the one being read
+ * marked) and the codes of this session. `current` is the id of that turn, or null; a sheet's `name` is its procedure's. `onShow(id)`
+ * brings a turn up in the conversation, which a plain `#m-` jump would put flush against the top edge.
  */
-export default function SessionPanel({ turns, papers, sheets, sent, current }) {
+export default function SessionPanel({ turns, papers, sheets, sent, current, onShow }) {
   const hasCodes = sheets.length + sent.length > 0
   return (
     <aside className="ask-side-left" aria-label="Trong phiên này">
@@ -52,7 +53,8 @@ export default function SessionPanel({ turns, papers, sheets, sent, current }) {
               <ul className="ask-side-list">
                 {turns.map((t) => (
                   <li key={t.id}>
-                    <a className="ask-side-turn" href={`#m-${t.id}`} aria-current={t.id === current ? 'true' : undefined}>
+                    <a className="ask-side-turn" href={`#m-${t.id}`} aria-current={t.id === current ? 'true' : undefined}
+                      onClick={onShow && ((e) => { e.preventDefault(); onShow(t.id) })}>
                       <span className="ask-side-n">{t.n}</span>
                       <span className="ask-side-q">{t.label}</span>
                     </a>
