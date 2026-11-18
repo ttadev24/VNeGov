@@ -115,6 +115,18 @@ test('the top bar is 64 px on a computer too, and only one strip names the day o
   expect(m.top, `top bar is ${m.top}px high`).toBeLessThanOrEqual(TOP_MAX)
 })
 
+// The strip takes its row in the frame of Hỏi đáp (DESIGN.md section 5, Chat frame): the ask box stays whole above the phone bar.
+test('the composer stays whole under the Xem như ngày banner', async ({ page }) => {
+  await chooseDay(page)
+  await expect(page.locator('.asof-banner')).toContainText(SHOWN)
+  const m = await page.evaluate(() => {
+    const bar = document.querySelector('.bottom-bar')
+    const foot = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight
+    return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, foot }
+  })
+  expect(m.dock, `the ask box ends at ${m.dock}px, the window or the phone bar starts at ${m.foot}px`).toBeLessThanOrEqual(m.foot + 0.5)
+})
+
 test('a day from the address is left by leaving the address', async ({ page }) => {
   await page.goto(`${LAW}?asOf=${DAY}`)
   const banner = page.locator('.asof-banner')
