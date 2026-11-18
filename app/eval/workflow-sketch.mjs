@@ -70,7 +70,9 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   if (process.env.EVAL_SELFTEST === '1') {
     selftest()
   } else {
-    const only = process.env.EVAL_CASES ? process.env.EVAL_CASES.split(',') : CODES
+    const wanted = process.env.EVAL_CASES ? process.env.EVAL_CASES.split(',') : CODES
+    const only = wanted.filter((c) => data.processes.some((p) => p.code === c))
+    for (const c of wanted.filter((c) => !only.includes(c))) say(`Unknown code ${c}, skipped`)
     const info = providerInfo()
     say(`Sketching with ${info.provider} / ${info.model}, ${only.length} case(s)`)
     const cases = []
