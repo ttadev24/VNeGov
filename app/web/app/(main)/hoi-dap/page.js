@@ -375,6 +375,7 @@ export default function AskPage() {
   // below), and only they go on the receipt, which lives in page memory.
   function endSession() {
     const kept = sessionSnapshot()
+    setEnding(false) // while the dialog stays open, every render reads the snapshot, which would make the session mark again
     resetChat(END_SESSION_KEYS)
     edits.current.clear()
     setKept((k) => ({ ...k, papers: [], sheets: [], since: null })) // the panels are redrawn from the tab only after the receipt: until then they hold nothing of this session
