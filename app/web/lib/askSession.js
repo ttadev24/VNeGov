@@ -132,3 +132,13 @@ export function editSend(messages, editingId, text) {
   const ask = text.trim() !== ''
   return { messages: ask && editingId !== null ? dropFrom(messages, editingId) : messages, ask }
 }
+
+/**
+ * How far down the page scrolls so a new turn shows in the band between the session bar and the ask box (`band`, window
+ * coordinates): its end just above the box, or its top just under the bar when it is taller than the band. It only goes down, and
+ * not at all once the turn's top has passed the band's top, so a person reading inside a turn is never moved.
+ */
+export function revealDelta(turn, band) {
+  if (turn.bottom <= band.bottom) return 0
+  return Math.max(0, Math.min(turn.bottom - band.bottom, turn.top - band.top))
+}
