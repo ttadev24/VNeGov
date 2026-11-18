@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
-
--- Quy trình phác từ tài liệu (Quy trình phac-quy-trinh): tệp nguồn, bản thảo và bản đã duyệt của từng thủ tục.
 CREATE TABLE IF NOT EXISTS api.workflow_sources (
   sha256 text PRIMARY KEY CHECK (sha256 ~ '^[0-9a-f]{64}$'),
   name text NOT NULL,

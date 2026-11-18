@@ -16,6 +16,7 @@
 --
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 BEGIN;
 INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by) VALUES ('t.wf', 'Thử quy trình', '{}', 'bat-ky', 'xuat-ban', 'seed');
 INSERT INTO api.drafts (id, kind, ref, body, status, drafted_by)
