@@ -202,6 +202,7 @@ test('a fallback mid-stream sends a reset line between the two runs of steps, wi
   steps = stepsFrom(tables.workflow_sources[0].lines)
   const events = ndjson((await call('POST', sketchUrl, { body: { prompt: 'p', sources: [sha256] } })).body)
   assert.deepEqual(events.map((e) => e.t), ['start', 'step', 'reset', 'step', 'step', 'done'])
+  assert.equal(events.find((e) => e.t === 'reset').provider, 'ollama')
   assert.deepEqual(events.filter((e) => e.t === 'step').slice(1).map((e) => e.step.id), ['b1', 'b2'])
   assert.equal(events.at(-1).provider, 'ollama')
   assert.equal(events.at(-1).luong.steps.length, 2)
@@ -289,4 +290,45 @@ test('submit refuses a quote that is not in its source document, and an unknown 
   const good = await draft('2.000003', { src: { source: 's1', from: line.n, to: line.n, quote: line.text } }, sources)
   assert.notEqual(good.statusCode, 422, JSON.stringify(good.json())) // past the checks; the fake gateway has no Flowable, so the start of the process is where it stops
   assert.notEqual((await draft('2.000005', { src: { source: null, from: null, to: null, quote: '' } }, sources)).statusCode, 422)
+})
+
+test('submit refuses a kept step whose time was not read from its source line', async (t) => {
+  const { call, upload } = await setup(t)
+  const { sha256 } = (await upload()).json()
+  const line = (await call('GET', `/api/designer/workflow/sources/${sha256}`)).json().lines.find((l) => l.text.includes(' | ') && /\d/.test(l.text))
+  const role = line.text.split(' | ')[2] ?? line.text.split(' | ')[0]
+  const draft = async (ref, time) => {
+    const step = { id: 'b1', kind: 'start', title: 'a', lane: 'x', next: [{ to: 'b2' }], status: 'kept', time, src: { source: 's1', from: line.n, to: line.n, quote: line.text } }
+    const body = { steps: [step, { id: 'b2', kind: 'end', title: 'z', lane: 'x', next: [], status: 'kept' }], lanes: [{ id: 'x', name: role, color: 0 }], sources: [{ id: 's1', name: 'QT5.docx', sha256, lines: 9 }] }
+    const made = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref, body } })
+    return call('POST', `/api/drafts/${made.json().id}/submit`)
+  }
+  const forged = await draft('2.000011', { text: '1 giờ', hours: 1000, days: null })
+  assert.equal(forged.statusCode, 422)
+  assert.ok(forged.json().errors.some((e) => e.includes('«a»') && e.includes('thời gian')), JSON.stringify(forged.json()))
+  const { stepTime } = await import('../luong.js')
+  const honest = await draft('2.000012', stepTime(line.text))
+  assert.notEqual(honest.statusCode, 422, JSON.stringify(honest.json()))
+})
+
+test('revise refuses a chart over the step or lane limit before any model call', async (t) => {
+  const { chat, calls } = fakeChat('{"steps":[]}')
+  const { call, upload } = await setup(t, { chat })
+  const { sha256 } = (await upload()).json()
+  const step = (i) => ({ id: `b${i}`, kind: 'task', title: 't', lane: 'x', next: [], status: 'kept' })
+  const send = (luong) => call('POST', reviseUrl, { body: { prompt: 'p', luong: { sources: [], ...luong }, sources: [sha256] } })
+  const lane = { id: 'x', name: 'X', color: 0 }
+  assert.equal((await send({ lanes: [lane], steps: Array.from({ length: 41 }, (_, i) => step(i)) })).statusCode, 400)
+  assert.equal((await send({ lanes: Array.from({ length: 9 }, (_, i) => ({ ...lane, id: `l${i}` })), steps: [step(1)] })).statusCode, 400)
+  assert.equal(calls.length, 0)
+})
+
+test('a quy-trinh draft with a bad or repeated source id, or a bad hash, is 400', async (t) => {
+  const { call } = await setup(t)
+  const sha = 'a'.repeat(64)
+  const send = (ref, sources) => call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref, body: { steps: [], lanes: [], sources } } })
+  assert.equal((await send('3.000001', [{ id: 's1', name: 'a', sha256: sha }, { id: 's1', name: 'b', sha256: sha }])).statusCode, 400)
+  assert.equal((await send('3.000002', [{ id: '../x', name: 'a', sha256: sha }])).statusCode, 400)
+  assert.equal((await send('3.000003', [{ id: 's1', name: 'a', sha256: 'zz' }])).statusCode, 400)
+  assert.equal((await send('3.000004', [{ id: 's1', name: 'a', sha256: sha }, { id: 's2', name: 'b', sha256: 'b'.repeat(64) }])).statusCode, 200)
 })

@@ -25,7 +25,7 @@ import { buildDraft, approvedContent, claim, moveAndComplete } from './questions
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
-import { structureErrors } from './luong.js'
+import { sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
 import { redact } from './redact.js'
 import { parseTime } from './qtnb.js'
@@ -87,6 +87,11 @@ function checkShape(kind, body) {
   if (kind === 'quy-tac' && !Array.isArray(body.rules)) throw new HttpError(400, 'Bộ quy tắc cần có danh sách rules')
   if (kind === 'thu-tuc' && typeof body.identifier !== 'string') throw new HttpError(400, 'Thủ tục cần có mã identifier')
   if (kind === 'quy-trinh' && !(Array.isArray(body.steps) && Array.isArray(body.lanes))) throw new HttpError(400, 'Quy trình cần có danh sách steps và lanes')
+  if (kind === 'quy-trinh' && body.sources !== undefined) {
+    const sources = Array.isArray(body.sources) ? body.sources : null
+    const ok = sources && sources.every((s) => isRecord(s) && /^s\d+$/.test(s.id) && /^[0-9a-f]{64}$/.test(s.sha256)) && new Set(sources.map((s) => s.id)).size === sources.length
+    if (!ok) throw new HttpError(400, 'Danh sách tệp nguồn của quy trình không hợp lệ')
+  }
 }
 
 // An officer's edit of a step's time is text; the numbers come from the same reader the sketch uses, never from the page.
@@ -211,6 +216,7 @@ async function workflowErrors({ gw, token, row }) {
   const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && (s.src.from != null || s.src.to != null))
   if (!quoted.length) return errors
   const sources = Array.isArray(row.body.sources) ? row.body.sources : []
+  const lanes = Array.isArray(row.body.lanes) ? row.body.lanes : []
   const hashes = [...new Set(sources.map((x) => x?.sha256).filter((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))]
   const rows = hashes.length ? await gw(token, `/data/workflow_sources?sha256=in.(${hashes.join(',')})&select=sha256,lines`) : []
   const docs = new Map(sources.map((x) => [x?.id, rows.find((r) => r.sha256 === x?.sha256)?.lines?.map((l) => ({ ...l, text: redact(l.text) }))]))
@@ -219,7 +225,13 @@ async function workflowErrors({ gw, token, row }) {
     const found = lines && evidence(s.src.quote, lines)
     // The sentence must sit on the lines the step points at: a real quote with a forged line range is as wrong as a forged quote.
     const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
-    if (!there) errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`)
+    if (!there) { errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`); continue }
+    // A step the officer did not edit keeps the time the server read from its line; numbers forged in the body are refused.
+    if (s.status === 'edited') continue
+    const rowsText = lines.filter((l) => l.n >= s.src.from && l.n <= s.src.to).map((l) => l.text)
+    const want = sourcedTime(lanes.find((l) => l?.id === s.lane)?.name, rowsText)
+    const got = s.time ?? { text: null, hours: null, days: null }
+    if (got.text !== want.text || got.hours !== want.hours || got.days !== want.days) errors.push(`Bước «${s.title}»: thời gian không khớp dòng gốc trong tài liệu`)
   }
   return errors
 }

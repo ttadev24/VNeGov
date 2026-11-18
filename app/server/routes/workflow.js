@@ -25,7 +25,7 @@ import { extractText } from '../docText.js'
 import { ReadError, readMessage } from '../readErrors.js'
 import { sketchConfig } from '../agent.js'
 import { sketch, revise } from '../workflowSketch.js'
-import { structureErrors } from '../luong.js'
+import { MAX_LANES, MAX_STEPS, structureErrors } from '../luong.js'
 import { draftView } from '../drafts.js'
 import { MAX_DOC_BYTES, DOCX, MAGIC, DOC_KIND, fileName } from './readings.js'
 
@@ -113,6 +113,12 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     }
   })
 
+  // The provider a run is reading with: the one configured, then Ollama once the chat has fallen back (a `reset` line says which).
+  const trackProvider = (chat) => {
+    let provider = providerInfo().provider
+    return { provider: () => provider, chat: (messages, opts) => chat(messages, { ...opts, onFallback: () => { provider = 'ollama'; opts?.onFallback?.() } }) }
+  }
+
   // One NDJSON stream for sketch and revise: `work(line, signal)` returns the fields of the final `done` line.
   const stream = (req, reply, work) => {
     const user = req.user.username
@@ -155,8 +161,9 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       const { maxChars } = sketchConfig(env)
       const chars = charsOf(sources)
       if (chars > maxChars) return fail('too-long', { chars, max: maxChars })
-      line({ t: 'start', provider: providerInfo().provider })
-      const r = await sketch({ prompt, sources, signal, chat: sketchChat, onStep: (step) => line({ t: 'step', step }), onReset: () => line({ t: 'reset' }) })
+      const run = trackProvider(sketchChat)
+      line({ t: 'start', provider: run.provider() })
+      const r = await sketch({ prompt, sources, signal, chat: run.chat, onStep: (step) => line({ t: 'step', step }), onReset: () => line({ t: 'reset', provider: run.provider() }) })
       line({ t: 'done', luong: r.luong, errors: structureErrors(r.luong), model: r.model, provider: r.provider, seconds: r.seconds })
     })
   })
@@ -168,6 +175,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     const body = isRecord(req.body) ? req.body : {}
     const { luong } = body
     if (!isRecord(luong) || !Array.isArray(luong.steps) || !Array.isArray(luong.lanes) || !Array.isArray(luong.sources ?? [])) throw new HttpError(400, 'Quy trình không hợp lệ')
+    if (luong.steps.length > MAX_STEPS || luong.lanes.length > MAX_LANES) throw new HttpError(400, `Quy trình tối đa ${MAX_STEPS} bước và ${MAX_LANES} làn`)
     const prompt = checkPrompt(body.prompt)
     const known = (luong.sources ?? []).map((s) => s?.sha256)
     const added = checkHashes(body.sources ?? []).filter((h) => !known.includes(h))
@@ -186,8 +194,9 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       const { maxChars } = sketchConfig(env)
       const chars = charsOf(sources)
       if (chars > maxChars) return fail('too-long', { chars, max: maxChars })
-      line({ t: 'start', provider: providerInfo().provider })
-      const r = await revise({ luong, prompt, sources, signal, chat: sketchChat })
+      const run = trackProvider(sketchChat)
+      line({ t: 'start', provider: run.provider() })
+      const r = await revise({ luong, prompt, sources, signal, chat: run.chat })
       line({ t: 'done', luong: r.luong, errors: structureErrors(r.luong), refused: r.refused, model: r.model, provider: r.provider, seconds: r.seconds })
     })
   })

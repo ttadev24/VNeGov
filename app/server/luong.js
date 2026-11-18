@@ -66,6 +66,12 @@ export function stepTime(quoteLineText) {
   return { text: cells.find((c) => /giờ|ngày|hẹn/i.test(c)) ?? null, hours: null, days: null }
 }
 
+/** The time a step may carry when it points at `rows` of its source: read from them if the lane's role is named there, else nothing (as checkStep does). */
+export function sourcedTime(laneName, rows) {
+  const joined = rows.join(' | ')
+  return laneName && laneKey(joined).includes(laneKey(laneName)) ? stepTime(joined) : { text: null, hours: null, days: null }
+}
+
 const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
   .filter((e) => e && typeof e.to === 'string' && e.to)
   .map((e) => (typeof e.label === 'string' && e.label.trim() ? { to: e.to, label: normText(e.label) } : { to: e.to }))
