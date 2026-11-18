@@ -69,6 +69,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState(false)
   const [again, setAgain] = useState(0)
+  const [conflict, setConflict] = useState(false) // another draft of this procedure is open: the chart on screen is kept until the officer asks for it
   const box = useRef(null)
   const stop = useRef(null)
 
@@ -87,6 +88,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   useEffect(() => {
     let live = true
     setLoad({ status: 'loading' })
+    setConflict(false)
     api(`/designer/services/${enc(code)}/workflow`).then((answer) => {
       if (!live) return
       const from = answer.draft?.body ?? answer.approved
@@ -107,11 +109,12 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
     setBusy(label)
     setFail('')
     setNotice('')
+    setConflict(false)
     try {
       await job()
     } catch (e) {
-      setFail(readerHttpMessage(e))
-      if (e.status === 409) setAgain((n) => n + 1) // another draft is open: show it
+      if (e.status === 409) setConflict(true)
+      else setFail(readerHttpMessage(e))
     } finally {
       setBusy('')
     }
@@ -227,6 +230,12 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
       </p>
       {draft?.status === 'tra-ve' && draft.returnReason && <p className="rule-error" role="status">Lãnh đạo Sở trả về: {draft.returnReason}</p>}
       {draft?.status === 'cho-duyet' && <p className="rule-note" role="status">Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.</p>}
+      {conflict && (
+        <div className="error" role="alert">
+          <p>Thủ tục đã có một bản phác đang mở. Bản đang soạn trên màn hình chưa bị thay.</p>
+          <button type="button" className="btn btn-sm" onClick={() => setAgain((n) => n + 1)}>Mở bản đang mở</button>
+        </div>
+      )}
       {(fail || state.error || problems.length > 0) && (
         <div className="error" role="alert">
           <p>{fail || state.error?.message}</p>

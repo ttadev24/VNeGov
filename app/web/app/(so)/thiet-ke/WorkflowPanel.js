@@ -179,7 +179,7 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
               {canUndo && <button type="button" className="btn btn-ghost" onClick={() => act({ t: 'undo' })}><ArrowUUpLeft aria-hidden="true" />Hoàn tác</button>}
             </div>
           )}
-          {!readOnly && <p className="help-line">Vai và thời gian do máy chủ đọc từ câu gốc. AI chỉ đề xuất thứ tự và nhánh. Phím: mũi tên đi giữa các bước, Enter giữ, E hoặc F2 sửa, Delete bỏ.</p>}
+          {!readOnly && <p className="help-line">Vai phải có trong dòng gốc (máy chủ kiểm); thời gian do máy chủ đọc từ dòng gốc. AI chỉ đề xuất thứ tự và nhánh. Phím: mũi tên đi giữa các bước, Enter giữ, E hoặc F2 sửa, Delete bỏ.</p>}
         </>
       )}
       {children}
