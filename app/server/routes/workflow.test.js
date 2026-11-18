@@ -259,3 +259,26 @@ test('a second open quy-trinh draft is 409, and a draft with an unkept step is 4
   assert.equal(submit.statusCode, 422)
   assert.ok(submit.json().errors.includes('Còn 1 bước chưa giữ'))
 })
+
+test('submit refuses a quote that is not in its source document, and an unknown source, but takes a genuine one', async (t) => {
+  const { call, upload } = await setup(t)
+  const { sha256 } = (await upload()).json()
+  const line = (await call('GET', `/api/designer/workflow/sources/${sha256}`)).json().lines.find((l) => l.text.includes(' | '))
+  const draft = async (ref, step, sources) => {
+    const body = { steps: [{ id: 'b1', kind: 'start', title: 'a', lane: 'x', next: [{ to: 'b2' }], status: 'kept', ...step }, { id: 'b2', kind: 'end', title: 'z', lane: 'x', next: [], status: 'kept' }], lanes: [{ id: 'x', name: 'X', color: 0 }], sources }
+    const made = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref, body } })
+    assert.equal(made.statusCode, 200)
+    return call('POST', `/api/drafts/${made.json().id}/submit`)
+  }
+  const sources = [{ id: 's1', name: 'QT5.docx', sha256, lines: 9 }]
+  const forged = await draft('2.000001', { src: { source: 's1', from: 1, to: 1, quote: 'Câu này không hề có trong tài liệu gốc của quy trình' } }, sources)
+  assert.equal(forged.statusCode, 422)
+  assert.ok(forged.json().errors.some((e) => e.includes('«a»') && e.includes('câu gốc')))
+  const unknown = await draft('2.000002', { src: { source: 's9', from: 1, to: 1, quote: line.text } }, sources)
+  assert.equal(unknown.statusCode, 422)
+  const lost = await draft('2.000004', { src: { source: 's1', from: 1, to: 1, quote: line.text } }, [{ id: 's1', name: 'x', sha256: 'f'.repeat(64), lines: 1 }])
+  assert.equal(lost.statusCode, 422)
+  const good = await draft('2.000003', { src: { source: 's1', from: line.n, to: line.n, quote: line.text } }, sources)
+  assert.notEqual(good.statusCode, 422, JSON.stringify(good.json())) // past the checks; the fake gateway has no Flowable, so the start of the process is where it stops
+  assert.notEqual((await draft('2.000005', { src: { source: null, from: null, to: null, quote: '' } }, sources)).statusCode, 422)
+})

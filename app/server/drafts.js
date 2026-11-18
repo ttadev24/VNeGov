@@ -26,6 +26,8 @@ import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
 import { structureErrors } from './luong.js'
+import { evidence } from './readerChecks.js'
+import { redact } from './redact.js'
 import { parseTime } from './qtnb.js'
 
 const enc = encodeURIComponent
@@ -200,10 +202,25 @@ async function knowledgeErrors({ gw, token, row, now }) {
   return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
 }
 
-async function workflowErrors({ row }) {
+async function workflowErrors({ gw, token, row }) {
   const errors = structureErrors(row.body)
-  const open = (Array.isArray(row.body.steps) ? row.body.steps : []).filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
+  const steps = Array.isArray(row.body.steps) ? row.body.steps : []
+  const open = steps.filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
   if (open) errors.push(`Còn ${open} bước chưa giữ`)
+  // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote is allowed).
+  const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim())
+  if (!quoted.length) return errors
+  const sources = Array.isArray(row.body.sources) ? row.body.sources : []
+  const docs = new Map()
+  for (const src of sources) {
+    if (typeof src?.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(src.sha256)) continue
+    const [doc] = await gw(token, `/data/workflow_sources?sha256=eq.${src.sha256}&select=lines`)
+    if (doc) docs.set(src.id, doc.lines.map((l) => ({ ...l, text: redact(l.text) })))
+  }
+  for (const s of quoted) {
+    const lines = docs.get(s.src.source)
+    if (!lines || evidence(s.src.quote, lines).status === 'missing') errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn`)
+  }
   return errors
 }
 

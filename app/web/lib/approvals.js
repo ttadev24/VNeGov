@@ -104,7 +104,7 @@ export function effectsFor(item, today) {
   if (item.kind === 'workflow') {
     return [
       { icon: 'TreeStructure', title: `Thành quy trình của thủ tục ${item.ref}`, note: 'Thay bản quy trình đã duyệt trước, nếu có' },
-      { icon: 'UserSound', title: 'Chỉ lưu kèm thủ tục', note: 'Không đổi các bước của thủ tục và không hiện cho người dân' },
+      { icon: 'EyeSlash', title: 'Chỉ lưu kèm thủ tục', note: 'Không đổi các bước của thủ tục và không hiện cho người dân' },
       LEDGER,
     ]
   }
