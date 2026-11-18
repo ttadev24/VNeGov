@@ -999,7 +999,8 @@ export default function AskPage() {
               folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} />
             <div className="ask-chatcol">
               {sessionBar}
-              <div ref={scrollRef} className="ask-scroll" role="region" tabIndex={0} aria-label="Cuộc hỏi">
+              {/* A named stop of the keyboard only while it scrolls by itself: in a short window the page scrolls and the arrows already work. */}
+              <div ref={scrollRef} className="ask-scroll" role={short ? undefined : 'region'} tabIndex={short ? undefined : 0} aria-label={short ? undefined : 'Cuộc hỏi'}>
                 <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
                   {messages.map((m) => (m.role === 'user'
                     ? m.files ? photoBubble(m) : (
