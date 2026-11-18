@@ -452,7 +452,7 @@ export default function AskPage() {
   // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
   function newConversation() {
     resetChat(NEW_CONVERSATION_KEYS)
-    scrollBox().el.scrollTo({ top: 0 })
+    if (!large) scrollBox().el.scrollTo({ top: 0 }) // Chữ lớn has no conversation box and keeps its own place (spec 4.8)
     inputRef.current?.focus()
   }
 
