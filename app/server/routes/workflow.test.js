@@ -178,13 +178,33 @@ test('sketch streams start, step, done with the structure errors', async (t) => 
   assert.match(calls[0].messages[1].content, /Phác quy trình/)
 })
 
-test('a cut-off model gives a reset line and an error line, and a second sketch can start after', async (t) => {
+test('a model error ends the stream with the fixed too-long line, and a second sketch can start after', async (t) => {
   const { chat } = fakeChat(() => new ReadError('too-long'))
   const { call, upload } = await setup(t, { chat })
   const { sha256 } = (await upload()).json()
   const events = ndjson((await call('POST', sketchUrl, { body: { prompt: 'p', sources: [sha256] } })).body)
   assert.deepEqual(events.at(-1), { t: 'error', code: 'too-long', message: TOO_LONG })
   assert.equal((await call('POST', sketchUrl, { body: { prompt: 'p', sources: [sha256] } })).statusCode, 200)
+})
+
+test('a fallback mid-stream sends a reset line between the two runs of steps, with no step twice after it', async (t) => {
+  let steps = []
+  const chat = async (_messages, { onContent, onFallback }) => {
+    const text = JSON.stringify({ steps })
+    const half = text.indexOf('},{') + 1
+    onContent(text.slice(0, half))
+    onFallback()
+    onContent(text)
+    return { content: text, model: 'fake', provider: 'ollama', seconds: 2 }
+  }
+  const { call, upload, tables } = await setup(t, { chat })
+  const { sha256 } = (await upload()).json()
+  steps = stepsFrom(tables.workflow_sources[0].lines)
+  const events = ndjson((await call('POST', sketchUrl, { body: { prompt: 'p', sources: [sha256] } })).body)
+  assert.deepEqual(events.map((e) => e.t), ['start', 'step', 'reset', 'step', 'step', 'done'])
+  assert.deepEqual(events.filter((e) => e.t === 'step').slice(1).map((e) => e.step.id), ['b1', 'b2'])
+  assert.equal(events.at(-1).provider, 'ollama')
+  assert.equal(events.at(-1).luong.steps.length, 2)
 })
 
 test('revise loads the sources of the workflow, refuses an unknown hash and sends no step or reset line', async (t) => {
@@ -200,6 +220,15 @@ test('revise loads the sources of the workflow, refuses an unknown hash and send
   const unknown = await call('POST', reviseUrl, { body: { luong, prompt: 'thêm', sources: ['2'.repeat(64)] } })
   assert.equal(unknown.statusCode, 400)
   assert.equal((await call('POST', reviseUrl, { body: { luong: { steps: [] }, prompt: 'x' } })).statusCode, 400)
+})
+
+test('revise refuses more than five sources in all, known and new together', async (t) => {
+  const { call, tables } = await setup(t)
+  const hash = (i) => String(i).repeat(64)
+  tables.workflow_sources = [1, 2, 3, 4, 5, 6].map((i) => ({ sha256: hash(i), name: `f${i}`, lines: [{ n: 1, text: 'x' }] }))
+  const luong = { prompt: 'p', lanes: [], steps: [], sources: [1, 2, 3, 4, 5].map((i) => ({ id: `s${i}`, name: `f${i}`, sha256: hash(i), lines: 1 })) }
+  const res = await call('POST', reviseUrl, { body: { luong, prompt: 'thêm', sources: [hash(6)] } })
+  assert.equal(res.statusCode, 400)
 })
 
 test('the workflow route shows the approved body and the newest open draft', async (t) => {

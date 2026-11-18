@@ -26,6 +26,7 @@ import { ReadError, readMessage } from '../readErrors.js'
 import { sketchConfig } from '../agent.js'
 import { sketch, revise } from '../workflowSketch.js'
 import { structureErrors } from '../luong.js'
+import { draftView } from '../drafts.js'
 import { MAX_DOC_BYTES, DOCX, MAGIC, DOC_KIND, fileName } from './readings.js'
 
 const enc = encodeURIComponent
@@ -103,12 +104,12 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     const svc = await bffToken()
     const [[approved], [draft]] = await Promise.all([
       gw(svc, `/data/service_workflows?service_code=eq.${enc(code)}&select=body,approved_at`),
-      gw(svc, `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(code)}&status=neq.da-duyet&select=id,kind,ref,body,status,drafted_by,return_reason,created_at,updated_at&order=updated_at.desc&limit=1`),
+      gw(svc, `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(code)}&status=neq.da-duyet&select=id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,created_at,updated_at&order=updated_at.desc&limit=1`),
     ])
     return {
       approved: approved?.body ?? null,
       approvedAt: approved?.approved_at ?? null,
-      draft: draft ? { id: draft.id, kind: draft.kind, ref: draft.ref, body: draft.body, status: draft.status, draftedBy: draft.drafted_by, returnReason: draft.return_reason ?? null, createdAt: draft.created_at, updatedAt: draft.updated_at } : null,
+      draft: draft ? draftView(draft) : null,
     }
   })
 
@@ -171,6 +172,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     const known = (luong.sources ?? []).map((s) => s?.sha256)
     const added = checkHashes(body.sources ?? []).filter((h) => !known.includes(h))
     const hashes = [...new Set([...checkHashes(known), ...added])]
+    if (hashes.length > MAX_FILES) throw new HttpError(400, `Tối đa ${MAX_FILES} tệp nguồn cho một quy trình`)
     const rows = await loadSources(hashes)
     // A source keeps the id the workflow gave it; a new one takes the next free sN.
     const taken = new Set((luong.sources ?? []).map((s) => s.id))
