@@ -22,7 +22,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 # Trang Hỏi đáp: khung ứng dụng, chat cuộn riêng
 
-Ngày: 18/11/2026. Trạng thái: chờ duyệt. Người đọc độc lập đã soát; các điểm người viết tự quyết ghi "quyết định của người viết". Mockup đã duyệt: [`mockup/hoi-dap-khung-ung-dung.html`](mockup/hoi-dap-khung-ung-dung.html) (hướng A). Chỉ sửa web (`app/web`), `DESIGN.md` và e2e; không đổi máy chủ, CSDL hay API. Nối tiếp [thiết kế hai cột](2026-11-17-hoi-dap-hai-cot-design.md) (PR #118) và bản sửa PR #120.
+Ngày: 18/11/2026. Trạng thái: đã duyệt 18/11/2026. Người đọc độc lập đã soát; các điểm người viết tự quyết ghi "quyết định của người viết". Mockup đã duyệt: [`mockup/hoi-dap-khung-ung-dung.html`](mockup/hoi-dap-khung-ung-dung.html) (hướng A). Chỉ sửa web (`app/web`), `DESIGN.md` và e2e; không đổi máy chủ, CSDL hay API. Nối tiếp [thiết kế hai cột](2026-11-17-hoi-dap-hai-cot-design.md) (PR #118) và bản sửa PR #120.
 
 ## 1. Vì sao
 
