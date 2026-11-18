@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-18",
+  "commit": "687b9e6",
+  "provider": "ollama",
+  "model": "qwen3:4b-instruct",
+  "summary": {
+    "cases": 5,
+    "failed": 1,
+    "namesPct": 100,
+    "rolesPct": 96.429,
+    "quotePct": 100
+  },
+  "cases": [
+    {
+      "code": "2.000908",
+      "provider": "ollama",
+      "model": "qwen3:4b-instruct",
+      "seconds": 16.2,
+      "droppedEdges": 0,
+      "expected": 7,
+      "produced": 7,
+      "namesFound": 7,
+      "rolesOk": 7,
+      "withQuote": 7,
+      "statusAi": 7
+    },
+    {
+      "code": "1.002211",
+      "error": "reader-failed"
+    },
+    {
+      "code": "1.001193",
+      "provider": "ollama",
+      "model": "qwen3:4b-instruct",
+      "seconds": 15,
+      "droppedEdges": 0,
+      "expected": 7,
+      "produced": 7,
+      "namesFound": 7,
+      "rolesOk": 7,
+      "withQuote": 7,
+      "statusAi": 7
+    },
+    {
+      "code": "1.000894",
+      "provider": "ollama",
+      "model": "qwen3:4b-instruct",
+      "seconds": 13.1,
+      "droppedEdges": 0,
+      "expected": 7,
+      "produced": 7,
+      "namesFound": 7,
+      "rolesOk": 6,
+      "withQuote": 7,
+      "statusAi": 7
+    },
+    {
+      "code": "2.000815",
+      "provider": "ollama",
+      "model": "qwen3:4b-instruct",
+      "seconds": 16.3,
+      "droppedEdges": 0,
+      "expected": 7,
+      "produced": 7,
+      "namesFound": 7,
+      "rolesOk": 7,
+      "withQuote": 7,
+      "statusAi": 7
+    }
+  ]
+}
