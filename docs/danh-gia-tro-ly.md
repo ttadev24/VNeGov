@@ -187,7 +187,7 @@ Ngày chạy: 18/11/2026, commit `687b9e6`, nhà cung cấp Ollama, mô hình `q
 
 Các tỉ lệ tính trên 4 quy trình phác được (28 bước). Quy trình thứ năm, 1.002211 (Bầu hòa giải viên), thất bại cả ba lần chạy: hai lần đọc đều không ra JSON đúng cấu trúc nên máy chủ báo `reader-failed`. Mô hình 4B vì thế phác được 4/5, không phải 5/5. Bước sai vai duy nhất ở 1.000894. Đây là quy trình thẳng một nhánh nên số đo chưa nói gì về nhánh trả lại; mô hình 4B có thể bỏ sót nhánh (README, "Hạn chế đã biết"). **Số của Claude chưa đo**: máy chạy bộ đo không có `ANTHROPIC_API_KEY`. Khi có khoá, chạy lại và điền cột còn trống.
 
-Chạy lại (từ thư mục `app`, đã `npm ci`, Ollama đang chạy trên máy với `qwen3:4b-instruct`):
+Chạy lại (từ gốc kho, đã `npm ci` trong `app`, Ollama đang chạy trên máy với `qwen3:4b-instruct`):
 
 ```bash
 cd app
