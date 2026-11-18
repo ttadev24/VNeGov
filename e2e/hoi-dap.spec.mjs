@@ -576,10 +576,21 @@ test('a new conversation while a photo is being read cancels the read: no card, 
 })
 
 test('ending the session leaves only a receipt of codes', async ({ page }) => {
+  await stubPapers(page)
   await askReturns(page, NO_BASIS)
   await page.goto('/hoi-dap')
   await ask(page, `Câu hỏi trước khi kết thúc (kiểm thử ${Date.now()})`)
-  await page.evaluate(() => sessionStorage.setItem('vnegov.asOf', '2027-03-01'))
+  await sendPhotosWith(page, 'đây là gì', 'can-cuoc.png')
+  await expect(page.locator('.paper-card').first().getByRole('heading', { name: PAPER_READING.name })).toBeVisible()
+  await page.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' }).click()
+  await expect(page.getByText('Đã thêm vào phiếu')).toBeVisible()
+  // What /phieu and the conversation leave in the tab, so the keys checked below hold something before the session ends.
+  await page.evaluate(() => {
+    sessionStorage.setItem('vnegov.asOf', '2027-03-01')
+    sessionStorage.setItem('vnegov.phieu', JSON.stringify({ '1.004873': 'PCB-AAAA-BB' }))
+    sessionStorage.setItem('vnegov.hoi', JSON.stringify({ '1.004873': { wardCode: '26734', facts: {} } }))
+  })
+  for (const key of ['vnegov.giay', 'vnegov.phieu', 'vnegov.hoi', 'vnegov.phien']) expect(await sessionKey(page, key), `${key} holds something before the end`).not.toBeNull()
 
   await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
   const dialog = page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' })
@@ -588,7 +599,8 @@ test('ending the session leaves only a receipt of codes', async ({ page }) => {
   await expect(page.getByText('Biên nhận chỉ có mã, không có ảnh hay số giấy tờ.')).toBeVisible()
   // The page writes the emptied chat back as "[]", so an empty chat is either no key or "[]".
   for (const key of ['chat', 'officer-marks']) expect([null, '[]'], `${key} holds nothing`).toContain(await sessionKey(page, key))
-  for (const key of ['vnegov.giay', 'vnegov.asOf']) expect(await sessionKey(page, key), `${key} is gone`).toBeNull()
+  // Until "Cuộc hỏi mới" on the receipt, the session mark is not made again either.
+  for (const key of ['vnegov.giay', 'vnegov.phieu', 'vnegov.hoi', 'vnegov.phien', 'vnegov.asOf']) expect(await sessionKey(page, key), `${key} is gone`).toBeNull()
 
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Câu hỏi của bạn' })).toBeVisible()
