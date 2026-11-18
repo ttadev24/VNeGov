@@ -15,7 +15,9 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
-import { normText, quoteSpan } from './readerChecks.js'
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { evidence, normText } from './readerChecks.js'
 import { parseTime } from './qtnb.js'
 
 export const MAX_STEPS = 40
@@ -23,8 +25,14 @@ export const MAX_LANES = 8
 
 const KINDS = ['start', 'task', 'decision', 'end']
 const COLORS = 8
+// A luong sent by the browser may be malformed: arrays are arrays, steps are objects, `next` is a list of edges.
+const shape = (luong) => ({
+  ...luong,
+  lanes: (Array.isArray(luong?.lanes) ? luong.lanes : []).filter((l) => l && typeof l === 'object'),
+  steps: (Array.isArray(luong?.steps) ? luong.steps : []).filter((s) => s && typeof s === 'object').map((s) => ({ ...s, next: edgesOf(s.next) })),
+})
 const isLocked = (s) => s.status === 'kept' || s.status === 'edited'
-const label = (s) => `«${s.title}»`
+const label = (s) => `«${s.title ?? s.id}»`
 const laneKey = (name) => normText(name).toLowerCase()
 
 /** Lane name -> ASCII slug, made unique among the lanes already taken. */
@@ -72,15 +80,12 @@ export function checkStep(raw, { sources = [] } = {}) {
   if (!title) return null
   const quote = typeof r.quote === 'string' ? normText(r.quote) : ''
   const source = sources.find((s) => s.id === r.source)
-  const found = source && quote ? quoteSpan(quote, source.lines) : { status: 'missing', span: null }
+  const found = source && quote ? evidence(quote, source.lines) : { status: 'missing', span: null }
   const lane = normText(r.lane) || null
   const matched = found.status !== 'missing'
-  const sourced = matched && lane !== null && laneKey(quote).includes(laneKey(lane))
-  let time = { text: null, hours: null, days: null }
-  if (sourced) {
-    const rows = source.lines.filter((l) => l.n >= found.span.from && l.n <= found.span.to).map((l) => l.text)
-    time = stepTime(rows.join(' | '))
-  }
+  const rows = matched ? source.lines.filter((l) => l.n >= found.span.from && l.n <= found.span.to).map((l) => l.text) : []
+  const sourced = matched && lane !== null && laneKey(rows.join(' | ')).includes(laneKey(lane))
+  const time = sourced ? stepTime(rows.join(' | ')) : { text: null, hours: null, days: null }
   return {
     id: String(r.id ?? ''),
     kind: KINDS.includes(r.kind) ? r.kind : 'task',
@@ -100,7 +105,8 @@ export function mergeLanes(steps) {
 }
 
 /** Rules of spec 6.5, one Vietnamese sentence per problem. Never throws on a broken graph. */
-export function structureErrors({ lanes = [], steps = [] }) {
+export function structureErrors(luong) {
+  const { lanes, steps } = shape(luong)
   const errors = []
   const ids = new Set()
   for (const s of steps) {
@@ -144,7 +150,8 @@ export function structureErrors({ lanes = [], steps = [] }) {
 const prune = (luong) => ({ ...luong, lanes: luong.lanes.filter((l) => luong.steps.some((s) => s.lane === l.id)) })
 
 /** Removes a step and joins every step before it to every step after it; an empty lane goes with it. */
-export function dropStep(luong, id) {
+export function dropStep(input, id) {
+  const luong = shape(input)
   const gone = luong.steps.find((s) => s.id === id)
   if (!gone) return luong
   const after = gone.next.map((e) => e.to).filter((to) => to !== id)
@@ -160,34 +167,46 @@ export function dropStep(luong, id) {
 
 /**
  * Applies the AI's edits to a workflow. A step that is `kept` or `edited` is locked: an op that touches it goes to
- * `refused`, the others still apply. Ops (each step is a checkStep result; `lane` may be a lane id or a role name,
- * a new name adds a lane):
- *   { op: 'add',  step }               a new step; its id must be free. It keeps the status checkStep gave it.
- *   { op: 'edit', id, patch }          shallow-merges patch into an unlocked step (the id cannot change).
+ * `refused`, the others still apply. Added and edited steps are re-checked with checkStep against `sources`, so their
+ * status is always `ai` or `unsourced` and their time comes from the document: an op cannot set `status`, `time` or
+ * `src` itself. Ops (`lane` may be a lane id or a role name, a new name adds a lane):
+ *   { op: 'add',  step }               a new step ({ id, title, lane, kind, next, source, quote }); its id must be free.
+ *   { op: 'edit', id, patch }          patch may hold title, lane, kind, next, source, quote of an unlocked step.
  *   { op: 'drop', id }                 removes an unlocked step and joins its neighbours (dropStep).
  *   { op: 'link', from, to, label? }   adds an edge; from a locked step only to a step added by these ops.
+ * @param {object} luong
+ * @param {object[]} ops
+ * @param {{ sources?: { id: string, lines: object[] }[] }} [ctx]
  * @returns {{ luong: object, refused: string[] }}
  */
-export function applyOps(luong, ops) {
-  let cur = structuredClone(luong)
+export function applyOps(luong, ops, { sources = [] } = {}) {
+  let cur = structuredClone(shape(luong))
   const original = new Set(cur.steps.map((s) => s.id))
   const refused = []
   const find = (id) => cur.steps.find((s) => s.id === id)
+  const laneName = (v) => cur.lanes.find((l) => l.id === v)?.name ?? v
+  const recheck = (id, base) => {
+    const checked = checkStep({ ...base, id, lane: laneName(base.lane) }, { sources })
+    return checked && { ...checked, lane: laneFor(cur.lanes, checked.lane) }
+  }
   for (const o of Array.isArray(ops) ? ops : []) {
     const s = find(o?.id ?? o?.from)
     if (o?.op === 'add') {
-      const step = o.step
-      if (!step || !step.id || find(step.id)) { refused.push(`Không thêm được bước «${step?.title ?? ''}»: mã trống hoặc đã có.`); continue }
-      cur.steps.push({ ...step, lane: laneFor(cur.lanes, step.lane) })
+      const step = o.step ?? {}
+      const checked = step.id && !find(step.id) ? recheck(String(step.id), step) : null
+      if (checked) cur.steps.push(checked)
+      else refused.push(`Không thêm được bước «${step.title ?? ''}»: mã trống hoặc đã có, hoặc thiếu tên.`)
     } else if (o?.op === 'edit' || o?.op === 'drop') {
       if (!s) refused.push(`Không có bước «${o.id}».`)
       else if (isLocked(s)) refused.push(`Bước ${label(s)} đã được giữ, không sửa hoặc bỏ được.`)
       else if (o.op === 'drop') cur = dropStep(cur, s.id)
       else {
-        const patch = { ...o.patch, id: s.id }
-        if ('lane' in patch) patch.lane = laneFor(cur.lanes, patch.lane)
-        if ('next' in patch) patch.next = edgesOf(patch.next)
-        Object.assign(s, patch)
+        const p = o.patch ?? {}
+        const base = { title: s.title, lane: s.lane, kind: s.kind, next: s.next, source: s.src?.source, quote: s.src?.quote }
+        for (const k of ['title', 'lane', 'kind', 'next', 'source', 'quote']) if (k in p) base[k] = p[k]
+        const checked = recheck(s.id, base)
+        if (checked) Object.assign(s, checked)
+        else refused.push(`Bước ${label(s)} không sửa được: thiếu tên.`)
       }
     } else if (o?.op === 'link') {
       if (!s || !find(o.to)) refused.push(`Không nối được «${o.from}» tới «${o.to}».`)
