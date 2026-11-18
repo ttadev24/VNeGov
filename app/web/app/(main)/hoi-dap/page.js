@@ -292,15 +292,15 @@ export default function AskPage() {
   }, [messages])
 
   // What scrolls the conversation: the box in the frame, the page in a short window, where the box does not scroll (shell.css).
-  // `pad` keeps a turn brought up 16px under the top; on the page the top bar stays stuck over it, so it counts too.
+  // On the page the top bar stays stuck over the text, so what is seen starts under it.
   function scrollBox() {
     const box = scrollRef.current
     if (box && getComputedStyle(box).overflowY === 'auto') {
       const { top, bottom } = box.getBoundingClientRect()
-      return { el: box, target: box, view: { top, bottom }, pad: 16 }
+      return { el: box, target: box, view: { top, bottom } }
     }
     const bar = Math.max(0, document.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0)
-    return { el: document.scrollingElement, target: window, view: { top: 0, bottom: window.innerHeight }, pad: bar + 16 }
+    return { el: document.scrollingElement, target: window, view: { top: bar, bottom: window.innerHeight } }
   }
 
   // Brings turn `id` to the top of the conversation; false while it is not drawn yet. Only its top is placed, so a turn taller
@@ -308,8 +308,8 @@ export default function AskPage() {
   function pinTurn(id, smooth = false) {
     const turn = document.getElementById(`m-${id}`)
     if (!turn) return false
-    const { el, view, pad } = scrollBox()
-    const top = pinTopDelta(turn.getBoundingClientRect(), view, pad)
+    const { el, view } = scrollBox()
+    const top = pinTopDelta(turn.getBoundingClientRect(), view)
     if (top) el.scrollBy({ top, behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
     return true
   }
