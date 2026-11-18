@@ -223,9 +223,22 @@ export default function AskPage() {
     const box = scrollRef.current
     if (!box || typeof ResizeObserver === 'undefined') return undefined
     // A box that shrinks without a window resize (the ask box grows) also moves the newest question away from its view.
-    const watcher = new ResizeObserver(() => { setTail(); measure.current() })
+    const chat = box.querySelector('.ask-chat')
+    let frame = 0
+    const size = () => { setTail(); measure.current() }
+    const later = () => { frame = 0; size() }
+    const watcher = new ResizeObserver((entries) => {
+      if (entries.some((e) => e.target === box)) size()
+      // The newest turn can also change height by itself (a paper card corrected, the officer form, a late image or font). Sizing
+      // the room here would resize the chat again inside this callback, which the browser reports as a loop: it waits a frame.
+      else frame ||= requestAnimationFrame(later)
+    })
     watcher.observe(box)
-    return () => watcher.disconnect()
+    if (chat) watcher.observe(chat)
+    return () => {
+      cancelAnimationFrame(frame)
+      watcher.disconnect()
+    }
   }, [large, receipt])
 
   // The side panels' data. Not while the receipt shows: ending the session cleared the tab's session mark, and reading it would make a new one.
