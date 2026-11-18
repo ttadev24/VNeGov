@@ -138,7 +138,9 @@ export default function AskPage() {
   const scrollRef = useRef(null) // the conversation, the one part of the frame that scrolls
   const tailRef = useRef(null) // the empty room at the end of the chat that lets the newest question reach the top
   const boxShown = useRef(false) // the conversation was drawn at the last layout: drawing it again opens it at the newest question
-  const [folded, setFolded] = useState(false) // the session column is folded to its button; read from the device once the page is on screen
+  // The session column is folded to its button. Read before the first drawing (the page draws only in the browser, after the sign-in
+  // check), so a folded column never shows open and the conversation opens at its newest question measured at the folded width.
+  const [folded, setFolded] = useState(readFolded)
   const [short, setShort] = useState(false) // a window under 600px high, where the page scrolls instead of the conversation
   // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
@@ -181,8 +183,6 @@ export default function AskPage() {
 
   // The large-text mode reads answers aloud by default; a choice the person made before always wins.
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
-
-  useEffect(() => { setFolded(readFolded()) }, [])
 
   useEffect(() => { saveOfficerMarks(marks) }, [marks])
 
