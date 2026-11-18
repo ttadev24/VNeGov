@@ -922,6 +922,21 @@ test.describe('the frame', () => {
     expect(ring, 'the fold button shows a whole focus ring').toEqual({ visible: true, inside: true })
   })
 
+  test('the question being read stays in place when the window crosses 600px high', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/hoi-dap')
+    await tallTurns(page, 4)
+    // The second question: the first and the newest would come back to the top by chance.
+    const id = await chat(page).locator('.msg.me[id]').nth(1).getAttribute('id')
+    await conversation(page).evaluate((box, q) => { box.scrollTop += document.getElementById(q).getBoundingClientRect().top - box.getBoundingClientRect().top - 16 }, id)
+    await expect(sideSession(page).locator('.ask-side-turn[aria-current="true"]'), 'the second question is the one being read').toHaveAttribute('href', `#${id}`)
+    const inPlace = async (message) => expect.poll(async () => { const o = await placeOf(page, id); return o >= 0 && o <= 24 ? 'at the top' : o }, { message }).toBe('at the top')
+    await page.setViewportSize({ width: 740, height: 360 })
+    await inPlace('in a short window the page shows the question under the top bar')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await inPlace('back in the frame the conversation shows the question at its top')
+  })
+
   test('a short window scrolls the page', async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 })
     await page.goto('/hoi-dap')
