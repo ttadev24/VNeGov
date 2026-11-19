@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fmtDateTime } from './helpers.js'
-import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, stepNote, trackNews } from './trackView.js'
+import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
 const dan = (text, at) => ({ from: 'dan', text, at })
@@ -104,23 +104,6 @@ test('the status line tells new messages and a change of holder once, in one sen
   assert.equal(trackNews(asked, { ...asked, holder: 'so-doc', messages: [...asked.messages, dan('Có', '2026-11-16T15:06:00Z')] }), 'Chuyên viên Sở đang đọc câu trả lời của bạn.')
   assert.equal(trackNews(asked, asked), '')
   assert.equal(trackNews(null, asked), '')
-})
-
-test('a passed step shows its time; the clarify step says when the Sở asked and that it waits for you', () => {
-  const view = { holder: 'cho-ban', dueAt: '2026-11-20T03:00:00Z' }
-  assert.equal(stepNote({ key: 'da-gui', state: 'done', at: '2026-11-16T14:29:00Z' }, view), '16/11/2026 21:29')
-  assert.equal(stepNote({ key: 'lam-ro', state: 'now', at: '2026-11-16T15:05:00Z' }, view), 'Sở hỏi 16/11/2026 22:05, đang chờ bạn')
-  // Back with the officer the step is still current, but nobody waits for the citizen.
-  assert.equal(stepNote({ key: 'lam-ro', state: 'now', at: '2026-11-16T15:05:00Z' }, { holder: 'so-doc' }), 'Sở hỏi 16/11/2026 22:05')
-  assert.equal(stepNote({ key: 'lam-ro', state: 'now' }, { holder: 'so-doc' }), '')
-  assert.equal(stepNote({ key: 'lam-ro', state: 'done', at: '2026-11-16T15:05:00Z' }, { holder: 'so-soan' }), 'Sở hỏi 16/11/2026 22:05')
-})
-
-test('the drafting step carries the expected time while current; a step not reached says nothing', () => {
-  assert.equal(stepNote({ key: 'soan', state: 'now' }, { holder: 'so-soan', dueAt: '2026-11-20T03:00:00Z' }), 'Dự kiến trả lời trước 20/11/2026 10:00')
-  assert.equal(stepNote({ key: 'soan', state: 'todo' }, { holder: 'cho-ban', dueAt: '2026-11-20T03:00:00Z' }), '')
-  assert.equal(stepNote({ key: 'da-tra-loi', state: 'todo' }, { holder: 'so-soan' }), '')
-  assert.equal(stepNote({ key: 'da-dong', state: 'done', at: '2026-11-17T01:00:00Z' }, { holder: 'da-dong' }), '17/11/2026 08:00')
 })
 
 const T = (hhmm, day = '19') => `2026-11-${day}T${hhmm}:00Z`

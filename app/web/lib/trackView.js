@@ -71,24 +71,6 @@ export const isEnded = (view) => ENDED.includes(view?.holder)
 /** How long until the page asks the server again: every 5 seconds while the question is open and the tab is in view, otherwise never. */
 export const refreshMs = (view, hidden) => (hidden || isEnded(view) ? null : REFRESH_MS)
 
-/**
- * The line under a step of the progress: the time a passed step happened; for Làm rõ when the Sở asked and, while it waits,
- * "đang chờ bạn"; for the current drafting step the time the Sở expects to answer by; '' for a step not reached.
- */
-export function stepNote(step, view) {
-  if (step.state === 'todo') return ''
-  if (step.key === 'lam-ro') {
-    const asked = fmtDateTime(step.at)
-    const waiting = step.state === 'now' && view.holder === 'cho-ban'
-    return [asked && `Sở hỏi ${asked}`, waiting && 'đang chờ bạn'].filter(Boolean).join(', ')
-  }
-  if (step.state === 'now' && step.key === 'soan') {
-    const due = fmtDateTime(view.dueAt)
-    return due ? `Dự kiến trả lời trước ${due}` : ''
-  }
-  return fmtDateTime(step.at)
-}
-
 const fromSo = (view) => (view?.messages ?? []).filter((m) => m.from === 'so').length
 
 /** How many messages of the Sở arrived between two loads of the same question; 0 on a first load or once the exchange was purged. */

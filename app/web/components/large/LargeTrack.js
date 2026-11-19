@@ -25,34 +25,31 @@ import { holderText, REPLY_REMINDER } from '../../lib/trackView.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ReadAloud from '../ReadAloud.js'
-import { MAX_REPLY, SendError } from '../track/HolderCard.js'
-import TrackSteps from '../track/TrackSteps.js'
-import TrackThread from '../track/TrackThread.js'
+import { MAX_REPLY, RoleStrip, SendError } from '../track/HolderCard.js'
 import TrackMail from '../track/TrackMail.js'
+import TrackTimeline from '../track/TrackTimeline.js'
 import Step from './Step.js'
 
-const NEXT_LABEL = { progress: 'Xem tiến độ', thread: 'Xem trao đổi với Sở', end: 'Xem kết quả' }
+const NEXT_LABEL = { progress: 'Xem tiến độ', end: 'Xem kết quả' }
 
 /**
- * The screens of an open question, in order: the holder card, the progress (with the e-mail box), the exchange; an answered or
- * closed question has no holder card and ends on its answer or the reason it was closed. The exchange is left out when it would
- * draw nothing, except while it is on screen: a box open in it must be there to hand what was written to the holder card.
+ * The screens of an open question, in order: the holder card, the progress (the timeline with the exchange inside its steps, and
+ * the e-mail box); an answered or closed question has no holder card and ends on its answer or the reason it was closed.
  */
-function screensOf(view, at) {
+function screensOf(view) {
   const ended = Boolean(view.answer) || view.holder === 'da-dong'
-  const thread = view.messages.length > 0 || (view.canWrite && view.holder !== 'cho-ban') || at === 'thread'
-  return [!ended && 'holder', 'progress', thread && 'thread', ended && 'end'].filter(Boolean)
+  return [!ended && 'holder', 'progress', ended && 'end'].filter(Boolean)
 }
 
 /**
  * Tracking a question in the large-text mode (DESIGN.md section 7, Tracking in Chữ lớn): the same content as the normal page, one
  * task on each screen. The page keeps the data, the polling and every send, and hands them over: `reply` is the holder card's,
- * `thread` and `mail` those of TrackThread and TrackMail, `answerPanel` and `recent` the same elements the normal page draws.
+ * `thread` and `mail` those of TrackTimeline and TrackMail, `answerPanel` and `recent` the same elements the normal page draws.
  * `askReader` is null, or what ReadAloud needs to read the Sở's question. This flow keeps only which screen is shown.
  */
 export default function LargeTrack({ view, answerPanel, recent, lookup, reply, thread, mail, askReader, stopReading, error, loading, onReset }) {
   const [at, setAt] = useState('holder')
-  const screens = view ? screensOf(view, at) : []
+  const screens = view ? screensOf(view) : []
   const ended = screens.includes('end')
   const waiting = view?.holder === 'cho-ban'
   // The screen the question calls for: its end once answered or closed, the holder card while the Sở waits for the citizen.
@@ -90,13 +87,14 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
   }
   const question = <p className="step-rule"><span className="mono">{view.code}</span>: {view.question}</p>
   const holderLine = <p className="step-lead">{holderText(view, 'bác')}</p>
+  const roles = <RoleStrip view={view} large />
 
   if (shown === 'holder' && waiting) {
     const options = view.ask?.options ?? []
     // The answer's "Gửi" is the screen's primary; the way on to the progress stays, as a secondary button under it.
     const onward = next && <div className="step-links step-after"><button type="button" className="btn" onClick={() => go(next)}>{NEXT_LABEL[next]}</button></div>
     return (
-      <Step key={shown} {...nav} title={holderText(view, 'bác')} onNext={reply.sendText} nextLabel="Gửi" nextDisabled={reply.sending || !reply.text.trim()} after={onward}>
+      <Step key={shown} {...nav} before={roles} title={holderText(view, 'bác')} onNext={reply.sendText} nextLabel="Gửi" nextDisabled={reply.sending || !reply.text.trim()} after={onward}>
         {question}
         {view.ask && (askReader
           ? <ReadAloud text={view.ask.text} speech={askReader.speech} reading={askReader.reading} className="track-ask" onRead={askReader.onRead} onPause={askReader.onPause} onResume={askReader.onResume} onStop={askReader.onStop} />
@@ -124,7 +122,7 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
 
   if (shown === 'holder') {
     return (
-      <Step key={shown} {...nav} title={holderText(view, 'bác')}>
+      <Step key={shown} {...nav} before={roles} title={holderText(view, 'bác')}>
         {question}
         {/* A reply refused because the question moved on is still said once the box is gone. */}
         <SendError error={reply.error} kept="" onRetry={reply.retry} />
@@ -132,22 +130,13 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
     )
   }
 
+  // The way on is a plain button while the question takes messages: the timeline's own "Gửi" is the primary once its box opens.
   if (shown === 'progress') {
     return (
-      <Step key={shown} {...nav} title="Tiến độ">
+      <Step key={shown} {...nav} title="Tiến độ" nextPrimary={!view.canWrite}>
         {holderLine}
-        <TrackSteps view={view} />
+        <TrackTimeline large view={view} send={thread.send} sending={thread.sending} onHandOver={(written) => { thread.onHandOver(written); setAt('holder') }} />
         <TrackMail view={view} mail={mail} />
-      </Step>
-    )
-  }
-
-  // While the question takes messages, TrackThread's own "Gửi" is the primary once its box opens, so the way on is a plain button.
-  if (shown === 'thread') {
-    return (
-      <Step key={shown} {...nav} title="Trao đổi với Sở" nextPrimary={!view.canWrite}>
-        {holderLine}
-        <TrackThread view={view} send={thread.send} sending={thread.sending} onHandOver={(written) => { thread.onHandOver(written); setAt('holder') }} />
       </Step>
     )
   }
