@@ -178,7 +178,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     const answer = citizen.getByRole('region', { name: 'Câu trả lời của Sở' })
     await expect(answer.getByText('Đã được Lãnh đạo Sở duyệt')).toBeVisible()
     await expect(answer).toContainText(ADDED.trim())
-    await expect(citizen.getByRole('region', { name: 'Tiến độ' }).getByRole('listitem').last()).toHaveAttribute('data-state', 'done')
+    await expect(citizen.getByRole('region', { name: 'Tiến độ' }).getByRole('list', { name: 'Các bước' }).locator(':scope > li').last()).toHaveAttribute('data-state', 'done')
   })
 
   await test.step('asked again, the assistant answers from the knowledge store and says it is the Sở\'s answer', async () => {

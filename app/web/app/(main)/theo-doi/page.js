@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowCounterClockwise, Copy, ListChecks, MagnifyingGlass, SealCheck } from '@phosphor-icons/react'
+import { ListChecks, MagnifyingGlass, SealCheck } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { startPolling } from '../../../lib/polling.js'
 import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
@@ -36,8 +36,8 @@ import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import CiteLink from '../../../components/ui/CiteLink.js'
 import Disclosure from '../../../components/answer/Disclosure.js'
 import HolderCard, { MAX_REPLY } from '../../../components/track/HolderCard.js'
-import TrackSteps from '../../../components/track/TrackSteps.js'
-import TrackThread from '../../../components/track/TrackThread.js'
+import TrackDossier from '../../../components/track/TrackDossier.js'
+import TrackTimeline from '../../../components/track/TrackTimeline.js'
 import TrackMail from '../../../components/track/TrackMail.js'
 import RecentCodes from '../../../components/track/RecentCodes.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
@@ -52,28 +52,6 @@ function Citation({ c, labels }) {
   if (href?.startsWith('/id/law/')) return <CiteLink slug={href.slice('/id/law/'.length)} labels={labels} />
   if (href) return <Link className="cite-link" href={href} prefetch={false}>{c.label}</Link>
   return <span className="chip">{c.label}</span>
-}
-
-// The code, with "Sao chép mã"; the copy is said next to the button.
-function CodeLine({ code, onLeave }) {
-  const [copied, setCopied] = useState('')
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied('Đã sao chép mã.')
-    } catch {
-      setCopied('Trình duyệt không cho sao chép; hãy chép mã bằng tay.')
-    }
-  }
-  return (
-    <div className="track-code-line">
-      <span className="track-meta">Mã theo dõi</span>
-      <b className="mono track-code">{code}</b>
-      <button type="button" className="btn btn-sm" onClick={copy}><Copy aria-hidden="true" />Sao chép mã</button>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={onLeave}><ArrowCounterClockwise aria-hidden="true" />Xem mã khác</button>
-      <span className="track-meta" role="status">{copied}</span>
-    </div>
-  )
 }
 
 export default function TrackPage() {
@@ -349,7 +327,7 @@ export default function TrackPage() {
   }
 
   return (
-    <section className="track-page" aria-labelledby="h-track">
+    <section className={view ? 'track-page track-page--open' : 'track-page'} aria-labelledby="h-track">
       {status}
       <h1 id="h-track">Theo dõi câu hỏi</h1>
 
@@ -370,17 +348,15 @@ export default function TrackPage() {
       )}
 
       {view && (
-        <>
-          <div className="track-question">
-            <CodeLine code={view.code} onLeave={leave} />
-            <p>{view.question}</p>
+        <div className="track-layout">
+          <TrackDossier view={view} onLeave={leave} />
+          <div className="track-main">
+            <HolderCard view={view} reply={reply} />
+            {answerPanel}
+            <TrackTimeline view={view} send={(typed) => post({ text: typed })} sending={sending} onHandOver={handOver} />
           </div>
-          <HolderCard view={view} reply={reply} />
-          <TrackSteps view={view} />
-          {answerPanel}
-          <TrackThread view={view} send={(typed) => post({ text: typed })} sending={sending} onHandOver={handOver} />
           <TrackMail view={view} mail={mail} />
-        </>
+        </div>
       )}
     </section>
   )

@@ -213,7 +213,7 @@ export async function publicView({ gw, token, code, env = process.env }) {
   const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${VIEW_COLUMNS}`)
   if (!row) return null
   const shown = await mainQuestion(gw, token, row)
-  const messages = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`)
+  const messages = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options,choice&order=at.asc,id.asc`)
   const asked = messages.filter((m) => m.sender === 'so').at(-1)
   const merged = row.status === 'da-gop' || Boolean(row.merged_into)
   const holder = merged && IN_CLARIFY.includes(shown.status) ? 'gop-lam-ro' : HOLDER[shown.status] ?? 'so-soan'
@@ -225,7 +225,7 @@ export async function publicView({ gw, token, code, env = process.env }) {
     dueAt: shown.due_at,
     steps: stepsOf(row, shown, asked),
     ...(holder === 'cho-ban' && asked ? { ask: { text: asked.body, options: optionsOf(asked) ?? [] } } : {}),
-    messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(optionsOf(m) ? { options: optionsOf(m) } : {}) })),
+    messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(optionsOf(m) ? { options: optionsOf(m) } : {}), ...(m.sender === 'dan' && m.choice != null ? { picked: true } : {}) })),
     canWrite: CITIZEN_WRITES.includes(row.status),
     hasEmail: Boolean(row.notify_email),
     // The page hides every mention of e-mail unless the server can send it.
