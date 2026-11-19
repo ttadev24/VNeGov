@@ -41,7 +41,7 @@ Từ lúc gửi câu hỏi tới lúc bấm «Đã rõ, soạn trả lời», k�
 - Ở **Gợi ý câu hỏi**, gợi ý mang nhãn **Từ quy tắc** là câu hỏi kế tiếp mà quy tắc còn thiếu: «Trước đây bạn đã từng kết hôn chưa?» với ba lựa chọn nếu người dân chưa trả lời câu này với trợ lý, còn không thì câu kế tiếp (ví dụ «Bạn xin cấp lại giấy đã được cấp trước đó?»). Các bước dưới lấy câu về hôn nhân làm ví dụ. Nói: *câu hỏi và các lựa chọn lấy từ quy tắc Sở đã duyệt, không phải AI viết; lựa chọn người dân bấm sẽ thành dữ kiện của câu hỏi*.
 - Bấm **Dùng**, rồi **Gửi cho người dân**. Màn ghi «Đang chờ người dân trả lời», ngày sẽ nhắc và ngày hết hạn chờ; hạn trả lời của Sở ghi «tạm dừng».
 
-**3. Người dân trả lời bằng một nút (màn trái).** Trong vòng 5 giây, không cần tải lại, đầu trang theo dõi đổi thành **Sở đang chờ bạn trả lời** kèm câu hỏi và các nút chọn của nó (với câu về hôn nhân: **Chưa từng**, **Đã ly hôn**, **Vợ/chồng đã mất**), dưới là ô «Hoặc gõ câu trả lời». Tiến độ có thêm bước **Làm rõ** («Sở hỏi …, đang chờ bạn»). Hộp thư nhận thư «Sở hỏi thêm» có nguyên văn câu hỏi và các lựa chọn. Bấm **Đã ly hôn**: đầu trang thành **Chuyên viên Sở đang đọc câu trả lời của bạn**, và «Trao đổi với Sở» có đủ hai tin.
+**3. Người dân trả lời bằng một nút (màn trái).** Trong vòng 5 giây, không cần tải lại, đầu trang theo dõi đổi thành **Sở đang chờ bạn trả lời** kèm câu hỏi và các nút chọn của nó (với câu về hôn nhân: **Chưa từng**, **Đã ly hôn**, **Vợ/chồng đã mất**), dưới là ô «Hoặc gõ câu trả lời»; dải «Ai đang giữ câu hỏi» trên thẻ đánh dấu **Bạn**. Trong «Tiến độ», bước **Làm rõ** thành bước hiện tại và câu hỏi của Sở nằm ngay trong bước đó. Hộp thư nhận thư «Sở hỏi thêm» có nguyên văn câu hỏi và các lựa chọn. Bấm **Đã ly hôn**: đầu trang thành **Chuyên viên Sở đang đọc câu trả lời của bạn**, dải vai chuyển sang **Chuyên viên Sở**, và bước **Làm rõ** của «Tiến độ» có đủ hai tin: câu hỏi của Sở và câu trả lời «Đã ly hôn» kèm chip «Bạn chọn».
 
 **4. Hàng việc đổi nhãn (màn phải).** Màn Làm rõ đang mở tự hiện «Người dân đã trả lời.», tin «Đã ly hôn» và mục **Dữ kiện đã ghi từ lựa chọn của người dân**. Quay về **Hàng việc**: câu đó mang nhãn **Người dân đã trả lời**.
 
@@ -69,7 +69,7 @@ docker compose up -d app
 Đồng hồ chỉ áp cho các lần chờ bắt đầu sau khi đổi. Gửi một câu hỏi mới kèm email, Chuyên viên **Cần làm rõ với người dân** rồi **Gửi cho người dân**, và người dân **không** trả lời:
 
 - Sau khoảng 1 phút (cộng tới một chu kỳ đối soát), hộp thư nhận **một** thư nhắc, kèm ngày hết hạn chờ. Không có thư nhắc thứ hai cho lần chờ này.
-- Sau khoảng 3 phút, câu về cột **Làm rõ** của Chuyên viên với nhãn **Hết hạn chờ**; màn Làm rõ ghi «Người dân chưa trả lời trong hạn chờ.» và có thêm nút **Đóng câu hỏi**. Trang theo dõi ghi **Chuyên viên Sở đang đọc câu trả lời của bạn**.
+- Sau khoảng 3 phút, câu về cột **Làm rõ** của Chuyên viên với nhãn **Hết hạn chờ**; màn Làm rõ ghi «Người dân chưa trả lời trong hạn chờ.» và có thêm nút **Đóng câu hỏi**. Trang theo dõi ghi **Chuyên viên Sở đang xem câu hỏi**, và bước **Làm rõ** ghi «Sở chưa nhận được trả lời của bạn trong thời hạn chờ. Bạn vẫn có thể viết thêm cho Sở.»
 - Bấm **Đóng câu hỏi**, ghi lý do (ít nhất 10 ký tự). Trang theo dõi thành **Sở đã đóng câu hỏi** kèm lý do và nút **Gửi câu hỏi mới**; hộp thư nhận thư «Sở đã đóng câu hỏi» kèm lý do, rồi địa chỉ bị xoá.
 
 Trả đồng hồ về mặc định sau buổi demo:
