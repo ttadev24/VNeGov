@@ -46,7 +46,11 @@ async function newQuestion(question, context = { reason: 'Người dân muốn h
 }
 
 const holder = (page, name) => page.getByRole('heading', { name, level: 2 })
-const thread = (page) => page.getByRole('region', { name: /^Trao đổi với Sở/ })
+const progress = (page) => page.getByRole('region', { name: 'Tiến độ' })
+const stepsOf = (page) => progress(page).getByRole('list', { name: 'Các bước' }).locator(':scope > li')
+// The exchange lives inside the steps: one list of messages per step that has any (a done "Làm rõ" keeps its list folded until opened).
+const thread = (page) => progress(page).getByRole('list', { name: /^Trao đổi ở bước/ })
+const roleStrip = (page) => page.getByRole('list', { name: 'Ai đang giữ câu hỏi' })
 
 test('a question sent to the Sở is found by its code and shows where it stands', async ({ page }) => {
   const question = 'Tôi muốn hỏi thêm về thủ tục chứng thực bản sao, nhờ cán bộ hướng dẫn.'
@@ -61,7 +65,7 @@ test('a question sent to the Sở is found by its code and shows where it stands
   await expect(holder(page, 'Sở đã nhận câu hỏi')).toBeVisible()
 
   // A question nobody has taken yet: sent, and every step after it still to come.
-  const steps = page.getByRole('region', { name: 'Tiến độ' }).getByRole('listitem')
+  const steps = stepsOf(page)
   await expect(steps).toHaveText([/Đã gửi/, /Chuyên viên Sở soạn/, /Lãnh đạo Sở duyệt/, /Đã trả lời/])
   await expect(steps.nth(0)).toHaveAttribute('data-state', 'done')
   await expect(steps.nth(1)).toHaveAttribute('data-state', 'todo')
@@ -81,7 +85,7 @@ test('an unknown code is told, and the form stays to try another', async ({ page
 test('the holder card follows the question from the Sở to the citizen and back, to the approved answer', async ({ page }) => {
   test.setTimeout(4 * 60_000)
   const { code, id } = await newQuestion('Xin cấp hộ chiếu phổ thông cần những giấy tờ gì?')
-  const steps = page.getByRole('region', { name: 'Tiến độ' }).getByRole('listitem')
+  const steps = stepsOf(page)
   await page.goto(`/theo-doi?ma=${code}`)
   await expect(holder(page, 'Sở đã nhận câu hỏi')).toBeVisible()
 
@@ -93,7 +97,9 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(page.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button')).toHaveText(CHOICES)
     await expect(page.getByRole('textbox', { name: 'Hoặc gõ câu trả lời' })).toBeVisible()
     await expect(steps.filter({ hasText: 'Làm rõ' })).toHaveAttribute('aria-current', 'step')
-    await expect(steps.filter({ hasText: 'Làm rõ' })).toContainText('đang chờ bạn')
+    await expect(steps.filter({ hasText: 'Làm rõ' })).toContainText('Đang chờ bạn')
+    // The strip of roles on the holder card marks the citizen as the one who holds the question.
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Bạn')
     // A second message in the same wait is added to the exchange; the wait goes on.
     await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn cho biết thêm bạn cần hộ chiếu để làm gì.' })
     await expect(thread(page).getByRole('listitem')).toHaveCount(2)
@@ -108,6 +114,8 @@ test('the holder card follows the question from the Sở to the citizen and back
     await page.getByRole('button', { name: 'Gửi', exact: true }).click()
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeFocused()
     await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
+    await expect(thread(page).getByRole('listitem').last()).not.toContainText('Bạn chọn')
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
     // A typed answer is a message, never a fact.
     expect((await staffApi('cv', `/questions/${id}`)).context.facts ?? {}).toEqual({})
   })
@@ -119,7 +127,10 @@ test('the holder card follows the question from the Sở to the citizen and back
     expect(saved.checks).toEqual({ citations: true, numbers: true, inForce: true })
     await post('cv', `/questions/${id}/submit`)
     await expect(holder(page, 'Lãnh đạo Sở đang duyệt')).toBeVisible()
-    // The exchange stays to read; the question takes no more messages.
+    // The exchange stays to read, folded now that the clarify step is done; the question takes no more messages.
+    const fold = steps.filter({ hasText: 'Làm rõ' }).getByRole('button', { name: 'Xem 3 tin trao đổi' })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
     await expect(thread(page).getByRole('listitem')).toHaveCount(3)
     await expect(page.getByRole('button', { name: 'Viết thêm cho Sở' })).toHaveCount(0)
   })
@@ -144,7 +155,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await opener.click()
     await expect(more).toBeFocused()
     await more.fill('Hộ chiếu của tôi còn hạn hai tháng.')
-    await thread(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
     await expect(thread(page).getByRole('listitem')).toHaveCount(1)
     await expect(thread(page).getByRole('listitem')).toContainText('Bạn')
     await expect(opener).toBeFocused()
@@ -176,8 +187,24 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await expect(more).toHaveValue('Xin hỏi thêm về nơi nộp')
     await expect(more).toHaveAttribute('readonly', '')
     await expect(page.getByText('Câu hỏi này không còn nhận tin nữa.', { exact: false })).toBeVisible()
-    await expect(thread(page).getByRole('button', { name: 'Gửi', exact: true })).toHaveCount(0)
+    await expect(progress(page).getByRole('button', { name: 'Gửi', exact: true })).toHaveCount(0)
   })
+})
+
+test('a choice the citizen taps is kept in the exchange as "Bạn chọn", and the question moves to the Sở', async ({ page }) => {
+  const { code, id } = await newQuestion('Xin cấp hộ chiếu cho con dưới 14 tuổi cần những gì?')
+  await post('cv', `/questions/${id}/classify`, { action: 'clarify' })
+  await post('cv', `/questions/${id}/ask-citizen`, { text: ASK, options: CHOICES })
+  await page.goto(`/theo-doi?ma=${code}`)
+  await expect(holder(page, 'Sở đang chờ bạn trả lời')).toBeVisible()
+  await page.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button', { name: CHOICES[1] }).click()
+  await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeVisible()
+  await expect(thread(page).getByRole('listitem')).toHaveCount(2)
+  const answer = thread(page).getByRole('listitem').last()
+  await expect(answer).toContainText(CHOICES[1])
+  await expect(answer).toContainText('Bạn chọn')
+  await expect(thread(page).getByRole('listitem').first()).not.toContainText('Bạn chọn')
+  await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
 })
 
 test('the codes opened on this device are listed under the code box, and "Xoá khỏi máy này" forgets them', async ({ page }) => {
