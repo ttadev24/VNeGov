@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, ArrowDown, FileImage, FilePdf, PencilSimple } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
@@ -27,8 +27,9 @@ import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, revealDelta, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
+import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
 import { recentCodes } from '../../../lib/recentCodes.js'
+import { isFarBelow, pinTopDelta, readingIndex, tailSpace } from '../../../lib/askScroll.js'
 import { chooseDay } from '../../../lib/viewDay.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -51,6 +52,7 @@ import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import { OfficerPage, OfficerTurn } from '../../../components/answer/officerScope.js'
 import { createPlayer } from '../../../lib/player.js'
+import { readFolded, saveFolded } from '../../../lib/sessionFold.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -81,8 +83,7 @@ const PAPER_FALLBACK = 'Giấy tờ đã xác nhận'
 const paperName = (messages, { source, stored }) => stored
   ?? messages.flatMap((m) => (m.kind === 'papers' ? m.items : [])).find((i) => i.source === source && i.reading?.name)?.reading.name
   ?? PAPER_FALLBACK
-// The jump button shows when the newest turn starts more than one screen below the bottom edge of the window.
-const farBelow = (el) => el.getBoundingClientRect().top - window.innerHeight > window.innerHeight
+const smoothScroll = () => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
 
 export default function AskPage() {
@@ -118,7 +119,7 @@ export default function AskPage() {
   // The id of the question being edited ("Sửa câu hỏi"); sending the new words drops that turn and every one after it.
   const editing = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
-  const scrollTo = useRef(null)
+  const pinId = useRef(null) // the citizen's bubble to bring to the top of the conversation once it is drawn
   const [attached, setAttached] = useState([]) // { key, file, name, url } of the files that go with the next question
   const [refused, setRefused] = useState([]) // { name, reason } of the files just turned away
   const [paperInfo, setPaperInfo] = useState({ note: null, max: DEFAULT_MAX_FILES })
@@ -134,17 +135,28 @@ export default function AskPage() {
   const [receipt, setReceipt] = useState(null) // { at, questions, papers, sheets, sent } after "Kết thúc và xoá"; in memory only, so a reload drops it
   const focusAsk = useRef(false) // the box takes the focus once the receipt is gone and the box is drawn again
   const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
-  const pageRef = useRef(null)
-  const chatRef = useRef(null)
+  const scrollRef = useRef(null) // the conversation, the one part of the frame that scrolls
+  const tailRef = useRef(null) // the empty room at the end of the chat that lets the newest question reach the top
+  const boxShown = useRef(false) // the conversation was drawn at the last layout: drawing it again opens it at the newest question
+  // The session column is folded to its button. Read before the first drawing (the page draws only in the browser, after the sign-in
+  // check), so a folded column never shows open and the conversation opens at its newest question measured at the folded width.
+  const [folded, setFolded] = useState(readFolded)
+  const [short, setShort] = useState(false) // a window under 600px high, where the page scrolls instead of the conversation
   // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
   const [serviceList, setServiceList] = useState(null) // the procedure list `loai` uses; null until asked for
   const [current, setCurrent] = useState(null) // id of the question the person is reading, for the "Đã hỏi" list
-  const [away, setAway] = useState(false) // the newest turn is more than one screen below: "Về câu mới nhất" shows
+  const readingAt = useRef(null) // the same as `current`, readable before the render that a crossing of 600px high brings
+  const [away, setAway] = useState(false) // the newest question is more than one height of the conversation below it: "Về câu mới nhất" shows
   const [fresh, setFresh] = useState(false) // an answer arrived while away
   const awayNow = useRef(false) // the same as `away`, readable inside a handler that must not wait for a render
   const newestBot = useRef(messages.findLast((m) => m.role === 'bot')?.id ?? -1)
   const measure = useRef(() => {})
+  // The newest question is the citizen's newest bubble, a choice or photos too: it is the one a send brings up, so the room at the end,
+  // the jump button and the jump are all measured from it. With no question the jump goes to the newest turn.
+  const newestAsk = messages.findLast((m) => m.role === 'user')?.id
+  const latest = useRef({})
+  latest.current = { ask: newestAsk, turn: newestAsk ?? messages.at(-1)?.id }
 
   const getPlayer = () => (player.current ??= createPlayer())
 
@@ -175,13 +187,59 @@ export default function AskPage() {
 
   useEffect(() => { saveOfficerMarks(marks) }, [marks])
 
+  useEffect(() => { saveChat(chatToSave(messages)) }, [messages])
+
+  // shell.css keeps the frame only from 600px high, else the page scrolls: every measure below follows the scroller. The same query
+  // as the CSS, so a fractional height under zoom cannot fall between the two.
   useEffect(() => {
-    saveChat(chatToSave(messages))
-    if (scrollTo.current === null) return
-    const turn = document.getElementById(`m-${scrollTo.current}`)
-    if (turn) reveal(turn)
-    scrollTo.current = null
-  }, [messages])
+    const query = globalThis.matchMedia?.('(min-height: 600px)')
+    if (!query) return undefined
+    const change = () => setShort(!query.matches)
+    change()
+    // Crossing 600px moves the conversation between its box and the page, and neither keeps the other's place. The question being
+    // read is taken now, before a scroll in the new layout picks another one, and the layout effect brings it back to the top.
+    // A send waiting to be pinned keeps its turn.
+    const cross = () => {
+      pinId.current ??= readingAt.current ?? latest.current.ask ?? null
+      change()
+    }
+    query.addEventListener('change', cross)
+    return () => query.removeEventListener('change', cross)
+  }, [])
+
+  // Before the paint, so a sent question is never seen at the foot first: the room at the end is set, then the question marked by
+  // a send is brought up (in that order, or the box could not scroll far enough). An answer coming in only shrinks the room.
+  useLayoutEffect(() => {
+    const shown = !large && !receipt
+    if (shown && !boxShown.current) pinId.current = latest.current.ask ?? null // opened, reloaded, back from Chữ lớn: as just after the last send
+    boxShown.current = shown
+    if (!shown) return
+    setTail()
+    if (pinId.current !== null && pinTurn(pinId.current)) pinId.current = null
+  }, [messages, busy, large, receipt, short])
+
+  // The room at the end depends on the height of the conversation, which changes with the window and the ask box.
+  useEffect(() => {
+    const box = scrollRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return undefined
+    // A box that shrinks without a window resize (the ask box grows) also moves the newest question away from its view.
+    const chat = box.querySelector('.ask-chat')
+    let frame = 0
+    const size = () => { setTail(); measure.current() }
+    const later = () => { frame = 0; size() }
+    const watcher = new ResizeObserver((entries) => {
+      if (entries.some((e) => e.target === box)) size()
+      // The newest turn can also change height by itself (a paper card corrected, the officer form, a late image or font). Sizing
+      // the room here would resize the chat again inside this callback, which the browser reports as a loop: it waits a frame.
+      else frame ||= requestAnimationFrame(later)
+    })
+    watcher.observe(box)
+    if (chat) watcher.observe(chat)
+    return () => {
+      cancelAnimationFrame(frame)
+      watcher.disconnect()
+    }
+  }, [large, receipt])
 
   // The side panels' data. Not while the receipt shows: ending the session cleared the tab's session mark, and reading it would make a new one.
   useEffect(() => {
@@ -197,57 +255,61 @@ export default function AskPage() {
     loadServices().then((list) => { if (mounted.current) setServiceList(Array.isArray(list) ? list : []) })
   }, [wantsServices, serviceList])
 
-  // The question the person is reading: the last one whose top has passed the middle of the window. The observer only says when a
-  // question crosses the middle line; the choice is made from where the questions are then.
+  // The question the person is reading: the last one whose top has passed the middle of the conversation. The observer only says
+  // when a question crosses the middle line; the choice is made from where the questions are then.
   const turnIds = askedTurns(messages).map((t) => t.id).join(',')
   useEffect(() => {
     const els = (turnIds ? turnIds.split(',') : []).map((id) => document.getElementById(`m-${id}`)).filter(Boolean)
-    if (receipt || !els.length || typeof IntersectionObserver === 'undefined') {
+    if (receipt || large || !els.length || typeof IntersectionObserver === 'undefined') {
+      readingAt.current = null
       setCurrent(null)
       return undefined
     }
+    const { el, target } = scrollBox()
     const pick = () => {
-      const hit = els.findLast((el) => el.getBoundingClientRect().top <= window.innerHeight / 2)
-      setCurrent(hit ? Number(hit.id.slice('m-'.length)) : null)
+      const i = readingIndex(els.map((q) => q.getBoundingClientRect().top), scrollBox().view)
+      readingAt.current = i < 0 ? null : Number(els[i].id.slice('m-'.length))
+      setCurrent(readingAt.current)
     }
     // A jump (a link, Page Down, a fling) can carry a question over the band without a callback, so every scroll picks again too.
     let frame = 0
     const schedule = () => { frame ||= requestAnimationFrame(() => { frame = 0; pick() }) }
-    const watcher = new IntersectionObserver(pick, { rootMargin: '-49% 0px -49% 0px' })
-    els.forEach((el) => watcher.observe(el))
-    window.addEventListener('scroll', schedule, { passive: true })
+    const watcher = new IntersectionObserver(pick, { root: target === window ? null : el, rootMargin: '-49% 0px -49% 0px' })
+    els.forEach((q) => watcher.observe(q))
+    target.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     pick()
     return () => {
       watcher.disconnect()
       cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
+      target.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [turnIds, receipt, large])
+  }, [turnIds, receipt, large, short])
 
-  // "Về câu mới nhất": shown while the newest turn is more than one screen out of view.
+  // "Về câu mới nhất": shown while the newest question is more than one height of the conversation below it.
   useEffect(() => {
     let frame = 0
     const run = () => {
       frame = 0
-      const last = chatRef.current?.lastElementChild
-      const far = Boolean(last) && farBelow(last)
+      const turn = latest.current.turn === undefined ? null : document.getElementById(`m-${latest.current.turn}`)
+      const far = Boolean(turn) && isFarBelow(turn.getBoundingClientRect(), scrollBox().view)
       awayNow.current = far
       setAway(far)
       if (!far) setFresh(false)
     }
     const schedule = () => { frame ||= requestAnimationFrame(run) }
+    const { target } = scrollBox()
     measure.current = run
     run()
-    window.addEventListener('scroll', schedule, { passive: true })
+    target.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
+      target.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [])
+  }, [large, receipt, short])
 
   // A new answer while the button shows turns its label into "Có câu trả lời mới". `awayNow` still holds the state from before the answer.
   useEffect(() => {
@@ -257,47 +319,55 @@ export default function AskPage() {
     measure.current()
   }, [messages])
 
-  // The heights the sticky parts need, as variables on the page: the side panels start under the session bar, and the newest turn
-  // scrolls to above the ask box.
-  useEffect(() => {
-    const page = pageRef.current
-    if (!page || typeof ResizeObserver === 'undefined') return undefined
-    const watcher = new ResizeObserver(() => {
-      for (const [selector, name] of [['.ask-session', '--ask-session-h'], ['.ask-dock', '--ask-dock-h']]) {
-        const el = page.querySelector(selector)
-        if (el) page.style.setProperty(name, `${Math.ceil(el.getBoundingClientRect().height)}px`)
-      }
-    })
-    page.querySelectorAll('.ask-session, .ask-dock').forEach((el) => watcher.observe(el))
-    return () => watcher.disconnect()
-  }, [receipt, large])
-
-  // Brings a new turn into the band between the session bar and the ask box (revealDelta). scrollIntoView({ block: 'nearest' }) left
-  // a turn that was partly in view where it was, its end under the ask box. A sticky bar counts where it stands once stuck: at the
-  // top of the page the session bar still sits lower. A bar that is not sticky (a short window) scrolls away with the page and does
-  // not count; the bottom bar shows below 1024px only.
-  function reveal(turn) {
-    const sticky = (selector, edge) => {
-      const el = document.querySelector(selector)
-      if (!el || getComputedStyle(el).position !== 'sticky') return null
-      const offset = parseFloat(getComputedStyle(el)[edge]) + el.getBoundingClientRect().height
-      return edge === 'top' ? offset : window.innerHeight - offset
+  // What scrolls the conversation: the box in the frame, the page in a short window, where the box does not scroll (shell.css).
+  // On the page the top bar stays stuck over the text, so what is seen starts under it. The box counts only while the shell holds
+  // the frame: a browser without :has() still gives the box its `overflow-y` but lets it grow, and then the page scrolls.
+  function scrollBox() {
+    const box = scrollRef.current
+    if (box && getComputedStyle(box).overflowY === 'auto' && getComputedStyle(box.closest('.shell-main') ?? box).overflowY === 'hidden') {
+      const { top, bottom } = box.getBoundingClientRect()
+      return { el: box, target: box, view: { top, bottom } }
     }
-    const bottomBar = document.querySelector('.bottom-bar')?.getBoundingClientRect()
-    const band = {
-      top: Math.max(sticky('.top-bar', 'top') ?? 0, sticky('.ask-session', 'top') ?? 0) + 16,
-      bottom: Math.min(sticky('.ask-dock', 'bottom') ?? Infinity, bottomBar?.height ? bottomBar.top : Infinity, window.innerHeight) - 16,
-    }
-    const delta = revealDelta(turn.getBoundingClientRect(), band)
-    if (delta) window.scrollBy(0, delta)
+    const bar = Math.max(0, document.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0)
+    return { el: document.scrollingElement, target: window, view: { top: bar, bottom: window.innerHeight } }
   }
 
-  // A turn of photos grows as its papers are read and its reply comes: each step follows it, unless the person scrolled away.
-  const followTurn = (turnId) => { if (!awayNow.current) scrollTo.current = turnId }
+  // Brings turn `id` to the top of the conversation; false while it is not drawn yet. Only its top is placed, so a turn taller
+  // than the conversation shows its start. Instant unless asked: after a send the question must already be there when it shows.
+  function pinTurn(id, smooth = false) {
+    const turn = document.getElementById(`m-${id}`)
+    if (!turn) return false
+    const { el, view } = scrollBox()
+    const top = pinTopDelta(turn.getBoundingClientRect(), view)
+    if (top) el.scrollBy({ top, behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
+    return true
+  }
+
+  // A question picked in the session column comes up, and the focus goes to it so the next Tab or arrow starts from there; the
+  // scroll is already under way (smooth), which a focus that scrolled too would cut short.
+  function showTurn(id) {
+    pinTurn(id, true)
+    document.getElementById(`m-${id}`)?.focus({ preventScroll: true })
+  }
+
+  // Sizes the room at the end of the chat from the top of the newest question to the end of what follows it, the room itself left
+  // out. None without a question or in a short window, where the page goes on with the ask box below.
+  function setTail() {
+    const tail = tailRef.current
+    if (!tail) return
+    const { el } = scrollBox()
+    const question = latest.current.ask === undefined ? null : document.getElementById(`m-${latest.current.ask}`)
+    const end = tail.previousElementSibling
+    const room = question && end && el === scrollRef.current ? tailSpace(el.clientHeight, end.getBoundingClientRect().bottom - question.getBoundingClientRect().top) : 0
+    tail.hidden = room === 0
+    tail.style.height = `${room}px`
+  }
+
+  // "Hỏi lại" and "Thử lại" send the question above turn `m` again without a new bubble: that bubble comes up as a sent one does.
+  const pinAsked = (m) => { pinId.current = messages.findLast((x) => x.role === 'user' && x.id < m.id)?.id ?? null }
 
   function jumpToLatest() {
-    const smooth = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    chatRef.current?.lastElementChild?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' })
+    if (latest.current.turn !== undefined) pinTurn(latest.current.turn, true)
     setFresh(false)
   }
 
@@ -344,7 +414,6 @@ export default function AskPage() {
     setAsking(false)
     // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
     if (bot.result?.serviceCode) rememberConversation({ serviceCode: bot.result.serviceCode, wardCode: bot.result.ward?.code ?? bot.wardCode, facts: bot.facts })
-    scrollTo.current = awayNow.current ? null : bot.id // a person who scrolled up keeps their place; the jump button says an answer came
     setMessages((list) => [...list, bot])
     // An answer that arrives after the person left the page is not read.
     if (mounted.current && live.current.speak && bot.result?.speech?.length && shouldAutoRead(live.current.readMode, askedByVoice)) startReading(bot)
@@ -372,7 +441,7 @@ export default function AskPage() {
     setInput('')
     heard.current = false
     editing.current = null
-    scrollTo.current = null
+    pinId.current = null
     setAttached([])
     setRefused([])
     // The photos of the cleared chat are gone with it, so every object URL of the page can be freed, not only the attached ones.
@@ -384,6 +453,7 @@ export default function AskPage() {
   // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
   function newConversation() {
     resetChat(NEW_CONVERSATION_KEYS)
+    if (!large) scrollBox().el.scrollTo({ top: 0 }) // Chữ lớn has no conversation box and keeps its own place (spec 4.8)
     inputRef.current?.focus()
   }
 
@@ -425,6 +495,7 @@ export default function AskPage() {
   // "Hỏi lại" on a stopped turn: the turn goes, and the same question is sent again.
   function askAgain(m) {
     if (busy || inFlight.current) return
+    pinAsked(m)
     setMessages((list) => list.filter((x) => x.id !== m.id))
     return send(requestOf(m), m.askedByVoice)
   }
@@ -532,7 +603,7 @@ export default function AskPage() {
     ]
     const userId = nextId.current++
     const turnId = nextId.current++
-    scrollTo.current = turnId
+    pinId.current = userId
     setMessages((list) => [...list,
       { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
       // Words that ask something are asked as a question once the papers are read (followUp): at once in the normal mode, and in
@@ -582,7 +653,6 @@ export default function AskPage() {
         if (call.stale()) throw new Error('stopped')
         const card = settled(reading)
         if (card.values) edits.current.set(item.key, card.values)
-        followTurn(turnId)
         patchItem(turnId, item.key, card)
         return reading
       } catch (e) {
@@ -608,7 +678,6 @@ export default function AskPage() {
     try {
       const reply = await publicApi('/papers/reply', { method: 'POST', body, signal: call.signal })
       if (call.stale()) return
-      followTurn(turnId)
       patchTurn(turnId, { replying: false, reply })
     } catch (e) {
       if (!call.stale()) patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
@@ -694,8 +763,12 @@ export default function AskPage() {
     const paperTurn = list.findLast((m) => m.kind === 'papers' && m.reply?.serviceCode)
     const hint = paperTurn && (!prev || paperTurn.id > prev.id) ? paperTurn.reply.serviceCode : prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode
     const history = askHistory(list.filter((m) => !(m.files && !m.text) && m.id !== shown)) // a turn of photos alone has no words to recall
-    if (shown === undefined) setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question, ...(suggested && { suggested: true }) }])
-    if (shown === undefined) setInput('')
+    if (shown === undefined) {
+      const id = nextId.current++
+      pinId.current = id
+      setMessages((list) => [...list, { id, role: 'user', text: question, ...(suggested && { suggested: true }) }])
+      setInput('')
+    }
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: hint, withPhotos }, byVoice)
   }
 
@@ -725,7 +798,9 @@ export default function AskPage() {
     if (busy || inFlight.current) return
     getPlayer().unlock()
     getPlayer().stop()
-    setMessages((list) => [...list, { id: nextId.current++, role: 'user', text, choice: true }])
+    const id = nextId.current++
+    pinId.current = id
+    setMessages((list) => [...list, { id, role: 'user', text, choice: true }])
     return send(followUp(m, pick, m.result), m.askedByVoice)
   }
   const choose = (m, option) => respond(m, option.label, option.pick)
@@ -809,7 +884,7 @@ export default function AskPage() {
 
   function card(m) {
     if (m.kind === 'papers') return paperTurn(m)
-    if (m.error) return <ErrorCard message={m.error} question={m.question} officer={m.id === lastId} canRetry={isLatest(m)} onRetry={() => send(requestOf(m), m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} officer={m.id === lastId} canRetry={isLatest(m)} onRetry={() => { pinAsked(m); send(requestOf(m), m.askedByVoice) }} />
     const r = m.result
     if (r.kind === 'stopped') {
       return (
@@ -854,7 +929,7 @@ export default function AskPage() {
   // The person's photos above their message, outside its bubble (DESIGN.md, Photo bubble); a PDF has no picture of its own
   // here, so it shows its name.
   const photoBubble = (m) => (
-    <div key={m.id} id={`m-${m.id}`} className="msg-photos">
+    <div key={m.id} id={`m-${m.id}`} tabIndex={-1} className="msg-photos" role="group" aria-label="Ảnh đã gửi">
       {m.files.length > 0 && (
         <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
           {/* After a reload the photo is gone (its object URL died with the page): the file's name stands in its place. */}
@@ -904,53 +979,63 @@ export default function AskPage() {
     )
   }
 
-  return (
-    <section ref={pageRef} className="ask-page" aria-labelledby="h-ask">
-      <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
-        onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
-        options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
+  const sessionBar = (
+    <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
+      onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
+      options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
+  )
 
+  // .ask-app turns the shell into the window-high frame (shell.css); the receipt leaves it out, so its page scrolls as before.
+  return (
+    <section className={receipt ? 'ask-page' : 'ask-page ask-app'} aria-labelledby="h-ask">
+      {receipt && sessionBar}
       {pickers}
       {closing && <EndSessionDialog open questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
         onCancel={() => setEnding(false)} onConfirm={endSession} />}
       {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
         <OfficerPage.Provider value={officerPage}>
-          <div className="ask-layout">
-            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} />
-            <div className="ask-main">
-              <div ref={chatRef} className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
-                {messages.map((m) => (m.role === 'user'
-                  ? m.files ? photoBubble(m) : (
-                    <Fragment key={m.id}>
-                      <p id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
-                      {m.id === lastUserId && canEdit(m) && !busy && (
-                        <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
-                      )}
-                    </Fragment>
-                  )
-                  : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-                {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
-                {busy && !photosRunning(messages.at(-1)) && (
-                  <div className="msg ai" role="status">
-                    <div className="skeleton" style={{ '--sk-w': '70%' }} />
-                    <div className="skeleton" style={{ '--sk-w': '45%' }} />
-                    <span className="visually-hidden">Đang tìm căn cứ</span>
-                  </div>
-                )}
-                {!messages.length && !busy && (
-                  <div className="ask-empty">
-                    <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
-                    <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-                    <ul className="ask-examples">
-                      {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-                    </ul>
-                  </div>
-                )}
-              </div>
-              {/* The page's one status region: it says when an answer came while the person was reading above. */}
-              <p className="visually-hidden" role="status">{away && fresh ? 'Có câu trả lời mới' : ''}</p>
-              <div className="ask-dock">
+          <div className="ask-layout" data-fold={folded ? '' : undefined}>
+            <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={showTurn}
+              folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} />
+            <div className="ask-chatcol">
+              {sessionBar}
+              {/* A named stop of the keyboard only while it scrolls by itself: in a short window the page scrolls and the arrows already work. */}
+              <div ref={scrollRef} className="ask-scroll" role={short ? undefined : 'region'} tabIndex={short ? undefined : 0} aria-label={short ? undefined : 'Cuộc hỏi'}>
+                <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
+                  {messages.map((m) => (m.role === 'user'
+                    ? m.files ? photoBubble(m) : (
+                      <Fragment key={m.id}>
+                        <p id={`m-${m.id}`} tabIndex={-1} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                        {m.id === lastUserId && canEdit(m) && !busy && (
+                          <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
+                        )}
+                      </Fragment>
+                    )
+                    : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+                  {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
+                  {busy && !photosRunning(messages.at(-1)) && (
+                    <div className="msg ai" role="status">
+                      <div className="skeleton" style={{ '--sk-w': '70%' }} />
+                      <div className="skeleton" style={{ '--sk-w': '45%' }} />
+                      <span className="visually-hidden">Đang tìm căn cứ</span>
+                    </div>
+                  )}
+                  {!messages.length && !busy && (
+                    <div className="ask-empty">
+                      <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+                      <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
+                      <ul className="ask-examples">
+                        {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
+                      </ul>
+                    </div>
+                  )}
+                  <div ref={tailRef} className="ask-tail" aria-hidden="true" />
+                </div>
+                {/* The page's one status region: it says when an answer came while the person was reading above. */}
+                <p className="visually-hidden" role="status">{away && fresh ? 'Có câu trả lời mới' : ''}</p>
                 {away && <button type="button" className="btn ask-jump" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />{fresh ? 'Có câu trả lời mới' : 'Về câu mới nhất'}</button>}
+              </div>
+              <div className="ask-dock">
                 <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
                   onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
                   officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />

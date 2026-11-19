@@ -81,6 +81,21 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The page while the sign-in check runs, or when it failed (DESIGN.md section 6). */
   .shell-wait { max-width: 36rem; margin: 48px auto; padding: 0 16px; }
 
+  /* Hỏi đáp in normal mode is an app frame as high as the window (DESIGN.md section 4, Shell): only its conversation scrolls. The
+     page marks itself with .ask-app, so Chữ lớn and the session receipt, which leave it out, keep the shell of every other page. A
+     window under 600px high has no room for the frame and scrolls as a whole. */
+  @media (min-height: 600px) {
+    .shell-main:has(.ask-app) { height: 100dvh; min-height: 0; overflow: hidden; }
+    .shell-main:has(.ask-app) > .shell-content { display: flex; flex-direction: column; flex: 1; min-height: 0; max-width: calc(1640px + 48px); padding: 0 24px; }
+  }
+  @media (min-height: 600px) and (min-width: 1024px) {
+    .shell-main:has(.ask-app) > .top-bar, .shell-main:has(.ask-app) > .asof-banner { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
+  }
+  /* The bottom bar is fixed over the foot of the window: the frame ends above it. */
+  @media (min-height: 600px) and (max-width: 1023px) {
+    .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }
+  }
+
   /* DESIGN.md section 7: every control of the frames is at least 44px high at every width. */
   .asof-panel input { min-height: 44px; }
   .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }

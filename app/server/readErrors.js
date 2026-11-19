@@ -32,6 +32,7 @@ const MESSAGES = {
   'too-long': ({ chars, max }) => chars === undefined
     ? `Văn bản quá dài để AI đọc một lần. ${SHORTER}`
     : `Văn bản quá dài để AI đọc một lần (${chars} ký tự, tối đa ${max}). ${SHORTER}`,
+  'sketch-too-long': () => 'Tài liệu quá dài. Hãy chọn tệp của đúng quy trình cần phác.',
   busy: () => BUSY_MESSAGE,
   // Ollama answers 404 for a model it has not pulled: only an administrator can fix that, so retrying is not suggested.
   'ai-no-model': () => 'Máy AI chưa có mô hình đọc tài liệu. Hãy báo quản trị viên.',

@@ -41,6 +41,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
   --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
 
+  /* Roles in the workflow chart only (DESIGN.md section 5, Workflow chart): bold fill, white text 4.5:1, and the pale lane */
+  --lane-0: #6d28d9;  --lane-1: #0369a1;
+  --lane-2: #047857;  --lane-3: #b45309;
+  --lane-4: #be185d;  --lane-5: #4338ca;
+  --lane-6: #0f766e;  --lane-7: #9a3412;
+  --lane-0-soft: #f5f0ff;  --lane-1-soft: #eef8ff;
+  --lane-2-soft: #ecfdf5;  --lane-3-soft: #fffaf0;
+  --lane-4-soft: #fdf2f8;  --lane-5-soft: #eef2ff;
+  --lane-6-soft: #f0fdfa;  --lane-7-soft: #fff7ed;
+
   /* Neutral and status scales: older components still read these (DESIGN.md section 3) */
   --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
   --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;

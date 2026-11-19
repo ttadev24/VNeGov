@@ -145,7 +145,7 @@ function wordRun(Q, lines, fromLine) {
 
 // A quote whose words stand together (letter case aside) is placed there before any scattered match, so a lower-case quote
 // finds its own row and not an earlier scatter of the same words.
-function evidence(raw, lines, fromLine) {
+export function evidence(raw, lines, fromLine) {
   const quote = cleanText(raw.replace(/\s/g, ' '), QUOTE_MAX).text
   const found = quoteSpan(quote, lines, fromLine)
   if (found.status !== 'rebuilt') return { quote, ...found }

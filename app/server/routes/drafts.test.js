@@ -481,3 +481,19 @@ test('the knowledge list flags items citing a law that has ended, and shows one 
   assert.equal((await call('GET', '/api/knowledge/KT-0099')).statusCode, 404)
   assert.equal((await call('GET', '/api/knowledge/xyz')).statusCode, 404)
 })
+
+test('a workflow draft reads the numbers of an edited step from its time text', async (t) => {
+  const { state, call } = await start(t)
+  const step = (id, status, time) => ({ id, kind: 'task', title: id, lane: 'l', next: [], status, ...(time ? { time } : {}) })
+  const body = { lanes: [{ id: 'l', name: 'Công chức', color: 0 }], steps: [step('a', 'edited', { text: '03 giờ làm việc', hours: 99, days: null }), step('b', 'edited', { text: 'theo giấy hẹn' }), step('c', 'edited'), step('d', 'kept', { text: '2 ngày', hours: null, days: null })] }
+  const made = await call('POST', '/api/drafts', { kind: 'quy-trinh', ref: 'dv.1', body })
+  assert.equal(made.statusCode, 200, made.body)
+  const times = (steps) => steps.map((s) => s.time ?? null)
+  const expected = [{ text: '03 giờ làm việc', hours: 3, days: null }, { text: 'theo giấy hẹn', hours: null, days: null }, null, { text: '2 ngày', hours: null, days: null }]
+  assert.deepEqual(times(state.drafts[0].body.steps), expected)
+  const edit = structuredClone(body)
+  edit.steps[1].time.text = '2 ngày'
+  const put = await call('PUT', `/api/drafts/${made.json().id}`, { body: edit })
+  assert.equal(put.statusCode, 200, put.body)
+  assert.deepEqual(state.drafts[0].body.steps[1].time, { text: '2 ngày', hours: null, days: 2 })
+})

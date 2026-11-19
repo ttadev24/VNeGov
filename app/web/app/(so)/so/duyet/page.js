@@ -40,6 +40,8 @@ import DueChip from '../../../../components/so/DueChip.js'
 import { Bar } from '../../../../components/so/DraftSkeleton.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
+import WorkflowChart from '../../thiet-ke/WorkflowChart.js'
+import WorkflowPanel from '../../thiet-ke/WorkflowPanel.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
@@ -70,6 +72,21 @@ function RuleBlock({ rule, labels }) {
   )
 }
 
+// A sketched workflow, read-only: the chart and the side panel with the source sentence of the step picked.
+function WorkflowBody({ body }) {
+  const [selected, setSelected] = useState(null)
+  const luong = { lanes: body?.lanes ?? [], steps: body?.steps ?? [], sources: body?.sources ?? [] }
+  const step = luong.steps.find((s) => s.id === selected) ?? null
+  return (
+    <div className="wf-layout">
+      <div className="wf-chart" role="region" aria-label="Biểu đồ quy trình" tabIndex={0}>
+        <WorkflowChart luong={luong} selected={selected} onSelect={setSelected} readOnly />
+      </div>
+      <WorkflowPanel luong={luong} step={step} readOnly />
+    </div>
+  )
+}
+
 // The read-only body of what is waiting: an answer's text and sources, a rule set's rules, a procedure's fields.
 function Body({ item }) {
   const labels = useLawLabels()
@@ -86,6 +103,7 @@ function Body({ item }) {
       </>
     )
   }
+  if (item.kind === 'workflow') return <WorkflowBody body={item.body} />
   if (item.kind === 'rule') {
     return (
       <ul className="so-rules" aria-label="Quy tắc trong bản thảo">
