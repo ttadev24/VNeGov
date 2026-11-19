@@ -25,7 +25,7 @@ import { exchangeOf, holderRole, noteStep, progressSummary, REPLY_REMINDER, ROLE
 import { MAX_REPLY, SendError } from './HolderCard.js'
 
 const STEP_ICON = { 'da-gui': Check, 'lam-ro': ChatCircleDots, soan: PencilSimple, duyet: SealCheck, 'da-tra-loi': Check, 'da-dong': Prohibit }
-// The mark is a filled or an empty circle; the state is also said in words.
+// The mark is a filled or an empty circle; the state is also said in words. A step a closed question never reached is not "to come".
 const STATE_WORD = { done: 'đã xong', now: 'bước hiện tại', todo: 'chưa tới' }
 // Who holds a step once it is not the current one (the current one names the holder of the question).
 const STEP_ROLE = { 'da-gui': ROLE_LABEL.ban, 'lam-ro': 'Bạn và Sở', soan: ROLE_LABEL['chuyen-vien'], duyet: ROLE_LABEL['lanh-dao'], 'da-tra-loi': ROLE_LABEL.ban, 'da-dong': 'Sở' }
@@ -160,7 +160,7 @@ export default function TrackTimeline({ view, send, sending, onHandOver, onAnswe
               <span className="track-step__seal" aria-hidden="true">{step.state !== 'todo' && <Icon weight="bold" />}</span>
               <div className="track-step__body">
                 <div className="track-step__line">
-                  <span className="track-step__name">{label}<span className="visually-hidden">, {STATE_WORD[step.state]}</span></span>
+                  <span className="track-step__name">{label}<span className="visually-hidden">, {skipped ? 'câu hỏi đã đóng' : STATE_WORD[step.state]}</span></span>
                   {fmtDateTime(at) && <time className="track-step__time" dateTime={at}>{fmtDateTime(at)}</time>}
                 </div>
                 {holder && <span className="track-step__where">Đang ở: {holder}</span>}
