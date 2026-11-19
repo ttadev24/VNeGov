@@ -288,6 +288,9 @@ test('the review step, the answer step and the closed step each say one thing', 
   assert.deepEqual(linesOf(waiting, 'da-tra-loi', 'bác').notes, ['Bác nhận câu trả lời ở trang này.'])
   const answered = { holder: 'da-tra-loi', steps: STEPS_5('duyet').map((s) => (s.key === 'da-tra-loi' ? { ...s, state: 'done', at: T('09:00') } : { ...s, state: 'done' })), messages: [] }
   assert.deepEqual(linesOf(answered, 'da-tra-loi').notes, ['Câu trả lời ở phía trên.'])
+  // Chữ lớn shows the answer on the screen after the progress, not above it.
+  assert.deepEqual(stepLines(step(answered, 'da-tra-loi'), answered, 'bác', { large: true }).notes, ['Câu trả lời ở màn kế tiếp.'])
+  assert.deepEqual(stepLines(step(waiting, 'da-tra-loi'), waiting, 'bác', { large: true }).notes, ['Bác nhận câu trả lời ở trang này.'])
   const closed = { holder: 'da-dong', closedReason: 'Câu hỏi trùng', steps: STEPS_5('soan', true), messages: [] }
   assert.deepEqual(linesOf(closed, 'da-dong'), { notes: ['Lý do: Câu hỏi trùng'], box: '' })
   assert.deepEqual(linesOf({ ...closed, closedReason: '' }, 'da-dong'), { notes: [], box: '' })

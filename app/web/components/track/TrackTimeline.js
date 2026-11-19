@@ -96,7 +96,7 @@ export default function TrackTimeline({ view, send, sending, onHandOver, large =
   const here = view.steps.find((s) => s.state === 'now')?.key
   const closed = !view.canWrite
   const talkOnly = filter === 'talk' && exchange.count > 0
-  const rows = view.steps.map((step) => ({ step, msgs: exchange.byStep[step.key] ?? [], lines: stepLines(step, view, you) }))
+  const rows = view.steps.map((step) => ({ step, msgs: exchange.byStep[step.key] ?? [], lines: stepLines(step, view, you, { large }) }))
   const kept = talkOnly ? rows.filter((r) => r.msgs.length > 0 || r.lines.box || (r.step.key === here && (writing || error))) : rows
 
   const write = (canOpen || writing || error) && (

@@ -190,9 +190,9 @@ function clarifyLines(step, view, you, exchange) {
 
 /**
  * What the progress writes under a step: `notes` are lines of plain text, `box` the sentence for the dashed box ('' when there is
- * none). `you` is how the sentences name the citizen.
+ * none). `you` is how the sentences name the citizen; `large` is Chữ lớn, where the answer is on the next screen, not above.
  */
-export function stepLines(step, view, you = 'bạn') {
+export function stepLines(step, view, you = 'bạn', { large = false } = {}) {
   switch (step.key) {
     case 'da-gui':
       return lines(`${cap(you)} gửi câu hỏi.`, ...(view.holder === 'gop-lam-ro' ? [`Sở gộp câu của ${you} với một câu giống.`] : []))
@@ -207,7 +207,7 @@ export function stepLines(step, view, you = 'bạn') {
     case 'duyet':
       return step.state === 'todo' && view.holder !== 'da-dong' ? lines(`Lãnh đạo Sở duyệt trước khi gửi ${you}.`) : LINES_NONE
     case 'da-tra-loi':
-      return step.state === 'todo' ? lines(`${cap(you)} nhận câu trả lời ở trang này.`) : lines('Câu trả lời ở phía trên.')
+      return step.state === 'todo' ? lines(`${cap(you)} nhận câu trả lời ở trang này.`) : lines(large ? 'Câu trả lời ở màn kế tiếp.' : 'Câu trả lời ở phía trên.')
     case 'da-dong':
       return reasonLine(view) ? lines(reasonLine(view)) : LINES_NONE
     default:
