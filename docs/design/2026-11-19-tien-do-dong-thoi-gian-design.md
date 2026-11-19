@@ -81,7 +81,7 @@ Bỏ vạch trái 4px và `data-tone`. Card trơn: viền `--line`, `--r`, paddi
 
 ### Tiến độ (`.track-progress`, gộp `.track-thread` vào)
 
-Tiêu đề "Tiến độ", dòng tóm tắt ("2 lượt Sở hỏi, 5 tin trao đổi." / "Chưa có trao đổi nào."), bộ lọc hai nút "Tất cả" / "Chỉ trao đổi" (`aria-pressed`, chỉ khi có tin; "Chỉ trao đổi" chỉ giữ các bước có tin).
+Tiêu đề "Tiến độ", dòng tóm tắt ("2 lượt Sở hỏi, 5 tin trao đổi." / "Chưa có trao đổi nào."), bộ lọc hai nút "Tất cả" / "Chỉ trao đổi" (`aria-pressed`, chỉ khi có tin; "Chỉ trao đổi" chỉ giữ các bước có tin, và luôn giữ bước đang chứa nút hay ô "Viết thêm cho Sở" khi ô còn mở được). Tin người dân gửi từ ô "Viết thêm cho Sở" mở bước đang gập chứa nó, nên tin vừa gửi luôn thấy được.
 
 Danh sách bước `ol` như hiện tại (server vẫn quyết bước nào có). Mỗi bước: dấu tròn (đã xong: nền `--ink-3`; hiện tại: viền và nền `--info`/`--info-soft`, khi chờ bạn dùng `--warn`/`--warn-soft`; chưa tới: rỗng; bỏ qua khi đóng: viền đứt); tên bước 17px; giờ 13px `--ink-3`; đường nối dọc, đứt ở đoạn đang làm. Máy tính có cột trái 132px ghi vai trò giữ bước (đang giữ: "Đang ở: …", màu `--info` hoặc `--warn`); điện thoại chỉ ghi "Đang ở: …" dưới bước hiện tại.
 
@@ -93,7 +93,7 @@ Nội dung từng bước:
 - **Đã trả lời**: giờ trả lời; "Câu trả lời ở phía trên." **Sở đã đóng câu hỏi**: giờ đóng và lý do; các bước không tới để trống (xem Các trường hợp biên).
 - "Viết thêm cho Sở" (nút phụ) nằm ở bước hiện tại khi `canWrite` và không `cho-ban`; hộp mở tại chỗ, giữ nguyên hành vi của `TrackThread` (chuyển chữ sang thẻ người giữ khi Sở bắt đầu chờ, chỉ đọc khi câu hỏi thôi nhận tin, lỗi gửi, focus).
 
-Tin trao đổi: Sở trên nền `--surface-2`, viền `--line`; người dân nền `--surface`, viền `--line-2`. Máy tính lệch nhẹ (tin Sở chừa phải 48px, tin dân chừa trái 48px). Dòng đầu 13px: "Sở hỏi" + "lượt k", hoặc "Bạn trả lời" (tin dân đầu tiên sau một tin Sở) / "Bạn viết thêm" (tin dân khác); giờ; với câu trả lời đầu tiên: "sau <khoảng>" tính từ tin Sở trước nó. Câu trả lời bằng nút lựa chọn có chip `--info` "Bạn chọn".
+Tin trao đổi: Sở trên nền `--surface-2`, viền `--line`; người dân nền `--surface`, viền `--line-2`. Máy tính lệch nhẹ (tin Sở chừa phải 48px, tin dân chừa trái 48px). Dòng đầu 13px: "Sở hỏi" + "lượt k", hoặc "Bạn trả lời" (tin dân đầu tiên sau một tin Sở) / "Bạn viết thêm" (tin dân khác); giờ; với câu trả lời đầu tiên: "sau <khoảng>" tính từ tin Sở trước nó ("chưa tới 1 phút sau" khi dưới một phút). Câu trả lời bằng nút lựa chọn có chip `--info` "Bạn chọn".
 
 ### Quy tắc xếp tin (không có giờ từng bước)
 
@@ -106,7 +106,7 @@ Tin trao đổi: Sở trên nền `--surface-2`, viền `--line`; người dân 
 
 - **Làm rõ là bước hiện tại, chưa có tin nào** (cán bộ chuyển sang Làm rõ trước khi hỏi): bước ghi "Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bạn nếu cần." Không dùng câu "đã xoá": trao đổi chỉ bị xoá sau khi câu hỏi kết thúc (`purgeQuestionMessages` chỉ chọn câu đã đóng), nên "đã xoá" chỉ hiện khi câu đã xong mà bước Làm rõ không còn tin.
 - **Làm rõ là bước hiện tại, tin cuối là của Sở và Sở không còn chờ** (hết hạn chờ, `holder === 'so-doc'`): bước ghi "Sở chưa nhận được trả lời của bạn trong thời hạn chờ. Bạn vẫn có thể viết thêm cho Sở." Biết được từ danh sách tin, không cần trả `wait_expired`.
-- Trong hai trường hợp trên, câu người giữ `so-doc` ("đang đọc câu trả lời của bạn") sai sự thật. Trang đổi câu thành "Chuyên viên Sở đang xem câu hỏi" khi `holder === 'so-doc'` mà tin cuối không phải của người dân (thêm một khoá câu trong `trackView.js`, server giữ nguyên).
+- Trong hai trường hợp trên, và khi người dân mới chỉ viết thêm mà Sở chưa hỏi gì, câu người giữ `so-doc` ("đang đọc câu trả lời của bạn") sai sự thật. Trang đổi câu thành "Chuyên viên Sở đang xem câu hỏi" khi `holder === 'so-doc'`, trừ khi tin cuối là của người dân **và** có ít nhất một tin Sở đứng trước nó (thêm một khoá câu trong `trackView.js`, server giữ nguyên). Dòng của bước Làm rõ theo cùng quy tắc: "Chuyên viên đang đọc câu trả lời mới nhất của bạn…" chỉ khi người dân đã trả lời một tin Sở, còn không thì "Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bạn nếu cần."
 - **Câu hỏi bị đóng**: server đánh dấu mọi bước sau Làm rõ là `todo`, nên không biết câu đã qua bước soạn hay chưa (có thể đã soạn rồi quay lại Làm rõ). Các bước đó vẽ dấu tròn viền đứt, chữ `--ink-3`, **không** ghi "Không thực hiện" hay bất kỳ câu nào.
 
 ### Server: cờ lựa chọn
@@ -117,7 +117,7 @@ Tin trao đổi: Sở trên nền `--surface-2`, viền `--line`; người dân 
 
 ### Chữ lớn (`LargeTrack`)
 
-Màn "Tiến độ" và màn "Trao đổi với Sở" gộp làm một màn "Tiến độ": dòng người giữ, dòng thời gian (chữ 20px, nhãn 17px, dấu tròn 36px, không cột vai trò, không bộ lọc), "Viết thêm cho Sở", hộp email. Màn thẻ người giữ thêm dải vai trò (gọi "Bác"). Các màn khác và thứ tự giữ nguyên.
+Màn "Tiến độ" và màn "Trao đổi với Sở" gộp làm một màn "Tiến độ": dòng người giữ, dòng thời gian (chữ 20px, nhãn 17px, dấu tròn 36px, không cột vai trò, không bộ lọc), "Viết thêm cho Sở", hộp email. Khi Sở đang chờ, dưới tin Sở cuối là "Đang chờ bác." và nút phụ 64px "Trả lời câu hỏi của Sở" mở màn thẻ người giữ (Chữ lớn không có link "Trả lời ở khung trên cùng" vì thẻ ở màn khác); bước "Đã trả lời" đã xong ghi "Câu trả lời ở màn kế tiếp.". Màn thẻ người giữ thêm dải vai trò (gọi "Bác"). Các màn khác và thứ tự giữ nguyên.
 
 ### Lời trên trang
 
