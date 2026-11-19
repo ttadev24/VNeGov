@@ -19,7 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { holderText, newFromSo, refreshMs, STEP_LABEL, stepNote, trackNews } from './trackView.js'
+import { fmtDateTime } from './helpers.js'
+import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, stepNote, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
 const dan = (text, at) => ({ from: 'dan', text, at })
@@ -28,7 +29,7 @@ test('the holder card says in one sentence who holds the question, for every hol
   const said = (holder, extra = {}) => holderText({ holder, ...extra })
   assert.equal(said('so-nhan'), 'Sở đã nhận câu hỏi')
   assert.equal(said('cho-ban'), 'Sở đang chờ bạn trả lời')
-  assert.equal(said('so-doc'), 'Chuyên viên Sở đang đọc câu trả lời của bạn')
+  assert.equal(said('so-doc', { messages: [so('Một?', '2026-11-16T15:05:00Z'), dan('Có', '2026-11-16T15:06:00Z')] }), 'Chuyên viên Sở đang đọc câu trả lời của bạn')
   assert.equal(said('so-soan'), 'Chuyên viên Sở đang soạn')
   assert.equal(said('so-duyet'), 'Lãnh đạo Sở đang duyệt')
   assert.equal(said('da-tra-loi'), 'Đã có câu trả lời')
@@ -37,9 +38,9 @@ test('the holder card says in one sentence who holds the question, for every hol
 })
 
 test('Chữ lớn addresses the citizen as bác in the sentences that speak to them, and only there', () => {
-  const said = (holder) => holderText({ holder }, 'bác')
+  const said = (holder, extra = {}) => holderText({ holder, ...extra }, 'bác')
   assert.equal(said('cho-ban'), 'Sở đang chờ bác trả lời')
-  assert.equal(said('so-doc'), 'Chuyên viên Sở đang đọc câu trả lời của bác')
+  assert.equal(said('so-doc', { messages: [dan('Có', '2026-11-16T15:06:00Z')] }), 'Chuyên viên Sở đang đọc câu trả lời của bác')
   assert.equal(said('gop-lam-ro'), 'Sở đang làm rõ một câu hỏi giống câu của bác')
   assert.equal(said('so-nhan'), 'Sở đã nhận câu hỏi')
   assert.equal(said('da-dong'), 'Sở đã đóng câu hỏi')
@@ -120,4 +121,207 @@ test('the drafting step carries the expected time while current; a step not reac
   assert.equal(stepNote({ key: 'soan', state: 'todo' }, { holder: 'cho-ban', dueAt: '2026-11-20T03:00:00Z' }), '')
   assert.equal(stepNote({ key: 'da-tra-loi', state: 'todo' }, { holder: 'so-soan' }), '')
   assert.equal(stepNote({ key: 'da-dong', state: 'done', at: '2026-11-17T01:00:00Z' }, { holder: 'da-dong' }), '17/11/2026 08:00')
+})
+
+const T = (hhmm, day = '19') => `2026-11-${day}T${hhmm}:00Z`
+const ms = (a, b) => new Date(b).getTime() - new Date(a).getTime()
+
+test('a question the officer has not been answered on reads as being looked at, not as an answer being read', () => {
+  const sentence = 'Chuyên viên Sở đang xem câu hỏi'
+  assert.equal(holderText({ holder: 'so-doc', messages: [] }), sentence)
+  assert.equal(holderText({ holder: 'so-doc', messages: [so('Một?', T('01:12'))] }), sentence)
+  assert.equal(holderText({ holder: 'so-doc', messages: [so('Một?', T('01:12')), dan('Có', T('01:20'))] }), 'Chuyên viên Sở đang đọc câu trả lời của bạn')
+})
+
+test('holderRole names who holds the question for every holder', () => {
+  const role = (holder) => holderRole({ holder })
+  assert.equal(role('cho-ban'), 'ban')
+  assert.equal(role('so-doc'), 'chuyen-vien')
+  assert.equal(role('so-soan'), 'chuyen-vien')
+  assert.equal(role('gop-lam-ro'), 'chuyen-vien')
+  assert.equal(role('so-duyet'), 'lanh-dao')
+  assert.equal(role('so-nhan'), null)
+  assert.equal(role('da-tra-loi'), null)
+  assert.equal(role('da-dong'), null)
+  assert.deepEqual(ROLE_LABEL, { ban: 'Bạn', 'chuyen-vien': 'Chuyên viên Sở', 'lanh-dao': 'Lãnh đạo Sở' })
+})
+
+test('fmtSpan reads a span in whole minutes, hours and days, and drops the minutes of a day', () => {
+  assert.equal(fmtSpan(30_000), 'dưới 1 phút')
+  assert.equal(fmtSpan(35 * 60e3), '35 phút')
+  assert.equal(fmtSpan(60 * 60e3), '1 giờ')
+  assert.equal(fmtSpan(78 * 60e3), '1 giờ 18 phút')
+  assert.equal(fmtSpan(120 * 60e3), '2 giờ')
+  assert.equal(fmtSpan(24 * 3600e3), '1 ngày')
+  assert.equal(fmtSpan(28 * 3600e3), '1 ngày 4 giờ')
+  assert.equal(fmtSpan(28 * 3600e3 + 59 * 60e3), '1 ngày 4 giờ')
+  assert.equal(fmtSpan(-5), 'dưới 1 phút')
+})
+
+test('exchangeOf puts the Sở messages in rounds, each run of them with no citizen message between one round', () => {
+  const [a, b, c, d, e] = [so('a', T('01:12')), so('b', T('01:14')), dan('c', T('01:44')), dan('d', T('01:50')), so('e', T('02:30'))]
+  const view = { steps: [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'now' }], messages: [a, b, c, d, e] }
+  const { byStep, rounds, count } = exchangeOf(view)
+  assert.equal(rounds, 2)
+  assert.equal(count, 5)
+  assert.deepEqual(Object.keys(byStep), ['lam-ro'])
+  const [ea, eb, ec, ed, ee] = byStep['lam-ro']
+  assert.deepEqual([ea.from, ea.kind, ea.round], ['so', 'ask', 1])
+  assert.deepEqual([eb.from, eb.kind, eb.round], ['so', 'ask', 1])
+  assert.deepEqual([ec.from, ec.kind, ec.text, ec.at], ['dan', 'answer', 'c', c.at])
+  assert.equal(ec.after, fmtSpan(ms(b.at, c.at)))
+  assert.equal(ed.kind, 'more')
+  assert.equal('after' in ed, false)
+  assert.deepEqual([ee.from, ee.kind, ee.round], ['so', 'ask', 2])
+})
+
+test('exchangeOf puts a citizen message sent before the Sở asked under the sent step, as a message added', () => {
+  const view = { steps: [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'now' }], messages: [dan('thêm', T('01:00')), so('hỏi', T('01:12'))] }
+  const { byStep, rounds } = exchangeOf(view)
+  assert.equal(rounds, 1)
+  assert.equal(byStep['da-gui'].length, 1)
+  assert.deepEqual([byStep['da-gui'][0].from, byStep['da-gui'][0].kind], ['dan', 'more'])
+  assert.equal(byStep['lam-ro'][0].text, 'hỏi')
+})
+
+test('exchangeOf keeps every message under the sent step when the question has no clarify step', () => {
+  const view = { steps: [{ key: 'da-gui', state: 'done' }, { key: 'soan', state: 'now' }], messages: [dan('một', T('01:00')), dan('hai', T('01:05'))] }
+  const { byStep, rounds, count } = exchangeOf(view)
+  assert.deepEqual(byStep['da-gui'].map((m) => [m.text, m.kind]), [['một', 'more'], ['hai', 'more']])
+  assert.equal('lam-ro' in byStep, false)
+  assert.equal(rounds, 0)
+  assert.equal(count, 2)
+})
+
+test('exchangeOf keeps the mark of a choice and gives nothing for an exchange that was purged', () => {
+  const view = { steps: [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'now' }], messages: [so('hỏi', T('01:12')), { ...dan('Có', T('01:13')), picked: true }, dan('gõ', T('01:14'))] }
+  const [, answered, typed] = exchangeOf(view).byStep['lam-ro']
+  assert.equal(answered.picked, true)
+  assert.equal('picked' in typed, false)
+  assert.deepEqual(exchangeOf({ steps: [], messages: [] }), { byStep: {}, rounds: 0, count: 0 })
+  assert.deepEqual(exchangeOf({}), { byStep: {}, rounds: 0, count: 0 })
+})
+
+test('dueLine counts the days left, then the hours, then says overdue', () => {
+  const now = new Date(T('03:00'))
+  const left = (ms2) => ({ holder: 'so-soan', dueAt: new Date(now.getTime() + ms2).toISOString() })
+  const day = 24 * 3600e3
+  const week = dueLine(left(7 * day + 2 * 3600e3), now)
+  assert.deepEqual(week, { label: 'Hạn trả lời', value: fmtDateTime(left(7 * day + 2 * 3600e3).dueAt), note: 'còn 7 ngày' })
+  assert.equal(dueLine(left(5 * 3600e3), now).note, 'còn 5 giờ')
+  assert.equal(dueLine(left(day), now).note, 'còn 1 ngày')
+  assert.equal(dueLine(left(20 * 60e3), now).note, 'còn dưới 1 giờ')
+  assert.equal(dueLine(left(-60e3), now).note, 'quá hạn')
+  assert.equal(dueLine({ holder: 'so-soan' }, now).note, '')
+})
+
+test('dueLine says the deadline waits while the Sở waits for the citizen', () => {
+  const view = { holder: 'cho-ban', dueAt: T('03:00', '25') }
+  assert.deepEqual(dueLine(view, new Date(T('03:00'))), { label: 'Hạn trả lời', value: fmtDateTime(view.dueAt), note: 'tạm dừng trong lúc chờ bạn' })
+  assert.equal(dueLine(view, new Date(T('03:00')), 'bác').note, 'tạm dừng trong lúc chờ bác')
+})
+
+test('dueLine gives the time of the answer or of the close once the question is over', () => {
+  const steps = [{ key: 'da-gui', state: 'done', at: T('01:00') }, { key: 'da-tra-loi', state: 'done', at: T('04:30') }]
+  assert.deepEqual(dueLine({ holder: 'da-tra-loi', dueAt: T('03:00', '25'), steps }, new Date(T('05:00'))), { label: 'Trả lời lúc', value: fmtDateTime(T('04:30')), note: '' })
+  const closed = [{ key: 'da-gui', state: 'done', at: T('01:00') }, { key: 'da-dong', state: 'done', at: T('06:00') }]
+  assert.deepEqual(dueLine({ holder: 'da-dong', dueAt: T('03:00', '25'), steps: closed }, new Date(T('07:00'))), { label: 'Đóng lúc', value: fmtDateTime(T('06:00')), note: '' })
+})
+
+const STEPS_5 = (now, closed = false) => [
+  { key: 'da-gui', state: 'done', at: T('00:00') }, { key: 'lam-ro', state: now === 'lam-ro' ? 'now' : 'done' },
+  { key: 'soan', state: closed ? 'todo' : now === 'soan' ? 'now' : now === 'lam-ro' ? 'todo' : 'done' }, { key: 'duyet', state: closed ? 'todo' : now === 'duyet' ? 'now' : 'todo' },
+  closed ? { key: 'da-dong', state: 'done', at: T('09:00') } : { key: 'da-tra-loi', state: 'todo' },
+]
+const step = (view, key) => view.steps.find((s) => s.key === key)
+const linesOf = (view, key, you) => stepLines(step(view, key), view, you)
+
+test('the sent step says the citizen sent it, and that the Sở merged it when it did', () => {
+  const view = { holder: 'so-soan', steps: STEPS_5('soan'), messages: [] }
+  assert.deepEqual(linesOf(view, 'da-gui'), { notes: ['Bạn gửi câu hỏi.'], box: '' })
+  assert.deepEqual(linesOf(view, 'da-gui', 'bác').notes, ['Bác gửi câu hỏi.'])
+  const merged = { holder: 'gop-lam-ro', steps: STEPS_5('lam-ro'), messages: [] }
+  assert.deepEqual(linesOf(merged, 'da-gui').notes, ['Bạn gửi câu hỏi.', 'Sở gộp câu của bạn với một câu giống.'])
+  assert.deepEqual(linesOf(merged, 'da-gui', 'bác').notes, ['Bác gửi câu hỏi.', 'Sở gộp câu của bác với một câu giống.'])
+})
+
+test('a finished clarify step sums up the rounds and when the exchange ran', () => {
+  const view = { holder: 'so-soan', steps: STEPS_5('soan'), messages: [so('a', T('01:12')), dan('b', T('01:30')), so('c', T('02:00')), dan('d', T('03:40'))] }
+  // 01:12 UTC is 08:12 in Việt Nam, 03:40 UTC is 10:40.
+  assert.deepEqual(linesOf(view, 'lam-ro'), { notes: ['2 lượt hỏi, trao đổi từ 19/11/2026 08:12 đến 19/11/2026 10:40'], box: '' })
+})
+
+test('the exchange runs from the first Sở message to the last message of the clarify step, not to the step time', () => {
+  const view = { holder: 'so-soan', steps: STEPS_5('soan').map((s) => (s.key === 'lam-ro' ? { ...s, at: T('02:00') } : s)), messages: [so('a', T('01:12')), dan('b', T('03:40'))] }
+  assert.equal(linesOf(view, 'lam-ro').notes[0], '1 lượt hỏi, trao đổi từ 19/11/2026 08:12 đến 19/11/2026 10:40')
+})
+
+test('an ended question whose exchange is gone says the exchange was deleted', () => {
+  const view = { holder: 'da-tra-loi', steps: STEPS_5('duyet').map((s) => (s.key === 'duyet' ? { ...s, state: 'done' } : s.key === 'da-tra-loi' ? { ...s, state: 'done', at: T('09:00') } : s)), messages: [] }
+  assert.deepEqual(linesOf(view, 'lam-ro'), { notes: [], box: 'Nội dung trao đổi đã được xoá sau khi câu hỏi có kết quả.' })
+})
+
+test('the current clarify step says who is on it, from the messages and not from the holder alone', () => {
+  const steps = STEPS_5('lam-ro')
+  const read = linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12')), dan('b', T('01:20'))] }, 'lam-ro')
+  assert.deepEqual(read, { notes: ['Chuyên viên đang đọc câu trả lời mới nhất của bạn. Có thể Sở hỏi thêm.'], box: '' })
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12')), dan('b', T('01:20'))] }, 'lam-ro', 'bác').notes, ['Chuyên viên đang đọc câu trả lời mới nhất của bác. Có thể Sở hỏi thêm.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [] }, 'lam-ro').notes, ['Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bạn nếu cần.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [] }, 'lam-ro', 'bác').notes, ['Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bác nếu cần.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12'))] }, 'lam-ro').notes, ['Sở chưa nhận được trả lời của bạn trong thời hạn chờ. Bạn vẫn có thể viết thêm cho Sở.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12'))] }, 'lam-ro', 'bác').notes, ['Sở chưa nhận được trả lời của bác trong thời hạn chờ. Bác vẫn có thể viết thêm cho Sở.'])
+  assert.deepEqual(linesOf({ holder: 'cho-ban', steps, messages: [so('a', T('01:12'))] }, 'lam-ro'), { notes: [], box: '' })
+})
+
+test('a merged question says in a dashed box that the other exchange is not shown', () => {
+  const view = { holder: 'gop-lam-ro', steps: STEPS_5('lam-ro'), messages: [] }
+  const box = 'Sở đang hỏi thêm người gửi câu kia. Trao đổi đó là của người khác nên không hiện ở đây. Câu trả lời cho câu kia cũng sẽ là câu trả lời cho bạn.'
+  assert.deepEqual(linesOf(view, 'lam-ro'), { notes: [], box })
+  assert.equal(linesOf(view, 'lam-ro', 'bác').box, box.replace('cho bạn', 'cho bác'))
+})
+
+test('the drafting step gives the expected time while current and says what comes before it otherwise', () => {
+  const drafting = { holder: 'so-soan', dueAt: T('03:00', '25'), steps: STEPS_5('soan'), messages: [] }
+  assert.deepEqual(linesOf(drafting, 'soan'), { notes: [`Dự kiến trả lời trước ${fmtDateTime(T('03:00', '25'))}.`], box: '' })
+  const received = { holder: 'so-nhan', steps: [{ key: 'da-gui', state: 'done' }, { key: 'soan', state: 'todo' }, { key: 'duyet', state: 'todo' }, { key: 'da-tra-loi', state: 'todo' }], messages: [] }
+  assert.deepEqual(linesOf(received, 'soan').notes, ['Một chuyên viên sẽ nhận câu hỏi, hỏi thêm bạn nếu cần, rồi soạn trả lời.'])
+  assert.deepEqual(linesOf(received, 'soan', 'bác').notes, ['Một chuyên viên sẽ nhận câu hỏi, hỏi thêm bác nếu cần, rồi soạn trả lời.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps: STEPS_5('lam-ro'), messages: [] }, 'soan').notes, ['Sau khi đủ thông tin, chuyên viên soạn trả lời.'])
+})
+
+test('the review step, the answer step and the closed step each say one thing', () => {
+  const waiting = { holder: 'so-soan', steps: STEPS_5('soan'), messages: [] }
+  assert.deepEqual(linesOf(waiting, 'duyet').notes, ['Lãnh đạo Sở duyệt trước khi gửi bạn.'])
+  assert.deepEqual(linesOf(waiting, 'duyet', 'bác').notes, ['Lãnh đạo Sở duyệt trước khi gửi bác.'])
+  assert.deepEqual(linesOf(waiting, 'da-tra-loi').notes, ['Bạn nhận câu trả lời ở trang này.'])
+  assert.deepEqual(linesOf(waiting, 'da-tra-loi', 'bác').notes, ['Bác nhận câu trả lời ở trang này.'])
+  const answered = { holder: 'da-tra-loi', steps: STEPS_5('duyet').map((s) => (s.key === 'da-tra-loi' ? { ...s, state: 'done', at: T('09:00') } : { ...s, state: 'done' })), messages: [] }
+  assert.deepEqual(linesOf(answered, 'da-tra-loi').notes, ['Câu trả lời ở phía trên.'])
+  const closed = { holder: 'da-dong', closedReason: 'Câu hỏi trùng', steps: STEPS_5('soan', true), messages: [] }
+  assert.deepEqual(linesOf(closed, 'da-dong'), { notes: ['Lý do: Câu hỏi trùng'], box: '' })
+  assert.deepEqual(linesOf({ ...closed, closedReason: '' }, 'da-dong'), { notes: [], box: '' })
+  assert.deepEqual(linesOf({ ...closed, closedReason: undefined }, 'da-dong'), { notes: [], box: '' })
+})
+
+test('a closed question leaves the steps it never reached empty', () => {
+  const closed = { holder: 'da-dong', closedReason: 'Câu hỏi trùng', steps: STEPS_5('soan', true), messages: [] }
+  assert.deepEqual(linesOf(closed, 'soan'), { notes: [], box: '' })
+  assert.deepEqual(linesOf(closed, 'duyet'), { notes: [], box: '' })
+})
+
+test('progressSummary counts the rounds and the messages, and says when there is nothing', () => {
+  const steps = STEPS_5('lam-ro')
+  const five = [so('a', T('01:00')), dan('b', T('01:01')), so('c', T('01:02')), dan('d', T('01:03')), dan('e', T('01:04'))]
+  assert.equal(progressSummary({ holder: 'cho-ban', steps, messages: five }), '2 lượt Sở hỏi, 5 tin trao đổi.')
+  assert.equal(progressSummary({ holder: 'so-soan', steps: [{ key: 'da-gui', state: 'done' }], messages: [dan('a', T('01:00')), dan('b', T('01:01')), dan('c', T('01:02'))] }), '3 tin trao đổi.')
+  assert.equal(progressSummary({ holder: 'so-soan', steps: [{ key: 'da-gui', state: 'done' }], messages: [] }), 'Chưa có trao đổi nào.')
+  assert.equal(progressSummary({ holder: 'da-tra-loi', steps, messages: [] }), '')
+})
+
+test('holderSub gives the step the question is at, or the line of a question not yet taken or over', () => {
+  const fifth = { holder: 'so-duyet', steps: [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'done' }, { key: 'soan', state: 'done' }, { key: 'duyet', state: 'now' }, { key: 'da-tra-loi', state: 'todo' }] }
+  assert.equal(holderSub(fifth), 'Bước 4/5')
+  assert.equal(holderSub({ holder: 'so-nhan', steps: [{ key: 'da-gui', state: 'done' }, { key: 'soan', state: 'todo' }, { key: 'duyet', state: 'todo' }, { key: 'da-tra-loi', state: 'todo' }] }), 'Đang chờ một chuyên viên nhận câu hỏi.')
+  assert.equal(holderSub({ holder: 'da-tra-loi', steps: [{ key: 'da-tra-loi', state: 'done', at: T('04:30') }] }), `Trả lời lúc ${fmtDateTime(T('04:30'))}`)
+  assert.equal(holderSub({ holder: 'da-dong', steps: [{ key: 'da-dong', state: 'done', at: T('06:00') }] }), `Đóng lúc ${fmtDateTime(T('06:00'))}`)
 })
