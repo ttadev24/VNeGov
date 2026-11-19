@@ -21,7 +21,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleDots } from '@phosphor-icons/react'
-import { holderText, REPLY_REMINDER } from '../../lib/trackView.js'
+import { holderText, reasonLine, REPLY_REMINDER } from '../../lib/trackView.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ReadAloud from '../ReadAloud.js'
@@ -147,7 +147,7 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
       {question}
       {view.answer ? answerPanel : (
         <>
-          {view.closedReason && <p className="step-lead">Lý do: {view.closedReason}</p>}
+          {reasonLine(view) && <p className="step-lead">{reasonLine(view)}</p>}
           <div className="step-links"><Link className="btn btn-primary" href="/hoi-dap"><ChatCircleDots aria-hidden="true" />Gửi câu hỏi mới</Link></div>
         </>
       )}

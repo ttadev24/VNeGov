@@ -163,6 +163,9 @@ export function dueLine(view, now = new Date(), you = 'bạn') {
   return { ...base, note: hours >= 1 ? `còn ${hours} giờ` : 'còn dưới 1 giờ' }
 }
 
+/** The line giving why the Sở closed the question, trimmed; '' when the officer left no reason, so no empty "Lý do:" is drawn. */
+export const reasonLine = (view) => (view?.closedReason?.trim() ? `Lý do: ${view.closedReason.trim()}` : '')
+
 const LINES_NONE = { notes: [], box: '' }
 const lines = (...notes) => ({ notes, box: '' })
 
@@ -206,7 +209,7 @@ export function stepLines(step, view, you = 'bạn') {
     case 'da-tra-loi':
       return step.state === 'todo' ? lines(`${cap(you)} nhận câu trả lời ở trang này.`) : lines('Câu trả lời ở phía trên.')
     case 'da-dong':
-      return view.closedReason?.trim() ? lines(`Lý do: ${view.closedReason.trim()}`) : LINES_NONE
+      return reasonLine(view) ? lines(reasonLine(view)) : LINES_NONE
     default:
       return LINES_NONE
   }

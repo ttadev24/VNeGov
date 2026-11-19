@@ -23,7 +23,7 @@ import { ArrowUp, ChatCircleDots } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
 import ErrorBlock from '../ui/ErrorBlock.js'
 import { fmtDateTime } from '../../lib/helpers.js'
-import { exchangeOf, holderRole, holderSub, holderText, isEnded, REPLY_REMINDER, ROLE_LABEL } from '../../lib/trackView.js'
+import { exchangeOf, holderRole, holderSub, holderText, isEnded, reasonLine, REPLY_REMINDER, ROLE_LABEL } from '../../lib/trackView.js'
 
 export const MAX_REPLY = 1000
 
@@ -70,7 +70,7 @@ export default function HolderCard({ view, reply, large = false }) {
       {sub && <p className="track-holder__sub">{sub}</p>}
       {view.holder === 'da-dong' && (
         <>
-          {view.closedReason && <p>Lý do: {view.closedReason}</p>}
+          {reasonLine(view) && <p>{reasonLine(view)}</p>}
           <Link className="btn btn-primary" href="/hoi-dap"><ChatCircleDots aria-hidden="true" />Gửi câu hỏi mới</Link>
         </>
       )}

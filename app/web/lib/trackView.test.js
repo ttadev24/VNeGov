@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fmtDateTime } from './helpers.js'
-import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
+import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, reasonLine, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
 const dan = (text, at) => ({ from: 'dan', text, at })
@@ -292,6 +292,14 @@ test('the review step, the answer step and the closed step each say one thing', 
   assert.deepEqual(linesOf(closed, 'da-dong'), { notes: ['Lý do: Câu hỏi trùng'], box: '' })
   assert.deepEqual(linesOf({ ...closed, closedReason: '' }, 'da-dong'), { notes: [], box: '' })
   assert.deepEqual(linesOf({ ...closed, closedReason: undefined }, 'da-dong'), { notes: [], box: '' })
+})
+
+test('the reason of a closed question is one line, trimmed, and no line at all when it is blank', () => {
+  assert.equal(reasonLine({ holder: 'da-dong', closedReason: '  Câu hỏi trùng \n' }), 'Lý do: Câu hỏi trùng')
+  assert.equal(reasonLine({ holder: 'da-dong', closedReason: '   ' }), '')
+  assert.equal(reasonLine({ holder: 'da-dong' }), '')
+  const closed = { holder: 'da-dong', closedReason: '   ', steps: STEPS_5('soan', true), messages: [] }
+  assert.deepEqual(linesOf(closed, 'da-dong'), { notes: [], box: '' })
 })
 
 test('a closed question leaves the steps it never reached empty', () => {
