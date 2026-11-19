@@ -39,8 +39,8 @@ function Message({ m, step, last, view, who, you }) {
       <span className="track-msg__who">
         <b>{name}</b>
         {m.kind === 'ask' && <span>lượt {m.round}</span>}
-        <time dateTime={m.at}>{fmtDateTime(m.at)}</time>
         {m.after && <span>sau {m.after}</span>}
+        <time dateTime={m.at}>{fmtDateTime(m.at)}</time>
       </span>
       <p>{m.text}</p>
       {m.picked && <span className="chip track-msg__picked" data-tone="info"><Check weight="bold" aria-hidden="true" />{who} chọn</span>}
@@ -152,7 +152,7 @@ export default function TrackTimeline({ view, send, sending, onHandOver, large =
               <span className="track-step__seal" aria-hidden="true">{step.state !== 'todo' && <Icon weight="bold" />}</span>
               <div className="track-step__body">
                 <div className="track-step__line">
-                  <span className="track-step__name">{label}{!skipped && <span className="visually-hidden">, {STATE_WORD[step.state]}</span>}</span>
+                  <span className="track-step__name">{label}<span className="visually-hidden">, {STATE_WORD[step.state]}</span></span>
                   {fmtDateTime(at) && <time className="track-step__time" dateTime={at}>{fmtDateTime(at)}</time>}
                 </div>
                 {holder && <span className="track-step__where">Đang ở: {holder}</span>}

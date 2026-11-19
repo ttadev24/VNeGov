@@ -349,15 +349,13 @@ export default function TrackPage() {
 
       {view && (
         <div className="track-layout">
-          <div className="track-aside">
-            <TrackDossier view={view} onLeave={leave} />
-            <TrackMail view={view} mail={mail} />
-          </div>
+          <TrackDossier view={view} onLeave={leave} />
           <div className="track-main">
             <HolderCard view={view} reply={reply} />
             {answerPanel}
             <TrackTimeline view={view} send={(typed) => post({ text: typed })} sending={sending} onHandOver={handOver} />
           </div>
+          <TrackMail view={view} mail={mail} />
         </div>
       )}
     </section>
