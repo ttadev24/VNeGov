@@ -233,6 +233,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: reduce) { .large-text *, .large-text *::before, .large-text *::after { animation: none !important; transition: none !important; } }
   .step h1 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }
   .step-position { margin: 0 0 0.35rem; color: var(--ink-3); font-weight: 600; }
+  .step-before { margin: 0 0 0.75rem; }
   .step-body { display: grid; gap: 1.25rem; }
   .step-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 24px; }
   .step-actions .btn-primary { margin-left: auto; }
@@ -248,33 +249,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .field label { font-size: 1.25rem; }
   .large-text .note, .large-text .mic-note, .large-text .hint, .large-text .doc-meta, .large-text .read-note { font-size: 17px; }
   .large-text h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }
-  .step-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .step-path__item { display: grid; grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; column-gap: 12px; align-items: center; min-height: 56px; padding: 4px 0; color: var(--ink-3); }
-  .step-path__seal { grid-area: seal; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--pill); border: 2px solid var(--line-2); font-weight: 700; background: var(--surface); }
-  .step-path__name { grid-area: name; font-weight: 500; }
-  .step-path__state { grid-area: state; font-size: 15px; }
-  /* DESIGN.md section 5, decision 4: the step being worked on is information, so --info, never the action red. */
-  .step-path__item[data-state='now'] { color: var(--ink); }
-  .step-path__item[data-state='now'] .step-path__name { font-weight: 700; }
-  .step-path__item[data-state='now'] .step-path__seal { background: var(--info-soft); border-color: var(--info); color: var(--info); }
-  .step-path__item[data-state='done'] { color: var(--ink-2); }
-  /* A passed step is a filled circle, one not reached an empty one; each also says its state in words. */
-  .step-path__item[data-state='done'] .step-path__seal { border-color: var(--ink-3); background: var(--ink-3); color: var(--surface); }
-  .large-text .step-path__item { min-height: 64px; }
-  .large-text .step-path__name { font-size: 20px; }
-  .large-text .step-path__state { font-size: 17px; }
-  @media (min-width: 640px) {
-    .step-path { display: flex; gap: 0; align-items: flex-start; }
-    .step-path__item { position: relative; flex: 1; grid-template-columns: 1fr; grid-template-areas: 'seal' 'name' 'state'; justify-items: center; text-align: center; padding-top: 0; }
-    .step-path__item:not(:last-child)::after { content: ''; position: absolute; top: 18px; left: calc(50% + 24px); right: calc(-50% + 24px); border-top: 2px solid var(--line-2); }
-    .step-path__item[data-state='done']:not(:last-child)::after { border-top-color: var(--ink-3); }
-    .large-text .step-path { display: grid; }
-    .large-text .step-path__item { grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; justify-items: start; text-align: left; }
-    .large-text .step-path__item::after { display: none; }
-  }
-  /* Theo dõi câu hỏi (/theo-doi): the code box and recent codes; then the code, the question, who holds it, the approved answer,
-     the progress, the exchange with the Sở and the e-mail box. */
-  .track-page { display: grid; gap: 16px; padding-top: 16px; max-width: 760px; }
+  /* Theo dõi câu hỏi (/theo-doi): the code box and recent codes; then the dossier (code, question, dates), who holds the question,
+     the approved answer, the progress with the exchange inside it, and the e-mail box. */
+  .track-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; max-width: 760px; }
   .track-page h1, .track-page p { margin: 0; }
   .track-lead { color: var(--ink-2); }
   .track-form { display: grid; gap: 8px; }
@@ -282,17 +259,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-line { display: flex; flex-wrap: wrap; gap: 8px; }
   .track-line input { flex: 1 1 180px; min-width: 0; }
   .track-meta { color: var(--ink-3); font-size: 13px; }
-  .track-question, .track-answer { display: grid; gap: 8px; justify-items: start; }
-  .track-question p, .track-text { overflow-wrap: anywhere; white-space: pre-line; }
+  .track-answer { display: grid; gap: 8px; justify-items: start; }
+  .track-text { overflow-wrap: anywhere; white-space: pre-line; }
   .track-code { font-size: 17px; }
-  .track-code-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .track-answer .fold { justify-self: stretch; }
-  /* DESIGN.md section 5, Holder card: the bar follows the state, the sentence says it in words. */
-  .track-holder { display: grid; gap: 12px; justify-items: start; padding: 16px; border: 1px solid var(--line); border-left: 4px solid var(--line-2); border-radius: var(--r); background: var(--surface); }
-  .track-holder[data-tone='warn'] { border-left-color: var(--warn); }
-  .track-holder[data-tone='info'] { border-left-color: var(--info); }
-  .track-holder[data-tone='ok'] { border-left-color: var(--ok); }
+  /* DESIGN.md section 5, Holder card: a plain card, no bar and no state colour; the role strip and the sentence say who holds it. */
+  .track-holder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; padding: 16px; }
+  .track-roles { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-3); }
+  .track-roles li { display: flex; align-items: center; white-space: nowrap; }
+  .track-roles li + li::before { content: ''; width: 8px; margin: 0 2px; border-top: 1px solid var(--line-2); }
+  .track-roles span { padding: 3px 8px; border-radius: var(--pill); }
+  .track-roles [aria-current] span { background: var(--ink); color: var(--surface); font-weight: 600; }
   .track-holder .track-holder__title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+  .track-holder__sub { font-size: 14px; color: var(--ink-2); }
+  .track-holder__round { font-size: 13px; color: var(--ink-3); }
   .track-holder__ask { font-size: 17px; overflow-wrap: anywhere; white-space: pre-line; }
   .track-holder .track-reply, .track-holder .error-block, .track-holder .error { justify-self: stretch; }
   .track-choices { display: grid; gap: 8px; justify-self: stretch; margin: 0; padding: 0; list-style: none; }
@@ -303,7 +283,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   .track-reply { display: grid; gap: 8px; }
   .track-reply textarea { width: 100%; }
-  .track-progress, .track-mail, .track-recent { display: grid; gap: 8px; }
+  .track-progress, .track-mail, .track-recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .track-progress h2, .track-mail h2, .track-recent h2 { margin: 0; font-size: 17px; }
   .track-mail .track-line { align-items: center; }
   .track-recent { justify-items: start; }
@@ -313,14 +293,104 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-approved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .track-answer { gap: 12px; }
   .track-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .track-thread { display: grid; gap: 8px; justify-items: start; }
-  .track-thread ul, .track-thread .track-reply { justify-self: stretch; }
-  .track-thread h2 { margin: 0; font-size: 17px; }
-  .track-thread ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .track-thread li { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .track-thread__who { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--ink-3); }
-  .track-thread li p { font-size: 15px; overflow-wrap: anywhere; white-space: pre-line; }
   @media (min-width: 1024px) { .track-page { padding-top: 24px; } }
+
+  /* The open question: the dossier, the holder card with the answer and the progress (the main), then the e-mail box, in reading
+     order so the Tab key follows it. Below 1024px that is one column. From 1024px the main takes the left column and both rows,
+     the dossier is the right column's first row and stays in view under the top bar (64px) while the page scrolls, the e-mail
+     box is its second row. Every grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
+  .track-layout, .track-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+  .track-layout .track-mail { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .track-main .track-answer, .track-progress.card { padding: 16px; }
+  @media (min-width: 1024px) {
+    .track-page--open { max-width: none; }
+    .track-layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: 1fr auto; gap: 24px; align-items: start; }
+    .track-main { grid-column: 1; grid-row: 1 / span 2; gap: 24px; }
+    .track-dossier { grid-column: 2; grid-row: 1; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
+    .track-layout .track-mail { grid-column: 2; grid-row: 2; }
+  }
+
+  /* DESIGN.md section 5, Dossier. */
+  .track-dossier { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .track-dossier__code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .track-dossier__tools { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
+  .track-dossier__q { overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .track-dossier__q[data-open] { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  .track-dossier__more { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .track-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+  .track-facts dt { color: var(--ink-3); }
+  .track-facts dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .track-facts small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-3); }
+
+  /* DESIGN.md section 5, Progress: one timeline, the exchange inside its steps. A step is a mark on a vertical line (dashed on the
+     part being worked on); from 1024px a 132px column on its left names who holds it. The current step is information (--info), or
+     --warn while the Sở waits for the citizen; neither is the red of an action. */
+  .track-progress__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  .track-progress__summary { font-size: 14px; color: var(--ink-2); }
+  .track-filter { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-sm); overflow: hidden; }
+  .track-filter button { min-height: 44px; padding: 0 14px; border: 0; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; }
+  .track-filter button[aria-pressed='true'] { background: var(--ink-2); color: var(--surface); font-weight: 600; }
+  .track-steps { display: grid; grid-template-columns: minmax(0, 1fr); margin: 8px 0 0; padding: 0; list-style: none; }
+  .track-step { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; padding-bottom: 16px; }
+  .track-step::before { content: ''; position: absolute; left: 13px; top: 30px; bottom: 0; border-left: 2px solid var(--line-2); }
+  .track-step:last-child { padding-bottom: 8px; }
+  .track-step:last-child::before { display: none; }
+  .track-step[data-state='done']::before { border-left-color: var(--ink-3); }
+  .track-step[data-state='now']::before { border-left-style: dashed; }
+  .track-step__role { display: none; }
+  .track-step__seal { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--pill); border: 2px solid var(--line-2); background: var(--surface); }
+  .track-step__seal svg { width: 15px; height: 15px; }
+  .track-step[data-state='done'] .track-step__seal { border-color: var(--ink-3); background: var(--ink-3); color: var(--surface); }
+  .track-step[data-state='now'] .track-step__seal { border-color: var(--info); background: var(--info-soft); color: var(--info); outline: 1px solid var(--info-soft); outline-offset: 4px; }
+  .track-step[data-wait='you'] .track-step__seal { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); outline-color: var(--warn-soft); }
+  .track-step[data-closed] .track-step__seal { border-style: dashed; }
+  .track-step__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding-top: 2px; }
+  .track-step__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .track-step__name { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .track-step[data-state='todo'] .track-step__name { color: var(--ink-3); font-weight: 500; }
+  .track-step[data-state='now'] .track-step__name { font-weight: 700; }
+  .track-step__time { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .track-step__where { font-size: 13px; font-weight: 600; color: var(--info); }
+  .track-step[data-wait='you'] .track-step__where, .track-step[data-wait='you'] .track-step__role { color: var(--warn); }
+  .track-step__note { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .track-step[data-state='todo'] .track-step__note { color: var(--ink-3); }
+  .track-step__box { padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); font-size: 14px; color: var(--ink-3); overflow-wrap: anywhere; }
+  .track-step__fold { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .track-write { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+  .track-write .track-reply, .track-write .error-block, .track-write .error { justify-self: stretch; }
+  .track-msgs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .track-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 12px; border-radius: var(--r-sm); font-size: 15px; }
+  .track-msg[data-from='so'] { background: var(--surface-2); border: 1px solid var(--line); }
+  .track-msg[data-from='dan'] { background: var(--surface); border: 1px solid var(--line-2); }
+  .track-msg p { overflow-wrap: anywhere; white-space: pre-line; }
+  .track-msg__who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; color: var(--ink-3); }
+  .track-msg__who b { color: var(--ink); font-size: 14px; }
+  .track-msg__picked { justify-self: start; }
+  .track-msg .track-msg__pending { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; font-weight: 600; color: var(--warn); }
+  .track-msg__pending a { color: var(--warn); }
+  @media (min-width: 1024px) {
+    .track-step { grid-template-columns: 132px 28px minmax(0, 1fr); }
+    .track-step::before { left: calc(132px + 12px + 13px); }
+    .track-step__role { display: block; padding-top: 4px; font-size: 13px; line-height: 1.3; text-align: right; color: var(--ink-3); }
+    .track-step[data-state='now'] .track-step__role { font-weight: 600; color: var(--info); }
+    .track-step[data-state='now'][data-wait='you'] .track-step__role { color: var(--warn); }
+    .track-step__where { display: none; }
+    .track-msg[data-from='so'] { margin-right: 48px; }
+    .track-msg[data-from='dan'] { margin-left: 48px; }
+  }
+  /* Chữ lớn: no column of roles and no offset; a larger mark, name and text. */
+  .large-text .track-step { grid-template-columns: 36px minmax(0, 1fr); }
+  .large-text .track-step::before { left: 17px; top: 38px; }
+  .large-text .track-step__seal { width: 36px; height: 36px; }
+  .large-text .track-step__seal svg { width: 20px; height: 20px; }
+  .large-text .track-step__where { display: block; font-size: 17px; }
+  .large-text .track-step__name { font-size: 20px; }
+  .large-text :is(.track-step__time, .track-step__note, .track-step__box, .track-msg__who, .track-roles) { font-size: 17px; }
+  .large-text .track-msg { margin: 0; font-size: 20px; }
+  .large-text .track-msg__who b { font-size: 17px; }
+  .large-text :is(.track-progress__summary, .track-msg__picked) { font-size: 17px; }
+  .large-text .track-msg .track-msg__pending { font-size: 17px; }
+  .large-text .track-step__fold { min-height: 64px; font-size: 17px; }
   .nguon-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
   .nguon-table .chips { margin: 0; }
   .nguon-search .doc-meta { margin: 0; }

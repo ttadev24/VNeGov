@@ -24,14 +24,16 @@ import { useEffect, useRef } from 'react'
  * One screen of a large-text flow: a large title, the task, and one row of buttons (DESIGN.md section 7, "Chữ lớn").
  * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
  * forward button, so a screen never has two red buttons; a screen whose own task holds the primary button passes nextPrimary={false}.
+ * `before` goes between the position line and the title (the role strip of the tracking holder screen).
  * `after` goes below the buttons: the other ways out of a screen, which must not push its primary button below a phone's first screen.
  */
-export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, nextPrimary = true, notice, after, children }) {
+export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, nextPrimary = true, notice, before, after, children }) {
   const heading = useRef(null)
   useEffect(() => { heading.current?.focus() }, [title])
   return (
     <section className="step" aria-labelledby="step-title">
       {total > 0 && <p className="step-position">Bước {position} trên {total}</p>}
+      {before && <div className="step-before">{before}</div>}
       <h1 id="step-title" ref={heading} tabIndex={-1}>{title}</h1>
       {notice && <p className="status" role="status" aria-live="polite">{notice}</p>}
       <div className="step-body">{children}</div>

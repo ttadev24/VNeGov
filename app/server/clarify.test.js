@@ -383,6 +383,15 @@ test('a chosen option overwrites the fact of the same id', async () => {
   assert.deepEqual(state.rows[0].context.facts, { 'tinh-trang': 'ly-hon' })
 })
 
+test('a chosen option is stored with its value, a typed answer with none', async () => {
+  const chosen = platform({ rows: [waiting()], messages: [ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
+  await citizenMessage({ gw: chosen.gw, token: 't', code: 'HD-4F9K-2M0A', choice: 'ly-hon', now: () => NOW })
+  assert.equal(chosen.state.messages.at(-1).choice, 'ly-hon')
+  const typed = platform({ rows: [waiting()], messages: [ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
+  await reply(typed.gw, { text: 'Đã ly hôn' })
+  assert.equal(typed.state.messages.at(-1).choice ?? null, null)
+})
+
 test('typed text never becomes a fact', async () => {
   const { gw, state } = platform({ rows: [waiting()], messages: [ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
   await reply(gw, { text: 'ly-hon' })
@@ -618,6 +627,14 @@ test('a merged question never shows the main question\'s exchange and takes no m
   assert.equal(seen.ask, undefined)
   assert.ok(!JSON.stringify(seen).includes(ruleAsk.body))
   assert.equal((await view([merged, { ...main, status: 'lam-ro' }])).holder, 'gop-lam-ro')
+})
+
+test('only an answer given by a choice is marked as picked', async () => {
+  const dan = { question_id: 'q-1', sender: 'dan', body: 'Đã ly hôn', at: NOW.toISOString() }
+  const seen = await view([waiting()], [ruleAsk, { ...dan, choice: 'ly-hon' }, { ...dan, choice: null }])
+  assert.equal(seen.messages[1].picked, true)
+  assert.equal('picked' in seen.messages[2], false)
+  assert.ok(seen.messages.every((m) => !('choice' in m)))
 })
 
 test('the public view says whether an email is kept but never the address', async () => {

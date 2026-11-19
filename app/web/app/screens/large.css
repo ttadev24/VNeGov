@@ -113,16 +113,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .blk-choice-type-row .composer-send { flex: none; min-width: 64px; min-height: 64px; justify-content: center; }
 
   /* Tracking in Chữ lớn (DESIGN.md section 7): the Sở's question 24px, one full-width choice per row, the reused blocks at 20px
-     with 17px labels. Each screen's title already names the progress and the exchange, so their own headings are not drawn twice. */
+     with 17px labels. The screen's title already names the progress, so its own heading is not drawn twice. */
   .track-ask { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; white-space: pre-line; }
   .large-text .step .track-choices { display: grid; gap: 12px; }
   .large-text .step .track-choices .btn { width: 100%; min-height: 64px; padding: 12px 20px; }
-  .large-text .step :is(.track-progress, .track-thread) > h2 { display: none; }
+  .large-text .step .track-progress > h2 { display: none; }
   .large-text :is(.track-mail, .track-recent) h2 { font-size: 20px; }
-  .large-text :is(.track-mail, .track-thread, .track-recent) p { font-size: 20px; }
+  .large-text :is(.track-mail, .track-recent) p { font-size: 20px; }
   .large-text .track-reply label { font-size: 17px; }
-  .large-text :is(.track-mail, .track-thread) :is(input, textarea) { min-height: 64px; font-size: 20px; }
-  .large-text :is(.track-thread__who, .track-recent .track-meta) { font-size: 17px; }
+  .large-text :is(.track-mail, .track-write) :is(input, textarea) { min-height: 64px; font-size: 20px; }
+  .large-text .track-recent .track-meta { font-size: 17px; }
   .large-text .track-recent ul { gap: 8px; }
   .large-text .track-recent a { min-height: 64px; font-size: 20px; }
 
