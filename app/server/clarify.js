@@ -230,7 +230,7 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
     fact = { factId: latest.fact_id, value: option.value }
   }
   const at = now()
-  const [saved] = await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString() } })
+  const [saved] = await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString(), ...(fact ? { choice: fact.value } : {}) } })
   const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
     .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, 'could not take back the reply'))
   try {
