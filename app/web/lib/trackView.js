@@ -39,8 +39,6 @@ const HOLDER_TEXT = {
   'da-dong': () => 'Sở đã đóng câu hỏi',
   'gop-lam-ro': (you) => `Sở đang làm rõ một câu hỏi giống câu của ${you}`,
 }
-// The colour of the card's bar; the sentence always says the same in words.
-const HOLDER_TONE = { 'cho-ban': 'warn', 'so-doc': 'info', 'so-soan': 'info', 'so-duyet': 'info', 'gop-lam-ro': 'info', 'da-tra-loi': 'ok' }
 const ENDED = ['da-tra-loi', 'da-dong']
 const REFRESH_MS = 5000
 
@@ -66,9 +64,6 @@ export function holderText(view, you = 'bạn') {
   const due = holder === 'so-soan' ? fmtDateTime(view.dueAt) : ''
   return due ? `${said}, dự kiến trả lời trước ${due}` : said
 }
-
-/** 'warn' | 'info' | 'ok' | undefined (neutral) for the bar of the holder card. */
-export const holderTone = (view) => HOLDER_TONE[holderOf(view)]
 
 /** True once the question is answered or closed: nothing more will happen to it. */
 export const isEnded = (view) => ENDED.includes(view?.holder)

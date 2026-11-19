@@ -22,9 +22,25 @@ import Link from 'next/link'
 import { ArrowUp, ChatCircleDots } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
 import ErrorBlock from '../ui/ErrorBlock.js'
-import { holderText, holderTone, REPLY_REMINDER } from '../../lib/trackView.js'
+import { fmtDateTime } from '../../lib/helpers.js'
+import { exchangeOf, holderRole, holderSub, holderText, isEnded, REPLY_REMINDER, ROLE_LABEL } from '../../lib/trackView.js'
 
 export const MAX_REPLY = 1000
+
+const ROLES = ['ban', 'chuyen-vien', 'lanh-dao']
+
+/** The strip of the three roles, the one that holds the question marked (words and a dark pill, never a colour of the state); not drawn once the question is over. `large` calls the citizen "Bác". */
+export function RoleStrip({ view, large }) {
+  if (isEnded(view)) return null
+  const holder = holderRole(view)
+  return (
+    <ol className="track-roles" aria-label="Ai đang giữ câu hỏi">
+      {ROLES.map((role) => (
+        <li key={role} aria-current={role === holder ? 'true' : undefined}><span>{large && role === 'ban' ? 'Bác' : ROLE_LABEL[role]}</span></li>
+      ))}
+    </ol>
+  )
+}
 
 /** A send that failed: with "Thử lại" when trying again may pass, as one line when the server refused it (or the question moved on). */
 export function SendError({ error, kept, onRetry }) {
@@ -33,19 +49,25 @@ export function SendError({ error, kept, onRetry }) {
 }
 
 /**
- * "Who holds my question?" (DESIGN.md section 5, Holder card): one sentence, the first block of the page. While the Sở waits for
- * the citizen, the card also holds its question, one button per choice (sent as a choice, the only answer that becomes a fact)
+ * "Who holds my question?" (DESIGN.md section 5, Holder card): the strip of roles and one sentence, the first block of the page.
+ * While the Sở waits for the citizen, the card also holds the round and the time of its question, the question, one button per choice (sent as a choice, the only answer that becomes a fact)
  * and the typed box, whose "Gửi" is the page's one primary button. A closed question gives the reason and "Gửi câu hỏi mới".
  * reply is { text, setText, sendText(), choose(value), sending, error, retry(), note, setNote, headingRef, boxRef }, kept by the
  * page: headingRef lets it move the focus to the sentence after an answer, boxRef to the box.
  */
-export default function HolderCard({ view, reply }) {
+export default function HolderCard({ view, reply, large = false }) {
   // The box is there whenever the Sở waits, even if its message was purged; the question and choices come with the message.
   const asking = view.holder === 'cho-ban'
   const options = view.ask?.options ?? []
+  // While the Sở waits the "Bước k/n" line gives way to the round, above the question.
+  const sub = asking ? '' : holderSub(view)
+  const { rounds } = exchangeOf(view)
+  const askedAt = fmtDateTime(view.messages?.findLast((m) => m.from === 'so')?.at)
   return (
-    <section className="card track-holder" data-tone={holderTone(view)} aria-labelledby="h-holder">
-      <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view)}</h2>
+    <section className="card track-holder" aria-labelledby="h-holder">
+      <RoleStrip view={view} large={large} />
+      <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view, large ? 'bác' : 'bạn')}</h2>
+      {sub && <p className="track-holder__sub">{sub}</p>}
       {view.holder === 'da-dong' && (
         <>
           {view.closedReason && <p>Lý do: {view.closedReason}</p>}
@@ -54,6 +76,7 @@ export default function HolderCard({ view, reply }) {
       )}
       {asking && (
         <>
+          {rounds > 0 && <p className="track-holder__round">{`Lượt hỏi thứ ${rounds}.${askedAt ? ` Sở hỏi lúc ${askedAt}.` : ''}`}</p>}
           {view.ask && <p className="track-holder__ask">{view.ask.text}</p>}
           {options.length > 0 && (
             <ul className="track-choices" aria-label="Các lựa chọn">
