@@ -341,8 +341,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-step__seal { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--pill); border: 2px solid var(--line-2); background: var(--surface); }
   .track-step__seal svg { width: 15px; height: 15px; }
   .track-step[data-state='done'] .track-step__seal { border-color: var(--ink-3); background: var(--ink-3); color: var(--surface); }
-  .track-step[data-state='now'] .track-step__seal { border-color: var(--info); background: var(--info-soft); color: var(--info); box-shadow: 0 0 0 4px var(--surface), 0 0 0 5px var(--info-soft); }
-  .track-step[data-wait='you'] .track-step__seal { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); box-shadow: 0 0 0 4px var(--surface), 0 0 0 5px var(--warn-soft); }
+  .track-step[data-state='now'] .track-step__seal { border-color: var(--info); background: var(--info-soft); color: var(--info); outline: 1px solid var(--info-soft); outline-offset: 4px; }
+  .track-step[data-wait='you'] .track-step__seal { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); outline-color: var(--warn-soft); }
   .track-step[data-closed] .track-step__seal { border-style: dashed; }
   .track-step__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding-top: 2px; }
   .track-step__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
