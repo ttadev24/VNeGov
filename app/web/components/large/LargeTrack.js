@@ -130,7 +130,8 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
     )
   }
 
-  // The way on is a plain button while the question takes messages: the timeline's own "Gửi" is the primary once its box opens.
+  // An open question's progress is its last screen, so it has no forward button: the timeline box's own "Gửi" is the only
+  // primary there. nextPrimary only matters for an ended question, whose way on to the answer or the reason is the primary.
   if (shown === 'progress') {
     return (
       <Step key={shown} {...nav} title="Tiến độ" nextPrimary={!view.canWrite}>
