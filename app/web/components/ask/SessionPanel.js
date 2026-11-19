@@ -19,16 +19,24 @@
 // ============================================================================
 'use client'
 import Link from 'next/link'
-import { FileText } from '@phosphor-icons/react'
+import { FileText, SidebarSimple } from '@phosphor-icons/react'
 
 /**
- * The left column of Hỏi đáp (wide screens only): the papers read, the questions asked (each a link to its turn, the one in the middle
- * of the screen marked) and the codes of this session. `current` is the id of that turn, or null; a sheet's `name` is its procedure's.
+ * The left column of Hỏi đáp (wide screens only): the papers read, the questions asked (each a link to its turn, the one being read
+ * marked) and the codes of this session. `current` is the id of that turn, or null; a sheet's `name` is its procedure's. `onShow(id)`
+ * brings a turn up in the conversation, which a plain `#m-` jump would put flush against the top edge. `folded` leaves only the
+ * button that `onFold` toggles.
  */
-export default function SessionPanel({ turns, papers, sheets, sent, current }) {
+export default function SessionPanel({ turns, papers, sheets, sent, current, onShow, folded, onFold }) {
   const hasCodes = sheets.length + sent.length > 0
   return (
     <aside className="ask-side-left" aria-label="Trong phiên này">
+      <div className="ask-side-head">
+        <button type="button" className="ask-fold" aria-expanded={!folded} aria-label={folded ? 'Mở cột phiên' : 'Thu gọn cột phiên'} onClick={onFold}>
+          <SidebarSimple aria-hidden="true" />
+        </button>
+      </div>
+      {!folded && (<>
       {(papers.length > 0 || turns.length > 0) && (
         <section className="ask-side-block" aria-labelledby="side-session">
           <h2 id="side-session">Trong phiên này</h2>
@@ -52,7 +60,13 @@ export default function SessionPanel({ turns, papers, sheets, sent, current }) {
               <ul className="ask-side-list">
                 {turns.map((t) => (
                   <li key={t.id}>
-                    <a className="ask-side-turn" href={`#m-${t.id}`} aria-current={t.id === current ? 'true' : undefined}>
+                    <a className="ask-side-turn" href={`#m-${t.id}`} aria-current={t.id === current ? 'true' : undefined}
+                      onClick={onShow && ((e) => {
+                        // A new tab, a new window or a download of the link is the browser's own, so the click is left alone.
+                        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+                        e.preventDefault()
+                        onShow(t.id)
+                      })}>
                       <span className="ask-side-n">{t.n}</span>
                       <span className="ask-side-q">{t.label}</span>
                     </a>
@@ -88,6 +102,7 @@ export default function SessionPanel({ turns, papers, sheets, sent, current }) {
           <p className="ask-side-empty">Khi bạn lập phiếu chuẩn bị hoặc gửi câu hỏi cho Sở, mã sẽ hiện ở đây.</p>
         )}
       </section>
+      </>)}
     </aside>
   )
 }
