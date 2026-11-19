@@ -67,8 +67,21 @@ function Box({ ask, size, onDone }) {
  * variant, the `data-size` the ask-officer dialog takes.
  */
 export function useConfirm(size) {
-  const [ask, setAsk] = useState(null) // { title, quote, note, action, resolve }
-  const confirm = useCallback((question) => new Promise((resolve) => setAsk({ ...question, resolve })), [])
-  const dialog = ask && createPortal(<Box ask={ask} size={size} onDone={(yes) => { setAsk(null); ask.resolve(yes) }} />, document.body)
+  const [ask, setAsk] = useState(null) // { title, quote, note, action, resolve, n }
+  const open = useRef(null)
+  // Every promise settles: a second question answers the first with "no", and so does leaving the page with the dialog open.
+  const confirm = useCallback((question) => new Promise((resolve) => {
+    open.current?.resolve(false)
+    open.current = { ...question, resolve, n: (open.current?.n ?? 0) + 1 }
+    setAsk(open.current)
+  }), [])
+  useEffect(() => () => open.current?.resolve(false), [])
+  const done = (yes) => {
+    const asked = open.current
+    open.current = null
+    setAsk(null)
+    asked?.resolve(yes)
+  }
+  const dialog = ask && createPortal(<Box key={ask.n} ask={ask} size={size} onDone={done} />, document.body)
   return { confirm, dialog }
 }

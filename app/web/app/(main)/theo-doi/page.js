@@ -221,7 +221,7 @@ export default function TrackPage() {
     if (answering.current) return
     answering.current = true
     try {
-      const quote = body.text ?? view.ask?.options?.find((o) => o.value === body.choice)?.label ?? ''
+      const quote = body.text ?? view.ask?.options?.find((o) => o.value === body.choice)?.label ?? body.choice
       if (!confirmed && !(await confirm({ title: 'Gửi câu trả lời cho Sở?', quote, note: NO_EDIT.replace('bạn', you), action: 'Gửi cho Sở' }))) return
       const failed = await post(body)
       setReplyError(failed && { ...failed, body })
@@ -245,17 +245,25 @@ export default function TrackPage() {
     requestAnimationFrame(() => replyBox.current?.focus())
   }
 
-  // A note from "Viết thêm cho Sở", sent once the citizen confirmed it.
-  async function sendNote(typed) {
-    const yes = await confirm({ title: 'Gửi tin cho Sở?', quote: typed, note: NO_EDIT.replace('bạn', you), action: 'Gửi cho Sở' })
-    return yes ? post({ text: typed }) : CANCELLED
+  // A note from "Viết thêm cho Sở", sent once the citizen confirmed it ("Thử lại" of a note already confirmed does not ask again).
+  // If the Sở started waiting or the question stopped taking messages while the dialog was open, the note is not sent: the box
+  // already handed the text to the holder card or kept it read-only.
+  async function sendNote(typed, confirmed = false) {
+    if (!confirmed && !(await confirm({ title: 'Gửi tin cho Sở?', quote: typed, note: NO_EDIT.replace('bạn', you), action: 'Gửi cho Sở' }))) return CANCELLED
+    const now = current.current
+    if (!now?.canWrite || now.holder === 'cho-ban') return CANCELLED
+    return post({ text: typed })
   }
 
-  async function mail(method, email) {
-    const yes = await confirm(method === 'DELETE'
+  // The e-mail box asks (ask) before it turns busy, so "Thôi" gives the focus back to a button that is still enabled; then sends.
+  const mail = {
+    ask: (method, email) => confirm(method === 'DELETE'
       ? { title: 'Ngừng nhận email?', note: `Sở sẽ xoá địa chỉ của ${you} và không gửi thư về câu hỏi này nữa.`, action: 'Ngừng nhận email' }
-      : { title: 'Nhận email về câu hỏi này?', quote: email, note: MAIL_NOTE, action: 'Lưu email' })
-    if (!yes) return CANCELLED
+      : { title: 'Nhận email về câu hỏi này?', quote: email, note: MAIL_NOTE, action: 'Lưu email' }),
+    send: sendMail,
+  }
+
+  async function sendMail(method, email) {
     try {
       const next = await publicApi(`${questionPath(view.code)}/email`, { method, ...(email && { body: { email } }) })
       stamp.current += 1

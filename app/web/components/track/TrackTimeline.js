@@ -54,7 +54,7 @@ function Message({ m, step, last, view, who, you, large, onAnswer }) {
 
 /**
  * The progress of a question with the exchange inside its steps (DESIGN.md section 5, Progress): one timeline, so the citizen does
- * not match the Sở's questions to the steps. send(text) asks first, then resolves to null once sent, { message, retry } when it was not, or { cancelled: true } when the citizen
+ * not match the Sở's questions to the steps. send(text, confirmed) asks first unless confirmed, then resolves to null once sent, { message, retry } when it was not, or { cancelled: true } when the citizen
  * did not confirm.
  * "Viết thêm cho Sở" opens a box in place on the current step (after the list when no step is current) while the question takes
  * messages, except while the Sở waits for an answer: the holder card holds the one box then. A box already open is never taken
@@ -80,11 +80,11 @@ export default function TrackTimeline({ view, send, sending, onHandOver, onAnswe
     setWriting(false)
   }, [writing, waiting])
 
-  async function submit(e) {
+  async function submit(e, confirmed = false) {
     e?.preventDefault()
     const body = text.trim()
     if (!body || sending || !view.canWrite) return
-    const failed = await send(body)
+    const failed = await send(body, confirmed)
     // Cancelled in the confirm dialog: nothing was sent, the text stays in the box.
     if (failed?.cancelled) return
     setError(failed)
@@ -125,7 +125,7 @@ export default function TrackTimeline({ view, send, sending, onHandOver, onAnswe
         </form>
       )}
       {/* Outside the box: a message refused because the question moved on is still said once the box is read-only or gone. */}
-      <SendError error={error} kept={writing && !closed ? `Điều ${you} viết vẫn còn trong ô.` : ''} onRetry={submit} />
+      <SendError error={error} kept={writing && !closed ? `Điều ${you} viết vẫn còn trong ô.` : ''} onRetry={() => submit(null, true)} />
     </div>
   )
 

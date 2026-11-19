@@ -26,8 +26,9 @@ const MAX_EMAIL = 254
 
 /**
  * "Nhận email khi Sở trả lời" at the foot of the page (DESIGN.md section 5, Notify by e-mail): drawn only while the question is
- * open and the server sends e-mail. The page never prints the address, only whether there is one. mail('PUT', email) and
- * mail('DELETE') ask first, then resolve to null once done, { message } when not, or { cancelled: true } when not confirmed.
+ * open and the server sends e-mail. The page never prints the address, only whether there is one. mail.ask(method, email)
+ * opens the confirm dialog and resolves to true or false; mail.send('PUT', email) and mail.send('DELETE') resolve to null once done,
+ * or to { message } when not.
  */
 export default function TrackMail({ view, mail }) {
   const [email, setEmail] = useState('')
@@ -36,11 +37,11 @@ export default function TrackMail({ view, mail }) {
   if (!view.canEmail || isEnded(view)) return null
 
   async function run(method, address) {
+    // Not confirmed: nothing is sent and the address stays in the box.
+    if (!(await mail.ask(method, address))) return
     setBusy(true)
-    const failed = await mail(method, address)
+    const failed = await mail.send(method, address)
     setBusy(false)
-    // Cancelled in the confirm dialog: the address stays in the box.
-    if (failed?.cancelled) return
     setError(failed?.message ?? '')
     if (!failed) setEmail('')
   }
