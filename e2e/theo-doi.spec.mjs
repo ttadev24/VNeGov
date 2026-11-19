@@ -176,9 +176,27 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeVisible()
   })
 
-  await test.step('a note left open when the question goes for approval stays, read-only, with a line saying so', async () => {
+  await test.step('a note sent while the Sở drafts stays in sight, under "Tất cả" and under "Chỉ trao đổi"', async () => {
     await post('cv', `/questions/${id}/clear`)
     await expect(holder(page, /^Chuyên viên Sở đang soạn/)).toBeVisible()
+    // The note lands in the done "Làm rõ" step, which folds its messages: sending opens it.
+    await opener.click()
+    await more.fill('Tôi cần hộ chiếu trước tháng sau.')
+    await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await expect(thread(page).getByRole('listitem').filter({ hasText: 'Tôi cần hộ chiếu trước tháng sau.' })).toBeVisible()
+    await expect(stepsOf(page).filter({ hasText: 'Làm rõ' }).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(opener).toBeFocused()
+    // "Chỉ trao đổi" keeps the current step, which holds the opener, though it has no message of its own.
+    await progress(page).getByRole('button', { name: 'Chỉ trao đổi' }).click()
+    await opener.click()
+    await more.fill('Tôi nộp hồ sơ ở phường được không?')
+    await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await expect(thread(page).getByRole('listitem').filter({ hasText: 'Tôi nộp hồ sơ ở phường được không?' })).toBeVisible()
+    await expect(opener).toBeFocused()
+    await progress(page).getByRole('button', { name: 'Tất cả' }).click()
+  })
+
+  await test.step('a note left open when the question goes for approval stays, read-only, with a line saying so', async () => {
     await opener.click()
     await more.fill('Xin hỏi thêm về nơi nộp')
     await staffApi('cv', `/questions/${id}/draft`, { method: 'PUT', body: DRAFT })
