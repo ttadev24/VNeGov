@@ -295,19 +295,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   @media (min-width: 1024px) { .track-page { padding-top: 24px; } }
 
-  /* The open question: the dossier, the holder card with the answer and the progress (the main), then the e-mail box, in reading
-     order so the Tab key follows it. Below 1024px that is one column. From 1024px the main takes the left column and both rows,
-     the dossier is the right column's first row and stays in view under the top bar (64px) while the page scrolls, the e-mail
-     box is its second row. Every grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
+  /* The open question: below 1024px one column, the dossier, the main (holder card, answer, progress), the e-mail box. From 1024px
+     the page draws the main, then .track-aside, the right column that holds the dossier and the e-mail box together and stays in
+     view under the top bar (64px) while the page scrolls, so the e-mail box never moves with the length of the progress. Every
+     grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
   .track-layout, .track-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
   .track-layout .track-mail { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .track-main .track-answer, .track-progress.card { padding: 16px; }
   @media (min-width: 1024px) {
     .track-page--open { max-width: none; }
-    .track-layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: 1fr auto; gap: 24px; align-items: start; }
-    .track-main { grid-column: 1; grid-row: 1 / span 2; gap: 24px; }
-    .track-dossier { grid-column: 2; grid-row: 1; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
-    .track-layout .track-mail { grid-column: 2; grid-row: 2; }
+    .track-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+    .track-main { grid-column: 1; grid-row: 1; gap: 24px; }
+    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
   }
 
   /* DESIGN.md section 5, Dossier. */
