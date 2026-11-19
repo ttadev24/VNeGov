@@ -30,9 +30,10 @@ const STATE_WORD = { done: 'đã xong', now: 'bước hiện tại', todo: 'chư
 // Who holds a step once it is not the current one (the current one names the holder of the question).
 const STEP_ROLE = { 'da-gui': ROLE_LABEL.ban, 'lam-ro': 'Bạn và Sở', soan: ROLE_LABEL['chuyen-vien'], duyet: ROLE_LABEL['lanh-dao'], 'da-tra-loi': ROLE_LABEL.ban, 'da-dong': 'Sở' }
 
-function Message({ m, step, last, view, who, you }) {
+function Message({ m, step, last, view, who, you, large, onAnswer }) {
   const name = m.from === 'so' ? 'Sở hỏi' : `${who} ${m.kind === 'answer' ? 'trả lời' : 'viết thêm'}`
-  // The last message of the Sở while it waits: the choices are on the holder card, so this only points there.
+  // The last message of the Sở while it waits: the choices are on the holder card, so this only points there. In Chữ lớn the
+  // card is another screen, which no link on this one reaches: a button goes to it.
   const pending = last && m.from === 'so' && step.state === 'now' && view.holder === 'cho-ban'
   return (
     <li className="track-msg" data-from={m.from}>
@@ -44,7 +45,9 @@ function Message({ m, step, last, view, who, you }) {
       </span>
       <p>{m.text}</p>
       {m.picked && <span className="chip track-msg__picked" data-tone="info"><Check weight="bold" aria-hidden="true" />{who} chọn</span>}
-      {pending && <p className="track-msg__pending">Đang chờ {you}. <a href="#h-holder">Trả lời ở khung trên cùng</a></p>}
+      {pending && (large
+        ? <p className="track-msg__pending">Đang chờ {you}. <button type="button" className="btn" onClick={onAnswer}>Trả lời câu hỏi của Sở</button></p>
+        : <p className="track-msg__pending">Đang chờ {you}. <a href="#h-holder">Trả lời ở khung trên cùng</a></p>)}
     </li>
   )
 }
@@ -55,9 +58,10 @@ function Message({ m, step, last, view, who, you }) {
  * "Viết thêm cho Sở" opens a box in place on the current step (after the list when no step is current) while the question takes
  * messages, except while the Sở waits for an answer: the holder card holds the one box then. A box already open is never taken
  * away by a refresh: if the Sở starts waiting, what was written goes to the holder card's box (onHandOver); if the question stops
- * taking messages, the text stays, read-only, with a line saying so. `large` is Chữ lớn: "bác", no filter and no column of roles.
+ * taking messages, the text stays, read-only, with a line saying so. `large` is Chữ lớn: "bác", no filter and no column of roles,
+ * and onAnswer() opens the holder screen from the line under the Sở's waiting question.
  */
-export default function TrackTimeline({ view, send, sending, onHandOver, large = false }) {
+export default function TrackTimeline({ view, send, sending, onHandOver, onAnswer, large = false }) {
   const [filter, setFilter] = useState('all')
   const [unfolded, setUnfolded] = useState({})
   const [writing, setWriting] = useState(false)
@@ -160,7 +164,7 @@ export default function TrackTimeline({ view, send, sending, onHandOver, large =
                 {foldable && <button type="button" className="track-step__fold" aria-expanded={!folded} onClick={() => setUnfolded((was) => ({ ...was, [step.key]: !was[step.key] }))}>{folded ? `Xem ${msgs.length} tin trao đổi` : 'Thu gọn'}</button>}
                 {msgs.length > 0 && !folded && (
                   <ul className="track-msgs" aria-label={`Trao đổi ở bước ${label}`}>
-                    {msgs.map((m, i) => <Message key={i} m={m} step={step} last={i === msgs.length - 1} view={view} who={who} you={you} />)}
+                    {msgs.map((m, i) => <Message key={i} m={m} step={step} last={i === msgs.length - 1} view={view} who={who} you={you} large={large} onAnswer={onAnswer} />)}
                   </ul>
                 )}
                 {clarifying && notes}

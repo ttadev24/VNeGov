@@ -135,7 +135,7 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
     return (
       <Step key={shown} {...nav} title="Tiến độ" nextPrimary={!view.canWrite}>
         {holderLine}
-        <TrackTimeline large view={view} send={thread.send} sending={thread.sending} onHandOver={(written) => { thread.onHandOver(written); setAt('holder') }} />
+        <TrackTimeline large view={view} send={thread.send} sending={thread.sending} onHandOver={(written) => { thread.onHandOver(written); setAt('holder') }} onAnswer={() => go('holder')} />
         <TrackMail view={view} mail={mail} />
       </Step>
     )
