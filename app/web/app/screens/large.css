@@ -144,6 +144,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-dialog[data-size="lg"] .error { font-size: 20px; }
   /* "Kết thúc phiên hỏi?" is the same dialog: what it clears and what it keeps at 20px. */
   .end-session-dialog[data-size="lg"] :is(.end-session-body p, .end-session-body ul, .end-session-keep) { font-size: 20px; }
+  .confirm-dialog[data-size="lg"] :is(.confirm-quote, .confirm-note) { font-size: 20px; }
   .end-session-dialog[data-size="lg"] .end-session-body ul { padding-left: 24px; }
 
   /* The receipt after "Kết thúc và xoá" inside its step: the title is the step's, so the box holds the rest at 20px, one control per row. */

@@ -243,6 +243,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-dialog .error { margin: 0; }
   .officer-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   @media (min-width: 640px) { .officer-dialog { max-width: 560px; } }
+  /* Confirm before sending (tracking page): the ask-officer frame; what will be sent, quoted on --surface-2, and one line under it. */
+  .confirm-body { display: grid; gap: 8px; }
+  .confirm-quote { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 17px; overflow-wrap: anywhere; white-space: pre-line; }
+  .confirm-note { margin: 0; color: var(--ink-2); font-size: 14px; }
   /* End-session dialog: the ask-officer frame (.officer-dialog); the list of what is cleared and the --ok-soft note. */
   .end-session-body { display: grid; gap: 8px; }
   .end-session-body p { margin: 0; font-size: 15px; }

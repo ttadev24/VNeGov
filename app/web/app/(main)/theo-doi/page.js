@@ -28,6 +28,7 @@ import { createPlayer } from '../../../lib/player.js'
 import { readMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { isEnded, refreshMs, trackNews } from '../../../lib/trackView.js'
 import { forgetCodes, recentCodes, rememberCode } from '../../../lib/recentCodes.js'
+import { MAIL_NOTE } from '../../../lib/askParam.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeTrack from '../../../components/large/LargeTrack.js'
@@ -40,11 +41,16 @@ import TrackDossier from '../../../components/track/TrackDossier.js'
 import TrackTimeline from '../../../components/track/TrackTimeline.js'
 import TrackMail from '../../../components/track/TrackMail.js'
 import RecentCodes from '../../../components/track/RecentCodes.js'
+import { useConfirm } from '../../../components/ui/ConfirmDialog.js'
+import { useWide } from '../../../lib/useWide.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 const questionPath = (code) => `/questions/${encodeURIComponent(code)}`
 // The day the question was sent, which the list of recent codes shows.
 const sentAt = (view) => view.steps?.find((s) => s.key === 'da-gui')?.at
+// What a confirm dialog the citizen cancelled hands back to the box that asked: nothing was sent, nothing is said.
+const CANCELLED = { cancelled: true }
+const NO_EDIT = 'Sau khi gửi, bạn không sửa được tin này.'
 
 // A cited article opens its page; a source outside /id/ is named only.
 function Citation({ c, labels }) {
@@ -56,6 +62,9 @@ function Citation({ c, labels }) {
 
 export default function TrackPage() {
   const large = useLargeText()
+  const wide = useWide()
+  const { confirm, dialog } = useConfirm(large ? 'lg' : undefined)
+  const you = large ? 'bác' : 'bạn'
   const labels = useLawLabels()
   const [code, setCode] = useState('')
   const [shown, setShown] = useState(null) // { code, n }: the code being tracked; n makes a second look-up of the same code run again
@@ -207,10 +216,13 @@ export default function TrackPage() {
     }
   }
 
-  async function answer(body) {
+  // Asks first (DESIGN.md section 5, Confirm before sending), unless this is "Thử lại" of an answer already confirmed.
+  async function answer(body, confirmed = false) {
     if (answering.current) return
     answering.current = true
     try {
+      const quote = body.text ?? view.ask?.options?.find((o) => o.value === body.choice)?.label ?? ''
+      if (!confirmed && !(await confirm({ title: 'Gửi câu trả lời cho Sở?', quote, note: NO_EDIT.replace('bạn', you), action: 'Gửi cho Sở' }))) return
       const failed = await post(body)
       setReplyError(failed && { ...failed, body })
       if (failed) return
@@ -233,7 +245,17 @@ export default function TrackPage() {
     requestAnimationFrame(() => replyBox.current?.focus())
   }
 
+  // A note from "Viết thêm cho Sở", sent once the citizen confirmed it.
+  async function sendNote(typed) {
+    const yes = await confirm({ title: 'Gửi tin cho Sở?', quote: typed, note: NO_EDIT.replace('bạn', you), action: 'Gửi cho Sở' })
+    return yes ? post({ text: typed }) : CANCELLED
+  }
+
   async function mail(method, email) {
+    const yes = await confirm(method === 'DELETE'
+      ? { title: 'Ngừng nhận email?', note: `Sở sẽ xoá địa chỉ của ${you} và không gửi thư về câu hỏi này nữa.`, action: 'Ngừng nhận email' }
+      : { title: 'Nhận email về câu hỏi này?', quote: email, note: MAIL_NOTE, action: 'Lưu email' })
+    if (!yes) return CANCELLED
     try {
       const next = await publicApi(`${questionPath(view.code)}/email`, { method, ...(email && { body: { email } }) })
       stamp.current += 1
@@ -278,7 +300,7 @@ export default function TrackPage() {
 
   const reply = {
     text, setText, sendText, choose: (value) => answer({ choice: value }), sending, error: replyError,
-    retry: () => replyError && answer(replyError.body), note: micNote, setNote: setMicNote, headingRef: holderHeading, boxRef: replyBox,
+    retry: () => replyError && answer(replyError.body, true), note: micNote, setNote: setMicNote, headingRef: holderHeading, boxRef: replyBox,
   }
   const answered = view?.answer
 
@@ -319,16 +341,20 @@ export default function TrackPage() {
     return (
       <>
         {status}
+        {dialog}
         <LargeTrack view={view} answerPanel={answerPanel} recent={!loading && recentList} error={error} loading={loading} onReset={leave}
           lookup={{ code, setCode, submit: lookUp }} reply={reply} askReader={askReader} stopReading={() => player.current?.stop()}
-          thread={{ send: (typed) => post({ text: typed }), sending, onHandOver: handOver }} mail={mail} />
+          thread={{ send: sendNote, sending, onHandOver: handOver }} mail={mail} />
       </>
     )
   }
 
+  const dossier = view && <TrackDossier view={view} onLeave={leave} />
+  const mailBox = view && <TrackMail view={view} mail={mail} />
   return (
     <section className={view ? 'track-page track-page--open' : 'track-page'} aria-labelledby="h-track">
       {status}
+      {dialog}
       <h1 id="h-track">Theo dõi câu hỏi</h1>
 
       {!view && (
@@ -348,14 +374,16 @@ export default function TrackPage() {
       )}
 
       {view && (
+        // Drawn once each, in the order they are on screen so the Tab key follows it: on a phone the dossier, the main, the e-mail
+        // box; from 1024px the main, then the right column that keeps the dossier and the e-mail box together under the top bar.
         <div className="track-layout">
-          <TrackDossier view={view} onLeave={leave} />
+          {!wide && dossier}
           <div className="track-main">
             <HolderCard view={view} reply={reply} />
             {answerPanel}
-            <TrackTimeline view={view} send={(typed) => post({ text: typed })} sending={sending} onHandOver={handOver} />
+            <TrackTimeline view={view} send={sendNote} sending={sending} onHandOver={handOver} />
           </div>
-          <TrackMail view={view} mail={mail} />
+          {wide ? <div className="track-aside">{dossier}{mailBox}</div> : mailBox}
         </div>
       )}
     </section>
