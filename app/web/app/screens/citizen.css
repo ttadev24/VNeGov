@@ -388,6 +388,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text :is(.track-step__time, .track-step__note, .track-step__box, .track-msg__who, .track-roles) { font-size: 17px; }
   .large-text .track-msg { margin: 0; font-size: 20px; }
   .large-text .track-msg__who b { font-size: 17px; }
+  .large-text :is(.track-progress__summary, .track-msg__picked) { font-size: 17px; }
+  .large-text .track-msg .track-msg__pending { font-size: 17px; }
+  .large-text .track-step__fold { min-height: 64px; font-size: 17px; }
   .nguon-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
   .nguon-table .chips { margin: 0; }
   .nguon-search .doc-meta { margin: 0; }
