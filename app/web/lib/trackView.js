@@ -147,6 +147,9 @@ export function exchangeOf(view) {
   return { byStep, rounds, count: messages.length }
 }
 
+/** The step a message the citizen sends now lands in, by the rule of exchangeOf: the clarify step once the Sở has asked, else the sent step. */
+export const noteStep = (view) => (stepOf(view, 'lam-ro') && view.messages?.some((m) => m.from === 'so') ? 'lam-ro' : 'da-gui')
+
 /** The line of the dossier about the deadline: how long is left, that it waits for the citizen, or when the question was answered or closed. */
 export function dueLine(view, now = new Date(), you = 'bạn') {
   const holder = view?.holder

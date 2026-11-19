@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fmtDateTime } from './helpers.js'
-import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, progressSummary, reasonLine, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
+import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, noteStep, progressSummary, reasonLine, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
 const dan = (text, at) => ({ from: 'dan', text, at })
@@ -190,6 +190,16 @@ test('exchangeOf keeps the mark of a choice and gives nothing for an exchange th
   assert.equal('picked' in typed, false)
   assert.deepEqual(exchangeOf({ steps: [], messages: [] }), { byStep: {}, rounds: 0, count: 0 })
   assert.deepEqual(exchangeOf({}), { byStep: {}, rounds: 0, count: 0 })
+})
+
+test('noteStep names the step a message the citizen sends now lands in, by the rule of exchangeOf', () => {
+  const steps = [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'done' }, { key: 'soan', state: 'now' }]
+  const asked = { steps, messages: [so('hỏi', T('01:12')), dan('Có', T('01:13'))] }
+  assert.equal(noteStep(asked), 'lam-ro')
+  const sent = { ...asked, messages: [...asked.messages, dan('thêm', T('02:00'))] }
+  assert.equal(exchangeOf(sent).byStep[noteStep(asked)].at(-1).text, 'thêm')
+  assert.equal(noteStep({ steps, messages: [dan('thêm', T('01:00'))] }), 'da-gui')
+  assert.equal(noteStep({ steps: [{ key: 'da-gui', state: 'done' }, { key: 'soan', state: 'now' }], messages: [so('hỏi', T('01:12'))] }), 'da-gui')
 })
 
 test('dueLine counts the days left, then the hours, then says overdue', () => {

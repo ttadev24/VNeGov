@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChatCircleDots, Check, PencilSimple, Prohibit, SealCheck } from '@phosphor-icons/react'
 import { fmtDateTime } from '../../lib/helpers.js'
-import { exchangeOf, holderRole, progressSummary, REPLY_REMINDER, ROLE_LABEL, STEP_LABEL, stepLines } from '../../lib/trackView.js'
+import { exchangeOf, holderRole, noteStep, progressSummary, REPLY_REMINDER, ROLE_LABEL, STEP_LABEL, stepLines } from '../../lib/trackView.js'
 import { MAX_REPLY, SendError } from './HolderCard.js'
 
 const STEP_ICON = { 'da-gui': Check, 'lam-ro': ChatCircleDots, soan: PencilSimple, duyet: SealCheck, 'da-tra-loi': Check, 'da-dong': Prohibit }
@@ -86,6 +86,8 @@ export default function TrackTimeline({ view, send, sending, onHandOver, onAnswe
     const failed = await send(body)
     setError(failed)
     if (failed) return
+    // A note sent while drafting lands in the done clarify step, which is folded: open it, so what was sent stays in sight.
+    setUnfolded((was) => ({ ...was, [noteStep(view)]: true }))
     setText('')
     setWriting(false)
     // The box is gone: the focus goes back to the button that opened it.
@@ -101,9 +103,11 @@ export default function TrackTimeline({ view, send, sending, onHandOver, onAnswe
   const closed = !view.canWrite
   const talkOnly = filter === 'talk' && exchange.count > 0
   const rows = view.steps.map((step) => ({ step, msgs: exchange.byStep[step.key] ?? [], lines: stepLines(step, view, you, { large }) }))
-  const kept = talkOnly ? rows.filter((r) => r.msgs.length > 0 || r.lines.box || (r.step.key === here && (writing || error))) : rows
+  const writable = canOpen || writing || error
+  // The step that holds the opener or the box stays: the focus goes back to the opener after a send.
+  const kept = talkOnly ? rows.filter((r) => r.msgs.length > 0 || r.lines.box || (r.step.key === here && writable)) : rows
 
-  const write = (canOpen || writing || error) && (
+  const write = writable && (
     <div className="track-write">
       {canOpen && !writing && <button ref={opener} type="button" className="btn" onClick={() => { setError(null); setWriting(true) }}><PencilSimple aria-hidden="true" />Viết thêm cho Sở</button>}
       {writing && (
