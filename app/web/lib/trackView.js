@@ -112,10 +112,13 @@ export function fmtSpan(ms) {
   return hours % 24 ? `${days} ngày ${hours % 24} giờ` : `${days} ngày`
 }
 
+// "sau dưới 1 phút" does not read as Vietnamese; an answer that quick is "chưa tới 1 phút sau".
+const answeredAfter = (ms) => (ms >= MINUTE ? `sau ${fmtSpan(ms)}` : 'chưa tới 1 phút sau')
+
 /**
  * Puts the messages in the steps of the progress. Every Sở message and what follows it belongs to the clarify step, a citizen
  * message before the first Sở message (or any message when the question has no clarify step) to the sent step. A round is a run of
- * Sở messages with no citizen message between them. The first citizen message after a Sở message is the answer, with the time it took.
+ * Sở messages with no citizen message between them. The first citizen message after a Sở message is the answer, with the time it took ('sau 30 phút').
  */
 export function exchangeOf(view) {
   const messages = view?.messages ?? []
@@ -132,7 +135,7 @@ export function exchangeOf(view) {
       entry = { from: 'so', text: m.text, at: m.at, kind: 'ask', round: rounds }
     } else if (asked && lastWasSo) {
       const gap = new Date(m.at).getTime() - new Date(asked.at).getTime()
-      entry = { from: 'dan', text: m.text, at: m.at, kind: 'answer', ...(Number.isNaN(gap) ? {} : { after: fmtSpan(gap) }) }
+      entry = { from: 'dan', text: m.text, at: m.at, kind: 'answer', ...(Number.isNaN(gap) ? {} : { after: answeredAfter(gap) }) }
     } else {
       entry = { from: 'dan', text: m.text, at: m.at, kind: 'more' }
     }

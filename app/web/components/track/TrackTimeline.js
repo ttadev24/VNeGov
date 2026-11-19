@@ -39,7 +39,7 @@ function Message({ m, step, last, view, who, you }) {
       <span className="track-msg__who">
         <b>{name}</b>
         {m.kind === 'ask' && <span>lượt {m.round}</span>}
-        {m.after && <span>sau {m.after}</span>}
+        {m.after && <span>{m.after}</span>}
         <time dateTime={m.at}>{fmtDateTime(m.at)}</time>
       </span>
       <p>{m.text}</p>

@@ -154,10 +154,15 @@ test('exchangeOf puts the Sở messages in rounds, each run of them with no citi
   assert.deepEqual([ea.from, ea.kind, ea.round], ['so', 'ask', 1])
   assert.deepEqual([eb.from, eb.kind, eb.round], ['so', 'ask', 1])
   assert.deepEqual([ec.from, ec.kind, ec.text, ec.at], ['dan', 'answer', 'c', c.at])
-  assert.equal(ec.after, fmtSpan(ms(b.at, c.at)))
+  assert.equal(ec.after, `sau ${fmtSpan(ms(b.at, c.at))}`)
   assert.equal(ed.kind, 'more')
   assert.equal('after' in ed, false)
   assert.deepEqual([ee.from, ee.kind, ee.round], ['so', 'ask', 2])
+})
+
+test('an answer sent within a minute of the Sở message reads as less than a minute after it', () => {
+  const view = { steps: [{ key: 'da-gui', state: 'done' }, { key: 'lam-ro', state: 'now' }], messages: [so('hỏi', '2026-11-19T01:12:00Z'), dan('Có', '2026-11-19T01:12:40Z')] }
+  assert.equal(exchangeOf(view).byStep['lam-ro'][1].after, 'chưa tới 1 phút sau')
 })
 
 test('exchangeOf puts a citizen message sent before the Sở asked under the sent step, as a message added', () => {
