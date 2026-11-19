@@ -20,3 +20,5 @@
 -- Needs api.question_messages (018). The column is added with IF NOT EXISTS and no row is touched, so a re-run on every start ends in the same state.
 ALTER TABLE api.question_messages ADD COLUMN IF NOT EXISTS choice text;
 COMMENT ON COLUMN api.question_messages.choice IS 'Giá trị lựa chọn người dân bấm; NULL khi gõ tay hoặc tin của Sở';
+
+NOTIFY pgrst, 'reload schema';
