@@ -31,7 +31,7 @@ const HOLDER_TEXT = {
   'so-nhan': () => 'Sở đã nhận câu hỏi',
   'cho-ban': (you) => `Sở đang chờ ${you} trả lời`,
   'so-doc': (you) => `Chuyên viên Sở đang đọc câu trả lời của ${you}`,
-  // So-doc with nothing from the citizen to read: the officer is looking at the question, not at an answer.
+  // So-doc with no answer of the citizen to read: the officer is looking at the question, not at an answer.
   'so-xem': () => 'Chuyên viên Sở đang xem câu hỏi',
   'so-soan': () => 'Chuyên viên Sở đang soạn',
   'so-duyet': () => 'Lãnh đạo Sở đang duyệt',
@@ -42,9 +42,16 @@ const HOLDER_TEXT = {
 const ENDED = ['da-tra-loi', 'da-dong']
 const REFRESH_MS = 5000
 
+// The citizen answered the Sở: the last message is theirs and a Sở message comes before it. A note sent before the Sở asked
+// anything is not an answer to read.
+const answeredSo = (view) => {
+  const messages = view?.messages ?? []
+  return messages.at(-1)?.from === 'dan' && messages.some((m) => m.from === 'so')
+}
+
 // A holder the page does not know yet reads as being drafted, as the server does for a status it cannot place.
 const holderOf = (view) => {
-  if (view?.holder === 'so-doc') return view.messages?.at(-1)?.from === 'dan' ? 'so-doc' : 'so-xem'
+  if (view?.holder === 'so-doc') return answeredSo(view) ? 'so-doc' : 'so-xem'
   return view?.holder in HOLDER_TEXT ? view.holder : 'so-soan'
 }
 
@@ -170,10 +177,9 @@ function clarifyLines(step, view, you, exchange) {
     return { notes: [], box: `Sở đang hỏi thêm người gửi câu kia. Trao đổi đó là của người khác nên không hiện ở đây. Câu trả lời cho câu kia cũng sẽ là câu trả lời cho ${you}.` }
   }
   if (view.holder !== 'so-doc') return LINES_NONE
-  const last = (view.messages ?? []).at(-1)
-  if (!last) return lines(`Chuyên viên đang xem câu hỏi và sẽ hỏi thêm ${you} nếu cần.`)
-  if (last.from === 'dan') return lines(`Chuyên viên đang đọc câu trả lời mới nhất của ${you}. Có thể Sở hỏi thêm.`)
-  return lines(`Sở chưa nhận được trả lời của ${you} trong thời hạn chờ. ${cap(you)} vẫn có thể viết thêm cho Sở.`)
+  if (answeredSo(view)) return lines(`Chuyên viên đang đọc câu trả lời mới nhất của ${you}. Có thể Sở hỏi thêm.`)
+  if (view.messages?.at(-1)?.from === 'so') return lines(`Sở chưa nhận được trả lời của ${you} trong thời hạn chờ. ${cap(you)} vẫn có thể viết thêm cho Sở.`)
+  return lines(`Chuyên viên đang xem câu hỏi và sẽ hỏi thêm ${you} nếu cần.`)
 }
 
 /**

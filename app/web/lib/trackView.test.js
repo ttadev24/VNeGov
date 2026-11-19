@@ -40,7 +40,7 @@ test('the holder card says in one sentence who holds the question, for every hol
 test('Chữ lớn addresses the citizen as bác in the sentences that speak to them, and only there', () => {
   const said = (holder, extra = {}) => holderText({ holder, ...extra }, 'bác')
   assert.equal(said('cho-ban'), 'Sở đang chờ bác trả lời')
-  assert.equal(said('so-doc', { messages: [dan('Có', '2026-11-16T15:06:00Z')] }), 'Chuyên viên Sở đang đọc câu trả lời của bác')
+  assert.equal(said('so-doc', { messages: [so('Một?', '2026-11-16T15:05:00Z'), dan('Có', '2026-11-16T15:06:00Z')] }), 'Chuyên viên Sở đang đọc câu trả lời của bác')
   assert.equal(said('gop-lam-ro'), 'Sở đang làm rõ một câu hỏi giống câu của bác')
   assert.equal(said('so-nhan'), 'Sở đã nhận câu hỏi')
   assert.equal(said('da-dong'), 'Sở đã đóng câu hỏi')
@@ -114,6 +114,8 @@ test('a question the officer has not been answered on reads as being looked at, 
   assert.equal(holderText({ holder: 'so-doc', messages: [] }), sentence)
   assert.equal(holderText({ holder: 'so-doc', messages: [so('Một?', T('01:12'))] }), sentence)
   assert.equal(holderText({ holder: 'so-doc', messages: [so('Một?', T('01:12')), dan('Có', T('01:20'))] }), 'Chuyên viên Sở đang đọc câu trả lời của bạn')
+  // A note the citizen wrote before the Sở asked anything is not an answer to read.
+  assert.equal(holderText({ holder: 'so-doc', messages: [dan('Thêm', T('01:00'))] }), sentence)
 })
 
 test('holderRole names who holds the question for every holder', () => {
@@ -251,6 +253,7 @@ test('the current clarify step says who is on it, from the messages and not from
   assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12')), dan('b', T('01:20'))] }, 'lam-ro', 'bác').notes, ['Chuyên viên đang đọc câu trả lời mới nhất của bác. Có thể Sở hỏi thêm.'])
   assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [] }, 'lam-ro').notes, ['Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bạn nếu cần.'])
   assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [] }, 'lam-ro', 'bác').notes, ['Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bác nếu cần.'])
+  assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [dan('thêm', T('01:00'))] }, 'lam-ro').notes, ['Chuyên viên đang xem câu hỏi và sẽ hỏi thêm bạn nếu cần.'])
   assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12'))] }, 'lam-ro').notes, ['Sở chưa nhận được trả lời của bạn trong thời hạn chờ. Bạn vẫn có thể viết thêm cho Sở.'])
   assert.deepEqual(linesOf({ holder: 'so-doc', steps, messages: [so('a', T('01:12'))] }, 'lam-ro', 'bác').notes, ['Sở chưa nhận được trả lời của bác trong thời hạn chờ. Bác vẫn có thể viết thêm cho Sở.'])
   assert.deepEqual(linesOf({ holder: 'cho-ban', steps, messages: [so('a', T('01:12'))] }, 'lam-ro'), { notes: [], box: '' })
