@@ -82,6 +82,7 @@ export default function DesignerPage() {
   const [reveal, setReveal] = useState(null) // { step, focus }: a step to show, and what to focus there
   const [step, setStep] = useState('bat-dau') // the step on screen
   const [fresh, setFresh] = useState(false) // opened with «Thêm thủ tục mới»: keeps step 1 on the bar after the first autosave
+  const [leftStart, setLeftStart] = useState(false) // a new procedure is not autosaved until the person has left step 1
   const [focusNext, setFocusNext] = useState(null) // the id to focus once the step holding it is shown
   const [kids, setKids] = useState({}) // the autosave status each of the rules and workflow steps reports
   const [effective, setEffective] = useState(() => todayVN()) // the effective day asked in the submit question
@@ -159,6 +160,7 @@ export default function DesignerPage() {
     setS(service)
     setIsNew(!row)
     setFresh(!row)
+    setLeftStart(false)
     setStep(firstStep({ isNew: !row }))
     markSaved(JSON.stringify(service))
     setAsking(null)
@@ -208,7 +210,11 @@ export default function DesignerPage() {
   }
 
   // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, or the code is not valid yet.
-  const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s), dirty, save: (v) => save(v) })
+  // A new procedure waits until step 1 is left (its code is still being typed), and a fill from «Tra mã» waits for the
+  // first edit after it, so «Hoàn tác» is not cleared by a save of what the officer has not looked at.
+  useEffect(() => { if (s && step !== 'bat-dau') setLeftStart(true) }, [step])
+  const holdFill = Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
+  const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s) && (!fresh || leftStart) && !holdFill, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
