@@ -176,7 +176,7 @@ function Detail({ item, me, reveal, listRef, onChanged }) {
       )}
       <ApproveEffects item={item} today={todayVN()} />
       {error && (
-        <ErrorBlock message={`Chưa duyệt được: ${error}`} kept="Bản trình vẫn chờ duyệt, chưa có gì được phát hành." onRetry={approve}>
+        <ErrorBlock message={`Chưa duyệt được: ${error}`} kept={item.kind === 'bundle' ? 'Một phần của gói có thể đã được duyệt. Bấm Thử lại để hoàn tất.' : 'Bản trình vẫn chờ duyệt, chưa có gì được phát hành.'} onRetry={approve}>
           {problems.length > 0 && <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         </ErrorBlock>
       )}
