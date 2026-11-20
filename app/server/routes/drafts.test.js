@@ -532,3 +532,20 @@ test('the bundle routes pass the parts of a bundle on to approve and return', as
   assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ' })).json().status, 'tra-ve')
   assert.equal(state.drafts[0].status, 'nhap', 'only a part waiting for approval is returned')
 })
+
+test('a draft that belongs to a bundle cannot be submitted, approved or returned on its own', async (t) => {
+  const row = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('x'), status: 'nhap', bundle: randomUUID(), drafted_by: 'chuyenvien.an' }
+  const { state, call } = await start(t, { drafts: [row] })
+  const MSG = 'Bản thảo thuộc một gói, hãy duyệt hoặc trả cả gói.'
+  const refused = async (method, url, payload) => {
+    const res = await call(method, url, payload)
+    assert.equal(res.statusCode, 409, res.body)
+    assert.equal(res.json().error ?? res.json().message, MSG)
+  }
+  await refused('POST', `/api/drafts/${row.id}/submit`)
+  state.user = LD
+  await refused('POST', `/api/drafts/${row.id}/approve`)
+  await refused('POST', `/api/drafts/${row.id}/return`, { reason: 'Không đủ căn cứ' })
+  assert.deepEqual(state.rpc, [])
+  assert.equal(state.drafts[0].status, 'nhap')
+})

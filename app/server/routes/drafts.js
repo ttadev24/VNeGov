@@ -35,6 +35,11 @@ const bundleOf = (req) => {
   if (!UUID.test(req.params.id)) throw new HttpError(400, 'Mã gói không hợp lệ')
   return req.params.id
 }
+// A part of a bundle moves with its bundle: approve and return go through /api/bundles/:id/*.
+const notBundled = (row) => {
+  if (row.bundle) throw new HttpError(409, 'Bản thảo thuộc một gói, hãy duyệt hoặc trả cả gói.')
+  return row
+}
 const dateOf = (v) => {
   if (v != null && !isCalendarDate(v)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
   return v ?? undefined
@@ -54,19 +59,19 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
 
   app.post('/api/drafts/:id/submit', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
-    const row = await loadDraft(gw, svc, req.params.id)
+    const row = notBundled(await loadDraft(gw, svc, req.params.id))
     return submitDraft({ gw, token: svc, row, user: req.user, now: now(), log: req.log })
   })
 
   app.post('/api/drafts/:id/approve', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
-    const row = await loadDraft(gw, svc, req.params.id)
+    const row = notBundled(await loadDraft(gw, svc, req.params.id))
     return approveDraft({ gw, token: svc, row, user: req.user, now: now(), sync, putFile, log: req.log })
   })
 
   app.post('/api/drafts/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
     const svc = await bffToken()
-    const row = await loadDraft(gw, svc, req.params.id)
+    const row = notBundled(await loadDraft(gw, svc, req.params.id))
     return returnDraft({ gw, token: svc, row, reason: req.body?.reason, log: req.log })
   })
 
