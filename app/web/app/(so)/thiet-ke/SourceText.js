@@ -37,7 +37,7 @@ const byPage = (lines) => lines.reduce((pages, line) => {
  *   pane is on screen to show the rows.
  * - Below: the page scrolls and the text is only shown when a card's lines were asked for. The band starts under the
  *   sticky nav, "Về thẻ" and page label, which the rows' scroll-margin-top clears.
- * Either way the band ends above the workshop's sticky footer, which covers the bottom of the window.
+ * Either way the band ends above the workshop's sticky action bar, which covers the bottom of the window.
  */
 function reveal(rows) {
   const behavior = matchMedia(QUIET).matches ? 'auto' : 'smooth'
@@ -46,7 +46,7 @@ function reveal(rows) {
   const margin = parseFloat(getComputedStyle(rows[0]).scrollMarginTop) || 0
   const top = rows[0].getBoundingClientRect().top
   const bottom = rows.at(-1).getBoundingClientRect().bottom
-  const floor = Math.min(innerHeight, document.querySelector('.workshop-foot')?.getBoundingClientRect().top ?? innerHeight)
+  const floor = Math.min(innerHeight, document.querySelector('.action-bar[data-xuong]')?.getBoundingClientRect().top ?? innerHeight)
   if (getComputedStyle(pane).overflowY === 'visible') {
     window.scrollBy({ top: centreShift({ top, bottom, lo: margin, hi: floor }), behavior })
     return

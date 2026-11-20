@@ -31,11 +31,14 @@ const PARAPHRASE = 'Người đã ly hôn thì phải nộp thêm bản án ly h
 
 test.use({ storageState: authFile('cv') })
 
+// A step is a button of the step bar; its name carries the number and the state after the label, so it is matched by its start.
+const openStep = (page, label) => page.getByRole('navigation', { name: 'Các bước của thủ tục' }).getByRole('button', { name: new RegExp(`^${label}`) }).click()
+
 async function openRules(page) {
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
   await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
-  await page.getByRole('tab', { name: 'Quy tắc tính hồ sơ' }).click()
-  const panel = page.getByRole('tabpanel', { name: 'Quy tắc tính hồ sơ' })
+  await openStep(page, 'Quy tắc')
+  const panel = page.getByRole('region', { name: 'Quy tắc', exact: true })
   await expect(panel.getByRole('navigation', { name: 'Các quy tắc' })).toBeVisible()
   return panel
 }
@@ -84,15 +87,17 @@ test('a paraphrased quote is flagged, the verbatim one matches, and the submitte
   await quote.fill(PARAPHRASE)
   await expect(rule.getByText('Chưa khớp nguyên văn', { exact: true })).toBeVisible()
   await expect(panel.getByText('Máy kiểm báo, những điều này sẽ chặn khi trình duyệt:')).toBeVisible()
-  await panel.getByRole('button', { name: 'Lưu nháp' }).click()
-  await expect(panel.getByText('Đã lưu bản nháp quy tắc. Người dân vẫn dùng bộ quy tắc đã duyệt.')).toBeVisible()
+  // No save button: the draft is written a moment after the last edit, and the rules in use do not change.
+  const savedQuote = async () => (await staffApi('cv', `/rules/${SERVICE}`)).draft?.body.rules[0].basis.quote
+  await expect.poll(savedQuote).toBe(PARAPHRASE)
   expect((await staffApi('cv', `/rules/${SERVICE}`)).ruleSet, 'a draft does not touch the rules in use').toEqual(before)
 
   await quote.fill(original)
   await expect(rule.getByText('Khớp nguyên văn', { exact: true })).toBeVisible()
-  await panel.getByRole('button', { name: 'Trình duyệt' }).click()
-  await expect(panel.getByText('Đã trình duyệt bộ quy tắc. Lãnh đạo Sở sẽ xem và duyệt.')).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled() // locked while it waits
+  await expect.poll(savedQuote).toBe(original)
+  // The submit moves to the step "Rà và trình" (next task of the plan); until then the draft is sent through the API.
+  const waiting = (await staffApi('cv', `/rules/${SERVICE}`)).draft
+  await staffApi('cv', `/drafts/${waiting.id}/submit`, { method: 'POST' })
 
   const { draft } = await staffApi('cv', `/rules/${SERVICE}`)
   expect(draft.status).toBe('cho-duyet')
@@ -118,8 +123,10 @@ test('a paraphrased quote is flagged, the verbatim one matches, and the submitte
   expect((await staffApi('cv', `/rules/${SERVICE}`)).ruleSet).toEqual(before)
 })
 
-test('the steps editor of the procedure tab adds a step and moves it up', async ({ page }) => {
+test('the steps editor of the Quy trình step adds a step and moves it up', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(page.getByRole('heading', { name: 'Rà và trình', level: 3 })).toBeVisible()
+  await openStep(page, 'Quy trình')
   const steps = page.getByRole('group', { name: 'Các bước giải quyết' })
   const titles = steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })
   await expect(titles.first()).toBeVisible()
@@ -131,17 +138,29 @@ test('the steps editor of the procedure tab adds a step and moves it up', async 
   await steps.getByRole('button', { name: `Đưa bước ${n + 1} lên` }).click()
   await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n}` })).toHaveValue('Bước thêm khi kiểm thử')
   await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n + 1}` })).toHaveValue(last)
-  // Not saved: leaving asks first, and nothing of it reaches the record.
+  // Saved by itself: the added step is taken out again, so the procedure ends the run with the steps it started with.
+  await steps.getByRole('button', { name: `Xoá bước ${n}` }).click()
+  await expect(titles).toHaveCount(n)
+  await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n}` })).toHaveValue(last)
   await page.getByRole('button', { name: 'Quay lại danh sách' }).click()
-  await page.getByRole('alertdialog', { name: 'Bỏ các thay đổi chưa lưu?' }).getByRole('button', { name: 'Bỏ thay đổi' }).click()
   await expect(page.getByRole('button', { name: 'Thêm thủ tục mới' })).toBeVisible()
 })
 
-test('the procedure tab still saves a draft', async ({ page }) => {
+test('an edit to the fee is saved on its own and survives a reload', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).not.toHaveValue('')
-  await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
-  await expect(page.getByText('Đã lưu bản nháp. Bản đang dùng (nếu có) vẫn không đổi.')).toBeVisible()
+  await openStep(page, 'Thông tin')
+  const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
+  await expect(fee).not.toHaveValue('')
+  const before = await fee.inputValue()
+  const typed = String(Number(before) + 1)
+  await fee.fill(typed)
+  await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openStep(page, 'Thông tin')
+  await expect(page.getByRole('spinbutton', { name: /^Lệ phí/ })).toHaveValue(typed)
+  // Put back, so the next run starts from the same fee.
+  await page.getByRole('spinbutton', { name: /^Lệ phí/ }).fill(before)
+  await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
   await page.goto('/thiet-ke')
   await expect(page.getByRole('listitem').filter({ hasText: OTHER }).getByText('Có bản nháp chưa được duyệt')).toBeVisible()
 })

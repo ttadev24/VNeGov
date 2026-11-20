@@ -19,10 +19,11 @@
 // ============================================================================
 'use client'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ArrowClockwise, DownloadSimple, PaperPlaneTilt, PencilSimple, Sparkle } from '@phosphor-icons/react'
+import { ArrowClockwise, DownloadSimple, PencilSimple, Sparkle } from '@phosphor-icons/react'
 import { api, apiStream, publicApi } from '../../../lib/api.js'
 import { fmtDate } from '../../../lib/helpers.js'
-import { LUONG_IDLE, canSubmit, citizenSteps, luongKey, luongReducer } from '../../../lib/luongView.js'
+import { useAutosave } from '../../../lib/useAutosave.js'
+import { LUONG_IDLE, citizenSteps, luongKey, luongReducer } from '../../../lib/luongView.js'
 import { docType, fileLooksLike, readerHttpMessage } from '../../../lib/reader.js'
 import WorkflowChart, { downloadPng, downloadSvg } from './WorkflowChart.js'
 import WorkflowPanel from './WorkflowPanel.js'
@@ -45,16 +46,17 @@ function CitizenSteps({ luong, onUse }) {
     <section className="wf-citizen" aria-labelledby="wf-citizen-h">
       <h3 id="wf-citizen-h">Các bước người dân gặp</h3>
       <ol>{list.map((s, i) => <li key={i}>{s.title}{s.note ? <small> ({s.note})</small> : null}</li>)}</ol>
-      <button type="button" className="btn btn-sm" disabled={used} onClick={() => { onUse(list); setUsed(true) }}>{used ? 'Đã đưa vào tab Thông tin thủ tục' : 'Đưa vào các bước của thủ tục'}</button>
+      <button type="button" className="btn btn-sm" disabled={used} onClick={() => { onUse(list); setUsed(true) }}>{used ? 'Đã đưa vào các bước giải quyết bên dưới' : 'Đưa vào các bước của thủ tục'}</button>
     </section>
   )
 }
 
 /**
- * The tab "Quy trình": documents and one sentence in, a swimlane chart streamed out, the officer keeps, edits or drops each
- * step, saves a draft of kind quy-trinh and sends it to the Department leader. `onUseSteps` fills x:steps of the Thông tin tab.
+ * The step "Quy trình": documents and one sentence in, a swimlane chart streamed out, the officer keeps, edits or drops each
+ * step. It saves itself into a draft of kind quy-trinh; the submit is the step "Rà và trình". `onUseSteps` fills x:steps of
+ * the procedure. `onStatus` tells the page's action bar how the autosave stands (null when this unmounts).
  */
-export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
+export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus }) {
   const [load, setLoad] = useState({ status: 'loading' }) // loading | ready | error { message }
   const [state, dispatch] = useReducer(luongReducer, LUONG_IDLE)
   const [draft, setDraft] = useState(null)
@@ -66,12 +68,12 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
   const [fail, setFail] = useState('')
-  const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState(false)
   const [again, setAgain] = useState(0)
   const [conflict, setConflict] = useState(false) // another draft of this procedure is open: the chart on screen is kept until the officer asks for it
   const box = useRef(null)
   const stop = useRef(null)
+  const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
 
   const viewing = !draft && approved
   const locked = readOnly || draft?.status === 'cho-duyet' || Boolean(viewing)
@@ -79,11 +81,17 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   const dirty = state.steps.length > 0 && !viewing && body !== saved
   const luong = useMemo(() => ({ lanes: state.lanes, steps: state.steps, sources: state.sources }), [state.lanes, state.steps, state.sources])
   const step = state.steps.find((s) => s.id === state.selected) ?? null
-  const open = state.steps.filter((s) => !kept(s)).length
+  const finished = state.steps.length > 0 && state.steps.every(kept)
   const files = [...(state.sources ?? []).map((s) => ({ sha256: s.sha256, name: s.name, locked: true })), ...extra.filter((f) => !state.sources?.some((s) => s.sha256 === f.sha256))]
   const streaming = state.status === 'streaming'
   // Not while a stream or a save is about to replace the steps: an action then would be overwritten without a word.
   const frozen = locked || streaming || Boolean(busy)
+
+  const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !streaming && !busy, dirty, save: persist })
+  useEffect(() => {
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: false, has: finished })
+  }, [auto.status, auto.savedAt, finished])
+  useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {
     let live = true
@@ -92,6 +100,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
     api(`/designer/services/${enc(code)}/workflow`).then((answer) => {
       if (!live) return
       const from = answer.draft?.body ?? answer.approved
+      draftRef.current = answer.draft
       setDraft(answer.draft)
       setApproved(answer.approved ? { body: answer.approved, at: answer.approvedAt } : null)
       if (from) {
@@ -108,7 +117,6 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   async function run(label, job) {
     setBusy(label)
     setFail('')
-    setNotice('')
     setConflict(false)
     try {
       await job()
@@ -146,7 +154,6 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
     stop.current = ctl
     setBusy('Đang gửi tài liệu cho mô hình…')
     setFail('')
-    setNotice('')
     let ended = false
     try {
       await apiStream(path, { body: payload, signal: ctl.signal }, (line) => {
@@ -165,32 +172,27 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
   const revise = () => stream(`/designer/services/${enc(code)}/workflow/revise`, { luong: bodyOf(state, prompt), prompt: prompt.trim(), sources: files.filter((f) => !f.locked).map((f) => f.sha256) }, false)
     .then(() => setPrompt(''))
 
-  // Creates the draft or updates it; the server reads the numbers of an edited time again, so its copy replaces ours.
+  // Creates the draft or updates it. The chart on screen is kept as it is, so a save never takes a selection or an undo away
+  // from the officer; the server's copy of an edited time comes with the next load.
   async function persist() {
     const sent = bodyOf(state, prompt)
-    const row = draft ? await api(`/drafts/${draft.id}`, { method: 'PUT', body: { body: sent } }) : await api('/drafts', { method: 'POST', body: { kind: 'quy-trinh', ref: code, body: sent } })
-    setDraft(row)
-    dispatch({ t: 'done', luong: row.body, errors: state.errors, provider: state.provider })
-    setSaved(JSON.stringify(bodyOf(row.body, prompt)))
-    return row
-  }
-  const save = () => run('Đang lưu…', async () => { await persist(); setNotice('Đã lưu bản nháp quy trình. Người dân vẫn thấy quy trình đã duyệt.') })
-  const submit = () => run('Đang gửi duyệt…', async () => {
-    const row = dirty || !draft ? await persist() : draft
     try {
-      await api(`/drafts/${row.id}/submit`, { method: 'POST' })
+      const cur = draftRef.current
+      const row = cur ? await api(`/drafts/${cur.id}`, { method: 'PUT', body: { body: sent } }) : await api('/drafts', { method: 'POST', body: { kind: 'quy-trinh', ref: code, body: sent } })
+      draftRef.current = row
+      setDraft(row)
+      setSaved(JSON.stringify(sent))
+      setFail('')
+      setConflict(false)
     } catch (e) {
-      if (e.status !== 422) throw e
-      dispatch({ t: 'saved', errors: e.errors ?? [] })
-      setFail('Chưa gửi duyệt được. Hãy xử lý các điểm dưới đây rồi gửi lại.')
-      return
+      if (e.status === 409) setConflict(true)
+      else setFail(readerHttpMessage(e))
+      throw e
     }
-    dispatch({ t: 'saved', errors: [] })
-    setDraft({ ...row, status: 'cho-duyet' })
-    setNotice('Đã gửi Lãnh đạo Sở duyệt.')
-  })
+  }
   const newVersion = () => run('Đang tạo bản mới…', async () => {
     const row = await api('/drafts', { method: 'POST', body: { kind: 'quy-trinh', ref: code, body: approved.body } })
+    draftRef.current = row
     setDraft(row)
     setSaved(JSON.stringify(bodyOf(row.body, '')))
   })
@@ -281,20 +283,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps }) {
             </ul>
             {viewing && !readOnly && <CitizenSteps luong={luong} onUse={(list) => onUseSteps(list)} />}
           </div>
-          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={dispatch}>
-            {!locked && (
-              <div className="wf-submit">
-                <div className="wf-actions">
-                  <button type="button" className="btn" disabled={!dirty || Boolean(busy)} onClick={save}>Lưu nháp</button>
-                  <button type="button" className="btn btn-primary" disabled={!canSubmit(state) || Boolean(busy)} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Gửi Lãnh đạo duyệt</button>
-                </div>
-                <p className="help-line" role="status">
-                  {canSubmit(state) ? 'Mọi bước đã được giữ. Có thể gửi duyệt.' : open ? `Mở khi mọi bước đã được giữ (còn ${open}).` : 'Mở khi hết lỗi ở trên.'}
-                </p>
-                {notice && <p className="help-line" role="status">{notice}</p>}
-              </div>
-            )}
-          </WorkflowPanel>
+          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={dispatch} />
         </div>
       ) : (
         <p className="rule-note">{streaming ? 'Đang phác quy trình…' : 'Tải tài liệu quy trình lên, viết một câu mô tả, rồi bấm «Phác quy trình». Mô hình chỉ dùng điều có trong tài liệu.'}</p>

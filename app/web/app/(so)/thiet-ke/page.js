@@ -19,21 +19,23 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowClockwise, Check, FlowArrow, Info, ListChecks, Notebook, Warning, X } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, Info, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, moved } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { blank, citationWarnings, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { autosaveReady, firstStep, stepAfter, stepState, visibleSteps } from '../../../lib/wizard.js'
+import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
-import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
+import StepBar from './StepBar.js'
+import ActionBar from './ActionBar.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
-import { WorkshopFooter } from './WorkshopFooter.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { todayVN } from '../../../lib/asOf.js'
 import { citeLabel } from '../../../lib/checklistView.js'
@@ -41,6 +43,19 @@ import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 const STATUS = { 'xuat-ban': 'Đang dùng', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
+const hhmm = (d) => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+
+// The Bộ role reads only: every box of a step is disabled at once, since the server refuses what it would save.
+const Locked = ({ locked, children }) => <fieldset className="edit-lock" disabled={locked}>{children}</fieldset>
+
+function Slot({ title, state, children }) {
+  return (
+    <div className="workshop-slot" data-state={state}>
+      <h4>{title}</h4>
+      {children}
+    </div>
+  )
+}
 
 export default function DesignerPage() {
   const [rows, setRows] = useState([])
@@ -48,8 +63,10 @@ export default function DesignerPage() {
   const [isNew, setIsNew] = useState(false)
   const [errors, setErrors] = useState([])
   const [notice, setNotice] = useState('')
-  const [asking, setAsking] = useState(null) // 'submit' | 'discard' | 'open-existing' | 'fill': the in-page confirmation being shown
+  const [asking, setAsking] = useState(null) // 'submit' | 'discard' | 'open-existing' | 'fill': the confirmation shown in the action bar
   const [saved, setSaved] = useState('') // the service as last opened or saved, to tell unsaved edits
+  const savedNow = useRef('') // the same, readable right after a save, before the page has drawn again
+  const markSaved = (text) => { savedNow.current = text; setSaved(text) }
   const [query, setQuery] = useState('')
   const [found, setFound] = useState(null) // the articles of the last search; null before any
   const [articleLabels, setArticleLabels] = useState(new Map())
@@ -60,10 +77,13 @@ export default function DesignerPage() {
   const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [looked, setLooked] = useState(null) // { code, lookup, day, undo, filled }: the last fill from «Tra mã», made for `day` (null: today); undo is the draft before it
-  const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the footer question
+  const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the bar's question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
-  const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
-  const [view, setView] = useState('thong-tin') // 'thong-tin' | 'quy-tac' | 'quy-trinh': the tab of the procedure on screen
+  const [reveal, setReveal] = useState(null) // { step, focus }: a step to show, and what to focus there
+  const [step, setStep] = useState('bat-dau') // the step on screen
+  const [fresh, setFresh] = useState(false) // opened with «Thêm thủ tục mới»: keeps step 1 on the bar after the first autosave
+  const [focusNext, setFocusNext] = useState(null) // the id to focus once the step holding it is shown
+  const [kids, setKids] = useState({}) // the autosave status each of the rules and workflow steps reports
   const [effective, setEffective] = useState(() => todayVN()) // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
@@ -127,17 +147,20 @@ export default function DesignerPage() {
   const edit = (row) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     stopLookup()
-    setView('thong-tin')
     setEffective(todayVN())
-    // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
+    // A reveal left over would pick its step and focus.
     setReveal(null)
+    setFocusNext(null)
+    setKids({})
     setLooked(null)
     setAsked(null)
     setLookupError(null)
     const service = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : blank() // a deep copy: the list rows stay as loaded
     setS(service)
     setIsNew(!row)
-    setSaved(JSON.stringify(service))
+    setFresh(!row)
+    setStep(firstStep({ isNew: !row }))
+    markSaved(JSON.stringify(service))
     setAsking(null)
     setErrors([])
     setQuery('')
@@ -162,12 +185,13 @@ export default function DesignerPage() {
   // Takes the draft to save, so a caller that has just built it never saves the state of the previous render.
   async function save(service = s) {
     const body = { ...service, identifier: service.identifier.trim() }
-    setS(body)
+    if (body.identifier !== service.identifier) setS(body)
     // Read when sent, not from the render that made this function: a save started earlier may have created the service.
     await api(`/designer/services/${encodeURIComponent(body.identifier)}${latest.current.isNew ? '?new=1' : ''}`, { method: 'PUT', body })
+    latest.current.isNew = false // a save that follows at once must not ask for a new service again
     setIsNew(false)
     setErrors([])
-    setSaved(JSON.stringify(body))
+    markSaved(JSON.stringify(body))
     // Once saved, Hoàn tác would undo a saved draft: the summary stays, the way back goes.
     setLooked((l) => l && { ...l, undo: null })
     return body
@@ -182,6 +206,9 @@ export default function DesignerPage() {
   async function refreshRows() {
     setRows(await api('/designer/services'))
   }
+
+  // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, or the code is not valid yet.
+  const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s), dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
@@ -231,7 +258,7 @@ export default function DesignerPage() {
     setS(next)
     setReading(null)
     loadReadings(next.identifier)
-    if (unsaved) return setApplied({ said: 'Đã áp dụng. Bấm Lưu nháp để lưu thủ tục.' })
+    if (unsaved) return setApplied({ said: 'Đã áp dụng. Thủ tục tự lưu khi có mã và tên hợp lệ.' })
     // One sentence once the save is over, instead of one for the apply and another for the save.
     try {
       await save(next)
@@ -244,7 +271,7 @@ export default function DesignerPage() {
   }, 'save')
   // Runs after ReadButton's own effect has put focus back on its button, so the result of the apply is what gets focus.
   useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
-  // The error box sits above the tabs, but the person may be on another tab or far down the page: focus takes it to them.
+  // The error box sits above the steps, but the person may be on another step or far down the page: focus takes it to them.
   // Counted, not keyed on the message, so the same error twice in a row still moves focus. Declared after the effect
   // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
@@ -270,14 +297,29 @@ export default function DesignerPage() {
     setLookupError(null)
     listFocus.current = s?.identifier ?? ''
     setS(null)
+    setKids({})
+    setFocusNext(null)
     setErrors([])
     setAsking(null)
     setReading(null)
     setApplied(null)
     loadReadings(null)
+    // The autosave may have changed the list while the procedure was open.
+    run('Đang tải danh sách thủ tục…', refreshRows, 'list')
   }
-  // An open reading is unsaved work too: its confirmed and corrected cards are not in the draft until applied.
-  const back = () => (dirty || reading !== null ? setAsking('discard') : close())
+  // Leaving first saves what is waiting. A save that fails, a draft that cannot be saved yet (no valid code, a rule set with gaps)
+  // and an open reading are unsaved work: the question names it. The reading's cards are not in the draft until applied.
+  const back = async () => {
+    const waiting = Object.values(kids).some((k) => k?.blocked)
+    try {
+      await Promise.all([auto.flush(), ...Object.values(kids).map((k) => k?.flush())])
+    } catch {
+      return setAsking('discard')
+    }
+    const unsaved = JSON.stringify(latest.current.s) !== savedNow.current
+    if (unsaved || waiting || latest.current.reading !== null) return setAsking('discard')
+    close()
+  }
   // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
   useEffect(() => { if (openings) document.getElementById('h-procedure')?.focus() }, [openings])
   useEffect(() => {
@@ -299,6 +341,32 @@ export default function DesignerPage() {
     setAsked(null)
   }
   useEffect(() => stopLookup, [])
+  // A reveal shows a step that holds something the person must see, such as a lookup's error after they moved to another
+  // step. Focus waits for the render that unhides the panel.
+  useEffect(() => {
+    if (!reveal) return
+    setStep(reveal.step)
+    setFocusNext(reveal.focus ?? null)
+  }, [reveal])
+  useEffect(() => {
+    if (!focusNext) return
+    document.getElementById(focusNext)?.focus()
+    setFocusNext(null)
+  }, [focusNext, step])
+  // The confirmation takes the place of the buttons and its opener goes with them, so when it closes focus goes back by hand.
+  const shown = useRef(null)
+  useEffect(() => {
+    const was = shown.current
+    shown.current = asking
+    if (asking || !was) return
+    if (was === 'submit' || was === 'discard') document.getElementById(was === 'submit' ? 'd-submit' : 'xs-back')?.focus()
+    // A lookup question was opened by «Tra mã». It also closes when the code is changed, and then focus stays where the
+    // person is typing: it moves only when it was in the bar or has been dropped.
+    else {
+      const at = document.activeElement
+      if (!at || at === document.body || document.querySelector('.action-bar')?.contains(at)) document.getElementById('d-lookup')?.focus()
+    }
+  }, [asking])
 
   const openedNotice = (code, r) => `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
 
@@ -307,13 +375,12 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (!r) {
       setLookupError({ code, message: `Mã ${code} đã có nhưng chưa thấy trong danh sách; hãy tải lại trang.` })
-      if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
+      if (focusIsFree(document.activeElement)) setReveal({ step: 'bat-dau', focus: 'd-lookup' })
       return
     }
     await edit(r)
-    // After the open: its run clears the notice when it starts. «Tra mã» went with the new draft, so focus goes to the code.
+    // After the open: its run clears the notice when it starts.
     setNotice(openedNotice(code, r))
-    setReveal({ tab: 'nguyen-lieu', focus: 'd-code' })
   }
 
   // `day` is the day the lookup was made for: its citation statuses are true for that day only.
@@ -358,9 +425,9 @@ export default function DesignerPage() {
         if (lookupCall.current !== call) return
         if (!lookupFor(latest.current, code)) return
         setLookupError({ code, message: lookupFailure(e) })
-        // The error is an alert, so it is read once wherever focus is. Focus (and, below 1024px, the tab) moves to «Tra mã»
-        // only when nobody is using it; someone typing elsewhere keeps their place, and the tab carries a mark instead.
-        if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
+        // The error is an alert, so it is read once wherever focus is. Focus (and the step) moves to «Tra mã»
+        // only when nobody is using it; someone typing elsewhere keeps their place, and the step carries a mark instead.
+        if (focusIsFree(document.activeElement)) setReveal({ step: 'bat-dau', focus: 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
         setLookingUp((l) => (l?.call === call ? null : l))
@@ -376,10 +443,10 @@ export default function DesignerPage() {
     if (next === 'fill') return fill(code, lookup, day)
     setAsked({ code, lookup, day })
     setAsking(next === 'ask-open' ? 'open-existing' : 'fill')
-    setReveal({ tab: 'nguyen-lieu' })
+    setReveal({ step: 'bat-dau' })
   }
 
-  // The footer question's «Thay» or «Mở thủ tục đó». The draft may have changed while it waited, so it is checked again.
+  // The bar question's «Thay» or «Mở thủ tục đó». The draft may have changed while it waited, so it is checked again.
   function lookupGo() {
     const pending = asked
     setAsking(null)
@@ -396,7 +463,7 @@ export default function DesignerPage() {
     setS(looked.undo)
     setLooked(null)
     setNotice(`Đã bỏ các giá trị vừa điền từ mã ${looked.code}.`)
-    setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
+    setReveal({ step: 'bat-dau', focus: 'd-lookup' })
   }
 
   const codeNow = s ? lookupCode(s.identifier) : null
@@ -458,6 +525,7 @@ export default function DesignerPage() {
     loadList().then((list) => { if (linked && list) openLinked(linked, list) })
   }, [])
   // Named, not kept as a function: a retried save or submit must send the draft on screen now, not the one that failed.
+  const kidStatus = (name) => (value) => setKids((cur) => ({ ...cur, [name]: value }))
   const retries = {
     list: loadList,
     labels: () => run('Đang tải tên các điều luật…', loadLabels, 'labels'),
@@ -466,16 +534,63 @@ export default function DesignerPage() {
     submit: submitNow,
   }
 
-  // Arrow keys move between the two tabs, which wrap; focus follows, as in the Workshop's own tabs.
-  const moveView = (e) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-    e.preventDefault()
-    const order = ['thong-tin', 'quy-tac', 'quy-trinh']
-    const at = order.indexOf(view)
-    const next = { Home: order[0], End: order.at(-1), ArrowLeft: order.at((at - 1) % order.length), ArrowRight: order[(at + 1) % order.length] }[e.key]
-    setView(next)
-    e.currentTarget.querySelector(`#pt-${next}`).focus()
-  }
+  // --- the steps ---
+  const stepList = visibleSteps({ isNew: fresh })
+  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has })]))
+  if (codeError) states['bat-dau'] = 'warn'
+  const before = stepAfter(stepList, step, -1)
+  const after = stepAfter(stepList, step, 1)
+  const labelOf = (id) => stepList.find((x) => x.id === id)?.label
+  const goTo = (id) => { setStep(id); setFocusNext(`xs-h-${id}`) }
+  const off = busy ? { 'aria-disabled': true } : {}
+  const idle = (action) => () => { if (!busy) action() }
+
+  // What the bar says: a failed save first, then what runs now, a notice, why nothing is saved yet, and last the time of the last save.
+  const saves = [auto, ...Object.values(kids).filter(Boolean)]
+  const failed = saves.find((a) => a.status === 'error')
+  const savedAt = saves.map((a) => a.savedAt).filter(Boolean).sort((a, b) => b - a)[0]
+  let status = { text: '' }
+  if (failed) status = { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed.retry }
+  else if (busy) status = { text: busy }
+  else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
+  else if (notice) status = { text: notice }
+  else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
+  else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
+  else if (kids[step]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
+  else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
+
+  // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
+  const lookupAsk = lookupQuestion(asking, asked)
+  const keepEditing = () => setAsking(null)
+  const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
+    action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
+    : asking === 'submit' ? { id: 'submit', title: 'Trình duyệt thủ tục cho Lãnh đạo Sở?', keep: 'Hủy', onKeep: keepEditing,
+      extra: (
+        <>
+          <small>Bản này chỉ thành bản đang dùng sau khi Lãnh đạo Sở duyệt. Cho tới ngày hiệu lực, người dân vẫn hỏi theo bản đang dùng.</small>
+          <div className="field">
+            <label htmlFor="d-effective">Ngày hiệu lực (để trống là ngày duyệt)</label>
+            <input id="d-effective" type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />
+          </div>
+          {/* A warning only: «Trình duyệt» stays pressable (a law not yet in force is no block, design D17). */}
+          <CitationWarnings lines={pendingWarnings} />
+        </>
+      ),
+      action: <button type="button" className="btn btn-primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button> }
+      // A lookup question with no answer behind it is no question: the buttons stay.
+      : asking && lookupAsk ? { id: asking, ...lookupAsk, keep: lookupAsk.keep ?? 'Tiếp tục sửa', onKeep: keepEditing,
+        action: <button type="button" className="btn btn-primary" {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
+        : null
+  // Step 7's Task 9 summary replaces this placeholder; until then «Trình duyệt» is here so the submit stays reachable.
+  const primary = step === 'ra-trinh' && !readOnly ? (
+    <button id="d-submit" type="button" className="btn btn-primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
+  ) : null
+  const panel = (id, children, props = {}) => (
+    <section id={`xs-panel-${id}`} className="xs-panel" aria-labelledby={`xs-h-${id}`} hidden={step !== id} {...props}>
+      <h3 id={`xs-h-${id}`} tabIndex={-1}>{labelOf(id)}</h3>
+      {children}
+    </section>
+  )
 
   return (
     <section aria-labelledby="h-designer">
@@ -497,180 +612,161 @@ export default function DesignerPage() {
               )}
             </div>
           )}
-          {/* With a procedure open these lines are in its sticky footer, beside the buttons that caused them. */}
+          {/* With a procedure open these lines are in its action bar, beside the buttons that caused them. */}
           {!s && notice && <p className="status" role="status">{notice}</p>}
           {!s && busy && <p className="status" role="status">{busy}</p>}
 
           {s ? (
             // Enter in a field must never submit: the form's submit does nothing; submitting is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
-              <h2 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h2>
-              <div className="proc-tabs" role="tablist" aria-label="Các phần của thủ tục" onKeyDown={moveView}>
-                <button id="pt-thong-tin" type="button" role="tab" aria-selected={view === 'thong-tin'} aria-controls="pp-thong-tin" tabIndex={view === 'thong-tin' ? 0 : -1} onClick={() => setView('thong-tin')}>
-                  <Notebook aria-hidden="true" />Thông tin thủ tục
-                </button>
-                <button id="pt-quy-tac" type="button" role="tab" aria-selected={view === 'quy-tac'} aria-controls="pp-quy-tac" tabIndex={view === 'quy-tac' ? 0 : -1}
-                  onClick={() => setView('quy-tac')}>
-                  <ListChecks aria-hidden="true" />Quy tắc tính hồ sơ
-                </button>
-                <button id="pt-quy-trinh" type="button" role="tab" aria-selected={view === 'quy-trinh'} aria-controls="pp-quy-trinh" tabIndex={view === 'quy-trinh' ? 0 : -1}
-                  onClick={() => setView('quy-trinh')}>
-                  <FlowArrow aria-hidden="true" />Quy trình
-                </button>
+              <div className="xs-head">
+                <h2 id="h-procedure" tabIndex={-1}>{isNew || !s.name ? 'Thủ tục mới' : s.name}</h2>
+                <button id="xs-back" type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
               </div>
-              <div id="pp-quy-trinh" role="tabpanel" aria-labelledby="pt-quy-trinh" hidden={view !== 'quy-trinh'}>
-                {isNew ? (
-                  <p className="rule-note" role="status">Lưu nháp thủ tục trước. Quy trình gắn với một thủ tục đã có mã, nên tab này mở sau lần lưu đầu tiên.</p>
-                ) : (
-                  <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} />
-                )}
-              </div>
-              <div id="pp-quy-tac" role="tabpanel" aria-labelledby="pt-quy-tac" hidden={view !== 'quy-tac'}>
-                {isNew ? (
-                  <p className="rule-note" role="status">Lưu nháp thủ tục trước. Quy tắc gắn với một thủ tục đã có mã, nên tab này mở sau lần lưu đầu tiên.</p>
-                ) : (
-                  <RulesTab key={s.identifier} code={s.identifier} service={s} readOnly={readOnly} onBack={() => { setView('thong-tin'); back() }} />
-                )}
-              </div>
-              <div id="pp-thong-tin" role="tabpanel" aria-labelledby="pt-thong-tin" hidden={view !== 'thong-tin'}>
-              <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading)}
-                ingredients={
-                  <IngredientsColumn
-                    codeLabel={<label htmlFor="d-code">Mã thủ tục<Req /></label>}
-                    codeState={codeSlot.state}
-                    code={
-                      <>
-                        <div className="ask-line">
-                          {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
-                          <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635"
-                            aria-describedby={isNew && !codeNow ? 'd-code-hint' : undefined} onChange={(e) => typeCode(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter' && isNew) { e.preventDefault(); askCode() } }} />
-                          {isNew && (
-                            <button id="d-lookup" type="button" className="btn" disabled={!codeNow} aria-disabled={busy ? true : undefined}
-                              aria-describedby={codeNow ? undefined : 'd-code-hint'} onClick={askCode}>Tra mã</button>
+              <StepBar steps={stepList} current={step} states={states} onPick={setStep} />
+              {fresh && panel('bat-dau', (
+                <Slot title={<label htmlFor="d-code">Mã thủ tục<Req /></label>} state={codeSlot.state}>
+                  <div className="ask-line">
+                    {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
+                    <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635"
+                      aria-describedby={isNew && !codeNow ? 'd-code-hint' : undefined} onChange={(e) => typeCode(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && isNew) { e.preventDefault(); askCode() } }} />
+                    {isNew && (
+                      <button id="d-lookup" type="button" className="btn" disabled={!codeNow} aria-disabled={busy ? true : undefined}
+                        aria-describedby={codeNow ? undefined : 'd-code-hint'} onClick={askCode}>Tra mã</button>
+                    )}
+                  </div>
+                  {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
+                  {lookingUp?.code === codeNow && <p className="slot-line" data-tone="info">Đang tra mã…</p>}
+                  {codeSlot.error && (
+                    <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><X aria-hidden="true" /> {codeSlot.error}</p>
+                  )}
+                  {codeSlot.line && (
+                    <>
+                      <p className="slot-line" data-tone={codeSlot.line.state}>{codeSlot.line.state === 'done' ? <Check aria-hidden="true" /> : <Warning aria-hidden="true" />} {codeSlot.line.text}</p>
+                      <CitationWarnings lines={codeWarnings} />
+                      {codeSlot.line.missing.length > 0 && <p className="comment">Trình duyệt sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
+                      {codeSlot.undo && <p className="slot-undo"><button type="button" className="btn" onClick={undoFill}>Hoàn tác</button></p>}
+                    </>
+                  )}
+                </Slot>
+              ))}
+              {panel('thong-tin', (
+                <Locked locked={readOnly}>
+                  <fieldset>
+                    <legend>Thông tin chung</legend>
+                    <div className="grid">
+                      <div className="field">
+                        <label htmlFor="d-type">Lĩnh vực</label>
+                        <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} />
+                      </div>
+                      <div className="field wide">
+                        <label htmlFor="d-name">Tên thủ tục<Req /></label>
+                        <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} />
+                      </div>
+                      <DurationField id="d-time" label={<>Thời hạn giải quyết<Req /></>} required value={s.processingTime} onChange={(iso) => set('processingTime', iso)} />
+                      {/* Left empty, the key goes: an empty string is no duration. */}
+                      <DurationField id="d-vtime" label="Thời hạn khi có xác minh (nếu luật quy định)" value={s['x:verificationTime']}
+                        onChange={(iso) => setS((cur) => withOptional(cur, 'x:verificationTime', iso === '' ? undefined : iso))} />
+                      <div className="field">
+                        <label htmlFor="d-price">Lệ phí (đồng)<Req /></label>
+                        <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required onChange={(e) => setOffer('price', numberOf(e.target.value))} />
+                      </div>
+                      <div className="field wide">
+                        <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<Req /></label>
+                        <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required onChange={(e) => setOffer('description', e.target.value)} />
+                      </div>
+                      <div className="field wide">
+                        <label htmlFor="d-note">Ghi chú thời hạn</label>
+                        <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} />
+                      </div>
+                    </div>
+                  </fieldset>
+                  <fieldset>
+                    <legend>Nơi nộp hồ sơ</legend>
+                    {Object.entries(JURISDICTIONS).map(([id, label]) => (
+                      <label key={id} className="radio">
+                        <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <fieldset>
+                    <legend>Căn cứ pháp lý</legend>
+                    <ul className="chips">
+                      {s.legislation.map((id) => (
+                        <li key={id} className="chip">
+                          {basisLabel(id)}
+                          {!readOnly && (
+                            <>
+                              {' '}<button type="button" className="btn btn-ghost btn-sm" aria-label={`Bỏ căn cứ ${basisLabel(id)}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}><X aria-hidden="true" /></button>
+                            </>
                           )}
-                        </div>
-                        {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
-                        {lookingUp?.code === codeNow && <p className="slot-line" data-tone="info">Đang tra mã…</p>}
-                        {codeSlot.error && (
-                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><X aria-hidden="true" /> {codeSlot.error}</p>
-                        )}
-                        {codeSlot.line && (
-                          <>
-                            <p className="slot-line" data-tone={codeSlot.line.state}>{codeSlot.line.state === 'done' ? <Check aria-hidden="true" /> : <Warning aria-hidden="true" />} {codeSlot.line.text}</p>
-                            <CitationWarnings lines={codeWarnings} />
-                            {codeSlot.line.missing.length > 0 && <p className="comment">Trình duyệt sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
-                            {codeSlot.undo && <p className="slot-undo"><button type="button" className="btn" onClick={undoFill}>Hoàn tác</button></p>}
-                          </>
-                        )}
-                      </>
-                    }
-                    // Readings belong to each person and the Bộ role cannot read a document, so it has none to show here.
-                    form={readOnly ? null : (
-                      <>
+                        </li>
+                      ))}
+                    </ul>
+                    <CitationWarnings lines={pendingWarnings} />
+                    {!readOnly && <div className="field">
+                      <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
+                      <div className="ask-line">
+                        <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
+                        <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
+                      </div>
+                    </div>}
+                    <p className="help-line" role="status">{found?.length === 0 ? 'Không thấy điều luật nào khớp. Thử số Điều hoặc một từ trong tiêu đề.' : ''}</p>
+                    {!readOnly && found?.length > 0 && (
+                      <ul className="picker" aria-label="Kết quả tìm Điều luật">
+                        {found.map((a) => (
+                          <li key={a.id}>
+                            <span>{a.law}, {a.article}. {a.title}</span>
+                            <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
+                              {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </fieldset>
+                </Locked>
+              ))}
+              {/* The lists stay mounted while a document is read: they are only hidden, so they keep their drag and drop and the reader's opener is there to take focus back. */}
+              {panel('giay-to', (
+                <>
+                  <div className="workshop-col" hidden={reading !== null}>
+                    <Locked locked={readOnly}>
+                      <DocumentList s={s} docTypes={docTypes} locked={readOnly} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
+                      <FieldList s={s} locked={readOnly} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
+                    </Locked>
+                    {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
+                    {!readOnly && (
+                      <Slot title="Mẫu tờ khai">
                         <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
                         {applied && <Applied applied={applied} box={appliedBox} />}
                         <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
-                      </>
+                      </Slot>
                     )}
-                    documents={<DocumentList s={s} docTypes={docTypes} locked={readOnly} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />}
-                    locked={readOnly}
-                  />
-                }
-                build={
-                  <BuildColumn
-                    locked={readOnly}
-                    general={
-                      <fieldset>
-                        <legend>Thông tin chung</legend>
-                        <div className="grid">
-                          <div className="field">
-                            <label htmlFor="d-type">Lĩnh vực</label>
-                            <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} />
-                          </div>
-                          <div className="field wide">
-                            <label htmlFor="d-name">Tên thủ tục<Req /></label>
-                            <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} />
-                          </div>
-                          <DurationField id="d-time" label={<>Thời hạn giải quyết<Req /></>} required value={s.processingTime} onChange={(iso) => set('processingTime', iso)} />
-                          {/* Left empty, the key goes: an empty string is no duration. */}
-                          <DurationField id="d-vtime" label="Thời hạn khi có xác minh (nếu luật quy định)" value={s['x:verificationTime']}
-                            onChange={(iso) => setS((cur) => withOptional(cur, 'x:verificationTime', iso === '' ? undefined : iso))} />
-                          <div className="field">
-                            <label htmlFor="d-price">Lệ phí (đồng)<Req /></label>
-                            <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required onChange={(e) => setOffer('price', numberOf(e.target.value))} />
-                          </div>
-                          <div className="field wide">
-                            <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<Req /></label>
-                            <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required onChange={(e) => setOffer('description', e.target.value)} />
-                          </div>
-                          <div className="field wide">
-                            <label htmlFor="d-note">Ghi chú thời hạn</label>
-                            <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} />
-                          </div>
-                        </div>
-                      </fieldset>
-                    }
-                    place={
-                      <fieldset>
-                        <legend>Nơi nộp hồ sơ</legend>
-                        {Object.entries(JURISDICTIONS).map(([id, label]) => (
-                          <label key={id} className="radio">
-                            <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
-                          </label>
-                        ))}
-                      </fieldset>
-                    }
-                    form={
-                      <FieldList s={s} locked={readOnly} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
-                    }
-                    steps={
-                      <StepList s={s} locked={readOnly} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
-                    }
-                    legislation={
-                      <fieldset>
-                        <legend>Căn cứ pháp lý</legend>
-                        <ul className="chips">
-                          {s.legislation.map((id) => (
-                            <li key={id} className="chip">
-                              {basisLabel(id)}
-                              {!readOnly && (
-                                <>
-                                  {' '}<button type="button" className="btn btn-ghost btn-sm" aria-label={`Bỏ căn cứ ${basisLabel(id)}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}><X aria-hidden="true" /></button>
-                                </>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                        <CitationWarnings lines={pendingWarnings} />
-                        {!readOnly && <div className="field">
-                          <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
-                          <div className="ask-line">
-                            <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
-                            <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
-                          </div>
-                        </div>}
-                        <p className="help-line" role="status">{found?.length === 0 ? 'Không thấy điều luật nào khớp. Thử số Điều hoặc một từ trong tiêu đề.' : ''}</p>
-                        {!readOnly && found?.length > 0 && (
-                          <ul className="picker" aria-label="Kết quả tìm Điều luật">
-                            {found.map((a) => (
-                              <li key={a.id}>
-                                <span>{a.law}, {a.article}. {a.title}</span>
-                                <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
-                                  {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </fieldset>
-                    }
-                  />
-                }
-                footer={<WorkshopFooter status={busy || notice} asking={asking} setAsking={setAsking} busy={busy} submitNow={submitNow} effective={effective} setEffective={setEffective} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} warnings={pendingWarnings} readOnly={readOnly}
-                  lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
-              />
-              </div>
+                  </div>
+                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading)}</div>}
+                </>
+              ), { className: 'xs-panel workshop', 'data-reading': reading ?? undefined })}
+              {panel('quy-tac', isNew ? (
+                <p className="rule-note" role="status">Quy tắc mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
+              ) : (
+                <RulesTab key={s.identifier} code={s.identifier} service={s} readOnly={readOnly} onStatus={kidStatus('quy-tac')} />
+              ))}
+              {panel('quy-trinh', (
+                <>
+                  {isNew ? (
+                    <p className="rule-note" role="status">Quy trình mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
+                  ) : (
+                    <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
+                  )}
+                  <Locked locked={readOnly}>
+                    <StepList s={s} locked={readOnly} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
+                  </Locked>
+                </>
+              ))}
+              {panel('ra-trinh', null)}
+              <ActionBar prev={before && labelOf(before)} next={after && labelOf(after)} onPrev={() => goTo(before)} onNext={() => goTo(after)} status={status} question={question} primary={primary} busy={busy} />
             </form>
           ) : (
             <>

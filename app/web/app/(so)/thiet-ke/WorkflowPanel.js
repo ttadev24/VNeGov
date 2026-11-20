@@ -121,7 +121,6 @@ function EditForm({ step, luong, onSave, onCancel }) {
 /**
  * The side panel of one step: its roles, time, source sentence and Giữ / Sửa / Bỏ. `act` takes a reducer event
  * (keep, drop, undo, edit with a patch); `editing` is owned by the tab so the keys E and F2 can open the form.
- * `children` is what the tab puts under the step (the submit block).
  */
 // The sentence shown is read from the stored document, never from the draft; the server alone judges whether the quote matches (it refuses a forged one on submit).
 function useStoredQuote(step, source) {
