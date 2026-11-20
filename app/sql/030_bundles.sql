@@ -168,6 +168,7 @@ BEGIN
 
   RETURN jsonb_build_object('rules', to_jsonb(r_codes), 'workflows', to_jsonb(w_codes));
 END $$;
+REVOKE EXECUTE ON FUNCTION api.promote_due_parts(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.promote_due_parts(jsonb) TO app_service;
 
 NOTIFY pgrst, 'reload schema';

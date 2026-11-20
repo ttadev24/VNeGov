@@ -63,5 +63,7 @@ DO $$ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM 1 FROM api.service_workflow_versions; ASSERT false, 'workflow versions are BFF-only';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM api.promote_due_parts('{"today":"2099-01-01"}'); ASSERT false, 'promotion is BFF-only';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;
