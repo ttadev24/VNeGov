@@ -143,3 +143,35 @@ test('a sketched workflow draft is a workflow item titled by its procedure and f
   assert.equal(item.path, '/drafts/w1')
   assert.equal(effectsFor(item, '2026-11-13')[0].title, 'Thành quy trình của thủ tục 2.000908')
 })
+
+const bundled = [
+  { id: 'w1', kind: 'quy-trinh', ref: '1.004873', body: { steps: [] }, bundle: 'b1', draftedBy: 'binh', updatedAt: '2026-11-18T10:00:00Z' },
+  { id: 'p1', kind: 'thu-tuc', ref: '1.004873', body: { name: 'Cấp giấy' }, bundle: 'b1', effectiveFrom: '2027-03-01', draftedBy: 'binh', updatedAt: '2026-11-17T10:00:00Z' },
+  { id: 'r1', kind: 'quy-tac', ref: '1.004873', body: { rules: [] }, bundle: 'b1', draftedBy: 'binh', updatedAt: '2026-11-19T10:00:00Z' },
+]
+
+test('approvalItems folds the drafts of one bundle into one item ordered thủ tục, quy tắc, quy trình', () => {
+  const items = approvalItems({ drafts: bundled })
+  assert.equal(items.length, 1)
+  const [item] = items
+  assert.deepEqual([item.key, item.kind, item.group, item.id, item.path], ['b:b1', 'bundle', 'procedure', 'b1', '/bundles/b1'])
+  assert.deepEqual(item.parts.map((p) => p.kind), ['thu-tuc', 'quy-tac', 'quy-trinh'])
+  assert.equal(item.title, 'Cấp giấy (1.004873)')
+  assert.deepEqual([item.ref, item.effectiveFrom, item.draftedBy, item.updatedAt], ['1.004873', '2027-03-01', 'binh', '2026-11-19T10:00:00Z'])
+  assert.equal(approvalItems({ drafts: bundled.slice(0, 1).concat(bundled[2]) })[0].title, 'Gói thủ tục 1.004873')
+})
+
+test('a draft without a bundle stays its own item', () => {
+  const items = approvalItems({ drafts: [...bundled, { ...drafts[0], bundle: null }] })
+  assert.deepEqual(items.map((i) => i.kind).sort(), ['bundle', 'rule'])
+})
+
+test('effectsFor a bundle names one effective day for all parts', () => {
+  const [item] = approvalItems({ drafts: bundled })
+  const [day, citizen, ledger] = effectsFor(item, '2026-11-20')
+  assert.match(day.title, /Cả gói có hiệu lực cùng ngày/)
+  assert.match(day.note, /2027-03-01/)
+  assert.match(citizen.title, /thủ tục, quy tắc và quy trình mới cùng lúc/)
+  assert.equal(ledger.title, 'Ghi sổ duyệt chỉ thêm')
+  assert.match(effectsFor({ ...item, effectiveFrom: null }, null)[0].note, /từ ngày duyệt/)
+})
