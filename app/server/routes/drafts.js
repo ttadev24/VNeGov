@@ -17,12 +17,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from '../forms.js'
+import { HttpError, isCalendarDate } from '../forms.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
+import { CODE } from '../designer.js'
+import { checkBundle, submitBundle, approveBundle, returnBundle } from '../bundles.js'
 import { createDraft, updateDraft, submitDraft, approveDraft, returnDraft, loadDraft, listDrafts, STATUSES } from '../drafts.js'
 
 // A rule set or a procedure with its fields is far larger than a question's answer.
 const BODY_LIMIT = 262144
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const codeOf = (req) => {
+  if (!CODE.test(req.params.code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+  return req.params.code
+}
+const bundleOf = (req) => {
+  if (!UUID.test(req.params.id)) throw new HttpError(400, 'Mã gói không hợp lệ')
+  return req.params.id
+}
+const dateOf = (v) => {
+  if (v != null && !isCalendarDate(v)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
+  return v ?? undefined
+}
 
 export default async function draftRoutes(app, { gw, bffToken, sync, putFile, now = () => new Date() }) {
   app.post('/api/drafts', { preHandler: cvOnly, bodyLimit: BODY_LIMIT }, async (req) => {
@@ -59,5 +75,26 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
     if (status !== undefined && !STATUSES.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ')
     return listDrafts({ gw, token: await bffToken(), status })
   })
-}
 
+  app.get('/api/designer/services/:code/check', { preHandler: staffAny }, async (req) => {
+    const code = codeOf(req)
+    return checkBundle({ gw, token: await bffToken(), code, now: now(), effectiveFrom: dateOf(req.query?.effectiveFrom) })
+  })
+
+  app.post('/api/designer/services/:code/submit', { preHandler: cvOnly }, async (req) => {
+    const code = codeOf(req)
+    const effectiveFrom = req.body?.effectiveFrom ?? null
+    dateOf(effectiveFrom)
+    return submitBundle({ gw, token: await bffToken(), code, effectiveFrom, user: req.user, now: now(), log: req.log })
+  })
+
+  app.post('/api/bundles/:id/approve', { preHandler: ldOnly }, async (req) => {
+    const bundle = bundleOf(req)
+    return approveBundle({ gw, token: await bffToken(), bundle, user: req.user, now: now(), sync, putFile, log: req.log })
+  })
+
+  app.post('/api/bundles/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
+    const bundle = bundleOf(req)
+    return returnBundle({ gw, token: await bffToken(), bundle, reason: req.body?.reason, log: req.log })
+  })
+}

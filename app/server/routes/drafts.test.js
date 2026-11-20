@@ -90,6 +90,9 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
         const status = /status=eq\.([^&]+)/.exec(path)?.[1]
         return structuredClone(state.drafts.filter((d) => !status || d.status === status))
       }
+      if (path.startsWith('/data/drafts?bundle=eq.')) return structuredClone(state.drafts.filter((d) => d.bundle === /bundle=eq\.([^&]+)/.exec(path)[1]))
+      if (path.startsWith('/data/drafts?ref=eq.')) return []
+      if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?')) return []
       if (path.startsWith('/data/questions')) return []
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
       if (path.startsWith('/data/services?code=eq.')) {
@@ -496,4 +499,36 @@ test('a workflow draft reads the numbers of an edited step from its time text', 
   const put = await call('PUT', `/api/drafts/${made.json().id}`, { body: edit })
   assert.equal(put.statusCode, 200, put.body)
   assert.deepEqual(state.drafts[0].body.steps[1].time, { text: '2 ngày', hours: null, days: 2 })
+})
+
+test('the bundle routes check the role, the code, the id and the date before they touch anything', async (t) => {
+  const { state, call } = await start(t, { serviceDraft: null })
+  const bundle = randomUUID()
+  const check = await call('GET', '/api/designer/services/dv.1/check')
+  assert.equal(check.statusCode, 200, check.body)
+  assert.deepEqual(check.json(), { parts: [], blockers: [] })
+  assert.equal((await call('GET', '/api/designer/services/%20x/check')).statusCode, 400)
+  assert.equal((await call('GET', '/api/designer/services/dv.1/check?effectiveFrom=2026-02-30')).statusCode, 400)
+  const bad = await call('POST', '/api/designer/services/dv.1/submit', { effectiveFrom: '2026-02-30' })
+  assert.equal(bad.statusCode, 400)
+  assert.equal(bad.json().error ?? bad.json().message, 'Ngày hiệu lực không hợp lệ')
+  assert.equal((await call('POST', '/api/designer/services/dv.1/submit', { effectiveFrom: null })).statusCode, 422, 'nothing changed')
+  assert.equal((await call('POST', `/api/bundles/${bundle}/approve`)).statusCode, 403)
+  assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ' })).statusCode, 403)
+  state.user = LD
+  assert.equal((await call('POST', '/api/designer/services/dv.1/submit', {})).statusCode, 403)
+  assert.equal((await call('POST', '/api/bundles/xyz/approve')).statusCode, 400)
+  assert.equal((await call('POST', '/api/bundles/xyz/return', { reason: 'Không đủ căn cứ' })).statusCode, 400)
+  assert.equal((await call('POST', `/api/bundles/${bundle}/approve`)).statusCode, 404)
+  assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'ok' })).statusCode, 400)
+  assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ' })).statusCode, 404)
+})
+
+test('the bundle routes pass the parts of a bundle on to approve and return', async (t) => {
+  const bundle = randomUUID()
+  const row = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('x'), status: 'nhap', bundle, drafted_by: 'chuyenvien.an' }
+  const { state, call } = await start(t, { drafts: [row], user: LD })
+  assert.equal((await call('POST', `/api/bundles/${bundle}/approve`)).statusCode, 409, 'not waiting for approval')
+  assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ' })).json().status, 'tra-ve')
+  assert.equal(state.drafts[0].status, 'nhap', 'only a part waiting for approval is returned')
 })
