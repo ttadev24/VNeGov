@@ -142,6 +142,13 @@ test('checkBundle passes a rule that needs a document added in the same bundle a
   assert.match(blockers[0].message, /^«Quy tắc»: .*to-khai/)
 })
 
+test('checkBundle blocks a procedure-only bundle that removes a document the live rules use', async () => {
+  const { args } = start({ draft: withDocs('giay-moi'), rules: RULES('to-khai') })
+  const { blockers } = await checkBundle(args)
+  assert.equal(blockers.length, 1)
+  assert.match(blockers[0].message, /^«Quy tắc»: .*to-khai/)
+})
+
 // A bundle already submitted: the procedure adds 'giay-moi'; the rule set asks for it (or for a document that is not there).
 function submitted(ruleKey, { first = {} } = {}) {
   const B = randomUUID()
@@ -185,3 +192,12 @@ test('returnBundle returns every waiting part with the same reason', async () =>
   assert.deepEqual(await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới' }), { status: 'tra-ve' })
   assert.deepEqual(state.drafts.map((d) => [d.status, d.return_reason]), [['tra-ve', 'Thiếu căn cứ cho giấy tờ mới'], ['tra-ve', 'Thiếu căn cứ cho giấy tờ mới']])
 })
+
+test('approveBundle approves nothing when the procedure removes a document the live rules use', async () => {
+  const B = randomUUID()
+  const { args, state } = start({ rules: RULES('to-khai'), drafts: [row('thu-tuc', withDocs('giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B })] })
+  state.tasks = { 'pi-1': 'duyet' }
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW }), 422)
+  assert.deepEqual(state.rpc, [])
+}
+)

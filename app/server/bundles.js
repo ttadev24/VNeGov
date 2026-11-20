@@ -49,7 +49,15 @@ export async function bundleParts({ gw, token, code }) {
 }
 
 const blockersOf = async ({ gw, token, parts, now, service }) => {
-  const found = await Promise.all(parts.filter((p) => p.changed).map(async (p) => (await draftErrors({ gw, token, row: p.row, now, service })).map((message) => ({ kind: p.kind, message: `«${PART_LABEL[p.kind]}»: ${message}` }))))
+  const todo = parts.filter((p) => p.changed)
+  const rows = todo.map((p) => p.row)
+  // A procedure sent without a rule set must still fit the rule set in force: it may not drop a document the rules ask for.
+  if (service && rows.some((r) => r.kind === 'thu-tuc') && !rows.some((r) => r.kind === 'quy-tac')) {
+    const code = rows[0].ref
+    const [live] = await gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`)
+    if (live) rows.push({ kind: 'quy-tac', ref: code, body: live.body, live: true })
+  }
+  const found = await Promise.all(rows.filter((r) => r.kind !== 'thu-tuc' || todo.some((p) => p.row === r)).map(async (r) => (await draftErrors({ gw, token, row: r, now, service })).map((message) => ({ kind: r.kind, message: `«${PART_LABEL[r.kind]}»: ${message}` }))))
   return found.flat()
 }
 
