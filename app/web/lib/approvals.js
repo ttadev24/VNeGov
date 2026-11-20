@@ -61,10 +61,11 @@ function bundleItem(id, rows) {
   const parts = ordered.map((d) => ({ kind: d.kind, title: draftTitle(d), body: d.body }))
   const ref = rows[0].ref
   const procedure = ordered.find((d) => d.kind === 'thu-tuc')
+  const drafters = [...new Set(ordered.map((d) => d.draftedBy).filter(Boolean))]
   return {
     key: `b:${id}`, kind: 'bundle', group: 'procedure', id, path: `/bundles/${id}`, ref,
     title: procedure ? draftTitle(procedure) : `Gói thủ tục ${ref}`, parts,
-    effectiveFrom: ordered.find((d) => d.effectiveFrom)?.effectiveFrom ?? null, draftedBy: ordered[0].draftedBy,
+    effectiveFrom: ordered.find((d) => d.effectiveFrom)?.effectiveFrom ?? null, drafters, draftedBy: drafters.join(', '),
     updatedAt: rows.map((d) => d.updatedAt).filter(Boolean).sort().at(-1),
   }
 }
@@ -93,7 +94,7 @@ export function approvalItems({ answers = [], drafts = [] }) {
 }
 
 /** The person who drafted may not approve (four eyes): the page hides the button, the server and the database still refuse it. */
-export const canApprove = (item, username) => !item.draftedBy || item.draftedBy !== username
+export const canApprove = (item, username) => item.drafters ? !item.drafters.includes(username) : !item.draftedBy || item.draftedBy !== username
 
 const LEDGER = { icon: 'LinkSimple', title: 'Ghi sổ duyệt chỉ thêm', note: 'Không sửa được về sau' }
 

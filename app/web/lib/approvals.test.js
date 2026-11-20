@@ -175,3 +175,12 @@ test('effectsFor a bundle names one effective day for all parts', () => {
   assert.equal(ledger.title, 'Ghi sổ duyệt chỉ thêm')
   assert.match(effectsFor({ ...item, effectiveFrom: null }, null)[0].note, /từ ngày duyệt/)
 })
+
+test('a bundle lists every drafter of its parts and none of them may approve it', () => {
+  const [item] = approvalItems({ drafts: [{ ...bundled[0], draftedBy: 'lan' }, bundled[1], bundled[2]] })
+  assert.deepEqual([...item.drafters].sort(), ['binh', 'lan'])
+  assert.equal(item.draftedBy, item.drafters.join(', '))
+  assert.equal(canApprove(item, 'lan'), false)
+  assert.equal(canApprove(item, 'binh'), false)
+  assert.equal(canApprove(item, 'nhung'), true)
+})
