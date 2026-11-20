@@ -211,9 +211,9 @@ export default function DesignerPage() {
 
   // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, or the code is not valid yet.
   // A new procedure waits until step 1 is left (its code is still being typed), and a fill from «Tra mã» waits for the
-  // first edit after it, so «Hoàn tác» is not cleared by a save of what the officer has not looked at.
+  // first edit after it, so «Hoàn tác» (which belongs to step 1) is not cleared by a save of what the officer has not looked at.
   useEffect(() => { if (s && step !== 'bat-dau') setLeftStart(true) }, [step])
-  const holdFill = Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
+  const holdFill = step === 'bat-dau' && Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
   const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s) && (!fresh || leftStart) && !holdFill, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
@@ -561,6 +561,7 @@ export default function DesignerPage() {
   else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
   else if (notice) status = { text: notice }
   else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
+  else if (!readOnly && dirty && autosaveReady(s) && fresh && step === 'bat-dau' && (!leftStart || holdFill)) status = { text: 'Chưa lưu: bấm Tiếp để lưu thủ tục.' }
   else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
   else if (kids[step]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
   else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
