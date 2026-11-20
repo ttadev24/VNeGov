@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STEPS, visibleSteps, firstStep, stepState, stepAfter, autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged } from './wizard.js'
+import { STEPS, visibleSteps, firstStep, stepState, stepAfter, autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
 const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
 const st = (id, o = {}) => stepState(id, { service: full, isNew: false, hasRules: false, hasWorkflow: false, blockers: [], ...o })
@@ -102,4 +102,11 @@ test('submitText names the changed parts and the effective day', () => {
   assert.equal(nothingChanged([{ changed: false }]), true)
   assert.equal(nothingChanged([]), false)
   assert.equal(nothingChanged(parts), false)
+})
+
+test('unsavedStep names the first step still holding an unsaved edit', () => {
+  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: null }), null)
+  assert.equal(unsavedStep({ unsaved: true, blocked: true, reading: 'form' }), 'thong-tin')
+  assert.equal(unsavedStep({ unsaved: false, blocked: true, reading: 'form' }), 'quy-tac')
+  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: 'form' }), 'giay-to')
 })

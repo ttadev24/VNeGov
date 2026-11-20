@@ -94,3 +94,6 @@ export const submitText = (parts, day) =>
 
 /** True when the check lists parts and none changed: there is nothing to submit. */
 export const nothingChanged = (parts) => parts.length > 0 && parts.every((p) => !p.changed)
+
+/** The first step that still holds an edit no save has taken (null when none): the procedure, a blocked rule set, an open reading. */
+export const unsavedStep = ({ unsaved, blocked, reading }) => (unsaved ? 'thong-tin' : blocked ? 'quy-tac' : reading !== null ? 'giay-to' : null)

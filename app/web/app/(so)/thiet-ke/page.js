@@ -27,7 +27,7 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { autosaveReady, effectiveText, firstStep, nothingChanged, stepAfter, stepState, submitText, visibleSteps } from '../../../lib/wizard.js'
+import { autosaveReady, effectiveText, firstStep, nothingChanged, stepAfter, stepState, submitText, unsavedStep, visibleSteps } from '../../../lib/wizard.js'
 import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
@@ -38,7 +38,6 @@ import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import { workshopAccess } from '../../../lib/roles.js'
-import { todayVN } from '../../../lib/asOf.js'
 import { citeLabel } from '../../../lib/checklistView.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
 
@@ -86,7 +85,7 @@ export default function DesignerPage() {
   const [leftStart, setLeftStart] = useState(false) // a new procedure is not autosaved until the person has left step 1
   const [focusNext, setFocusNext] = useState(null) // the id to focus once the step holding it is shown
   const [kids, setKids] = useState({}) // the autosave status each of the rules and workflow steps reports
-  const [effective, setEffective] = useState(() => todayVN()) // the effective day asked in the submit question
+  const [effective, setEffective] = useState('') // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
@@ -149,7 +148,7 @@ export default function DesignerPage() {
   const edit = (row) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     stopLookup()
-    setEffective(todayVN())
+    setEffective('')
     // A reveal left over would pick its step and focus.
     setReveal(null)
     setFocusNext(null)
@@ -247,6 +246,12 @@ export default function DesignerPage() {
       await flushAll()
     } catch {
       return // the failed save is on the bar with «Thử lại»
+    }
+    // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open: that edit must not be left out.
+    const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked), reading: latest.current.reading })
+    if (left) {
+      setErrors([`Chưa trình: còn thay đổi chưa lưu ở bước ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
+      return setReveal({ step: left })
     }
     await loadCheck()
     setAsking('submit')
