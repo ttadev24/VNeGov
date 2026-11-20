@@ -29,7 +29,7 @@ import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { seed } from './seed.js'
 import { embed, retrieve, syncChunks } from './rag.js'
-import { promoteDueVersions, backgroundSync } from './versions.js'
+import { promoteDueVersions, promoteDueParts, backgroundSync } from './versions.js'
 import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
@@ -228,7 +228,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   setInterval(sweep, sweepSeconds() * 1000).unref()
   const promote = async () => {
     try {
-      await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })
+      const svc = await platform.bffToken()
+      await promoteDueVersions({ gw: platform.gw, svc, sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })
+      await promoteDueParts({ gw: platform.gw, svc, log: app.log })
     } catch (err) {
       app.log.error({ err }, 'promoting due procedure versions failed')
     }
