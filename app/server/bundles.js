@@ -146,6 +146,7 @@ export async function returnBundle({ gw, token, bundle, reason, log }) {
   const why = typeof reason === 'string' ? reason.trim() : ''
   if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
   const rows = await loadBundle({ gw, token, bundle })
+  if (rows.some((r) => r.status === 'da-duyet')) throw new HttpError(409, 'Gói đã duyệt một phần, hãy bấm Duyệt để hoàn tất.')
   for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, log })
   return { status: 'tra-ve' }
 }

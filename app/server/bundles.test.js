@@ -202,6 +202,12 @@ test('approveBundle approves nothing when the procedure removes a document the l
 }
 )
 
+test('returnBundle refuses a bundle with a part already approved', async () => {
+  const { args, state, B } = submitted('giay-moi', { first: { status: 'da-duyet', approved_by: LD.username } })
+  await rejects(returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới' }), 409, 'Gói đã duyệt một phần, hãy bấm Duyệt để hoàn tất.')
+  assert.equal(state.drafts[1].status, 'cho-duyet')
+})
+
 test('approveBundle approves nothing while a waiting part has no recorded process', async () => {
   const { args, state, B } = submitted('giay-moi')
   state.drafts[1].process_instance_id = null
