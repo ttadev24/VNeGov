@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { Warning, X } from '@phosphor-icons/react'
+import { X } from '@phosphor-icons/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { shownTab, tabAfter } from '../../../lib/workshop.js'
 
@@ -135,10 +135,4 @@ const Locked = ({ locked, children }) => <fieldset className="edit-lock" disable
 // The order DESIGN.md gives the Thủ tục column.
 export function BuildColumn({ warning, general, place, form, steps, legislation, locked }) {
   return <>{warning}<Locked locked={locked}>{general}{place}{form}{steps}{legislation}</Locked></>
-}
-
-/** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */
-export function CitationWarnings({ lines }) {
-  if (lines.length === 0) return null
-  return <ul className="citation-warning">{lines.map((text) => <li key={text}><Warning aria-hidden="true" /> {text}</li>)}</ul>
 }

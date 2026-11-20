@@ -21,7 +21,7 @@
 import { useEffect, useRef } from 'react'
 import { PaperPlaneTilt } from '@phosphor-icons/react'
 import { discardQuestion } from '../../../lib/workshop.js'
-import { CitationWarnings } from './Workshop.js'
+import { CitationWarnings } from './FormParts.js'
 
 /**
  * The confirmation takes the place of the buttons, so a question is answered before anything else is pressed. Its
