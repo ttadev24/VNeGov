@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { versionAt, promoteDueVersions } from './versions.js'
+import { versionAt, promoteDueVersions, promoteDueParts } from './versions.js'
 
 const rows = [
   { code: 'a', effective_from: '2026-01-01', jsonld: { v: 1 } },
@@ -89,4 +89,20 @@ test('a due version of a draft-status service is published', async () => {
   const done = await promoteDueVersions({ gw, today: '2027-03-10', publishFn: async (_s, jsonld) => { published.push(jsonld) } })
   assert.deepEqual(done, ['a'])
   assert.deepEqual(published, [{ v: 2 }])
+})
+
+test('promoteDueParts posts today to the rpc and returns the changed codes', async () => {
+  const calls = []
+  const gw = async (svc, path, opts) => { calls.push([svc, path, opts]); return { rules: ['1.004873'], workflows: [] } }
+  const done = await promoteDueParts({ gw, svc: 'tok', today: '2026-12-01' })
+  assert.deepEqual(done, { rules: ['1.004873'], workflows: [] })
+  assert.deepEqual(calls, [['tok', '/data/rpc/promote_due_parts', { method: 'POST', body: { p: { today: '2026-12-01' } } }]])
+})
+
+test('promoteDueParts logs and returns empty lists when the rpc fails', async () => {
+  const errors = []
+  const gw = async () => { throw new Error('down') }
+  const done = await promoteDueParts({ gw, svc: 'tok', today: '2026-12-01', log: { error: (...a) => errors.push(a) } })
+  assert.deepEqual(done, { rules: [], workflows: [] })
+  assert.equal(errors.length, 1)
 })

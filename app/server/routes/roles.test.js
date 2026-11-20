@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { staffAny, cvOnly, ldOnly } from '../roles.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
-const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger']
+const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/bundles', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger']
 
 // Reads (and the rule trials, which change nothing): both department roles. Writes and AI suggestions: chuyên viên.
 // Approving, returning, the approvals queue, the ledger check and MCP access: lãnh đạo.
@@ -39,6 +39,7 @@ const STAFF_ROUTES = [
   'GET /api/designer/lookup/:code',
   'GET /api/designer/services/:code/readings',
   'GET /api/readings/:id/source',
+  'GET /api/designer/services/:code/check',
   'GET /api/designer/workflow/sources/:sha256',
   'GET /api/designer/services/:code/workflow',
   'GET /api/doc-types',
@@ -62,6 +63,7 @@ const CV_ROUTES = [
   'POST /api/drafts',
   'PUT /api/drafts/:id',
   'POST /api/drafts/:id/submit',
+  'POST /api/designer/services/:code/submit',
   'POST /api/knowledge/:id/revise',
   'PUT /api/designer/services/:code',
   'POST /api/designer/services/:code/readings',
@@ -77,6 +79,8 @@ const LD_ROUTES = [
   'GET /api/approvals',
   'POST /api/drafts/:id/approve',
   'POST /api/drafts/:id/return',
+  'POST /api/bundles/:id/approve',
+  'POST /api/bundles/:id/return',
   'POST /api/ledger/verify',
   'GET /api/mcp/status',
   'GET /api/mcp/access',
