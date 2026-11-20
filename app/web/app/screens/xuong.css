@@ -282,4 +282,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xw-row-body { display: grid; flex: 1 1 18rem; gap: 4px; min-width: 0; }
   .xw-row-name { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
   .drag svg { width: 20px; height: 20px; vertical-align: middle; }
+  .xs-cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 8px; }
+  .xs-cards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; }
+  .xs-cards h4 { margin: 0 0 4px; font-size: 15px; }
+  .xs-cards p { margin: 0; overflow-wrap: anywhere; }
+  .xs-warn { margin: 0 0 1rem; }
 }

@@ -89,8 +89,8 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
 
   const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !streaming && !busy, dirty, save: persist })
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: false, has: finished })
-  }, [auto.status, auto.savedAt, finished])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: false, has: finished, count: state.steps.length })
+  }, [auto.status, auto.savedAt, finished, state.steps.length])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {

@@ -164,8 +164,8 @@ export default function RulesTab({ code, service, readOnly, onStatus }) {
   const auto = useAutosave({ value: work, ready: loaded.status === 'ready' && !locked && gaps.length === 0, dirty, save: (v) => persist(v) })
   const blocked = dirty && !locked && gaps.length > 0
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked, has: (work?.rules.length ?? 0) > 0 })
-  }, [auto.status, auto.savedAt, blocked, work?.rules.length > 0])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked, has: (work?.rules.length ?? 0) > 0, count: work?.rules.length ?? 0 })
+  }, [auto.status, auto.savedAt, blocked, work?.rules.length])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {

@@ -27,10 +27,11 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { autosaveReady, firstStep, stepAfter, stepState, visibleSteps } from '../../../lib/wizard.js'
+import { autosaveReady, effectiveText, firstStep, nothingChanged, stepAfter, stepState, submitText, visibleSteps } from '../../../lib/wizard.js'
 import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
+import StepReview from './StepReview.js'
 import StepBar from './StepBar.js'
 import ActionBar from './ActionBar.js'
 import RulesTab from './RulesTab.js'
@@ -224,19 +225,38 @@ export default function DesignerPage() {
     shownDay.current = viewing
     setFound(null)
   }, [viewing])
-  // The procedure goes to the Lãnh đạo Sở as a draft of kind thu-tuc; it reaches the citizens only when they approve it.
+  // Every autosave settles before the bundle is checked or sent: what the officer sees is what goes.
+  const flushAll = () => Promise.all([auto.flush(), ...Object.values(kids).map((k) => k?.flush())])
+  // The check of the whole procedure (what changed, what blocks), asked again on opening step 7 and after each autosave there.
+  const [check, setCheck] = useState({ parts: [], blockers: [] })
+  const checkNo = useRef(0)
+  const loadCheck = async () => {
+    const no = ++checkNo.current
+    try {
+      const result = await api(`/designer/services/${s.identifier}/check`)
+      if (no === checkNo.current) setCheck(result)
+    } catch {} // the last check stays on screen; submitting asks the server again
+  }
+  const savedStamp = [auto.savedAt, kids['quy-tac']?.savedAt, kids['quy-trinh']?.savedAt].map((d) => d?.getTime() ?? 0).join()
+  useEffect(() => {
+    if (s && !isNew && step === 'ra-trinh') loadCheck()
+  }, [step, savedStamp, s?.identifier])
+  // The whole procedure goes to the Lãnh đạo Sở as one bundle; it reaches the citizens only when they approve it.
+  const askSubmit = async () => {
+    try {
+      await flushAll()
+    } catch {
+      return // the failed save is on the bar with «Thử lại»
+    }
+    await loadCheck()
+    setAsking('submit')
+  }
   const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
     const code = s.identifier.trim()
-    // Refused before anything is saved: a draft under review cannot be replaced.
-    const open = (await api('/drafts')).find((d) => d.kind === 'thu-tuc' && d.ref === code && d.status !== 'da-duyet')
-    if (open?.status === 'cho-duyet') throw new Error(`Thủ tục ${code} đã có một bản đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
-    const body = await save()
-    const send = { body, effectiveFrom: effective || null }
-    const row = open ? await api(`/drafts/${open.id}`, { method: 'PUT', body: send }) : await api('/drafts', { method: 'POST', body: { kind: 'thu-tuc', ref: code, ...send } })
-    await api(`/drafts/${row.id}/submit`, { method: 'POST' })
-    setNotice(`Đã trình duyệt thủ tục ${code}. Lãnh đạo Sở duyệt xong, bản này có hiệu lực ${effective ? `từ ngày ${fmtDate(effective)}` : 'từ ngày duyệt'}.`)
-    await refreshRows()
+    await api(`/designer/services/${code}/submit`, { method: 'POST', body: { effectiveFrom: effective || null } })
+    setNotice(`Đã trình gói thủ tục ${code}. Lãnh đạo Sở duyệt xong, cả gói có hiệu lực ${effectiveText(effective)}.`)
+    await Promise.all([refreshRows(), loadCheck()])
   }, 'submit')
 
   /**
@@ -304,6 +324,7 @@ export default function DesignerPage() {
     listFocus.current = s?.identifier ?? ''
     setS(null)
     setKids({})
+    setCheck({ parts: [], blockers: [] })
     setFocusNext(null)
     setErrors([])
     setAsking(null)
@@ -318,7 +339,7 @@ export default function DesignerPage() {
   const back = async () => {
     const waiting = Object.values(kids).some((k) => k?.blocked)
     try {
-      await Promise.all([auto.flush(), ...Object.values(kids).map((k) => k?.flush())])
+      await flushAll()
     } catch {
       return setAsking('discard')
     }
@@ -542,7 +563,7 @@ export default function DesignerPage() {
 
   // --- the steps ---
   const stepList = visibleSteps({ isNew: fresh })
-  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has })]))
+  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has, blockers: check.blockers })]))
   if (codeError) states['bat-dau'] = 'warn'
   const before = stepAfter(stepList, step, -1)
   const after = stepAfter(stepList, step, 1)
@@ -561,9 +582,11 @@ export default function DesignerPage() {
   else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
   else if (notice) status = { text: notice }
   else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
-  else if (!readOnly && dirty && autosaveReady(s) && fresh && step === 'bat-dau' && (!leftStart || holdFill)) status = { text: 'Chưa lưu: bấm Tiếp để lưu thủ tục.' }
+  else if (!readOnly && dirty && autosaveReady(s) && fresh && step === 'bat-dau' && (!leftStart || holdFill)) status = { text: 'Chưa lưu: sang bước tiếp theo để lưu thủ tục.' }
   else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
   else if (kids[step]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
+  else if (step === 'ra-trinh' && !readOnly && check.blockers.length > 0) status = { text: `Còn ${check.blockers.length} điều cần sửa trước khi trình.` }
+  else if (step === 'ra-trinh' && !readOnly && nothingChanged(check.parts)) status = { text: 'Chưa có thay đổi nào để trình.' }
   else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
 
   // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
@@ -571,26 +594,15 @@ export default function DesignerPage() {
   const keepEditing = () => setAsking(null)
   const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
     action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
-    : asking === 'submit' ? { id: 'submit', title: 'Trình duyệt thủ tục cho Lãnh đạo Sở?', keep: 'Hủy', onKeep: keepEditing,
-      extra: (
-        <>
-          <small>Bản này chỉ thành bản đang dùng sau khi Lãnh đạo Sở duyệt. Cho tới ngày hiệu lực, người dân vẫn hỏi theo bản đang dùng.</small>
-          <div className="field">
-            <label htmlFor="d-effective">Ngày hiệu lực (để trống là ngày duyệt)</label>
-            <input id="d-effective" type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />
-          </div>
-          {/* A warning only: «Trình duyệt» stays pressable (a law not yet in force is no block, design D17). */}
-          <CitationWarnings lines={pendingWarnings} />
-        </>
-      ),
+    : asking === 'submit' ? { id: 'submit', title: 'Trình gói thủ tục cho Lãnh đạo Sở?', note: submitText(check.parts, effective), keep: 'Hủy', onKeep: keepEditing,
       action: <button type="button" className="btn btn-primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button> }
       // A lookup question with no answer behind it is no question: the buttons stay.
       : asking && lookupAsk ? { id: asking, ...lookupAsk, keep: lookupAsk.keep ?? 'Tiếp tục sửa', onKeep: keepEditing,
         action: <button type="button" className="btn btn-primary" {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
         : null
-  // Step 7's Task 9 summary replaces this placeholder; until then «Trình duyệt» is here so the submit stays reachable.
+  const cannotSubmit = busy || check.blockers.length > 0 || nothingChanged(check.parts)
   const primary = step === 'ra-trinh' && !readOnly ? (
-    <button id="d-submit" type="button" className="btn btn-primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
+    <button id="d-submit" type="button" className="btn btn-primary" {...(cannotSubmit ? { 'aria-disabled': true } : {})} onClick={() => { if (!cannotSubmit) askSubmit() }}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
   ) : null
   const panel = (id, children, props = {}) => (
     <section id={`xs-panel-${id}`} className="xs-panel" aria-labelledby={`xs-h-${id}`} hidden={step !== id} {...props}>
@@ -772,7 +784,10 @@ export default function DesignerPage() {
                   </Locked>
                 </>
               ))}
-              {panel('ra-trinh', null)}
+              {panel('ra-trinh', (
+                <StepReview service={s} labelOf={labelOf} states={states} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }}
+                  parts={check.parts} blockers={check.blockers} warnings={pendingWarnings} onGo={goTo} effective={effective} setEffective={setEffective} readOnly={readOnly} />
+              ))}
               <ActionBar prev={before && labelOf(before)} next={after && labelOf(after)} onPrev={() => goTo(before)} onNext={() => goTo(after)} status={status} question={question} primary={primary} busy={busy} />
             </form>
           ) : (

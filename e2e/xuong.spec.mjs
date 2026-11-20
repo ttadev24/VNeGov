@@ -164,3 +164,39 @@ test('an edit to the fee is saved on its own and survives a reload', async ({ pa
   await page.goto('/thiet-ke')
   await expect(page.getByRole('listitem').filter({ hasText: OTHER }).getByText('Có bản nháp chưa được duyệt')).toBeVisible()
 })
+
+// Step 7 sends the parts that changed as one bundle; the Lãnh đạo sees one card and approves it as one. A leftover waiting bundle
+// of OTHER (from a run that stopped half-way) is sent back first, since a part already waiting refuses the new submit.
+test('an existing procedure opens on the review step', async ({ page }) => {
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const panel = page.getByRole('region', { name: 'Rà và trình', exact: true })
+  await expect(page.getByRole('heading', { name: 'Rà và trình', level: 3 })).toBeVisible()
+  await expect(panel.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(4)
+  await expect(panel.getByLabel('Ngày hiệu lực của cả gói (để trống là ngày duyệt)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Trình duyệt' })).toBeVisible()
+})
+
+test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as one card', async ({ page, browser }) => {
+  const waiting = (await staffApi('cv', '/drafts')).filter((d) => d.ref === OTHER && d.status === 'cho-duyet')
+  for (const d of waiting) await staffApi('ld', d.bundle ? `/bundles/${d.bundle}/return` : `/drafts/${d.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openStep(page, 'Thông tin')
+  const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
+  await expect(fee).not.toHaveValue('')
+  await fee.fill(String(Number(await fee.inputValue()) + 1))
+  await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
+  await openStep(page, 'Rà và trình')
+  await page.getByRole('button', { name: 'Trình duyệt' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Trình gói thủ tục cho Lãnh đạo Sở?' })
+  await expect(ask.getByText(/^Gồm: .*thủ tục/)).toBeVisible()
+  await ask.getByRole('button', { name: 'Trình duyệt' }).click()
+  await expect(page.getByText(`Đã trình gói thủ tục ${OTHER}.`, { exact: false })).toBeVisible()
+
+  const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
+  await ld.goto('/so/duyet')
+  const card = ld.getByRole('button').filter({ hasText: 'Gói thủ tục' }).filter({ hasText: OTHER })
+  await expect(card).toHaveCount(1)
+  await card.click()
+  await ld.getByRole('button', { name: 'Duyệt và phát hành' }).click()
+  await expect(ld.getByText(/Đã duyệt và phát hành/)).toBeVisible()
+})

@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { durationText, fmtDate } from './helpers.js'
+
 export const STEPS = [
   { id: 'bat-dau', label: 'Bắt đầu' },
   { id: 'thong-tin', label: 'Thông tin' },
@@ -61,3 +63,34 @@ export const autosaveReady = (s) =>
 
 /** 'wait' until delay ms passed since the last change; then 'save', or 'queue' when a save is already running. */
 export const nextSave = ({ changedAt, now, delay, saving }) => (now - changedAt < delay ? 'wait' : saving ? 'queue' : 'save')
+
+export const BLOCKER_STEP = { 'thu-tuc': 'thong-tin', 'quy-tac': 'quy-tac', 'quy-trinh': 'quy-trinh' }
+export const blockerStep = (kind) => BLOCKER_STEP[kind]
+
+const PART_WORDS = { 'thu-tuc': 'thủ tục', 'quy-tac': 'quy tắc', 'quy-trinh': 'quy trình' }
+
+/** The one line a step's card shows on «Rà và trình». `count` is the rules or the workflow steps the step holds. */
+export function reviewLine(id, { service, count = 0 } = {}) {
+  switch (id) {
+    case 'thong-tin':
+      return `${service?.name ?? ''} · ${durationText(service?.processingTime)} · ${service?.offers?.price ?? ''} đồng`
+    case 'giay-to':
+      return `${service?.documentsRequired?.length ?? 0} giấy tờ · ${service?.['x:fields']?.length ?? 0} mục người dân khai`
+    case 'quy-tac':
+      return count > 0 ? `${count} quy tắc` : 'Chưa có quy tắc'
+    case 'quy-trinh':
+      return count > 0 ? `${count} bước` : 'Chưa có quy trình'
+    default:
+      return ''
+  }
+}
+
+/** The effective day of the whole bundle in words: 'từ ngày dd/mm/yyyy', or 'từ ngày duyệt' when left empty. */
+export const effectiveText = (day) => (day ? `từ ngày ${fmtDate(day)}` : 'từ ngày duyệt')
+
+/** The line under the submit question: which parts go and from when. `parts` is the check's list. */
+export const submitText = (parts, day) =>
+  `Gồm: ${parts.filter((p) => p.changed).map((p) => PART_WORDS[p.kind] ?? p.kind).join(', ')}. Cả gói có hiệu lực ${effectiveText(day)}.`
+
+/** True when the check lists parts and none changed: there is nothing to submit. */
+export const nothingChanged = (parts) => parts.length > 0 && parts.every((p) => !p.changed)
