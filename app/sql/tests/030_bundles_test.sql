@@ -57,6 +57,33 @@ DO $$ BEGIN
   ASSERT (SELECT body ->> 'v' FROM api.service_rules WHERE service_code = 't.bd') = 'ngay', 'an undated rule draft applies now';
 END $$;
 
+-- C1: the BFF can tag a draft with its bundle
+RESET ROLE;
+INSERT INTO api.drafts (id, kind, ref, body, status, drafted_by) VALUES ('00000000-0000-4000-8000-000000000c04', 'quy-tac', 't.bd', '{"v":"x"}', 'nhap', 'chuyen.vien');
+SET LOCAL ROLE app_service;
+DO $$ BEGIN
+  UPDATE api.drafts SET bundle = '00000000-0000-4000-8000-0000000000b1' WHERE id = '00000000-0000-4000-8000-000000000c04';
+  ASSERT (SELECT bundle FROM api.drafts WHERE id = '00000000-0000-4000-8000-000000000c04') IS NOT NULL, 'app_service can set drafts.bundle';
+END $$;
+
+-- T1-guard: a newer version already in force blocks an older rule or workflow approval
+RESET ROLE;
+INSERT INTO api.service_rule_versions (service_code, effective_from, body, approved_by) VALUES ('t.bd', '2026-01-01', '{}', 'seed');
+INSERT INTO api.service_workflow_versions (service_code, effective_from, body, approved_by) VALUES ('t.bd', '2026-01-01', '{}', 'seed');
+INSERT INTO api.drafts (id, kind, ref, body, status, drafted_by, effective_from) VALUES
+  ('00000000-0000-4000-8000-000000000c05', 'quy-tac', 't.bd', '{"v":"cu"}', 'cho-duyet', 'chuyen.vien', '2025-06-01'),
+  ('00000000-0000-4000-8000-000000000c06', 'quy-trinh', 't.bd', '{"v":"cu"}', 'cho-duyet', 'chuyen.vien', '2025-06-01');
+SET LOCAL ROLE app_service;
+DO $$ DECLARE did uuid; BEGIN
+  FOREACH did IN ARRAY ARRAY['00000000-0000-4000-8000-000000000c05', '00000000-0000-4000-8000-000000000c06']::uuid[] LOOP
+    BEGIN
+      PERFORM api.approve_draft(jsonb_build_object('draft_id', did, 'updated_at', (SELECT updated_at::text FROM api.drafts WHERE drafts.id = did),
+        'approved_by', 'lanh.dao', 'content_hash', repeat('c', 64), 'today', '2026-12-02'));
+      ASSERT false, 'an older part must not be approved over a newer one in force';
+    EXCEPTION WHEN SQLSTATE 'P0409' THEN NULL; END;
+  END LOOP;
+END $$;
+
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
   BEGIN PERFORM 1 FROM api.service_rule_versions; ASSERT false, 'rule versions are BFF-only';

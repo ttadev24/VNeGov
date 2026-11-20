@@ -84,7 +84,14 @@ BEGIN
     END IF;
   END IF;
 
+  IF d.kind = 'quy-trinh' AND EXISTS (SELECT 1 FROM api.service_workflow_versions v WHERE v.service_code = d.ref AND v.effective_from > from_day AND v.effective_from <= today) THEN
+    RAISE EXCEPTION 'Đã có phiên bản mới hơn của quy trình % đang có hiệu lực', d.ref USING ERRCODE = 'P0409';
+  END IF;
+
   IF d.kind = 'quy-tac' THEN
+    IF EXISTS (SELECT 1 FROM api.service_rule_versions v WHERE v.service_code = d.ref AND v.effective_from > from_day AND v.effective_from <= today) THEN
+      RAISE EXCEPTION 'Đã có phiên bản mới hơn của quy tắc % đang có hiệu lực', d.ref USING ERRCODE = 'P0409';
+    END IF;
     IF from_day <= today THEN
       INSERT INTO api.service_rules (service_code, body, updated_by, updated_at)
       VALUES (d.ref, d.body, p ->> 'approved_by', ts)
@@ -170,5 +177,8 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION api.promote_due_parts(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.promote_due_parts(jsonb) TO app_service;
+
+-- submitBundle tags the drafts it sends; 021 granted only the columns the single-draft flow needed.
+GRANT UPDATE (bundle) ON api.drafts TO app_service;
 
 NOTIFY pgrst, 'reload schema';
