@@ -1,0 +1,187 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { HttpError } from './forms.js'
+import { checkBundle, submitBundle, approveBundle, returnBundle } from './bundles.js'
+
+const NOW = new Date('2026-11-20T05:00:00Z')
+const ARTICLE = 'luat-ho-tich-2014/dieu-16'
+const ARTICLE_TEXT = 'Điều 16. Thời hạn đăng ký khai sinh là 60 ngày. Người đi đăng ký khai sinh phải nộp tờ khai.'
+const QUOTE = 'Thời hạn đăng ký khai sinh là 60 ngày'
+const user = (username) => ({ username, name: username, roles: [], token: 'user' })
+const CV = user('chuyenvien.an')
+const LD = user('lanhdao.so')
+const DOC = (key) => ({ key, name: key, required: true })
+const SERVICE = {
+  identifier: 'dv.1', name: 'Đăng ký khai sinh', documentsRequired: [DOC('to-khai')],
+  legislation: [ARTICLE], 'x:fields': [], 'x:steps': [{ title: 'Nộp hồ sơ' }], 'x:jurisdiction': 'bat-ky',
+  processingTime: 'P3D', offers: { price: 0, description: 'Miễn lệ phí' },
+}
+const withDocs = (...keys) => ({ ...SERVICE, documentsRequired: keys.map(DOC) })
+const RULES = (key) => ({
+  service: 'dv.1',
+  facts: [{ id: 'cu-tru', question: 'Nơi cư trú?', options: [{ value: 'ngoai', label: 'Ngoài tỉnh' }] }],
+  rules: [{ id: 'r1', when: { any: [{ fact: 'cu-tru', in: ['ngoai'] }] }, then: [{ op: 'require-doc', key }], basis: { article: ARTICLE, quote: QUOTE } }],
+})
+const row = (kind, body, extra = {}) => ({ id: randomUUID(), kind, ref: 'dv.1', body, effective_from: null, status: 'nhap', drafted_by: CV.username, approved_by: null, return_reason: null, process_instance_id: null, bundle: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...extra })
+
+const param = (path, name) => new RegExp(`[?&]${name}=(?:eq\\.|in\\.\\()([^&)]+)`).exec(path)?.[1]
+
+// A stand-in for the platform: the procedure's live and draft bodies, the rule set in force, the drafts and the Flowable tasks.
+function start({ draft = null, rules = null, workflow = null, drafts = [] } = {}) {
+  const state = { workflow, drafts: structuredClone(drafts), service: { code: 'dv.1', jsonld: SERVICE, draft }, rules, rpc: [], publishes: [], tasks: {}, completed: [] }
+  const gw = async (_t, path, { method = 'GET', body } = {}) => {
+    const byId = (id) => state.drafts.find((d) => d.id === id)
+    if (path === '/data/drafts' && method === 'POST') { const r = row(body.kind, body.body, structuredClone(body)); state.drafts.push(r); return [structuredClone(r)] }
+    if (path.startsWith('/data/drafts?id=eq.') && method === 'PATCH') {
+      const found = byId(param(path, 'id'))
+      const status = param(path, 'status')
+      if (!found || (status && found.status !== status)) return []
+      Object.assign(found, body)
+      return [structuredClone(found)]
+    }
+    if (path.startsWith('/data/drafts?') && method === 'GET') {
+      const [ref, bundle, kinds, statuses] = ['ref', 'bundle', 'kind', 'status'].map((n) => param(path, n)?.split(','))
+      return structuredClone(state.drafts.filter((d) => (!ref || ref[0] === d.ref) && (!bundle || bundle[0] === d.bundle) && (!kinds || kinds.includes(d.kind)) && (!statuses || statuses.includes(d.status))))
+    }
+    if (path.startsWith('/data/services?code=eq.')) return [structuredClone(state.service)]
+    if (path === '/data/services?select=code') return [{ code: 'dv.1' }]
+    if (path === '/data/services' && method === 'POST') { state.publishes.push(body[0]); state.service.jsonld = body[0].jsonld; return null }
+    if (path.startsWith('/data/service_rules?')) return state.rules ? [{ body: structuredClone(state.rules) }] : []
+    if (path.startsWith('/data/service_workflows?')) return state.workflow ? [{ body: structuredClone(state.workflow) }] : []
+    if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
+    if (path.startsWith('/data/law_articles?id=in.')) return [{ id: ARTICLE, text: ARTICLE_TEXT }]
+    if (path.startsWith('/data/service_versions?')) return []
+    if (path === '/data/rpc/approve_draft') {
+      state.rpc.push(body.p)
+      const d = byId(body.p.draft_id)
+      Object.assign(d, { status: 'da-duyet', approved_by: body.p.approved_by })
+      return { ref: d.ref, seq: state.rpc.length, effective_from: d.effective_from ?? body.p.today }
+    }
+    if (path === '/workflow/runtime/process-instances') { const id = `pi-${Object.keys(state.tasks).length + 1}`; state.tasks[id] = 'duyet'; return { id } }
+    if (path === '/workflow/query/tasks') return { data: state.tasks[body.processInstanceId] === body.taskDefinitionKey ? [{ id: `task-${body.processInstanceId}-${body.taskDefinitionKey}` }] : [] }
+    if (path.startsWith('/workflow/runtime/tasks/')) {
+      const id = decodeURIComponent(path.split('/').pop())
+      const pi = /^task-(pi-\d+)-/.exec(id)[1]
+      const decision = body.variables.find((v) => v.name === 'decision')?.value
+      state.completed.push({ id, decision })
+      state.tasks[pi] = state.tasks[pi] === 'sua' ? 'duyet' : decision === 'return' ? 'sua' : null
+      return null
+    }
+    throw new Error(`Unexpected gateway request: ${method} ${path}`)
+  }
+  return { state, gw, args: { gw, token: 't', code: 'dv.1', now: NOW } }
+}
+
+const rejects = (promise, status, message) => assert.rejects(promise, (err) => err instanceof HttpError && err.status === status && (!message || err.message === message))
+
+test('submitBundle refuses with 409 naming the part when a rule set of the code already waits for approval', async () => {
+  const { args } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: [row('quy-tac', RULES('to-khai'), { status: 'cho-duyet', process_instance_id: 'pi-9' })] })
+  await rejects(submitBundle({ ...args, user: CV }), 409, 'Phần «Quy tắc» của thủ tục dv.1 đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.')
+})
+
+test('submitBundle refuses with 422 when nothing differs from what is in force', async () => {
+  const { args, state } = start({ draft: SERVICE, rules: RULES('to-khai'), drafts: [row('quy-tac', RULES('to-khai'))] })
+  await rejects(submitBundle({ ...args, user: CV }), 422, 'Chưa có thay đổi nào để trình.')
+  assert.deepEqual(state.drafts.map((d) => d.status), ['nhap'])
+})
+
+test('submitBundle submits only the changed parts, in KIND_ORDER, under one bundle id and one effective day', async () => {
+  const rules = row('quy-tac', RULES('giay-moi'))
+  const same = row('quy-trinh', { steps: [], lanes: [] })
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), workflow: same.body, drafts: [rules, same] })
+  const res = await submitBundle({ ...args, effectiveFrom: '2026-12-01', user: CV })
+  assert.deepEqual(res.submitted, ['thu-tuc', 'quy-tac'])
+  assert.deepEqual(state.drafts.map((d) => d.kind), ['quy-tac', 'quy-trinh', 'thu-tuc'])
+  const sent = state.drafts.filter((d) => d.status === 'cho-duyet')
+  assert.deepEqual(sent.map((d) => d.kind).sort(), ['quy-tac', 'thu-tuc'])
+  assert.deepEqual([...new Set(sent.map((d) => d.bundle))], [res.bundle])
+  assert.deepEqual([...new Set(sent.map((d) => d.effective_from))], ['2026-12-01'])
+  assert.equal(state.drafts.find((d) => d.kind === 'quy-trinh').bundle, null)
+  assert.deepEqual(state.tasks, { 'pi-1': 'duyet', 'pi-2': 'duyet' })
+})
+
+test('submitBundle resumes a bundle whose first submit stopped half way', async () => {
+  const B = randomUUID()
+  const parts = [row('thu-tuc', withDocs('to-khai', 'giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B }), row('quy-tac', RULES('giay-moi'), { bundle: B })]
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: parts })
+  const res = await submitBundle({ ...args, user: CV })
+  assert.deepEqual(res, { bundle: B, submitted: ['quy-tac'] })
+  assert.deepEqual(state.drafts.map((d) => d.status), ['cho-duyet', 'cho-duyet'])
+  // A waiting draft outside any bundle still refuses.
+  const other = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: [row('quy-tac', RULES('giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-9' })] })
+  await rejects(submitBundle({ ...other.args, user: CV }), 409)
+})
+
+test('checkBundle passes a rule that needs a document added in the same bundle and blocks one whose document the bundle removes', async () => {
+  const added = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: [row('quy-tac', RULES('giay-moi'))] })
+  assert.deepEqual((await checkBundle(added.args)).blockers, [])
+  const removed = start({ draft: withDocs('giay-moi'), drafts: [row('quy-tac', RULES('to-khai'))] })
+  const { blockers } = await checkBundle(removed.args)
+  assert.equal(blockers.length, 1)
+  assert.equal(blockers[0].kind, 'quy-tac')
+  assert.match(blockers[0].message, /^«Quy tắc»: .*to-khai/)
+})
+
+// A bundle already submitted: the procedure adds 'giay-moi'; the rule set asks for it (or for a document that is not there).
+function submitted(ruleKey, { first = {} } = {}) {
+  const B = randomUUID()
+  const ctx = start({
+    draft: withDocs('to-khai', 'giay-moi'),
+    drafts: [row('thu-tuc', withDocs('to-khai', 'giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B, ...first }), row('quy-tac', RULES(ruleKey), { status: 'cho-duyet', process_instance_id: 'pi-2', bundle: B })],
+  })
+  ctx.state.tasks = { 'pi-1': 'duyet', 'pi-2': 'duyet' }
+  return { ...ctx, B }
+}
+
+test('approveBundle approves nothing when one part fails its checks', async () => {
+  const { args, state, B } = submitted('khong-co')
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW }), 422)
+  assert.deepEqual(state.rpc, [])
+  assert.deepEqual(state.drafts.map((d) => d.status), ['cho-duyet', 'cho-duyet'])
+})
+
+test('approveBundle after a partial first run approves the rest and publishes the procedure once', async () => {
+  const { args, state, B } = submitted('giay-moi', { first: { status: 'da-duyet', approved_by: LD.username } })
+  state.tasks['pi-1'] = null
+  const res = await approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW })
+  assert.equal(res.status, 'da-duyet')
+  assert.deepEqual(res.parts.map((p) => p.kind), ['thu-tuc', 'quy-tac'])
+  assert.equal(state.rpc.length, 1)
+  assert.equal(state.drafts[1].status, 'da-duyet')
+  assert.equal(state.publishes.length, 0, 'the procedure approved on the first run is not published again')
+})
+
+test('approveBundle refuses the drafter of any part', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  state.drafts[1].drafted_by = LD.username
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW }), 409, 'Người duyệt phải khác người soạn')
+  assert.deepEqual(state.rpc, [])
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: randomUUID(), user: LD, now: NOW }), 404, 'Không tìm thấy gói')
+})
+
+test('returnBundle returns every waiting part with the same reason', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  await rejects(returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'no' }), 400)
+  assert.deepEqual(await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới' }), { status: 'tra-ve' })
+  assert.deepEqual(state.drafts.map((d) => [d.status, d.return_reason]), [['tra-ve', 'Thiếu căn cứ cho giấy tờ mới'], ['tra-ve', 'Thiếu căn cứ cho giấy tờ mới']])
+})

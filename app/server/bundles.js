@@ -1,0 +1,142 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { randomUUID } from 'node:crypto'
+import { HttpError, isCalendarDate } from './forms.js'
+import { contentHash } from './knowledge.js'
+import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable } from './drafts.js'
+
+const enc = encodeURIComponent
+export const KIND_ORDER = ['thu-tuc', 'quy-tac', 'quy-trinh']
+export const PART_LABEL = { 'thu-tuc': 'Thủ tục', 'quy-tac': 'Quy tắc', 'quy-trinh': 'Quy trình' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const byOrder = (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
+const bodyOf = (rows) => rows.find((r) => r.kind === 'thu-tuc')?.body
+
+const openDrafts = (gw, token, code, statuses) =>
+  gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(${KIND_ORDER.join(',')})&status=in.(${statuses})&select=${COLUMNS}`)
+
+/**
+ * The parts a procedure could send: its draft (api.services.draft, shown as a row of kind thu-tuc), and the open
+ * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force.
+ */
+export async function bundleParts({ gw, token, code }) {
+  const [[service], [rules], [workflow], open] = await Promise.all([
+    gw(token, `/data/services?code=eq.${enc(code)}&select=code,jsonld,draft`),
+    gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`),
+    gw(token, `/data/service_workflows?service_code=eq.${enc(code)}&select=body`),
+    openDrafts(gw, token, code, 'nhap,tra-ve'),
+  ])
+  const live = { 'thu-tuc': service?.jsonld, 'quy-tac': rules?.body, 'quy-trinh': workflow?.body }
+  const rows = [...(service?.draft ? [{ kind: 'thu-tuc', ref: code, body: service.draft }] : []), ...open.filter((r) => r.kind !== 'thu-tuc')]
+  return rows.sort(byOrder).map((row) => ({ kind: row.kind, row, changed: !live[row.kind] || contentHash(row.body) !== contentHash(live[row.kind]) }))
+}
+
+const blockersOf = async ({ gw, token, parts, now, service }) => {
+  const found = await Promise.all(parts.filter((p) => p.changed).map(async (p) => (await draftErrors({ gw, token, row: p.row, now, service })).map((message) => ({ kind: p.kind, message: `«${PART_LABEL[p.kind]}»: ${message}` }))))
+  return found.flat()
+}
+
+/** Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. */
+export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom }) {
+  const parts = await bundleParts({ gw, token, code })
+  const procedure = parts.find((p) => p.kind === 'thu-tuc')
+  if (procedure && effectiveFrom) procedure.row = { ...procedure.row, effective_from: effectiveFrom }
+  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: await blockersOf({ gw, token, parts, now, service: procedure?.row.body }) }
+}
+
+/**
+ * Sends the changed parts of a procedure to the Lãnh đạo Sở as one bundle with one effective day. 409 while a part waits
+ * for approval, 422 when nothing changed or a check fails. Retry after a failure half way: when every waiting part
+ * shares one bundle and parts of that bundle are still nhap or tra-ve, the same call submits just those and returns that bundle.
+ */
+export async function submitBundle({ gw, token, code, effectiveFrom, user, now = new Date(), log }) {
+  if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
+  const open = await openDrafts(gw, token, code, 'nhap,tra-ve,cho-duyet')
+  const waiting = open.filter((r) => r.status === 'cho-duyet').sort(byOrder)
+  if (waiting.length) {
+    const bundle = waiting[0].bundle
+    const rest = bundle ? open.filter((r) => r.bundle === bundle && r.status !== 'cho-duyet').sort(byOrder) : []
+    if (!bundle || waiting.some((r) => r.bundle !== bundle) || !rest.length) {
+      throw new HttpError(409, `Phần «${PART_LABEL[waiting[0].kind]}» của thủ tục ${code} đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
+    }
+    const service = bodyOf(open.filter((r) => r.bundle === bundle))
+    for (const r of rest) await submitDraft({ gw, token, row: r, user, now, log, service })
+    return { bundle, submitted: rest.map((r) => r.kind) }
+  }
+  const checked = await checkBundle({ gw, token, code, now, effectiveFrom })
+  if (!checked.parts.some((p) => p.changed)) throw new HttpError(422, 'Chưa có thay đổi nào để trình.')
+  if (checked.blockers.length) throw unprocessable(checked.blockers.map((b) => b.message))
+
+  const bundle = randomUUID()
+  const sending = (await bundleParts({ gw, token, code })).filter((p) => p.changed)
+  const rows = []
+  for (const { kind, row } of sending) {
+    let saved = row
+    if (kind === 'thu-tuc') {
+      const mine = open.find((r) => r.kind === 'thu-tuc')
+      saved = mine ? await updateDraft({ gw, token, row: mine, body: row.body, effectiveFrom, user, now }) : await createDraft({ gw, token, kind, ref: code, body: row.body, effectiveFrom, user, now })
+    }
+    const [tagged] = await gw(token, `/data/drafts?id=eq.${enc(saved.id)}`, { method: 'PATCH', prefer: 'return=representation', body: { bundle, effective_from: effectiveFrom ?? null } })
+    rows.push(tagged)
+  }
+  const service = bodyOf(rows)
+  for (const r of rows) await submitDraft({ gw, token, row: r, user, now, log, service })
+  return { bundle, submitted: rows.map((r) => r.kind) }
+}
+
+export async function bundleRows({ gw, token, bundle }) {
+  if (!UUID.test(bundle ?? '')) return []
+  return (await gw(token, `/data/drafts?bundle=eq.${enc(bundle)}&select=${COLUMNS}`)).sort(byOrder)
+}
+
+async function loadBundle({ gw, token, bundle }) {
+  const rows = await bundleRows({ gw, token, bundle })
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy gói')
+  return rows
+}
+
+/**
+ * Approves every part of a bundle: four eyes and every check run before the first approval, so a failure approves nothing.
+ * Parts already approved by an earlier run only close their task, so a second call finishes what the first left.
+ */
+export async function approveBundle({ gw, token, bundle, user, now = new Date(), sync, putFile, log }) {
+  const rows = await loadBundle({ gw, token, bundle })
+  if (rows.some((r) => r.drafted_by === user.username)) throw new HttpError(409, 'Người duyệt phải khác người soạn')
+  if (rows.some((r) => !['cho-duyet', 'da-duyet'].includes(r.status))) throw new HttpError(409, 'Gói chưa chờ duyệt')
+  const service = bodyOf(rows)
+  const waiting = rows.filter((r) => r.status === 'cho-duyet').map((row) => ({ kind: row.kind, row, changed: true }))
+  const blockers = await blockersOf({ gw, token, parts: waiting, now, service })
+  if (blockers.length) throw unprocessable(blockers.map((b) => b.message))
+  const parts = []
+  for (const row of rows) {
+    const done = await approveDraft({ gw, token, row, user, now, sync, putFile, log, service })
+    parts.push({ kind: row.kind, ref: row.ref, effectiveFrom: done.effectiveFrom ?? null })
+  }
+  return { status: 'da-duyet', parts }
+}
+
+/** Returns every part still waiting with the same reason; the drafter edits and sends the bundle again. */
+export async function returnBundle({ gw, token, bundle, reason, log }) {
+  const why = typeof reason === 'string' ? reason.trim() : ''
+  if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+  const rows = await loadBundle({ gw, token, bundle })
+  for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, log })
+  return { status: 'tra-ve' }
+}
