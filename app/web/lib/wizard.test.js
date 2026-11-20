@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { STEPS, visibleSteps, firstStep, stepState, stepAfter, autosaveReady, nextSave } from './wizard.js'
@@ -74,4 +76,7 @@ test('nextSave', () => {
   assert.equal(nextSave({ changedAt: 0, now: 100, delay: 1500, saving: false }), 'wait')
   assert.equal(nextSave({ changedAt: 0, now: 1500, delay: 1500, saving: false }), 'save')
   assert.equal(nextSave({ changedAt: 0, now: 1500, delay: 1500, saving: true }), 'queue')
+})
+test('nextSave waits when fired 1 ms early', () => {
+  assert.equal(nextSave({ changedAt: 0, now: 1499, delay: 1500, saving: false }), 'wait')
 })

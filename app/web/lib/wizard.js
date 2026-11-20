@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 export const STEPS = [
   { id: 'bat-dau', label: 'Bắt đầu' },
   { id: 'thong-tin', label: 'Thông tin' },

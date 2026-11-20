@@ -15,30 +15,37 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { nextSave } from './wizard.js'
 
-/** Saves value delay ms after its last change while ready; one save at a time, a change during a save is saved right after. */
-export function useAutosave({ value, ready, save, delay = 1500 }) {
+/**
+ * Saves value delay ms after the last change while ready and dirty (dirty: the caller says value differs from what is saved).
+ * One save at a time; an edit during a save is saved right after. flush() saves now when ready and dirty and waits for a running save.
+ */
+export function useAutosave({ value, ready, dirty, save, delay = 1500 }) {
   const [status, setStatus] = useState('idle')
   const [savedAt, setSavedAt] = useState(null)
-  const r = useRef({ value, save, changedAt: 0, dirty: false, saving: null, timer: null })
-  r.current.save = save
+  const r = useRef({ changedAt: 0, saving: null, failed: false, timer: null })
+  Object.assign(r.current, { value, ready, dirty, save })
 
-  const run = useCallback(async () => {
+  const run = useCallback(() => {
     const s = r.current
     if (s.saving) return s.saving
     s.saving = (async () => {
       try {
-        while (s.dirty) {
-          s.dirty = false
-          setStatus('saving')
-          await s.save(s.value)
-        }
+        setStatus('saving')
+        let v
+        do {
+          v = s.value
+          await s.save(v)
+        } while (s.value !== v && s.ready && s.dirty)
+        s.failed = false
         setSavedAt(new Date())
         setStatus('saved')
       } catch {
-        s.dirty = true
+        s.failed = true
         setStatus('error')
       } finally {
         s.saving = null
@@ -49,20 +56,22 @@ export function useAutosave({ value, ready, save, delay = 1500 }) {
 
   const tick = useCallback(() => {
     const s = r.current
-    const d = nextSave({ changedAt: s.changedAt, now: Date.now(), delay, saving: !!s.saving })
-    if (d === 'save') run()
-    // 'queue': the running save loops again because dirty is set; 'wait' never reaches here.
+    if (!s.ready || !s.dirty) return
+    const now = Date.now()
+    const d = nextSave({ changedAt: s.changedAt, now, delay, saving: !!s.saving })
+    // A timer may fire a few ms early: wait out the rest instead of dropping the edit.
+    if (d === 'wait') s.timer = setTimeout(tick, s.changedAt + delay - now)
+    else if (d === 'save') run()
+    // 'queue': the running save loops again for the newer value.
   }, [delay, run])
 
   useEffect(() => {
     const s = r.current
-    if (!ready || Object.is(s.value, value)) return
-    s.value = value
-    s.dirty = true
-    s.changedAt = Date.now()
     clearTimeout(s.timer)
+    if (!ready || !dirty) return
+    s.changedAt = Date.now()
     s.timer = setTimeout(tick, delay)
-  }, [value, ready, delay, tick])
+  }, [value, ready, dirty, delay, tick])
 
   useEffect(() => () => clearTimeout(r.current.timer), [])
 
@@ -70,8 +79,8 @@ export function useAutosave({ value, ready, save, delay = 1500 }) {
     const s = r.current
     clearTimeout(s.timer)
     await s.saving
-    if (s.dirty) await run()
-    if (s.dirty) throw new Error('Chưa lưu được bản nháp')
+    if (s.ready && s.dirty) await run()
+    if (s.failed) throw new Error('Chưa lưu được bản nháp')
   }, [run])
 
   const retry = useCallback(() => run(), [run])
