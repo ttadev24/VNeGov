@@ -201,3 +201,10 @@ test('approveBundle approves nothing when the procedure removes a document the l
   assert.deepEqual(state.rpc, [])
 }
 )
+
+test('approveBundle approves nothing while a waiting part has no recorded process', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  state.drafts[1].process_instance_id = null
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW }), 409, 'Gói chưa sẵn sàng để duyệt, thử lại sau ít giây')
+  assert.deepEqual(state.rpc, [])
+})

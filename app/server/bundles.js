@@ -128,6 +128,7 @@ export async function approveBundle({ gw, token, bundle, user, now = new Date(),
   const rows = await loadBundle({ gw, token, bundle })
   if (rows.some((r) => r.drafted_by === user.username)) throw new HttpError(409, 'Người duyệt phải khác người soạn')
   if (rows.some((r) => !['cho-duyet', 'da-duyet'].includes(r.status))) throw new HttpError(409, 'Gói chưa chờ duyệt')
+  if (rows.some((r) => r.status === 'cho-duyet' && !r.process_instance_id)) throw new HttpError(409, 'Gói chưa sẵn sàng để duyệt, thử lại sau ít giây')
   const service = bodyOf(rows)
   const waiting = rows.filter((r) => r.status === 'cho-duyet').map((row) => ({ kind: row.kind, row, changed: true }))
   const blockers = await blockersOf({ gw, token, parts: waiting, now, service })
