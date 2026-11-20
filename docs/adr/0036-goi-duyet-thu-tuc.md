@@ -30,7 +30,7 @@ Một thủ tục có ba bản thảo: thông tin thủ tục (`thu-tuc`), bộ 
 ## Quyết định
 
 - **Một gói, một lần duyệt.** Ba bản thảo của cùng một thủ tục chia sẻ cột `drafts.bundle`. Lãnh đạo Sở duyệt hoặc trả cả gói bằng `POST /api/bundles/:id/approve` và `/return` (lý do 5 đến 500 ký tự); lỗi ở một phần thì cả gói không đi tiếp. Sổ duyệt vẫn ghi một dòng cho mỗi phần, không đổi định dạng.
-- **Quy tắc và quy trình có phiên bản theo ngày.** `api.service_rule_versions` và `api.service_workflow_versions` giữ bản duyệt kèm ngày hiệu lực; việc duyệt chỉ ghi phiên bản, còn tác vụ mỗi giờ nâng cả ba loại (thủ tục, quy tắc, quy trình) tới ngày. Một thủ tục lỗi khi nâng không chặn quy tắc và quy trình đến hạn.
+- **Quy tắc và quy trình có phiên bản theo ngày.** `api.service_rule_versions` và `api.service_workflow_versions` giữ bản duyệt kèm ngày hiệu lực; phần không ghi ngày hoặc đã đến hạn có hiệu lực ngay khi duyệt; chỉ phần ghi ngày tương lai chờ trong bảng phiên bản, và tác vụ mỗi giờ nâng cả ba loại (thủ tục, quy tắc, quy trình) tới ngày. Một thủ tục lỗi khi nâng không chặn quy tắc và quy trình đến hạn.
 - **Một ngày hiệu lực cho cả gói.** Ngày của phần thủ tục áp cho mọi phần.
 - **Màn duyệt hiện một thẻ** «Gói thủ tục» với ba phần theo thứ tự thủ tục, quy tắc, quy trình; bản thảo lẻ không có `bundle` vẫn là thẻ riêng.
 
