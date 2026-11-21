@@ -24,7 +24,6 @@ import { layoutLuong } from '../../../lib/luongLayout.js'
 import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
 
 const MARGIN = 12
-const FOOT = 24
 const ICON = 32
 const BADGE = 15
 const TEXT = { fontFamily: 'var(--font-body)', fontSize: 12 }
@@ -181,11 +180,10 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   })
   const legendH = ly + 22 + 12
   const box = contentBox(laid)
-  const foot = caption ? FOOT : 0
   const vx = box.x0 - MARGIN
   const vy = box.y0 - MARGIN
   const vw = box.x1 - box.x0 + 2 * MARGIN
-  const vh = box.y1 - box.y0 + 2 * MARGIN + foot
+  const vh = box.y1 - box.y0 + 2 * MARGIN
   const centre = (id) => { const b = at.get(id); return [b.x + b.w / 2, b.y + b.h / 2] }
 
   const move = (e, id) => {
@@ -259,6 +257,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
           <g data-part="head">
             {headLines.map((t, i) => <text key={i} x={0} y={i * 18 + 14} style={{ ...TEXT, fontSize: 14, fontWeight: i ? 400 : 700, fill: i ? 'var(--ink-2)' : 'var(--ink)' }}>{t}</text>)}
           </g>
+          <g data-part="caption" data-text={caption} />
           <g data-part="legend" data-h={legendH}>
             {legendAt.map((it, i) => (
               <g key={i}>
@@ -268,12 +267,12 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
             ))}
           </g>
         </g>
-        {caption && <text x={0} y={box.y1 + MARGIN + FOOT - 8} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
       </svg>
       <ul className="wf-legend" aria-label="Màu của các vai">
         {lanes.map((l) => <li key={l.id}><span className="wf-dot" style={{ background: `var(--lane-${l.color})` }} />{l.name}</li>)}
         {LEGEND_TAIL.map((t) => <li key={t}>{t}</li>)}
       </ul>
+      {caption && <p className="wf-caption">{caption}</p>}
       <ol className="sr-only" aria-label="Các bước của quy trình">{words.map((t, i) => <li key={steps[i].id}>{t}</li>)}</ol>
     </>
   )
@@ -290,6 +289,24 @@ function serialize(svgEl) {
     const legendH = Number(parts.querySelector('[data-part="legend"]').getAttribute('data-h'))
     const top = y - HEAD_H
     const wide = Math.max(w, EXPORT_MIN_W)
+    // The caption is wrapped by hand to the width of the file (about 6.5px a character).
+    const slot = parts.querySelector('[data-part="caption"]')
+    const lines = []
+    let line = ''
+    for (const word of (slot.getAttribute('data-text') ?? '').split(/\s+/).filter(Boolean)) {
+      if (line && (line + ' ' + word).length * 6.5 > wide - 2 * MARGIN) { lines.push(line); line = word } else line = line ? `${line} ${word}` : word
+    }
+    if (line) lines.push(line)
+    const capH = lines.length ? lines.length * 16 + 12 : 0
+    lines.forEach((t, i) => {
+      const el = clone.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'text')
+      el.setAttribute('x', 0)
+      el.setAttribute('y', i * 16 + 12)
+      el.setAttribute('style', 'font-family:var(--font-body);font-size:12px;fill:var(--ink-2)')
+      el.textContent = t
+      slot.appendChild(el)
+    })
+    slot.setAttribute('transform', `translate(${x + MARGIN} ${y + h + legendH + 4})`)
     const head = parts.querySelector('[data-part="head"]')
     const legend = parts.querySelector('[data-part="legend"]')
     head.setAttribute('transform', `translate(${x + MARGIN} ${top + 8})`)
@@ -298,10 +315,10 @@ function serialize(svgEl) {
     const back = clone.querySelector('rect')
     back.setAttribute('width', wide)
     back.setAttribute('y', top)
-    back.setAttribute('height', h + HEAD_H + legendH)
-    clone.setAttribute('viewBox', `${x} ${top} ${wide} ${h + HEAD_H + legendH}`)
+    back.setAttribute('height', h + HEAD_H + legendH + capH)
+    clone.setAttribute('viewBox', `${x} ${top} ${wide} ${h + HEAD_H + legendH + capH}`)
     clone.setAttribute('width', wide)
-    clone.setAttribute('height', h + HEAD_H + legendH)
+    clone.setAttribute('height', h + HEAD_H + legendH + capH)
   }
   const tokens = getComputedStyle(document.documentElement)
   return new XMLSerializer().serializeToString(clone)
