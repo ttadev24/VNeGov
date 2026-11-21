@@ -231,7 +231,7 @@ async function workflowErrors({ gw, token, row }) {
     const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
     if (!there) { errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`); continue }
     // A step the officer did not edit keeps the time the server read from its line; numbers forged in the body are refused.
-    if (s.status === 'edited') continue
+    if (s.status === 'edited' || s.kind === 'ai') continue // an ai step's time is an estimate, not a line of the source
     const rowsText = lines.filter((l) => l.n >= s.src.from && l.n <= s.src.to).map((l) => l.text)
     const want = sourcedTime(lanes.find((l) => l?.id === s.lane)?.name, rowsText)
     const got = s.time ?? { text: null, hours: null, days: null }

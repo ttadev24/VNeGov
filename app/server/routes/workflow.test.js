@@ -311,6 +311,21 @@ test('submit refuses a kept step whose time was not read from its source line', 
   assert.notEqual(honest.statusCode, 422, JSON.stringify(honest.json()))
 })
 
+test('an ai step keeps its estimate on submit', async (t) => {
+  const { call, upload } = await setup(t)
+  const { sha256 } = (await upload()).json()
+  const line = (await call('GET', `/api/designer/workflow/sources/${sha256}`)).json().lines.find((l) => l.text.includes(' | '))
+  const ai = { id: 'b2', kind: 'ai', does: 'doc-giay', title: 'Đọc', lane: 'tro-ly-ai', next: [{ to: 'b3' }], status: 'kept', time: { text: 'khoảng 2 phút', hours: null, days: null }, src: { source: 's1', from: line.n, to: line.n, quote: line.text } }
+  const body = {
+    steps: [{ id: 'b1', kind: 'start', title: 'a', lane: 'x', next: [{ to: 'b2' }], status: 'kept' }, ai,
+      { id: 'b3', kind: 'gate', title: 'Chốt', lane: 'x', next: [{ to: 'b4' }], status: 'kept' }, { id: 'b4', kind: 'end', title: 'z', lane: 'x', next: [], status: 'kept' }],
+    lanes: [{ id: 'x', name: 'X', color: 0 }, { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }], sources: [{ id: 's1', name: 'QT5.docx', sha256, lines: 9 }],
+  }
+  const made = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref: '2.000021', body } })
+  const res = await call('POST', `/api/drafts/${made.json().id}/submit`)
+  assert.notEqual(res.statusCode, 422, JSON.stringify(res.json()))
+})
+
 test('revise refuses a chart over the step or lane limit before any model call', async (t) => {
   const { chat, calls } = fakeChat('{"steps":[]}')
   const { call, upload } = await setup(t, { chat })

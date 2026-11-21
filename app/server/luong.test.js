@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  MAX_LANES, MAX_STEPS, applyOps, checkStep, dropStep, mergeLanes, stepTime, structureErrors,
+  AI_LANE, AI_TASKS, MAX_LANES, MAX_STEPS, applyOps, checkStep, dropStep, mergeLanes, stepTime, structureErrors,
 } from './luong.js'
 
 const ROW3 = 'Bước 3 | Thẩm định, xử lý hồ sơ | Công chức được phân công xử lý hồ sơ | 03 giờ làm việc'
@@ -202,4 +202,72 @@ test('malformed luong gives errors, never a throw', () => {
   assert.equal(r.luong.steps.length, 1)
   assert.equal(r.luong.lanes.length, 1)
   assert.equal(dropStep({ steps: [{ id: 'a' }] }, 'a').steps.length, 0)
+})
+
+const aiLane = { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }
+const withAi = (over = {}, gate = {}) => ({
+  lanes: [{ id: 'l', name: 'L', color: 0 }, aiLane],
+  steps: [st('a', ['i'], { kind: 'start' }), st('i', ['g'], { kind: 'ai', does: 'doc-giay', lane: 'tro-ly-ai', ...over }),
+    st('g', ['c'], { kind: 'gate', ...gate }), st('c', [], { kind: 'end' })],
+})
+
+test('an approved workflow of the old kinds has no new structure errors', () => {
+  assert.deepEqual(structureErrors(base()), [])
+  assert.deepEqual(structureErrors(withAi()), [])
+})
+
+test('an ai step must lead only to gates', () => {
+  const w = withAi(); w.steps[1].next = [{ to: 'c' }]
+  assert.ok(structureErrors(w).includes('Bước «Bước i» do AI làm phải dẫn thẳng tới một cổng người chốt.'))
+})
+
+test('an ai step cannot end the workflow', () => {
+  const w = withAi({ next: [] })
+  const e = structureErrors(w)
+  assert.ok(e.includes('Bước «Bước i» do AI làm phải dẫn thẳng tới một cổng người chốt.'))
+  assert.ok(e.some((x) => x.includes('không dẫn tới bước kết thúc')))
+})
+
+test('an ai step outside the AI lane is refused', () => {
+  assert.ok(structureErrors(withAi({ lane: 'l' })).includes('Bước «Bước i» do AI làm phải nằm ở làn «Trợ lý AI».'))
+})
+
+test('a human step in the AI lane is refused', () => {
+  const w = withAi(); w.steps[3].lane = 'tro-ly-ai'
+  assert.ok(structureErrors(w).includes('Bước «Bước c» không do AI làm, không được nằm ở làn «Trợ lý AI».'))
+})
+
+test('an unknown does is refused', () => {
+  assert.ok(structureErrors(withAi({ does: 'bay' })).includes('Bước «Bước i» giao cho AI một việc không có trong danh mục.'))
+})
+
+test('a gate needs 1 to 4 next, labelled when more than one', () => {
+  assert.ok(structureErrors(withAi({}, { next: [] })).includes('Cổng «Bước g» cần 1 đến 4 nhánh, hiện có 0.'))
+  const w = withAi({}, { next: [{ to: 'c' }, { to: 'c' }] })
+  assert.ok(structureErrors(w).includes('Một nhánh của cổng «Bước g» thiếu nhãn.'))
+  assert.deepEqual(structureErrors(withAi({}, { next: [{ to: 'c', label: 'Duyệt' }, { to: 'c', label: 'Trả' }] })), [])
+})
+
+test('checkStep puts an ai step in the AI lane with its estimate', () => {
+  const s = checkStep({ id: 'x', title: 'Soạn', kind: 'ai', does: 'soan', lane: 'Công chức' })
+  assert.equal(s.kind, 'ai')
+  assert.equal(s.does, 'soan')
+  assert.equal(s.lane, 'Trợ lý AI')
+  assert.deepEqual(s.time, { text: 'khoảng 2 phút', hours: null, days: null })
+  assert.equal(AI_TASKS.soan.estimate, 'khoảng 2 phút')
+  assert.equal(checkStep({ id: 'y', title: 'T', kind: 'task', does: 'soan' }).does, undefined)
+})
+
+test('checkStep turns an ai step with an unknown does into a task', () => {
+  const s = checkStep({ id: 'x', title: 'Soạn', kind: 'ai', does: 'bay', lane: 'Công chức' })
+  assert.equal(s.kind, 'task')
+  assert.equal(s.lane, 'Công chức')
+  assert.equal(s.does, undefined)
+})
+
+test('mergeLanes keeps colour 6 for the AI lane', () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
+  const m = mergeLanes([...names.map((n, i) => ({ id: `s${i}`, lane: n })), { id: 'ai', lane: ' trợ lý AI ' }])
+  assert.deepEqual(m.lanes.slice(0, 7).map((l) => l.color), [0, 1, 2, 3, 4, 5, 7])
+  assert.deepEqual(m.lanes[7], AI_LANE)
 })
