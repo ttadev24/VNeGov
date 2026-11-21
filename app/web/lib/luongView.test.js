@@ -245,3 +245,8 @@ test('stepsText says an ai step and a gate in words', () => {
   assert.match(t[1], /^Bước 2, AI: Đọc giấy tờ|^Bước 2, AI: Soạn kết quả, thông báo, khoảng 2 phút/)
   assert.match(t[2], /^Bước 3, cổng người chốt, Công chức được phân công, 2 giờ/)
 })
+
+test('stepsText writes hours with a decimal comma', () => {
+  const luong = { lanes: [{ id: 'l', name: 'Vai' }], steps: [{ id: 'a', kind: 'task', title: 'A', lane: 'l', time: { hours: 0.5, days: null, text: null }, next: [], status: 'kept' }] }
+  assert.match(stepsText(luong)[0], /0,5 giờ/)
+})

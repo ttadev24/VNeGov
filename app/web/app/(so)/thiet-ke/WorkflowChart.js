@@ -21,7 +21,7 @@
 import { useId, useMemo, useRef } from 'react'
 import { Certificate, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
-import { AI_LANE, pathSummary, stepsText, wrap } from '../../../lib/luongView.js'
+import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
 
 const PAD = 20
 const TOP = 40
@@ -31,11 +31,13 @@ const BADGE = 15
 const TEXT = { fontFamily: 'var(--font-body)', fontSize: 12 }
 const MOVE = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 const MARKS = { kept: ['✓'], edited: ['✓'], ai: ['AI'], unsourced: ['?'] }
+const LEGEND_TAIL = ['✦ bước do AI làm', 'Máy kiểm: máy đối chiếu theo quy tắc', 'Con dấu: cổng người chốt']
+const HEAD_H = 64
 const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
 const ICONS = { start: TrayArrowDown, task: ClipboardText, decision: GitFork, gate: UserCheck, end: Certificate }
 const AI_ICONS = { 'doc-giay': Scan, 'doi-chieu': ListChecks, soan: FileText }
 
-const timeText = (s) => (s.time?.hours != null ? `${s.time.hours} giờ` : s.time?.days != null ? `${s.time.days} ngày` : s.time?.text ?? '')
+const timeText = (s) => (s.time?.hours != null ? `${viNum(s.time.hours)} giờ` : s.time?.days != null ? `${viNum(s.time.days)} ngày` : s.time?.text ?? '')
 
 function Mark({ x, y, status }) {
   const [sign] = MARKS[status] ?? []
@@ -141,6 +143,23 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   const colorOf = new Map(lanes.map((l) => [l.id, l.color]))
   const colorStep = (s) => colorOf.get(s?.lane) ?? (s?.kind === 'ai' ? AI_LANE.color : 0)
   const stepOf = new Map(steps.map((s) => [s.id, s]))
+  const headLines = [
+    `Tổng ${viNum(hours)} giờ làm việc ở đường chính${missing ? ` · chưa tính ${missing} bước không có số` : ''}`,
+    aiSteps.length ? `AI làm ở bước ${aiSteps.join(', ')}` : 'Chưa có bước nào giao cho AI',
+    `${gates} cổng người chốt`,
+  ]
+  const legend = [...lanes.map((l) => ({ text: l.name, color: l.color })), ...LEGEND_TAIL.map((text) => ({ text }))]
+  // Export parts (head and legend as SVG text); hidden on screen, `serialize` puts them into the file.
+  let lx = 0
+  let ly = 0
+  const legendAt = legend.map((it) => {
+    const wd = (it.color != null ? 18 : 0) + it.text.length * 7 + 20
+    if (lx && lx + wd > Math.max(laid.width, 560)) { lx = 0; ly += 22 }
+    const at = { ...it, x: lx, y: ly }
+    lx += wd
+    return at
+  })
+  const legendH = ly + 22 + 12
   const foot = caption ? FOOT : 0
   const W = laid.width
   const H = laid.height + foot
@@ -167,12 +186,12 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   return (
     <>
       <div className="wf-head">
-        <p>{`Tổng ${hours} giờ làm việc ở đường chính${missing ? ` · chưa tính ${missing} bước không có số` : ''}`}</p>
-        <p>{aiSteps.length ? `AI làm ở bước ${aiSteps.join(', ')}` : 'Chưa có bước nào giao cho AI'}</p>
-        <p>{`${gates} cổng người chốt`}</p>
+        <p>{headLines[0]}</p>
+        <p>{headLines[1]}</p>
+        <p>{headLines[2]}</p>
       </div>
       <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={W + 2 * PAD} height={H + TOP + PAD} viewBox={`${-PAD} ${-TOP} ${W + 2 * PAD} ${H + TOP + PAD}`}
-        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${hours} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${viNum(hours)} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           {COLORS.map((c) => (
             <linearGradient key={c} id={`${mid}-t${c}`} x1="0" y1="0" x2="0" y2="1">
@@ -213,13 +232,24 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
           <Node key={s.id} step={s} n={i + 1} label={words[i]} box={at.get(s.id)} color={colorStep(s)} tileFill={`url(#${mid}-t${colorStep(s)})`} slow={s.id === slowest} selected={s.id === selected}
             tab={s.id === first} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
         ))}
+        <g data-export="" display="none" aria-hidden="true">
+          <g data-part="head">
+            {headLines.map((t, i) => <text key={i} x={0} y={i * 18 + 14} style={{ ...TEXT, fontSize: 14, fontWeight: i ? 400 : 700, fill: i ? 'var(--ink-2)' : 'var(--ink)' }}>{t}</text>)}
+          </g>
+          <g data-part="legend" data-h={legendH}>
+            {legendAt.map((it, i) => (
+              <g key={i}>
+                {it.color != null && <circle cx={it.x + 6} cy={it.y + 10} r={6} style={{ fill: `var(--lane-${it.color})` }} />}
+                <text x={it.x + (it.color != null ? 18 : 0)} y={it.y + 14} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{it.text}</text>
+              </g>
+            ))}
+          </g>
+        </g>
         {caption && <text x={0} y={laid.height + FOOT} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
       </svg>
       <ul className="wf-legend" aria-label="Màu của các vai">
         {lanes.map((l) => <li key={l.id}><span className="wf-dot" style={{ background: `var(--lane-${l.color})` }} />{l.name}</li>)}
-        <li>✦ bước AI</li>
-        <li>Máy kiểm: máy đối chiếu theo quy tắc</li>
-        <li>Con dấu: cổng người chốt</li>
+        {LEGEND_TAIL.map((t) => <li key={t}>{t}</li>)}
       </ul>
       <ol className="sr-only" aria-label="Các bước của quy trình">{words.map((t, i) => <li key={steps[i].id}>{t}</li>)}</ol>
     </>
@@ -230,6 +260,23 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
 function serialize(svgEl) {
   const clone = svgEl.cloneNode(true)
   clone.querySelectorAll('[data-skip]').forEach((n) => n.remove())
+  // The head and the legend of the screen are HTML; the file gets them as text, and the picture grows to hold them.
+  const parts = clone.querySelector('[data-export]')
+  if (parts) {
+    const [x, y, w, h] = clone.getAttribute('viewBox').split(' ').map(Number)
+    const legendH = Number(parts.querySelector('[data-part="legend"]').getAttribute('data-h'))
+    const top = y - HEAD_H
+    const head = parts.querySelector('[data-part="head"]')
+    const legend = parts.querySelector('[data-part="legend"]')
+    head.setAttribute('transform', `translate(0 ${top + 8})`)
+    legend.setAttribute('transform', `translate(0 ${y + h + 4})`)
+    parts.removeAttribute('display')
+    const back = clone.querySelector('rect')
+    back.setAttribute('y', top)
+    back.setAttribute('height', h + HEAD_H + legendH)
+    clone.setAttribute('viewBox', `${x} ${top} ${w} ${h + HEAD_H + legendH}`)
+    clone.setAttribute('height', h + HEAD_H + legendH)
+  }
   const tokens = getComputedStyle(document.documentElement)
   return new XMLSerializer().serializeToString(clone)
     .replace(/var\((--[\w-]+)\)/g, (_, name) => tokens.getPropertyValue(name).trim().replace(/"/g, "'") || '#000')
@@ -250,7 +297,8 @@ export function downloadSvg(svgEl, name) {
 
 /** Saves the chart as `<name>.png`, drawn at twice its size. */
 export function downloadPng(svgEl, name) {
-  const { width, height } = svgEl.viewBox.baseVal
+  const text = serialize(svgEl)
+  const [, , width, height] = text.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number)
   const img = new Image()
   return new Promise((resolve, reject) => {
     img.onload = () => {
@@ -261,6 +309,6 @@ export function downloadPng(svgEl, name) {
       canvas.toBlob((blob) => { if (!blob) return reject(new Error('Không tạo được ảnh PNG')); save(blob, `${name}.png`); resolve() }, 'image/png')
     }
     img.onerror = () => reject(new Error('Không tạo được ảnh PNG'))
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialize(svgEl))}`
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
   })
 }

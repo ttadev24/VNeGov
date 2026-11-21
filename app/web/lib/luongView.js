@@ -143,6 +143,9 @@ export function luongReducer(state, event) {
 export const canSubmit = (state) => state.status === 'done' && state.steps.length > 0 && state.errors.length === 0
   && state.steps.every((s) => s.status === 'kept' || s.status === 'edited')
 
+/** A number the Vietnamese way: «0,5», «20,5». */
+export const viNum = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+
 const hoursOf = (s) => s.time?.hours ?? (s.time?.days != null ? s.time.days * 8 : null)
 
 /** Main path = from `start`, first branch of every step that is not yet on the path; hours of the steps with a number, slowest of all steps. */
@@ -177,7 +180,7 @@ export function stepsText({ steps = [], lanes = [] }) {
   return steps.map((s, i) => {
     const h = s.time?.hours
     const d = s.time?.days
-    const time = h != null ? `${h} giờ` : d != null ? `${d} ngày` : s.time?.text
+    const time = h != null ? `${viNum(h)} giờ` : d != null ? `${viNum(d)} ngày` : s.time?.text
     const to = s.next.filter((e) => no.has(e.to)).map((e) => `Bước ${no.get(e.to)}${e.label ? ` (${e.label})` : ''}`)
     const lane = lanes.find((l) => l.id === s.lane)?.name ?? s.lane
     const head = s.kind === 'ai' ? [`Bước ${i + 1}, AI: ${AI_TASKS[s.does]?.label ?? s.title}`]
