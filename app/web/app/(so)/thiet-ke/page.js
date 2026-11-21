@@ -59,6 +59,7 @@ function Slot({ title, state, children }) {
 
 export default function DesignerPage() {
   const [rows, setRows] = useState([])
+  const [submits, setSubmits] = useState(0)
   const [s, setS] = useState(null) // the service being edited
   const [isNew, setIsNew] = useState(false)
   const [errors, setErrors] = useState([])
@@ -194,6 +195,8 @@ export default function DesignerPage() {
     setIsNew(false)
     setErrors([])
     markSaved(JSON.stringify(body))
+    // The list is refreshed after a save and may fail: reopening a row must not start from the older draft.
+    setRows((rs) => rs.map((r) => (r.code === body.identifier ? { ...r, draft: body } : r)))
     // Once saved, Hoàn tác would undo a saved draft: the summary stays, the way back goes.
     setLooked((l) => l && { ...l, undo: null })
     return body
@@ -241,25 +244,32 @@ export default function DesignerPage() {
     if (s && !isNew && step === 'ra-trinh') loadCheck()
   }, [step, savedStamp, s?.identifier])
   // The whole procedure goes to the Lãnh đạo Sở as one bundle; it reaches the citizens only when they approve it.
-  const askSubmit = async () => {
+  // Flushes every autosave, then refuses (true) when an edit is still unsaved: that edit must not be left out of the bundle.
+  const refuseUnsaved = async () => {
     try {
       await flushAll()
     } catch {
-      return // the failed save is on the bar with «Thử lại»
+      return true // the failed save is on the bar with «Thử lại»
     }
-    // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open: that edit must not be left out.
+    // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open.
     const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked), reading: latest.current.reading })
-    if (left) {
-      setErrors([`Chưa trình: còn thay đổi chưa lưu ở bước ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
-      return setReveal({ step: left })
-    }
+    if (!left) return false
+    setErrors([`Chưa trình: còn thay đổi chưa lưu ở bước ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
+    setReveal({ step: left })
+    return true
+  }
+  const askSubmit = async () => {
+    if (await refuseUnsaved()) return
     await loadCheck()
     setAsking('submit')
   }
   const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
+    // The step bar stays usable while the question is open: an edit made since is flushed, or the bundle is not sent.
+    if (await refuseUnsaved()) return
     const code = s.identifier.trim()
     await api(`/designer/services/${code}/submit`, { method: 'POST', body: { effectiveFrom: effective || null } })
+    setSubmits((n) => n + 1) // the parts reload, so they see the draft as waiting for approval
     setNotice(`Đã trình gói thủ tục ${code}. Lãnh đạo Sở duyệt xong, cả gói có hiệu lực ${effectiveText(effective)}.`)
     await Promise.all([refreshRows(), loadCheck()])
   }, 'submit')
@@ -775,14 +785,14 @@ export default function DesignerPage() {
               {panel('quy-tac', isNew ? (
                 <p className="rule-note" role="status">Quy tắc mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
               ) : (
-                <RulesTab key={s.identifier} code={s.identifier} service={s} readOnly={readOnly} onStatus={kidStatus('quy-tac')} />
+                <RulesTab key={`${s.identifier}-${submits}`} code={s.identifier} service={s} readOnly={readOnly} onStatus={kidStatus('quy-tac')} />
               ))}
               {panel('quy-trinh', (
                 <>
                   {isNew ? (
                     <p className="rule-note" role="status">Quy trình mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
                   ) : (
-                    <WorkflowTab key={s.identifier} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
+                    <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
                   )}
                   <Locked locked={readOnly}>
                     <StepList s={s} locked={readOnly} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
