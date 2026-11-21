@@ -23,8 +23,7 @@ import { Certificate, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCh
 import { layoutLuong } from '../../../lib/luongLayout.js'
 import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
 
-const PAD = 20
-const TOP = 40
+const MARGIN = 12
 const FOOT = 24
 const ICON = 32
 const BADGE = 15
@@ -33,11 +32,32 @@ const MOVE = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 const MARKS = { kept: ['✓'], edited: ['✓'], ai: ['AI'], unsourced: ['?'] }
 const LEGEND_TAIL = ['✦ bước do AI làm', 'Máy kiểm: máy đối chiếu theo quy tắc', 'Con dấu: cổng người chốt']
 const HEAD_H = 64
+const EXPORT_MIN_W = 560
 const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
 const ICONS = { start: TrayArrowDown, task: ClipboardText, decision: GitFork, gate: UserCheck, end: Certificate }
 const AI_ICONS = { 'doc-giay': Scan, 'doi-chieu': ListChecks, soan: FileText }
 
 const timeText = (s) => (s.time?.hours != null ? `${viNum(s.time.hours)} giờ` : s.time?.days != null ? `${viNum(s.time.days)} ngày` : s.time?.text ?? '')
+
+// The real extent of the drawing: tiles with their badge and selection ring, the arrows (curves sampled, 6px of thickness) and the branch labels.
+function contentBox({ nodes, edges }) {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+  const add = (x, y, r = 0) => { b.x0 = Math.min(b.x0, x - r); b.x1 = Math.max(b.x1, x + r); b.y0 = Math.min(b.y0, y - r); b.y1 = Math.max(b.y1, y + r) }
+  for (const n of nodes) { add(n.x - 8, n.y - 14); add(n.x + n.w + 14, n.y + n.h + 8) }
+  for (const e of edges) {
+    const v = (e.d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+    if (v.length >= 8) {
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12
+        const u = 1 - t
+        const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+        add(k.reduce((a, c, j) => a + c * v[2 * j], 0), k.reduce((a, c, j) => a + c * v[2 * j + 1], 0), 6)
+      }
+    } else for (let i = 0; i + 1 < v.length; i += 2) add(v[i], v[i + 1], 6)
+    if (e.label) { add(e.lx - e.label.length * 3.5, e.ly - 24); add(e.lx + e.label.length * 3.5, e.ly - 6) }
+  }
+  return b.x0 === Infinity ? { x0: 0, y0: 0, x1: 0, y1: 0 } : b
+}
 
 function Mark({ x, y, status }) {
   const [sign] = MARKS[status] ?? []
@@ -160,9 +180,12 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
     return at
   })
   const legendH = ly + 22 + 12
+  const box = contentBox(laid)
   const foot = caption ? FOOT : 0
-  const W = laid.width
-  const H = laid.height + foot
+  const vx = box.x0 - MARGIN
+  const vy = box.y0 - MARGIN
+  const vw = box.x1 - box.x0 + 2 * MARGIN
+  const vh = box.y1 - box.y0 + 2 * MARGIN + foot
   const centre = (id) => { const b = at.get(id); return [b.x + b.w / 2, b.y + b.h / 2] }
 
   const move = (e, id) => {
@@ -190,7 +213,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
         <p>{headLines[1]}</p>
         <p>{headLines[2]}</p>
       </div>
-      <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={W + 2 * PAD} height={H + TOP + PAD} viewBox={`${-PAD} ${-TOP} ${W + 2 * PAD} ${H + TOP + PAD}`}
+      <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={vw} height={vh} viewBox={`${vx} ${vy} ${vw} ${vh}`}
         role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${viNum(hours)} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           {COLORS.map((c) => (
@@ -215,7 +238,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
             )
           })}
         </defs>
-        <rect x={-PAD} y={-TOP} width={W + 2 * PAD} height={H + TOP + PAD} style={{ fill: 'var(--surface)' }} />
+        <rect x={vx} y={vy} width={vw} height={vh} style={{ fill: 'var(--surface)' }} />
         <g fill="none" strokeLinecap="butt">
           {laid.edges.map((e, i) => (
             <g key={i}>
@@ -245,7 +268,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
             ))}
           </g>
         </g>
-        {caption && <text x={0} y={laid.height + FOOT} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
+        {caption && <text x={0} y={box.y1 + MARGIN + FOOT - 8} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
       </svg>
       <ul className="wf-legend" aria-label="Màu của các vai">
         {lanes.map((l) => <li key={l.id}><span className="wf-dot" style={{ background: `var(--lane-${l.color})` }} />{l.name}</li>)}
@@ -266,15 +289,18 @@ function serialize(svgEl) {
     const [x, y, w, h] = clone.getAttribute('viewBox').split(' ').map(Number)
     const legendH = Number(parts.querySelector('[data-part="legend"]').getAttribute('data-h'))
     const top = y - HEAD_H
+    const wide = Math.max(w, EXPORT_MIN_W)
     const head = parts.querySelector('[data-part="head"]')
     const legend = parts.querySelector('[data-part="legend"]')
-    head.setAttribute('transform', `translate(0 ${top + 8})`)
-    legend.setAttribute('transform', `translate(0 ${y + h + 4})`)
+    head.setAttribute('transform', `translate(${x + MARGIN} ${top + 8})`)
+    legend.setAttribute('transform', `translate(${x + MARGIN} ${y + h + 4})`)
     parts.removeAttribute('display')
     const back = clone.querySelector('rect')
+    back.setAttribute('width', wide)
     back.setAttribute('y', top)
     back.setAttribute('height', h + HEAD_H + legendH)
-    clone.setAttribute('viewBox', `${x} ${top} ${w} ${h + HEAD_H + legendH}`)
+    clone.setAttribute('viewBox', `${x} ${top} ${wide} ${h + HEAD_H + legendH}`)
+    clone.setAttribute('width', wide)
     clone.setAttribute('height', h + HEAD_H + legendH)
   }
   const tokens = getComputedStyle(document.documentElement)
