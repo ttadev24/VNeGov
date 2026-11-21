@@ -16,13 +16,17 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-// ============================================================================
 
 /**
- * Swimlane layout of a luong: one row per lane, one column per rank. Never throws or loops on broken input
- * (unknown lanes, dangling edges, cycles, no start, unreachable steps).
+ * Staircase layout of a luong. The main path (from `start`, always taking the first branch not yet on the path,
+ * as `pathSummary` does) runs left to right in rows of `perRow`; odd rows are stepped in by half a cell. A step
+ * off the main path goes in a sub-row right under its first source, in the source's column (shifted right when
+ * taken). Steps nobody reaches follow the main path's slots.
+ * Returns `{ width, height, nodes: [{ id, x, y, w, h, row, col }], edges: [{ from, to, d, back, label?, lx?, ly? }] }`;
+ * `row` is the visual row (main rows and sub-rows together), `col` the column slot before the half-cell stepping.
+ * Never throws or loops on broken input (unknown lanes, dangling edges, cycles, no start, unreachable steps).
  */
-export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, gap = 16 } = {}) {
+export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY = 72, perRow = 4 } = {}) {
   const steps = []
   const byId = new Map()
   for (const s of Array.isArray(luong?.steps) ? luong.steps : []) {
@@ -33,82 +37,99 @@ export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, g
   }
   for (const s of steps) s.out = s.out.filter((e) => byId.has(e.to))
 
-  // Lanes in the given order; a role name not (yet) in `lanes` gets a trailing provisional lane.
-  const laneIds = (Array.isArray(luong?.lanes) ? luong.lanes : []).filter((l) => l && typeof l === 'object').map((l) => l.id)
-  const rowOf = new Map(laneIds.map((id, i) => [id, i]))
-  for (const s of steps) if (!rowOf.has(s.lane)) { rowOf.set(s.lane, laneIds.length); laneIds.push(s.lane) }
-
-  // DFS from the root: edges to a step on the current path are back edges; reverse postorder orders the rest.
+  // Main path: first branch not yet on the path.
   const root = steps.find((s) => s.kind === 'start') ?? steps[0]
-  const state = new Map()
-  const back = new Set()
-  const post = []
-  const visit = (s) => {
-    state.set(s.id, 1)
-    for (const e of s.out) {
-      const t = byId.get(e.to)
-      if (state.get(t.id) === 1) back.add(`${s.id}>${t.id}`)
-      else if (!state.has(t.id)) visit(t)
+  const main = []
+  const seen = new Set()
+  for (let s = root; s; s = byId.get(s.out.find((e) => !seen.has(e.to))?.to)) {
+    seen.add(s.id)
+    main.push(s)
+  }
+
+  // slot: group = main row, sub = sub-row inside the group, col.
+  const slot = new Map()
+  const used = new Set()
+  const put = (s, group, sub, col) => {
+    while (used.has(`${group}|${sub}|${col}`)) col++
+    used.add(`${group}|${sub}|${col}`)
+    slot.set(s.id, { group, sub, col })
+  }
+  main.forEach((s, i) => put(s, Math.floor(i / perRow), 0, i % perRow))
+
+  // Branches in `steps` order, each under its first placed source; passes repeat while something gets placed.
+  for (let moved = true; moved;) {
+    moved = false
+    for (const s of steps) {
+      if (slot.has(s.id)) continue
+      const src = steps.find((p) => slot.has(p.id) && p.out.some((e) => e.to === s.id))
+      if (!src) continue
+      const a = slot.get(src.id)
+      put(s, a.group, a.sub + 1, a.col)
+      moved = true
     }
-    state.set(s.id, 2)
-    post.push(s)
   }
-  if (root) visit(root)
+  // Unreached steps continue the main path's slots.
+  let i = main.length
+  for (const s of steps) if (!slot.has(s.id)) { put(s, Math.floor(i / perRow), 0, i % perRow); i++ }
 
-  const col = new Map()
-  const base = new Map()
-  const taken = new Set()
-  for (const s of post.reverse()) {
-    let c = base.get(s.id) ?? 0
-    while (taken.has(`${s.lane}|${c}`)) c++
-    taken.add(`${s.lane}|${c}`)
-    col.set(s.id, c)
-    for (const e of s.out) if (!back.has(`${s.id}>${e.to}`)) base.set(e.to, Math.max(base.get(e.to) ?? 0, c + 1))
-  }
-  let next = Math.max(-1, ...col.values()) + 1
-  for (const s of steps) if (!col.has(s.id)) col.set(s.id, next++)
+  const depth = new Map()
+  for (const { group, sub } of slot.values()) depth.set(group, Math.max(depth.get(group) ?? 0, sub))
+  const firstRow = new Map()
+  let rows = 0
+  for (const g of [...depth.keys()].sort((p, q) => p - q)) { firstRow.set(g, rows); rows += depth.get(g) + 1 }
 
-  const laneH = cellH + 3 * gap
-  const lanes = laneIds.map((id, i) => ({ id, y: i * laneH, h: laneH }))
+  const stepX = cellW + gapX
+  const stepY = cellH + gapY
   const nodes = steps.map((s) => {
-    const row = rowOf.get(s.lane)
-    return { id: s.id, x: laneLabel + gap + col.get(s.id) * (cellW + gap), y: row * laneH + gap, w: cellW, h: cellH, col: col.get(s.id), row }
+    const { group, sub, col } = slot.get(s.id)
+    const row = firstRow.get(group) + sub
+    return { id: s.id, x: col * stepX + (group % 2 ? stepX / 2 : 0), y: row * stepY, w: cellW, h: cellH, row, col }
   })
   const at = new Map(nodes.map((n) => [n.id, n]))
 
+  // DFS from the root: edges onto the current path are back edges (a loop).
+  const state = new Map()
+  const loops = new Set()
+  const visit = (s) => {
+    state.set(s.id, 1)
+    for (const e of s.out) {
+      if (state.get(e.to) === 1) loops.add(`${s.id}>${e.to}`)
+      else if (!state.has(e.to)) visit(byId.get(e.to))
+    }
+    state.set(s.id, 2)
+  }
+  if (root) visit(root)
+
+  const mid = (p0, p1, p2, p3) => [(p0[0] + 3 * p1[0] + 3 * p2[0] + p3[0]) / 8, (p0[1] + 3 * p1[1] + 3 * p2[1] + p3[1]) / 8]
   const edges = []
   for (const s of steps) {
     for (const e of s.out) {
       const a = at.get(s.id)
       const b = at.get(e.to)
-      const isBack = back.has(`${s.id}>${e.to}`) || b.col <= a.col
-      let points
-      let gutter = false
+      const isBack = loops.has(`${s.id}>${e.to}`) || b.row < a.row || (b.row === a.row && b.x <= a.x)
+      let p
       if (isBack) {
-        const by = lanes[a.row].y + laneH - gap / 2
-        const toBottom = by >= b.y + b.h
-        points = [[a.x + a.w / 2, a.y + a.h], [a.x + a.w / 2, by], [b.x + b.w / 2, by], [b.x + b.w / 2, toBottom ? b.y + b.h : b.y]]
-      } else if (nodes.some((n) => n.row === a.row && n.col > a.col && n.col < b.col)) {
-        // A step sits between them on the source row: leave through the lane gutter instead of running under it.
-        const up = b.row < a.row
-        const gy = up ? lanes[a.row].y + gap / 2 : lanes[a.row].y + laneH - gap / 2
-        const ay = up ? a.y : a.y + a.h
-        if (b.row === a.row) points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [b.x + b.w / 2, gy], [b.x + b.w / 2, b.y + b.h]]
-        else {
-          const mx = b.x - gap / 2
-          const y2 = b.y + b.h / 2
-          points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [mx, gy], [mx, y2], [b.x, y2]]
-        }
-        gutter = true
+        // Leave the bottom of the source, swing below both boxes, come up into the bottom of the target.
+        const low = Math.max(a.y, b.y) + cellH + gapY * 0.7
+        p = [[a.x + cellW / 2, a.y + cellH], [a.x + cellW / 2, low], [b.x + cellW / 2, low], [b.x + cellW / 2, b.y + cellH]]
+      } else if (a.row === b.row && !nodes.some((n) => n.row === a.row && n.x > a.x && n.x < b.x)) {
+        p = [[a.x + cellW, a.y + cellH / 2], [b.x, b.y + cellH / 2]]
+      } else if (a.row === b.row) {
+        // Skips a box on its row: arch over the top.
+        const high = a.y - gapY * 0.5
+        p = [[a.x + cellW / 2, a.y], [a.x + cellW / 2, high], [b.x + cellW / 2, high], [b.x + cellW / 2, b.y]]
       } else {
-        const y1 = a.y + a.h / 2
-        const y2 = b.y + b.h / 2
-        const mx = b.x - gap / 2
-        points = [[a.x + a.w, y1], [mx, y1], [mx, y2], [b.x, y2]]
+        const k = (b.y - (a.y + cellH)) / 2
+        p = [[a.x + cellW / 2, a.y + cellH], [a.x + cellW / 2, a.y + cellH + k], [b.x + cellW / 2, b.y - k], [b.x + cellW / 2, b.y]]
       }
-      edges.push({ from: s.id, to: e.to, points, back: isBack, ...(gutter ? { gutter } : {}), ...(e.label ? { label: e.label } : {}) })
+      const [lx, ly] = p.length === 2 ? [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2] : mid(...p)
+      const d = p.length === 2 ? `M ${p[0][0]} ${p[0][1]} L ${p[1][0]} ${p[1][1]}`
+        : `M ${p[0][0]} ${p[0][1]} C ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]} ${p[3][0]} ${p[3][1]}`
+      edges.push({ from: s.id, to: e.to, d, back: isBack, ...(e.label ? { label: e.label, lx, ly } : {}) })
     }
   }
 
-  return { width: laneLabel + gap + next * (cellW + gap), height: lanes.length * laneH, lanes, nodes, edges }
+  const width = Math.max(0, ...nodes.map((n) => n.x + n.w))
+  const bottom = Math.max(0, ...nodes.map((n) => n.y + n.h))
+  return { width, height: bottom + (edges.some((e) => e.back) ? gapY * 0.7 : 0), nodes, edges }
 }
