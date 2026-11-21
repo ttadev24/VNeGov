@@ -271,3 +271,11 @@ test('mergeLanes keeps colour 6 for the AI lane', () => {
   assert.deepEqual(m.lanes.slice(0, 7).map((l) => l.color), [0, 1, 2, 3, 4, 5, 7])
   assert.deepEqual(m.lanes[7], AI_LANE)
 })
+
+test('applyOps: an edit that turns an ai step into a task does not keep it in the AI lane', () => {
+  const ai = { id: 'a', kind: 'ai', does: 'doc-giay', title: 'Đọc', lane: AI_LANE.id, next: [], status: 'unsourced' }
+  const l = { lanes: [{ id: 'x', name: 'X', color: 0 }, { ...AI_LANE }], steps: [ai] }
+  const out = applyOps(l, [{ op: 'edit', id: 'a', patch: { kind: 'task' } }]).luong.steps[0]
+  assert.equal(out.kind, 'task')
+  assert.notEqual(out.lane, AI_LANE.id)
+})

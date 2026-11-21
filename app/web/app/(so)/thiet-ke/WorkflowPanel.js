@@ -44,7 +44,7 @@ function parts(quote, words) {
 function EditForm({ step, luong, onSave, onCancel }) {
   const first = useRef(null)
   const others = luong.steps.filter((s) => s.id !== step.id)
-  const [f, setF] = useState({ title: step.title, lane: step.lane, newLane: '', time: step.time?.text ?? '', kind: step.kind, does: step.does ?? 'doc-giay', next: step.next.map((e) => ({ to: e.to, label: e.label ?? '' })) })
+  const [f, setF] = useState({ title: step.title, lane: step.lane === AI_LANE.id && step.kind !== 'ai' ? (luong.lanes.find((l) => l.id !== AI_LANE.id)?.id ?? NEW_LANE) : step.lane, newLane: '', time: step.time?.text ?? '', kind: step.kind, does: step.does ?? 'doc-giay', next: step.next.map((e) => ({ to: e.to, label: e.label ?? '' })) })
   useEffect(() => first.current?.focus(), [])
   const set = (patch) => setF((cur) => ({ ...cur, ...patch }))
   const setEdge = (i, patch) => set({ next: f.next.map((e, j) => (j === i ? { ...e, ...patch } : e)) })
@@ -96,7 +96,7 @@ function EditForm({ step, luong, onSave, onCancel }) {
             <option value="task">Bước</option>
             <option value="decision">Rẽ nhánh</option>
             <option value="gate">Cổng người chốt</option>
-            <option value="ai">Bước AI</option>
+            {step.kind === 'ai' && <option value="ai">Bước AI</option>}
           </select>
         </div>
       )}

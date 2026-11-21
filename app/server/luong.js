@@ -233,6 +233,8 @@ export function applyOps(luong, ops, { sources = [] } = {}) {
         const p = o.patch ?? {}
         const base = { title: s.title, lane: s.lane, kind: s.kind, next: s.next, source: s.src?.source, quote: s.src?.quote, does: s.does }
         for (const k of ['title', 'lane', 'kind', 'next', 'source', 'quote', 'does']) if (k in p) base[k] = p[k]
+        // Leaving kind «ai» must not keep the AI lane: no human lane is known, so the step stays unplaced and structureErrors names it.
+        if (base.kind !== 'ai' && (base.lane === AI_LANE.id || base.lane === AI_LANE.name)) base.lane = null
         const checked = recheck(s.id, base)
         if (checked) Object.assign(s, checked)
         else refused.push(`Bước ${label(s)} không sửa được: thiếu tên.`)
