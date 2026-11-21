@@ -23,7 +23,7 @@ import { createItemScanner } from './jsonItems.js'
 import { sketchChat } from './agent.js'
 import { redact } from './redact.js'
 import { ReadError } from './readErrors.js'
-import { MAX_STEPS, applyOps, checkStep, mergeLanes } from './luong.js'
+import { AI_TASKS, MAX_STEPS, applyOps, checkStep, mergeLanes } from './luong.js'
 
 // The first three steps of one process of the HCM 3424 decision, as the table rows `docText` makes of a Word table.
 const EXAMPLE = (() => {
@@ -41,12 +41,14 @@ const STEP_PROPS = {
   id: { type: 'string' },
   title: { type: 'string' },
   lane: { type: 'string' },
-  kind: { type: 'string', enum: ['start', 'task', 'decision', 'end'] },
+  kind: { type: 'string', enum: ['start', 'task', 'decision', 'end', 'ai', 'gate'] },
   next: { type: 'array', items: { type: 'object', properties: { to: { type: 'string' }, label: { type: 'string' } }, required: ['to'] } },
   source: { type: 'string' },
   quote: { type: 'string' },
+  does: { type: 'string', enum: Object.keys(AI_TASKS) },
 }
-const STEP = { type: 'object', properties: STEP_PROPS, required: Object.keys(STEP_PROPS) }
+// `does` only means something for an ai step, so it is the one property a step may leave out.
+const STEP = { type: 'object', properties: STEP_PROPS, required: Object.keys(STEP_PROPS).filter((k) => k !== 'does') }
 
 export const SCHEMA_SKETCH = { type: 'object', properties: { steps: { type: 'array', items: STEP } }, required: ['steps'] }
 
@@ -79,6 +81,9 @@ const RULES = `- id: mã ngắn không trùng nhau ("b1", "b2", ...). title: tê
 - Không tự viết con số (giờ, ngày) ngoài câu trích. Chỉ dùng điều có trong tài liệu.
 - kind: "start" cho bước đầu, "end" cho bước cuối, "decision" cho bước rẽ nhánh (2 đến 4 phần tử next, mỗi phần tử có label như "Đạt", "Chưa đạt"), còn lại "task".
 - next: các bước kế tiếp ({"to": mã bước, "label": nhãn nhánh nếu có}); mã trong "to" phải là mã bước có thật.
+- kind "ai": bước máy làm, chỉ dùng khi tài liệu hoặc yêu cầu nói có việc đọc giấy tờ, đối chiếu thành phần hồ sơ, hoặc soạn kết quả, thông báo; does là "doc-giay", "doi-chieu" hoặc "soan"; lane để "Trợ lý AI".
+- Sau mỗi bước "ai" phải là một bước "gate": người chốt kết quả, ở làn của người đó; gate có 1 đến 4 next, hơn 1 thì mỗi next có label.
+- Dùng "gate" (không dùng "decision") khi một người ra quyết định về hồ sơ.
 - Tối đa ${MAX_STEPS} bước.
 ${DATA}`
 
