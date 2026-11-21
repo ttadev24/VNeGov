@@ -19,17 +19,21 @@
 // ============================================================================
 'use client'
 import { useId, useMemo, useRef } from 'react'
+import { Certificate, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
-import { pathSummary, stepsText, wrap } from '../../../lib/luongView.js'
+import { AI_LANE, pathSummary, stepsText, wrap } from '../../../lib/luongView.js'
 
-const LABEL_W = 112
-const PAD = 12
+const PAD = 20
+const TOP = 40
 const FOOT = 24
-const OPTS = { laneLabel: LABEL_W, cellW: 144, cellH: 80, gap: 24 }
-const CHARS = 18
+const ICON = 32
+const BADGE = 15
 const TEXT = { fontFamily: 'var(--font-body)', fontSize: 12 }
 const MOVE = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 const MARKS = { kept: ['✓'], edited: ['✓'], ai: ['AI'], unsourced: ['?'] }
+const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
+const ICONS = { start: TrayArrowDown, task: ClipboardText, decision: GitFork, gate: UserCheck, end: Certificate }
+const AI_ICONS = { 'doc-giay': Scan, 'doi-chieu': ListChecks, soan: FileText }
 
 const timeText = (s) => (s.time?.hours != null ? `${s.time.hours} giờ` : s.time?.days != null ? `${s.time.days} ngày` : s.time?.text ?? '')
 
@@ -40,68 +44,107 @@ function Mark({ x, y, status }) {
   const fill = status === 'ai' ? 'var(--ink)' : warn ? 'var(--surface)' : 'var(--ok)'
   return (
     <g aria-hidden="true">
-      <circle cx={x} cy={y} r={11} style={{ fill, stroke: warn ? 'var(--warn)' : 'var(--surface)', strokeWidth: 2 }} />
-      <text x={x} y={y + 4} textAnchor="middle" style={{ ...TEXT, fontWeight: 800, fill: warn ? 'var(--warn)' : 'var(--on-accent)' }}>{sign}</text>
+      <circle cx={x} cy={y} r={9} style={{ fill, stroke: warn ? 'var(--warn)' : 'var(--surface)', strokeWidth: 2 }} />
+      <text x={x} y={y + 4} textAnchor="middle" style={{ ...TEXT, fontSize: sign.length > 1 ? 9 : 11, fontWeight: 800, fill: warn ? 'var(--warn)' : 'var(--on-accent)' }}>{sign}</text>
     </g>
   )
 }
 
-function Node({ step, n, label, box, color, slow, selected, tab, onPick, onKey }) {
+// The badge on the top-right corner of an AI step or a gate; it overhangs the corner by about 12px.
+function Badge({ x, y, w, step }) {
+  const cx = x + w - 3
+  const cy = y + 3
+  const ring = { stroke: 'var(--surface)', strokeWidth: 3 }
+  if (step.kind === 'gate') {
+    return (
+      <g aria-hidden="true">
+        <circle cx={cx} cy={cy} r={BADGE} style={{ fill: 'var(--accent)', ...ring }} />
+        <SealCheck x={cx - 9} y={cy - 9} width={18} height={18} weight="fill" style={{ color: 'var(--on-accent)' }} />
+      </g>
+    )
+  }
+  if (step.does === 'doi-chieu') {
+    return (
+      <g aria-hidden="true">
+        <rect x={cx + BADGE - 70} y={cy - 11} width={70} height={22} rx={11} style={{ fill: 'var(--lane-6)', ...ring }} />
+        <text x={cx + BADGE - 35} y={cy + 4} textAnchor="middle" style={{ ...TEXT, fontSize: 11, fontWeight: 800, fill: 'var(--on-accent)' }}>Máy kiểm</text>
+      </g>
+    )
+  }
+  return (
+    <g aria-hidden="true">
+      <circle cx={cx} cy={cy} r={BADGE} style={{ fill: 'var(--lane-6)', ...ring }} />
+      <Sparkle x={cx - 9} y={cy - 9} width={18} height={18} weight="fill" style={{ color: 'var(--on-accent)' }} />
+    </g>
+  )
+}
+
+function Node({ step, n, label, box, color, tileFill, slow, selected, tab, onPick, onKey }) {
   const { x, y, w, h } = box
-  const fill = step.kind === 'decision' ? 'var(--ink)' : `var(--lane-${color})`
-  const time = timeText(step)
   const decision = step.kind === 'decision'
-  const lines = wrap(decision ? step.title : `${n} · ${step.title}`, decision ? 14 : CHARS, 2)
-  const ring = (grow, stroke, width, dash) => (decision
-    ? <polygon points={`${x + w / 2},${y - grow} ${x + w + grow},${y + h / 2} ${x + w / 2},${y + h + grow} ${x - grow},${y + h / 2}`} style={{ fill: 'none', stroke, strokeWidth: width, strokeDasharray: dash }} />
-    : <rect x={x - grow} y={y - grow} width={w + 2 * grow} height={h + 2 * grow} rx={(step.kind === 'task' ? 10 : h / 2) + grow} style={{ fill: 'none', stroke, strokeWidth: width, strokeDasharray: dash }} />)
+  const dash = step.kind === 'ai' ? '6 4' : undefined
+  const time = timeText(step)
+  const Icon = (step.kind === 'ai' ? AI_ICONS[step.does] : null) ?? ICONS[step.kind] ?? ClipboardText
+  const rx = step.kind === 'start' || step.kind === 'end' ? 30 : 16
+  const lines = wrap(`${n}. ${step.title}`.toUpperCase(), decision ? 12 : 14, 2)
+  const ring = (grow, stroke, width, dashed) => (decision
+    ? <polygon points={`${x + w / 2},${y - grow} ${x + w + grow},${y + h / 2} ${x + w / 2},${y + h + grow} ${x - grow},${y + h / 2}`} style={{ fill: 'none', stroke, strokeWidth: width, strokeDasharray: dashed }} />
+    : <rect x={x - grow} y={y - grow} width={w + 2 * grow} height={h + 2 * grow} rx={rx + grow} style={{ fill: 'none', stroke, strokeWidth: width, strokeDasharray: dashed }} />)
+  const stroke = { stroke: `var(--lane-${color})`, strokeWidth: 2, strokeDasharray: dash }
+  const iconSize = decision ? 24 : ICON
+  const iconY = decision ? y + 22 : y + 12
+  const textY = decision ? y + h / 2 + 4 : y + 60
   return (
     <g className="wf-node" data-id={step.id} role="button" tabIndex={tab ? 0 : -1} aria-pressed={selected} aria-label={label} onClick={onPick} onFocus={onPick} onKeyDown={onKey}>
       <g data-skip="" className="wf-focus" display="none">{ring(8, 'var(--ring)', 2)}</g>
       {selected && <g data-skip="">{ring(2, 'var(--surface)', 3)}{ring(6, 'var(--ink)', 2)}</g>}
       {slow && ring(4, 'var(--ink)', 2, '5 3')}
       {decision
-        ? <polygon points={`${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`} style={{ fill }} />
-        : <rect x={x} y={y} width={w} height={h} rx={step.kind === 'task' ? 10 : h / 2} style={{ fill }} />}
+        ? <polygon points={`${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`} style={{ fill: tileFill, ...stroke }} />
+        : <>
+          <rect x={x} y={y + 3} width={w} height={h} rx={rx} style={{ fill: `var(--lane-${color})`, opacity: 0.18 }} />
+          <rect x={x} y={y} width={w} height={h} rx={rx} style={{ fill: tileFill, ...stroke }} />
+        </>}
       <title>{step.title}</title>
-      <text style={{ ...TEXT, fontWeight: 700, fill: 'var(--on-accent)' }} textAnchor={decision ? 'middle' : 'start'}>
+      <Icon x={x + (w - iconSize) / 2} y={iconY} width={iconSize} height={iconSize} weight="duotone" aria-hidden="true" style={{ color: `var(--lane-${color})` }} />
+      <text style={{ ...TEXT, fontSize: decision ? 11 : 13, fontWeight: 800, fill: 'var(--ink)' }} textAnchor="middle">
         {lines.map((l, i) => (
-          <tspan key={i} x={decision ? x + w / 2 : x + (step.kind === 'task' ? 10 : 18)} y={decision ? y + h / 2 + (i - (lines.length - 1) / 2) * 14 + 4 : y + 20 + i * 15}>{l}</tspan>
+          <tspan key={i} x={x + w / 2} y={decision ? textY + iconSize / 2 + 2 + (i - (lines.length - 1) / 2) * 13 : textY + 12 + i * 16}>{l}</tspan>
         ))}
       </text>
       {time && !decision && (
         <g>
-          <rect x={x + (step.kind === 'task' ? 10 : 18)} y={y + h - 26} width={Math.min(w - 24, time.length * 7 + 16)} height={18} rx={9} style={{ fill: 'var(--surface)' }} />
-          <text x={x + (step.kind === 'task' ? 18 : 26)} y={y + h - 13} style={{ ...TEXT, fill: 'var(--ink)' }}>{time.length > 14 ? `${time.slice(0, 13)}…` : time}</text>
+          <rect x={x + w / 2 - Math.min(w - 16, time.length * 7 + 16) / 2} y={y + h - 30} width={Math.min(w - 16, time.length * 7 + 16)} height={20} rx={10} style={{ fill: 'var(--surface)' }} />
+          <text x={x + w / 2} y={y + h - 16} textAnchor="middle" style={{ ...TEXT, fill: 'var(--ink)' }}>{time.length > 16 ? `${time.slice(0, 15)}…` : time}</text>
         </g>
       )}
-      {/* On a diamond the mark sits on the middle of its upper right edge, so it touches the shape. */}
-      <Mark x={decision ? x + (w * 3) / 4 : x + w - 4} y={decision ? y + h / 4 : y + 4} status={step.status} />
+      <Mark x={decision ? x + w / 4 : x + 16} y={decision ? y + h / 4 : y + 16} status={step.status} />
+      {(step.kind === 'ai' || step.kind === 'gate') && <Badge x={x} y={y} w={w} step={step} />}
     </g>
   )
 }
 
 /**
- * The swimlane chart of a luong as one SVG. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
+ * The workflow of a luong as an infographic: one SVG of tiles on a staircase joined by gradient arrows, with a
+ * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
  */
 export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '' }) {
   const mid = useId().replace(/:/g, '')
   const svg = useRef(null)
-  const laid = useMemo(() => layoutLuong(luong, OPTS), [luong])
-  const { hours, missing, slowest } = useMemo(() => pathSummary(luong), [luong])
+  const laid = useMemo(() => layoutLuong(luong), [luong])
+  const { hours, missing, slowest, aiSteps, gates } = useMemo(() => pathSummary(luong), [luong])
   const steps = luong.steps ?? []
   const at = new Map(laid.nodes.map((b) => [b.id, b]))
   const words = stepsText(luong)
-  const lanes = laid.lanes.map((l, i) => {
-    const lane = (luong.lanes ?? []).find((x) => x.id === l.id)
-    return { ...l, name: lane?.name ?? l.id, color: (lane?.color ?? i) % 8, count: steps.filter((s) => s.lane === l.id).length }
-  })
+  const lanes = (luong.lanes ?? []).map((l, i) => ({ ...l, color: (l.id === AI_LANE.id ? AI_LANE.color : l.color ?? i) % 8 }))
   const colorOf = new Map(lanes.map((l) => [l.id, l.color]))
-  const total = `Tổng ${hours} giờ làm việc của đường chính · ${lanes.length} vai · ${steps.length} bước${missing ? ` · chưa tính ${missing} bước không có số` : ''}`
-  const foot = caption ? 2 : 1
+  const colorStep = (s) => colorOf.get(s?.lane) ?? (s?.kind === 'ai' ? AI_LANE.color : 0)
+  const stepOf = new Map(steps.map((s) => [s.id, s]))
+  const foot = caption ? FOOT : 0
   const W = laid.width
-  const H = laid.height + foot * FOOT + 8
+  const H = laid.height + foot
+  const centre = (id) => { const b = at.get(id); return [b.x + b.w / 2, b.y + b.h / 2] }
 
   const move = (e, id) => {
     const to = MOVE[e.key]
@@ -123,47 +166,61 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
 
   return (
     <>
-      <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={W + 2 * PAD} height={H + 2 * PAD} viewBox={`${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD}`}
-        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${lanes.length} vai, ${hours} giờ làm việc ở đường chính`} style={{ fontFamily: 'var(--font-body)' }}>
+      <div className="wf-head">
+        <p>{`Tổng ${hours} giờ làm việc ở đường chính${missing ? ` · chưa tính ${missing} bước không có số` : ''}`}</p>
+        <p>{aiSteps.length ? `AI làm ở bước ${aiSteps.join(', ')}` : 'Chưa có bước nào giao cho AI'}</p>
+        <p>{`${gates} cổng người chốt`}</p>
+      </div>
+      <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={W + 2 * PAD} height={H + TOP + PAD} viewBox={`${-PAD} ${-TOP} ${W + 2 * PAD} ${H + TOP + PAD}`}
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${hours} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
-          <marker id={`${mid}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" style={{ fill: 'var(--ink-2)' }} />
-          </marker>
+          {COLORS.map((c) => (
+            <linearGradient key={c} id={`${mid}-t${c}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style={{ stopColor: `var(--lane-${c}-soft)` }} />
+              <stop offset="1" style={{ stopColor: 'var(--surface)' }} />
+            </linearGradient>
+          ))}
+          {COLORS.map((c) => (
+            <marker key={c} id={`${mid}-m${c}`} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto">
+              <path d="M0 0L10 5L0 10z" style={{ fill: `var(--lane-${c})`, stroke: 'var(--ink-3)', strokeWidth: 1, strokeLinejoin: 'round' }} />
+            </marker>
+          ))}
+          {laid.edges.map((e, i) => {
+            const [x1, y1] = centre(e.from)
+            const [x2, y2] = centre(e.to)
+            return (
+              <linearGradient key={i} id={`${mid}-e${i}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2 + (x1 === x2 && y1 === y2 ? 1 : 0)} y2={y2}>
+                <stop offset="0" style={{ stopColor: `var(--lane-${colorStep(stepOf.get(e.from))})` }} />
+                <stop offset="1" style={{ stopColor: `var(--lane-${colorStep(stepOf.get(e.to))})` }} />
+              </linearGradient>
+            )
+          })}
         </defs>
-        <rect x={-PAD} y={-PAD} width={W + 2 * PAD} height={H + 2 * PAD} style={{ fill: 'var(--surface)' }} />
-        {lanes.map((l) => (
-          <g key={l.id}>
-            <rect x={0} y={l.y} width={W} height={l.h} style={{ fill: `var(--lane-${l.color}-soft)` }} />
-            <rect x={0} y={l.y} width={LABEL_W} height={l.h} style={{ fill: `var(--lane-${l.color})` }} />
-            <text x={10} y={l.y + l.h / 2 - 2} style={{ ...TEXT, fontWeight: 700, fill: 'var(--on-accent)' }}>
-              {wrap(l.name, 14, 3).map((t, i) => <tspan key={i} x={10} dy={i ? 15 : 0}>{t}</tspan>)}
-              <tspan x={10} dy={16} style={{ fontWeight: 500 }}>{l.count} bước</tspan>
-            </text>
-          </g>
-        ))}
-        <g fill="none" style={{ stroke: 'var(--ink-2)', strokeWidth: 1.5 }}>
+        <rect x={-PAD} y={-TOP} width={W + 2 * PAD} height={H + TOP + PAD} style={{ fill: 'var(--surface)' }} />
+        <g fill="none" strokeLinecap="butt">
           {laid.edges.map((e, i) => (
-            <path key={i} d={e.points.map(([px, py], j) => `${j ? 'L' : 'M'}${px} ${py}`).join(' ')} markerEnd={`url(#${mid}-a)`} strokeDasharray={e.back ? '6 4' : undefined} />
+            <g key={i}>
+              <path d={e.d} style={{ stroke: 'var(--ink-3)', strokeWidth: 12 }} />
+              <path d={e.d} markerEnd={`url(#${mid}-m${colorStep(stepOf.get(e.to))})`} style={{ stroke: `url(#${mid}-e${i})`, strokeWidth: 10 }} />
+            </g>
           ))}
         </g>
-        {laid.edges.filter((e) => e.label).map((e, i) => {
-          const [, p1, p2] = e.points
-          const flat = Math.abs(p2[1] - p1[1]) < 20
-          const along = e.back || e.gutter
-          const lx = along ? (p1[0] + p2[0]) / 2 : p1[0]
-          const ly = along ? p1[1] - 5 : flat ? p1[1] - 6 : (p1[1] + p2[1]) / 2
-          return (
-            <text key={i} x={lx} y={ly} textAnchor={along || flat ? 'middle' : 'start'} dx={along || flat ? 0 : 4}
-              style={{ ...TEXT, fontWeight: 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
-          )
-        })}
+        {laid.edges.filter((e) => e.label).map((e, i) => (
+          <text key={i} x={e.lx} y={e.ly - 10} textAnchor="middle"
+            style={{ ...TEXT, fontWeight: 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
+        ))}
         {steps.map((s, i) => at.get(s.id) && (
-          <Node key={s.id} step={s} n={i + 1} label={words[i]} box={at.get(s.id)} color={colorOf.get(s.lane) ?? 0} slow={s.id === slowest} selected={s.id === selected}
+          <Node key={s.id} step={s} n={i + 1} label={words[i]} box={at.get(s.id)} color={colorStep(s)} tileFill={`url(#${mid}-t${colorStep(s)})`} slow={s.id === slowest} selected={s.id === selected}
             tab={s.id === first} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
         ))}
-        <text x={0} y={laid.height + FOOT} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{total}</text>
-        {caption && <text x={0} y={laid.height + 2 * FOOT} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
+        {caption && <text x={0} y={laid.height + FOOT} style={{ ...TEXT, fill: 'var(--ink-2)' }}>{caption}</text>}
       </svg>
+      <ul className="wf-legend" aria-label="Màu của các vai">
+        {lanes.map((l) => <li key={l.id}><span className="wf-dot" style={{ background: `var(--lane-${l.color})` }} />{l.name}</li>)}
+        <li>✦ bước AI</li>
+        <li>Máy kiểm: máy đối chiếu theo quy tắc</li>
+        <li>Con dấu: cổng người chốt</li>
+      </ul>
       <ol className="sr-only" aria-label="Các bước của quy trình">{words.map((t, i) => <li key={steps[i].id}>{t}</li>)}</ol>
     </>
   )
