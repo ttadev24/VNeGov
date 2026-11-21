@@ -81,11 +81,11 @@ Trang `/so/tri-thuc` liệt kê các mục `KT-NNNN` đã được duyệt, có 
 
 ## 3. Xưởng thủ tục và quy tắc
 
-Trang `/thiet-ke`. Danh sách thủ tục ở bên trái; chọn một thủ tục để sửa. Mỗi thủ tục có hai tab: **Thông tin thủ tục** và **Quy tắc tính hồ sơ**. Lãnh đạo Sở cũng mở được Xưởng nhưng chỉ xem.
+Trang `/thiet-ke`. Danh sách thủ tục ở bên trái; chọn một thủ tục để sửa. Mỗi thủ tục đi qua các bước trên thanh tiến độ: **Bắt đầu** (thủ tục mới), **Thông tin**, **Giấy tờ và tờ khai**, **Quy tắc**, **Quy trình** và **Rà và trình**; thay đổi tự lưu thành bản nháp. Lãnh đạo Sở cũng mở được Xưởng nhưng chỉ xem.
 
-Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản thảo: bạn lưu nháp, rồi bấm **Trình duyệt** để đưa vào hàng của Lãnh đạo Sở. Thủ tục hoặc quy tắc chỉ thành bản đang dùng sau khi được duyệt. Khi một bản thảo đang chờ duyệt thì bạn không sửa được nó; chờ Lãnh đạo duyệt hoặc trả về.
+Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản thảo: thay đổi tự lưu thành bản nháp, rồi ở bước **Rà và trình** bạn bấm **Trình duyệt** để đưa cả gói (thủ tục, quy tắc, quy trình) vào hàng của Lãnh đạo Sở. Thủ tục hoặc quy tắc chỉ thành bản đang dùng sau khi được duyệt. Khi một bản thảo đang chờ duyệt thì bạn không sửa được nó; chờ Lãnh đạo duyệt hoặc trả về.
 
-### Tab Thông tin thủ tục
+### Các bước Thông tin, Giấy tờ và tờ khai
 
 - **Thông tin chung và nơi nộp**: tên, loại, nơi nộp, lệ phí, thời hạn. Mọi con số người dân thấy trong khối trả lời lấy từ đây, nên đúng chữ và đúng đơn vị.
 - **Giấy tờ phải nộp**: mỗi giấy có tên, cờ bắt buộc và **loại giấy** (chọn trong danh mục `app/data/doc-types.json`: căn cước, quyết định ly hôn, giấy chứng tử, giấy khai sinh, giấy chứng nhận kết hôn, xác nhận cư trú, giấy xác nhận tình trạng hôn nhân đã cấp, văn bản uỷ quyền). Gắn loại giấy thì người dân chụp ảnh giấy đó là hệ thống nhận ra, và quy tắc tham chiếu được giấy này.
@@ -94,7 +94,7 @@ Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản th�
 - **Tra mã**: nhập mã thủ tục (ví dụ `1.004873`) rồi bấm **Tra mã** để điền sẵn từ ảnh chụp thủ tục đi kèm (`app/data/snapshots/services/`). Ảnh chụp chưa thẩm định: dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức.
 - **Đọc từ tài liệu**: ở ô **Mẫu tờ khai**. Tải lên PDF có lớp chữ hoặc Word `.docx` (tối đa 10 MB, 50 trang); AI đọc ra các trường tờ khai; bạn đối chiếu từng thẻ với chữ gốc (**Xác nhận**, **Sửa**, **Bỏ**, **Hoàn tác**) rồi **Áp dụng N trường vào bản nháp**. Chưa có gì vào bản nháp cho tới khi bạn xác nhận. Cấu hình và giới hạn: README, mục «Đọc từ tài liệu».
 
-### Tab Quy tắc tính hồ sơ
+### Bước Quy tắc
 
 Quy tắc quyết định giấy nào hiện trong phiếu chuẩn bị của người dân theo hoàn cảnh của họ. Ví dụ: người đã ly hôn phải thêm giấy thông tin quyết định ly hôn; người nhờ người khác nộp phải thêm văn bản uỷ quyền.
 
@@ -106,7 +106,7 @@ Quy tắc quyết định giấy nào hiện trong phiếu chuẩn bị của ng
 
 ### Lưu và trình duyệt
 
-Chân trang có **Lưu nháp** và **Trình duyệt**. Ô **Ngày hiệu lực** (mặc định hôm nay; để trống nghĩa là ngày duyệt) áp cho bản thảo thủ tục: bản có ngày hiệu lực ở tương lai chỉ thành bản đang dùng khi tới ngày, và «Xem như ngày» vẫn trả lời theo bản của từng ngày. Trình duyệt chạy lại phép kiểm theo loại bản thảo; lỗi hiện thành danh sách ngay dưới nút, và bản đang soạn vẫn còn trên màn hình. Rời trang khi còn thay đổi chưa lưu thì hộp xác nhận hỏi **Bỏ thay đổi** hay **Tiếp tục sửa**.
+Bước **Rà và trình** có nút **Trình duyệt**; bản nháp đã tự lưu. Ô **Ngày hiệu lực** (mặc định hôm nay; để trống nghĩa là ngày duyệt) áp cho bản thảo thủ tục: bản có ngày hiệu lực ở tương lai chỉ thành bản đang dùng khi tới ngày, và «Xem như ngày» vẫn trả lời theo bản của từng ngày. Trình duyệt chạy lại phép kiểm theo loại bản thảo; lỗi hiện thành danh sách ngay dưới nút, và bản đang soạn vẫn còn trên màn hình. Rời trang khi còn thay đổi chưa lưu thì hộp xác nhận hỏi **Bỏ thay đổi** hay **Tiếp tục sửa**.
 
 Hiện chỉ thủ tục `1.004873` có bộ quy tắc. Ba thủ tục còn lại tính phiếu từ danh sách giấy tờ của thủ tục; ô «Thủ tục thiếu quy tắc» ở Điều hành liệt kê chúng.
 
