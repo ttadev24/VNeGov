@@ -157,7 +157,7 @@ export function pathSummary({ steps = [] }) {
   const seen = new Set()
   // The first branch that does not lead back onto the path: a «quay lại» branch listed first must not end it early.
   const onward = (s) => byId.get(s.next?.find((e) => byId.has(e.to) && !seen.has(e.to))?.to)
-  for (let s = steps.find((x) => x.kind === 'start'); s; s = onward(s)) {
+  for (let s = steps.find((x) => x.kind === 'start'); s && !seen.has(s.id); s = onward(s)) {
     seen.add(s.id)
     if (s.kind === 'ai') { aiSteps.push(steps.indexOf(s) + 1); continue }
     const h = hoursOf(s)

@@ -250,3 +250,7 @@ test('stepsText writes hours with a decimal comma', () => {
   const luong = { lanes: [{ id: 'l', name: 'Vai' }], steps: [{ id: 'a', kind: 'task', title: 'A', lane: 'l', time: { hours: 0.5, days: null, text: null }, next: [], status: 'kept' }] }
   assert.match(stepsText(luong)[0], /0,5 giờ/)
 })
+
+test('a step without an id does not loop pathSummary', { timeout: 1000 }, () => {
+  assert.equal(pathSummary({ steps: [{ id: 's', kind: 'start', next: [] }, { next: [] }] }).missing, 2)
+})

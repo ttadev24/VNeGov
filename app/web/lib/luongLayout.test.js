@@ -145,3 +145,8 @@ test('a branch that rejoins a later main step is not a back edge', () => {
   assert.equal(r.edges.find((e) => e.from === '6').back, false)
   for (const e of r.edges) for (const p of sample(e.d)) for (const n of r.nodes.filter((q) => q.id !== e.from && q.id !== e.to)) assert.ok(!inBox(n, p), `${e.from}>${e.to} crosses ${n.id}`)
 })
+
+test('a step without an id does not loop the layout', { timeout: 1000 }, () => {
+  const out = layoutLuong({ steps: [{ id: 's', kind: 'start', next: [] }, { next: [] }] })
+  assert.ok(out.nodes.length >= 1)
+})

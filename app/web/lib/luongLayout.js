@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 
 /**
  * Staircase layout of a luong. The main path (from `start`, always taking the first branch not yet on the path,
@@ -41,7 +42,7 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
   const root = steps.find((s) => s.kind === 'start') ?? steps[0]
   const main = []
   const seen = new Set()
-  for (let s = root; s; s = byId.get(s.out.find((e) => !seen.has(e.to))?.to)) {
+  for (let s = root; s && !seen.has(s.id); s = byId.get(s.out.find((e) => !seen.has(e.to))?.to)) {
     seen.add(s.id)
     main.push(s)
   }
@@ -157,7 +158,7 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
       // Last resort, clear by construction: drop into the gap under the source row, run along the right-hand
       // gutter, and enter the target from the gap above it (or below it when it lies above the source).
       const wrap = () => {
-        const gx = gutterX + 6 * wraps++
+        const gx = gutterX + 16 * wraps++
         const y1 = a.y + cellH + gapY / 2
         const below = b.row > a.row
         const y2 = below ? b.y - gapY / 2 : b.y + cellH + gapY / 2
