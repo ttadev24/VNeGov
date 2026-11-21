@@ -48,13 +48,14 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
 
   // slot: group = main row, sub = sub-row inside the group, col.
   const slot = new Map()
+  const pos = new Map() // reading order: main path index; a branch sits just after its source
   const used = new Set()
   const put = (s, group, sub, col) => {
     while (used.has(`${group}|${sub}|${col}`)) col++
     used.add(`${group}|${sub}|${col}`)
     slot.set(s.id, { group, sub, col })
   }
-  main.forEach((s, i) => put(s, Math.floor(i / perRow), 0, i % perRow))
+  main.forEach((s, i) => { put(s, Math.floor(i / perRow), 0, i % perRow); pos.set(s.id, i) })
 
   // Branches in `steps` order, each under its first placed source; passes repeat while something gets placed.
   for (let moved = true; moved;) {
@@ -65,12 +66,13 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
       if (!src) continue
       const a = slot.get(src.id)
       put(s, a.group, a.sub + 1, a.col)
+      pos.set(s.id, pos.get(src.id) + 0.1 + pos.size * 1e-4)
       moved = true
     }
   }
   // Unreached steps continue the main path's slots.
   let i = main.length
-  for (const s of steps) if (!slot.has(s.id)) { put(s, Math.floor(i / perRow), 0, i % perRow); i++ }
+  for (const s of steps) if (!slot.has(s.id)) { put(s, Math.floor(i / perRow), 0, i % perRow); pos.set(s.id, i); i++ }
 
   const depth = new Map()
   for (const { group, sub } of slot.values()) depth.set(group, Math.max(depth.get(group) ?? 0, sub))
@@ -80,10 +82,12 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
 
   const stepX = cellW + gapX
   const stepY = cellH + gapY
+  const padX = gapX / 2
+  const padY = gapY
   const nodes = steps.map((s) => {
     const { group, sub, col } = slot.get(s.id)
     const row = firstRow.get(group) + sub
-    return { id: s.id, x: col * stepX + (group % 2 ? stepX / 2 : 0), y: row * stepY, w: cellW, h: cellH, row, col }
+    return { id: s.id, x: padX + col * stepX + (group % 2 ? stepX / 2 : 0), y: padY + row * stepY, w: cellW, h: cellH, row, col }
   })
   const at = new Map(nodes.map((n) => [n.id, n]))
 
@@ -100,36 +104,84 @@ export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY =
   }
   if (root) visit(root)
 
-  const mid = (p0, p1, p2, p3) => [(p0[0] + 3 * p1[0] + 3 * p2[0] + p3[0]) / 8, (p0[1] + 3 * p1[1] + 3 * p2[1] + p3[1]) / 8]
+  const inside = (n, [x, y]) => x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.h
+  const cubic = (p) => {
+    const pts = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24
+      const u = 1 - t
+      const f = (k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]
+      return [f(0), f(1)]
+    })
+    return { d: `M ${p[0][0]} ${p[0][1]} C ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]} ${p[3][0]} ${p[3][1]}`, pts, mid: pts[12] }
+  }
+  // Straight runs joined by small rounded corners; `mid` is the point halfway along the path.
+  const rounded = (raw) => {
+    const w = raw.filter((q, i) => i === 0 || q[0] !== raw[i - 1][0] || q[1] !== raw[i - 1][1])
+    const len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1])
+    const toward = (p, q, r) => [p[0] + ((q[0] - p[0]) * r) / len(p, q), p[1] + ((q[1] - p[1]) * r) / len(p, q)]
+    let d = `M ${w[0][0]} ${w[0][1]}`
+    for (let i = 1; i < w.length - 1; i++) {
+      const r = Math.min(14, len(w[i - 1], w[i]) / 2, len(w[i], w[i + 1]) / 2)
+      const a = toward(w[i], w[i - 1], r)
+      const b = toward(w[i], w[i + 1], r)
+      d += ` L ${a[0]} ${a[1]} C ${w[i][0]} ${w[i][1]} ${w[i][0]} ${w[i][1]} ${b[0]} ${b[1]}`
+    }
+    d += ` L ${w[w.length - 1][0]} ${w[w.length - 1][1]}`
+    const pts = []
+    let total = 0
+    for (let i = 1; i < w.length; i++) {
+      const n = Math.max(1, Math.ceil(len(w[i - 1], w[i]) / 6))
+      for (let k = 0; k < n; k++) pts.push(toward(w[i - 1], w[i], (len(w[i - 1], w[i]) * k) / n))
+      total += len(w[i - 1], w[i])
+    }
+    pts.push(w[w.length - 1])
+    let left = total / 2
+    let m = w[0]
+    for (let i = 1; i < w.length; i++) {
+      if (left <= len(w[i - 1], w[i])) { m = toward(w[i - 1], w[i], left); break }
+      left -= len(w[i - 1], w[i])
+    }
+    return { d, pts, mid: m }
+  }
+
+  const gutterX = Math.max(0, ...nodes.map((n) => n.x + n.w)) + gapX / 2
+  let wraps = 0
   const edges = []
   for (const s of steps) {
     for (const e of s.out) {
       const a = at.get(s.id)
       const b = at.get(e.to)
-      const isBack = loops.has(`${s.id}>${e.to}`) || b.row < a.row || (b.row === a.row && b.x <= a.x)
-      let p
-      if (isBack) {
-        // Leave the bottom of the source, swing below both boxes, come up into the bottom of the target.
-        const low = Math.max(a.y, b.y) + cellH + gapY * 0.7
-        p = [[a.x + cellW / 2, a.y + cellH], [a.x + cellW / 2, low], [b.x + cellW / 2, low], [b.x + cellW / 2, b.y + cellH]]
-      } else if (a.row === b.row && !nodes.some((n) => n.row === a.row && n.x > a.x && n.x < b.x)) {
-        p = [[a.x + cellW, a.y + cellH / 2], [b.x, b.y + cellH / 2]]
-      } else if (a.row === b.row) {
-        // Skips a box on its row: arch over the top.
-        const high = a.y - gapY * 0.5
-        p = [[a.x + cellW / 2, a.y], [a.x + cellW / 2, high], [b.x + cellW / 2, high], [b.x + cellW / 2, b.y]]
-      } else {
-        const k = (b.y - (a.y + cellH)) / 2
-        p = [[a.x + cellW / 2, a.y + cellH], [a.x + cellW / 2, a.y + cellH + k], [b.x + cellW / 2, b.y - k], [b.x + cellW / 2, b.y]]
+      const isBack = loops.has(`${s.id}>${e.to}`) || pos.get(e.to) <= pos.get(s.id)
+      const ax = a.x + cellW / 2
+      const bx = b.x + cellW / 2
+      // Last resort, clear by construction: drop into the gap under the source row, run along the right-hand
+      // gutter, and enter the target from the gap above it (or below it when it lies above the source).
+      const wrap = () => {
+        const gx = gutterX + 6 * wraps++
+        const y1 = a.y + cellH + gapY / 2
+        const below = b.row > a.row
+        const y2 = below ? b.y - gapY / 2 : b.y + cellH + gapY / 2
+        return rounded([[ax, a.y + cellH], [ax, y1], [gx, y1], [gx, y2], [bx, y2], [bx, below ? b.y : b.y + cellH]])
       }
-      const [lx, ly] = p.length === 2 ? [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2] : mid(...p)
-      const d = p.length === 2 ? `M ${p[0][0]} ${p[0][1]} L ${p[1][0]} ${p[1][1]}`
-        : `M ${p[0][0]} ${p[0][1]} C ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]} ${p[3][0]} ${p[3][1]}`
-      edges.push({ from: s.id, to: e.to, d, back: isBack, ...(e.label ? { label: e.label, lx, ly } : {}) })
+      const k = (b.y - (a.y + cellH)) / 2
+      const high = a.y - gapY * 0.5
+      const low = Math.max(a.y, b.y) + cellH + gapY * 0.7
+      const adjacent = a.row === b.row && !nodes.some((n) => n.row === a.row && n.x > a.x && n.x < b.x)
+      const tries = isBack
+        ? [...(b.row >= a.row ? [() => cubic([[ax, a.y + cellH], [ax, low], [bx, low], [bx, b.y + cellH]])] : []), wrap]
+        : adjacent ? [() => rounded([[a.x + cellW, a.y + cellH / 2], [b.x, b.y + cellH / 2]]), wrap]
+        : a.row === b.row ? [() => cubic([[ax, a.y], [ax, high], [bx, high], [bx, b.y]]), wrap]
+        : [() => cubic([[ax, a.y + cellH], [ax, a.y + cellH + k], [bx, b.y - k], [bx, b.y]]), wrap]
+      let route
+      for (const t of tries) {
+        route = t()
+        if (!route.pts.some((p) => nodes.some((n) => n !== a && n !== b && inside(n, p)))) break
+      }
+      edges.push({ from: s.id, to: e.to, d: route.d, back: isBack, pts: route.pts, ...(e.label ? { label: e.label, lx: route.mid[0], ly: route.mid[1] } : {}) })
     }
   }
 
-  const width = Math.max(0, ...nodes.map((n) => n.x + n.w))
-  const bottom = Math.max(0, ...nodes.map((n) => n.y + n.h))
-  return { width, height: bottom + (edges.some((e) => e.back) ? gapY * 0.7 : 0), nodes, edges }
+  const all = [...nodes.flatMap((n) => [[n.x + n.w, n.y + n.h]]), ...edges.flatMap((e) => e.pts)]
+  for (const e of edges) delete e.pts
+  return { width: Math.max(0, ...all.map((p) => p[0])) + padX, height: Math.max(0, ...all.map((p) => p[1])) + gapY / 2, nodes, edges }
 }

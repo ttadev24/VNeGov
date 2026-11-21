@@ -95,3 +95,53 @@ test('40 steps never overlap', { timeout: 1000 }, () => {
   assert.equal(r.nodes.length, 40)
   for (let i = 0; i < 40; i++) for (let j = i + 1; j < 40; j++) assert.ok(!overlap(r.nodes[i], r.nodes[j]), `${i} overlaps ${j}`)
 })
+
+// Sample every path of `d` (M, L, C only) into points.
+const sample = (d) => {
+  const out = []
+  let cur
+  for (const m of d.matchAll(/([MLC])([^MLC]*)/g)) {
+    const v = m[2].trim().split(/\s+/).map(Number)
+    if (m[1] === 'C') {
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20
+        const u = 1 - t
+        const f = (k) => u * u * u * cur[k] + 3 * u * u * t * v[k] + 3 * u * t * t * v[2 + k] + t * t * t * v[4 + k]
+        out.push([f(0), f(1)])
+      }
+      cur = [v[4], v[5]]
+    } else {
+      if (m[1] === 'L') for (let i = 0; i <= 20; i++) out.push([cur[0] + ((v[0] - cur[0]) * i) / 20, cur[1] + ((v[1] - cur[1]) * i) / 20])
+      cur = v
+    }
+  }
+  return out
+}
+const inBox = (n, [x, y]) => x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.h
+const mockup = () => ({ lanes, steps: [
+  st('s', 'a', ['a1'], 'start'), st('a1', 'a', ['g'], 'ai'),
+  st('g', 'a', [{ to: 't', label: 'Đạt' }, { to: 'bs', label: 'Chưa đạt' }], 'gate'),
+  st('bs', 'b', ['s']), st('t', 'a', ['a2']), st('a2', 'a', ['g2'], 'ai'), st('g2', 'a', ['e'], 'gate'), st('e', 'a', [], 'end'),
+] })
+
+test('no edge passes over a box on the mockup workflow', () => {
+  const r = layoutLuong(mockup())
+  for (const e of r.edges) for (const p of sample(e.d)) for (const n of r.nodes.filter((q) => q.id !== e.from && q.id !== e.to)) assert.ok(!inBox(n, p), `${e.from}>${e.to} crosses ${n.id}`)
+})
+
+test('every edge and label stays inside the canvas', () => {
+  for (const luong of [mockup(), withBranch(), { lanes, steps: [st('1', 'a', ['2', '3'], 'start'), st('2', 'a', ['3']), st('3', 'a')] }]) {
+    const r = layoutLuong(luong)
+    const ok = ([x, y]) => x >= 0 && y >= 0 && x <= r.width && y <= r.height
+    for (const e of r.edges) {
+      assert.ok(sample(e.d).every(ok), `${e.from}>${e.to} leaves the canvas`)
+      if (e.label) assert.ok(ok([e.lx, e.ly]))
+    }
+  }
+})
+
+test('a branch that rejoins a later main step is not a back edge', () => {
+  const r = layoutLuong({ lanes, steps: [st('1', 'a', ['2'], 'start'), st('2', 'a', ['3', '6']), st('3', 'a', ['4']), st('4', 'a', ['5']), st('6', 'b', ['4']), st('5', 'a', [], 'end')] })
+  assert.equal(r.edges.find((e) => e.from === '6').back, false)
+  for (const e of r.edges) for (const p of sample(e.d)) for (const n of r.nodes.filter((q) => q.id !== e.from && q.id !== e.to)) assert.ok(!inBox(n, p), `${e.from}>${e.to} crosses ${n.id}`)
+})
