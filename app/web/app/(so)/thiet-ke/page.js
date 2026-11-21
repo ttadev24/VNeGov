@@ -591,6 +591,15 @@ export default function DesignerPage() {
   const saves = [auto, ...Object.values(kids).filter(Boolean)]
   const failed = saves.find((a) => a.status === 'error')
   const savedAt = saves.map((a) => a.savedAt).filter(Boolean).sort((a, b) => b - a)[0]
+  // A newer save outranks an older notice, or «Đã tự lưu» never shows after a procedure is opened. Only a later save clears it:
+  // a part remounted after a submit starts with no save time, which must not take the submit notice away.
+  const lastSave = useRef(null)
+  useEffect(() => {
+    if (savedAt && (!lastSave.current || savedAt > lastSave.current)) {
+      setNotice('')
+      lastSave.current = savedAt
+    }
+  }, [savedAt])
   let status = { text: '' }
   if (failed) status = { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed.retry }
   else if (busy) status = { text: busy }
