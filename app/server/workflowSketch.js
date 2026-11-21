@@ -108,6 +108,7 @@ const userSketch = (prompt, sources) => `${DATA}\n\n${docsText(sources)}\n\nYÊU
 const userRevise = (luong, prompt, sources) => {
   const steps = luong.steps.map((s) => ({
     id: s.id, title: s.title, lane: luong.lanes.find((l) => l.id === s.lane)?.name ?? s.lane, kind: s.kind, next: s.next,
+    ...(s.kind === 'ai' ? { does: s.does } : {}),
     locked: s.status === 'kept' || s.status === 'edited',
   }))
   return `${DATA}\n\nQUY TRÌNH HIỆN CÓ: ${JSON.stringify(steps)}\n\n${docsText(sources)}\n\nYÊU CẦU MỚI CỦA CÁN BỘ: ${prompt}`

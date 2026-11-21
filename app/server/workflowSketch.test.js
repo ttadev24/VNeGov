@@ -184,3 +184,10 @@ test('a sketched ai step without a gate after it is listed as a structure error'
   assert.equal(luong.steps[1].kind, 'ai')
   assert.ok(structureErrors(luong).includes('Bước «Đối chiếu hồ sơ» do AI làm phải dẫn thẳng tới một cổng người chốt.'))
 })
+
+test('revise: the user text keeps the does of an existing ai step', async () => {
+  const luong = { lanes: [{ id: 'tro-ly-ai', name: 'Trợ lý AI' }], sources: [], steps: [{ id: 'a1', title: 'Đối chiếu', lane: 'tro-ly-ai', kind: 'ai', does: 'doi-chieu', next: [], status: 'ai' }] }
+  const { chat, calls } = fakeChat([JSON.stringify({ ops: [] })])
+  await revise({ luong, prompt: 'x', sources, chat })
+  assert.ok(calls[0].messages[1].content.includes('"does":"doi-chieu"'))
+})

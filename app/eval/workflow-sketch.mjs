@@ -55,7 +55,7 @@ export function score(expected, luong) {
     rolesOk: roleOk,
     withQuote: steps.filter((s) => s.src.from !== null).length,
     statusAi: steps.filter((s) => s.status === 'ai').length,
-    aiWithoutGate: steps.filter((s) => s.kind === 'ai' && s.next.some((e) => steps.find((t) => t.id === e.to)?.kind !== 'gate')).length,
+    aiWithoutGate: steps.filter((s) => s.kind === 'ai' && (s.next.length === 0 || s.next.some((e) => steps.find((t) => t.id === e.to)?.kind !== 'gate'))).length,
   }
 }
 
@@ -67,7 +67,8 @@ function selftest() {
   const ai = (id, to) => ({ id, kind: 'ai', next: [{ to }], title: '', lane: 'cc', src: { from: null }, status: 'ai' })
   const bad = score(expected, { lanes: luong.lanes, steps: [ai('a', 'e'), { id: 'e', kind: 'end', next: [], title: '', lane: 'cc', src: { from: null }, status: 'ai' }] })
   const good = score(expected, { lanes: luong.lanes, steps: [ai('a', 'g'), { id: 'g', kind: 'gate', next: [], title: '', lane: 'cc', src: { from: null }, status: 'ai' }] })
-  if (bad.aiWithoutGate !== 1 || good.aiWithoutGate !== 0) throw new Error(`selftest failed: ${JSON.stringify({ bad, good })}`)
+  const dead = score(expected, { lanes: luong.lanes, steps: [{ ...ai('a', 'x'), next: [] }] })
+  if (dead.aiWithoutGate !== 1 || bad.aiWithoutGate !== 1 || good.aiWithoutGate !== 0) throw new Error(`selftest failed: ${JSON.stringify({ bad, good })}`)
   console.log('selftest ok')
 }
 
