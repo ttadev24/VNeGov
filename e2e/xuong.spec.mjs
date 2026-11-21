@@ -200,3 +200,33 @@ test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as
   await ld.getByRole('button', { name: 'Duyệt và phát hành' }).click()
   await expect(ld.getByText(/Đã duyệt và phát hành/)).toBeVisible()
 })
+
+// The chart comes from a mocked answer, so no real draft is made or changed.
+test('a task handed to the AI gets a gate after it', async ({ page }) => {
+  const src = { source: null, from: null, to: null, quote: '' }
+  const time = { text: null, hours: null, days: null }
+  const body = {
+    prompt: '', sources: [], lanes: [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }],
+    steps: [
+      { id: 's1', kind: 'start', title: 'Nhận hồ sơ', lane: 'mot-cua', time, next: [{ to: 's2' }], status: 'kept', src },
+      { id: 's2', kind: 'task', title: 'Kiểm tra giấy tờ', lane: 'mot-cua', time, next: [{ to: 's3' }], status: 'unsourced', src },
+      { id: 's3', kind: 'end', title: 'Trả kết quả', lane: 'mot-cua', time, next: [], status: 'kept', src },
+    ],
+  }
+  await page.route('**/designer/services/*/workflow', (r) => r.request().method() === 'GET'
+    ? r.fulfill({ json: { draft: { id: 'mock', status: 'nhap', body }, approved: null } }) : r.continue())
+  await page.route('**/drafts/mock', (r) => r.fulfill({ json: { id: 'mock', status: 'nhap', body } }))
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openStep(page, 'Quy trình')
+  const chart = page.getByRole('region', { name: 'Biểu đồ quy trình' })
+  await chart.getByRole('button', { name: /^Bước 2,/ }).click()
+  const panel = page.getByRole('complementary', { name: 'Chi tiết bước' })
+  await expect(panel.getByText('AI làm xong, máy tự thêm một cổng người chốt ngay sau để cán bộ xác nhận.')).toBeVisible()
+  await panel.getByRole('button', { name: 'Giao cho AI: Đọc giấy tờ' }).click()
+  await expect(chart.getByRole('button', { name: /^Bước 2, AI: Đọc giấy tờ/ })).toBeVisible()
+  await expect(chart.getByRole('button', { name: /cổng người chốt/ })).toBeVisible()
+  await expect(panel.getByText('Thời gian là ước lượng, không tính vào giờ làm việc luật định.')).toBeVisible()
+  await panel.getByRole('button', { name: 'Hoàn tác' }).click()
+  await expect(chart.getByRole('button', { name: /cổng người chốt/ })).toHaveCount(0)
+  await expect(chart.getByRole('button', { name: /^Bước 2, Bộ phận một cửa/ })).toBeVisible()
+})
