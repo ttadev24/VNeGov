@@ -214,22 +214,31 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
 
   // Each `start.id` runs once, and only after the tab has loaded, so a command that arrives early waits instead of being lost.
   useEffect(() => {
-    if (!start || load.status !== 'ready' || start.id === startedId.current) return
-    startedId.current = start.id
+    if (!start || start.id === startedId.current) return
     const tell = (job) => told.current?.(job)
-    const fail = (text) => tell({ status: 'error', text })
-    if (conflict) return fail('Thủ tục đã có một bản phác đang mở. Bản đang soạn trên màn hình chưa bị thay.')
-    if (locked) return fail(draft?.status === 'cho-duyet' ? 'Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.' : 'Quy trình đã duyệt, chưa sửa được. Hãy «Sửa thành bản mới» ở bước Quy trình.')
+    const refuse = (text) => tell({ status: 'error', text })
+    if (load.status === 'error') { startedId.current = start.id; return refuse(load.message) }
+    if (load.status !== 'ready') return
+    startedId.current = start.id
+    if (conflict) return refuse('Thủ tục đã có một bản phác đang mở. Bản đang soạn trên màn hình chưa bị thay.')
+    if (locked) return refuse(draft?.status === 'cho-duyet' ? 'Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.' : readOnly ? 'Bạn chỉ được xem quy trình này, nên chưa phác được.' : 'Quy trình đã duyệt, chưa sửa được. Hãy «Sửa thành bản mới» ở bước Quy trình.')
+    if (streaming || busy) return refuse('Đang phác quy trình, hãy chờ xong.')
+    if (state.steps.some(kept)) return refuse('Quy trình đang có bước bạn đã giữ, nên không phác lại. Hãy phác ở bước Quy trình nếu cần.')
     tell({ status: 'busy' })
     setPrompt(start.prompt)
     ;(async () => {
-      const sent = await upload(start.files)
-      if (!sent.length) return fail(lastProblem.current || 'Không có tệp nào đọc được.')
-      const end = await sketch({ prompt: start.prompt.trim(), hashes: sent.map((f) => f.sha256) })
-      if (end?.t === 'done') {
-        const n = end.luong?.steps?.length ?? 0
-        tell({ status: 'done', text: `${n} bước chờ bạn giữ` })
-      } else fail(end?.message ?? 'Chưa phác được quy trình.')
+      try {
+        const sent = await upload(start.files)
+        if (!sent.length) return refuse(lastProblem.current || 'Không có tệp nào đọc được.')
+        const end = await sketch({ prompt: start.prompt.trim(), hashes: sent.map((f) => f.sha256) })
+        if (end?.t === 'done') {
+          const n = end.luong?.steps?.length ?? 0
+          tell({ status: 'done', text: `${n} bước chờ bạn giữ` })
+        } else refuse(end?.message ?? 'Chưa phác được quy trình.')
+      } catch (e) {
+        setBusy('')
+        refuse(readerHttpMessage(e))
+      }
     })()
   }, [start?.id, load.status])
 
