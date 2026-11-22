@@ -32,6 +32,7 @@ const MAX_BYTES = 10 * 1024 * 1024
 const UNIT = 'trường'
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
+const BUSY_READER = 'Bộ đọc đang có kết quả, hãy áp dụng hoặc đóng nó trước.'
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
 const NOT_REAL = 'Nội dung tệp không phải PDF hoặc Word thật (có thể đã đổi đuôi). Hãy chọn đúng tệp PDF hoặc Word (.docx).'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
@@ -190,7 +191,7 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   // checking here first gives the person the fix as well.
   async function choose(next, fromStart = false) {
     // A file chosen by hand takes the reading over: the sketch that handed one in is no longer waiting for it.
-    if (job.current && !fromStart) told.current?.({ status: 'idle' })
+    if (job.current && !fromStart) told.current?.({ status: 'empty', text: 'Bạn đã chọn tệp khác trong bộ đọc' })
     job.current = fromStart
     const fail = (message) => {
       setPickError(message)
@@ -220,11 +221,10 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   useEffect(() => {
     if (!start || start.id === startedId.current) return
     startedId.current = start.id
+    // A reading with cards on screen is the officer's work: a command never clears it, it says so.
+    if (state.status !== 'idle' && state.status !== 'error') return told.current?.({ status: 'error', text: BUSY_READER })
     ;(async () => {
-      if (await choose(start.file, true) && mounted.current) {
-        told.current?.({ status: 'busy' })
-        read(start.file)
-      }
+      if (await choose(start.file, true) && mounted.current) read(start.file)
     })()
   }, [start?.id])
 
@@ -241,6 +241,8 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
 
   async function read(target = file) {
     stop()
+    // Also a read the officer starts by hand («Thử lại») in a reader the sketch opened: its line follows it.
+    if (job.current) told.current?.({ status: 'busy' })
     const id = run.current.id
     const controller = new AbortController()
     run.current.controller = controller

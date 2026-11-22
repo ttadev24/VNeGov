@@ -22,7 +22,7 @@ import { Warning } from '@phosphor-icons/react'
 import { CitationWarnings } from './FormParts.js'
 import { blockerStep, nothingChanged, reviewLine } from '../../../lib/wizard.js'
 
-const WORDS = { todo: 'Chưa làm', done: 'Đã xong', warn: 'Có điều cần xem' }
+const WORDS = { todo: 'Chưa làm', done: 'Đã xong', warn: 'Có điều cần xem', review: 'AI đã điền, cần bạn rà' }
 const CARDS = ['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh']
 
 /**

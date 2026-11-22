@@ -255,14 +255,16 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
       try {
         let total = 0
         let failed = 0
-        let last = null
+        let message = ''
         for (const article of start.articles) {
-          last = await ask(article)
-          total += last.rules.length
-          if (last.status === 'error') failed += 1
+          const group = await ask(article)
+          total += group.rules.length
+          if (group.status === 'error') { failed += 1; message = group.message }
         }
-        if (failed === start.articles.length) refuse(last?.message ?? 'Chưa nhờ được AI đề xuất.')
-        else if (total) tell({ status: 'done', text: `${total} đề xuất chờ bạn xem` })
+        const some = `${failed}/${start.articles.length} Điều chưa hỏi được AI: ${message}`
+        if (failed === start.articles.length) refuse(message || 'Chưa nhờ được AI đề xuất.')
+        else if (failed && !total) refuse(some)
+        else if (total) tell({ status: 'done', text: `${total} đề xuất chờ bạn xem${failed ? `; ${some}` : ''}` })
         else tell({ status: 'empty', text: 'AI chưa đề xuất được quy tắc nào từ các Điều này' })
       } catch (e) {
         refuse(readerHttpMessage(e))

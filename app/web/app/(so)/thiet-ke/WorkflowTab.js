@@ -135,11 +135,11 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   }
 
   // Returns the files that went up: { sha256, name }.
-  async function upload(list) {
+  async function upload(list, room = MAX_FILES - files.length) {
     const got = []
     const complain = (m) => { lastProblem.current = m; setProblem(m) }
     complain('')
-    const take = list.slice(0, MAX_FILES - files.length)
+    const take = list.slice(0, room)
     if (take.length < list.length) complain(`Mỗi quy trình dùng tối đa ${MAX_FILES} tệp.`)
     for (const file of take) {
       const type = docType(file)
@@ -228,12 +228,13 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     setPrompt(start.prompt)
     ;(async () => {
       try {
-        const sent = await upload(start.files)
+        // The command's own files from an earlier attempt must not use up the room of this one.
+        const sent = await upload(start.files, MAX_FILES)
         if (!sent.length) return refuse(lastProblem.current || 'Không có tệp nào đọc được.')
         const end = await sketch({ prompt: start.prompt.trim(), hashes: sent.map((f) => f.sha256) })
         if (end?.t === 'done') {
           const n = end.luong?.steps?.length ?? 0
-          tell({ status: 'done', text: `${n} bước chờ bạn giữ` })
+          tell(n ? { status: 'done', text: `${n} bước chờ bạn giữ` } : { status: 'empty', text: 'Mô hình chưa tìm ra bước nào trong tài liệu' })
         } else refuse(end?.message ?? 'Chưa phác được quy trình.')
       } catch (e) {
         setBusy('')
