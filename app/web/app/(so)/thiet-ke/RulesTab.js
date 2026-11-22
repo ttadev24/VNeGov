@@ -154,6 +154,8 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   const [problems, setProblems] = useState([])
   const [again, setAgain] = useState(0)
   const [groups, setGroups] = useState([])
+  // The suggestions still waiting for «Dùng đề xuất», told to the review step as a warning.
+  const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length : 0), 0)
   const workRef = useRef(null)
   workRef.current = work
   const startedId = useRef(0)
@@ -171,8 +173,8 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   const auto = useAutosave({ value: work, ready: loaded.status === 'ready' && !locked && gaps.length === 0, dirty, save: (v) => persist(v) })
   const blocked = dirty && !locked && gaps.length > 0
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked, has: (work?.rules.length ?? 0) > 0, count: work?.rules.length ?? 0 })
-  }, [auto.status, auto.savedAt, blocked, work?.rules.length])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked, has: (work?.rules.length ?? 0) > 0, count: work?.rules.length ?? 0, pending })
+  }, [auto.status, auto.savedAt, blocked, work?.rules.length, pending])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {

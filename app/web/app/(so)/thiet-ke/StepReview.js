@@ -30,7 +30,7 @@ const CARDS = ['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh']
  * warnings that do not, and the effective day of the whole bundle. The submit itself is the action bar's primary button.
  * counts: { 'quy-tac', 'quy-trinh' } the rules and workflow steps each part holds.
  */
-export default function StepReview({ service, labelOf, states, counts, parts, blockers, warnings, onGo, effective, setEffective, readOnly }) {
+export default function StepReview({ service, labelOf, states, counts, parts, blockers, warnings, pending = 0, onGo, effective, setEffective, readOnly }) {
   return (
     <>
       <ul className="xs-cards" aria-label="Các phần của thủ tục">
@@ -54,9 +54,10 @@ export default function StepReview({ service, labelOf, states, counts, parts, bl
           </ul>
         </div>
       )}
-      {(warnings.length > 0 || nothingChanged(parts)) && (
+      {(warnings.length > 0 || nothingChanged(parts) || pending > 0) && (
         <div className="xs-warn">
           <CitationWarnings lines={warnings} />
+          {pending > 0 && <p className="citation-warning"><Warning aria-hidden="true" /> Còn đề xuất AI chưa xử lý ở bước Quy tắc</p>}
           {nothingChanged(parts) && <p className="citation-warning"><Warning aria-hidden="true" /> Chưa có thay đổi nào để trình.</p>}
         </div>
       )}
