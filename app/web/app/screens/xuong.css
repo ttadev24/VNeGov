@@ -171,6 +171,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xs-steps button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .xs-steps .n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--pill); background: var(--line); color: var(--ink-2); font-size: 12px; font-weight: 700; }
   .xs-steps .n svg { width: 14px; height: 14px; }
+  .xs-steps .n[data-state='review'] { background: var(--info-soft); color: var(--info); }
   .xs-steps .n[data-state='done'] { background: var(--ok); color: var(--on-accent); }
   .xs-steps .n[data-state='warn'] { background: var(--warn); color: var(--on-accent); }
   .xs-steps button[aria-current='step'] .n[data-state='todo'] { background: var(--ink); color: var(--surface); }
