@@ -89,7 +89,7 @@ function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
       <div aria-live="polite">
         {groups.map((group) => (
           <div key={group.article}>
-            {groups.length > 1 && <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>}
+            {group.article !== article && <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>}
             {group.status === 'busy' && <p className="rule-note" role="status">Đang nhờ mô hình đọc điều luật…</p>}
             {group.status === 'error' && (
               <p className="rule-error" role="alert"><span className="chip" data-tone="warn">AI chưa dùng được</span> {group.message} Bạn vẫn soạn quy tắc bằng tay được.</p>
@@ -270,7 +270,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
 
   const useProposal = (article, proposal) => {
     // The proposal leaves its article's group; a group with nothing left disappears.
-    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules: g.rules.filter((r) => r !== proposal) } : g)).filter((g) => g.status !== 'ready' || g.rules.length > 0))
+    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules: g.rules.filter((r) => r !== proposal) } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
     const rule = { ...proposal, id: nextRuleId(work.rules) }
     setAiIds((ids) => [...ids, rule.id])
     addRule(rule)
