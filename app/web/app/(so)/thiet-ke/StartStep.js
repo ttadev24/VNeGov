@@ -36,9 +36,10 @@ function Line({ job, disabled, onRetry, onGo }) {
     <li className="xs-job" data-status={job.status}>
       <Icon aria-hidden="true" className={job.status === 'busy' ? 'xs-spin' : undefined} />
       <span className="xs-job-name">{job.label}</span>
-      <span className="xs-job-say" role="status">{words}</span>
-      {job.status === 'error' && <button type="button" className="btn btn-sm" aria-disabled={disabled || undefined} onClick={() => { if (!disabled) onRetry(job.id) }}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
-      {job.status === 'blocked' && <button type="button" className="btn btn-sm" onClick={() => onGo('thong-tin')}>Sang bước Thông tin</button>}
+      {/* A blocked sentence is the same on three lines: the list says it once, below. */}
+      <span className="xs-job-say" role={job.status === 'blocked' ? undefined : 'status'}>{words}</span>
+      {job.status === 'error' && <button type="button" className="btn btn-sm" aria-label={`Thử lại: ${job.label}`} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) onRetry(job.id) }}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
+      {job.status === 'blocked' && <button type="button" className="btn btn-sm" aria-label={`Sang bước Thông tin: ${job.label}`} onClick={() => onGo('thong-tin')}>Sang bước Thông tin</button>}
     </li>
   )
 }
@@ -123,7 +124,8 @@ export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore
           ))}
         </ul>
       )}
-      <ul className="xs-jobs" aria-label="Các việc của phác thủ tục">
+      <p className="sr-only" role="status">{jobLines(jobs).find((j) => j.status === 'blocked')?.text ?? ''}</p>
+      <ul id="xs-jobs" className="xs-jobs" tabIndex={-1} aria-label="Các việc của phác thủ tục">
         {jobLines(jobs).map((job) => <Line key={job.id} job={job} disabled={disabled} onRetry={onRetry} onGo={onGo} />)}
       </ul>
       {canMore && <p><button type="button" className="btn" aria-disabled={disabled || undefined} onClick={() => { if (!disabled) onMore() }}>Phác tiếp phần còn thiếu</button></p>}

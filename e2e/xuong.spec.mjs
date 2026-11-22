@@ -314,6 +314,7 @@ test('one press sketches a new procedure from its code and two labelled files', 
   // Nothing is applied for the officer: the form cards wait in the open reader, the rule suggestion waits in its box.
   const row = (await staffApi('cv', '/designer/services')).find((r) => r.code === code)
   expect(row.draft['x:fields'] ?? []).toEqual([])
+  expect(row.draft['x:steps'] ?? [], 'the workflow steps wait for «Giữ», none is applied by itself').toEqual([])
   await stepState(page, 'Giấy tờ và tờ khai').click()
   await expect(stepState(page, 'Giấy tờ và tờ khai')).not.toContainText('AI đã điền, cần bạn rà')
   await expect(page.getByRole('button', { name: /^Áp dụng/ })).toBeVisible()
@@ -356,10 +357,12 @@ test('a finished sketch is never run again by the button', async ({ page }) => {
   const { calls } = await mockAi(page, { code })
   await startNew(page, code)
   await dropFiles(page, [FORM, PROCESS])
-  await sketchButton(page).click()
+  // Two presses at once: the button stays (aria-disabled) while the jobs run, so the second press really lands on it.
+  await sketchButton(page).dblclick()
   for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText(/xong/i)
   // No job is left to run, so the button is gone; nothing asks the model a second time.
   await expect(sketchButton(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
   expect(calls).toEqual({ readings: 1, sketch: 1, suggest: 1 })
 })
 
@@ -387,4 +390,29 @@ test('changing the code after a sketch that stopped before the save sets the fou
   for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText('Cần tên thủ tục và nơi nộp hồ sơ ở bước Thông tin để AI phác phần này')
   await page.getByRole('textbox', { name: /^Mã thủ tục/ }).fill(`${code}-b`)
   for (const label of ['Thông tin chung và giấy tờ', 'Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText('Chưa chạy')
+})
+
+test('a name typed at step 2 is never overwritten without asking', async ({ page }) => {
+  const code = `e2e-${Date.now()}`
+  const { calls } = await mockAi(page, { code })
+  await startNew(page, code)
+  await dropFiles(page, [FORM, PROCESS])
+  // Typed at step 2 before the draft is saved (the autosave waits 1.5 s), then back to step 1.
+  await stepState(page, 'Thông tin').click()
+  await page.getByRole('textbox', { name: /^Tên thủ tục/ }).fill('Tên tôi tự gõ')
+  await page.getByRole('radio', { name: /./ }).first().check()
+  await stepState(page, 'Bắt đầu').click()
+  await sketchButton(page).click()
+  await expect(jobLine(page, 'Thông tin chung và giấy tờ')).toContainText('Chờ bạn chọn ở thanh dưới')
+  expect(calls.readings).toBe(0)
+  const ask = page.getByRole('alertdialog')
+  await expect(ask).toContainText('Thay các ô đã nhập')
+  await ask.getByRole('button', { name: 'Hủy' }).click()
+  for (const label of ['Tờ khai', 'Quy trình']) await expect(jobLine(page, label)).toContainText(/xong/i)
+  // The typed draft holds no legislation (nothing was filled from the code), so the rules have no article to ask about.
+  await expect(jobLine(page, 'Quy tắc')).toContainText('Căn cứ pháp lý chưa có Điều nào đang có hiệu lực')
+  await expect(jobLine(page, 'Thông tin chung và giấy tờ')).toContainText('Giữ các ô bạn đã nhập')
+  await stepState(page, 'Thông tin').click()
+  await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).toHaveValue('Tên tôi tự gõ')
+  expect(calls.readings).toBe(1)
 })
