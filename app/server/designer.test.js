@@ -412,6 +412,14 @@ test('lookup of a code that has a snapshot and a row says so, gives the snapshot
   assert.deepEqual(body.current, draft, 'the row as the designer left it, draft first')
 })
 
+test('lookup of a code with a snapshot and a row reads the citations from the row\'s draft, not the snapshot', async (t) => {
+  const draft = { ...SNAPSHOT_SERVICE, legislation: ['luat-ho-tich-2014/phu-luc'] }
+  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
+  const { call } = await app(t, ['chuyen-vien-so'], [{ code: '9.000002', name: SNAPSHOT_SERVICE.name, jsonld: SNAPSHOT_SERVICE, status: 'nhap', draft }], { snapshots })
+  const body = (await lookupOf(call, '9.000002')).json()
+  assert.deepEqual(body.citations.map((c) => c.id), ['luat-ho-tich-2014/phu-luc'])
+})
+
 // Q12: a code the province already has opens that row, even with no national values to fill from.
 test('lookup of a code that only has a row answers with that row', async (t) => {
   const draft = service({ identifier: '9.000008', name: 'Bản nháp tự soạn' })

@@ -33,6 +33,7 @@ const UNIT = 'trường'
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
 const BUSY_READER = 'Bộ đọc đang có kết quả, hãy áp dụng hoặc đóng nó trước.'
+const BUSY_READER_EMPTY = 'Bộ đọc đang có kết quả, hãy đóng nó trước.' // a finished reading with no card has nothing to apply
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
 const NOT_REAL = 'Nội dung tệp không phải PDF hoặc Word thật (có thể đã đổi đuôi). Hãy chọn đúng tệp PDF hoặc Word (.docx).'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
@@ -222,7 +223,7 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
     if (!start || start.id === startedId.current) return
     startedId.current = start.id
     // A reading with cards on screen is the officer's work: a command never clears it, it says so.
-    if (state.status !== 'idle' && state.status !== 'error') return told.current?.({ status: 'error', text: BUSY_READER })
+    if (state.status !== 'idle' && state.status !== 'error') return told.current?.({ status: 'error', text: state.items.length ? BUSY_READER : BUSY_READER_EMPTY })
     ;(async () => {
       if (await choose(start.file, true) && mounted.current) read(start.file)
     })()

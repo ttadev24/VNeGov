@@ -395,10 +395,12 @@ test('changing the code after a sketch that stopped before the save sets the fou
 test('a name typed at step 2 is never overwritten without asking', async ({ page }) => {
   const code = `e2e-${Date.now()}`
   const { calls } = await mockAi(page, { code })
+  await page.clock.install()
   await startNew(page, code)
   await dropFiles(page, [FORM, PROCESS])
-  // Typed at step 2 before the draft is saved (the autosave waits 1.5 s), then back to step 1.
+  // Typed at step 2 before the draft is saved. The page's clock is stopped, so the autosave (1.5 s) cannot fire before the press.
   await stepState(page, 'Thông tin').click()
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
   await page.getByRole('textbox', { name: /^Tên thủ tục/ }).fill('Tên tôi tự gõ')
   await page.getByRole('radio', { name: /./ }).first().check()
   await stepState(page, 'Bắt đầu').click()
@@ -407,6 +409,7 @@ test('a name typed at step 2 is never overwritten without asking', async ({ page
   expect(calls.readings).toBe(0)
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText('Thay các ô đã nhập')
+  await page.clock.resume()
   await ask.getByRole('button', { name: 'Hủy' }).click()
   for (const label of ['Tờ khai', 'Quy trình']) await expect(jobLine(page, label)).toContainText(/xong/i)
   // The typed draft holds no legislation (nothing was filled from the code), so the rules have no article to ask about.
