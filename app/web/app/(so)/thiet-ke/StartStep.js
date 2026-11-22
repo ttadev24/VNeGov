@@ -36,7 +36,7 @@ function Line({ job, disabled, onRetry, onGo }) {
     <li className="xs-job" data-status={job.status}>
       <Icon aria-hidden="true" className={job.status === 'busy' ? 'xs-spin' : undefined} />
       <span className="xs-job-name">{job.label}</span>
-      <span className="xs-job-say">{words}</span>
+      <span className="xs-job-say" role="status">{words}</span>
       {job.status === 'error' && <button type="button" className="btn btn-sm" aria-disabled={disabled || undefined} onClick={() => { if (!disabled) onRetry(job.id) }}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
       {job.status === 'blocked' && <button type="button" className="btn btn-sm" onClick={() => onGo('thong-tin')}>Sang bước Thông tin</button>}
     </li>
@@ -54,16 +54,25 @@ export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore
   const [said, setSaid] = useState('')
   const full = files.length >= MAX_START_FILES
 
+  // Kept in a ref: two drops in a row must each add to the files the other left, not to the ones of the last render.
+  const now = useRef(files)
+  now.current = files
+  const put = (next) => { now.current = next; setFiles(next) }
+
   async function take(list) {
-    let next = files
     let problemNow = ''
-    let saidNow = ''
+    const good = []
     for (const file of list) {
-      if (next.length >= MAX_START_FILES) { problemNow = `Tối đa ${MAX_START_FILES} tệp.`; break }
       const type = docType(file)
       if (!type) { problemNow = 'Chỉ nhận tệp PDF hoặc Word (.docx).'; continue }
       if (file.size > MAX_BYTES) { problemNow = readerHttpMessage({ status: 413 }); continue }
       if (!fileLooksLike(new Uint8Array(await file.slice(0, 5).arrayBuffer()), type)) { problemNow = NOT_REAL; continue }
+      good.push(file)
+    }
+    let next = now.current
+    let saidNow = ''
+    for (const file of good) {
+      if (next.length >= MAX_START_FILES) { problemNow = `Tối đa ${MAX_START_FILES} tệp.`; break }
       next = [...next, { file, name: file.name, label: guessLabel(file.name) }]
       if (next[next.length - 1].label === 'to-khai') {
         const r = relabel(next, next.length - 1, 'to-khai')
@@ -73,12 +82,12 @@ export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore
     }
     setProblem(problemNow)
     setSaid(saidNow)
-    setFiles(next)
+    put(next)
   }
   const change = (i, label) => {
-    const r = relabel(files, i, label)
+    const r = relabel(now.current, i, label)
     setSaid(r.moved ? `«${r.moved}» không còn là «Mẫu tờ khai»: chỉ một tệp là mẫu tờ khai.` : '')
-    setFiles(r.files)
+    put(r.files)
   }
   const open = () => picker.current.click()
 
@@ -107,7 +116,7 @@ export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore
               <select aria-label={`Loại tài liệu, ${f.name}`} value={f.label} onChange={(e) => change(i, e.target.value)}>
                 {LABELS.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
               </select>
-              <button type="button" className="btn btn-ghost" aria-label={`Bỏ tệp ${f.name}`} onClick={() => { setSaid(''); setFiles(files.filter((_, j) => j !== i)) }}>Bỏ tệp</button>
+              <button type="button" className="btn btn-ghost" aria-label={`Bỏ tệp ${f.name}`} onClick={() => { setSaid(''); put(now.current.filter((_, j) => j !== i)) }}>Bỏ tệp</button>
             </li>
           ))}
         </ul>

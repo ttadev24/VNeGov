@@ -340,7 +340,7 @@ export default function DesignerPage() {
     setApplied(null)
     setReading(kind)
     // Closing the reader takes the reading away, so the sketch's form job is not running any more.
-    if (!kind && latest.current.jobs['to-khai']?.status === 'busy') endJob('to-khai', { status: 'idle' })
+    if (!kind && ['busy', 'error'].includes(latest.current.jobs['to-khai']?.status)) endJob('to-khai', { status: 'idle' })
   }
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
   const heading = useRef(null)
@@ -397,7 +397,7 @@ export default function DesignerPage() {
   function closeLookupQuestion() {
     setAsking(withoutLookupQuestion)
     setAsked(null)
-    settleAsk('cancelled')
+    settleAsk({ kind: 'cancelled' })
   }
 
   // --- the sketch of step 1 ---
@@ -428,7 +428,7 @@ export default function DesignerPage() {
   }
   const resetSketch = (withFiles) => {
     sketchRun.current += 1
-    settleAsk('stopped')
+    settleAsk({ kind: 'stopped' })
     commandIds.current = {}
     setJobs({})
     setFilled([])
@@ -449,9 +449,11 @@ export default function DesignerPage() {
     if (id === 'to-khai') {
       const form = files.find((f) => f.label === 'to-khai')
       if (!form) return setJob(id, { status: 'empty', text: 'Không có tệp mẫu tờ khai' })
-      if (latest.current.reading !== null) return setJob(id, { status: 'error', text: 'Bộ đọc tài liệu đang mở ở bước Giấy tờ và tờ khai. Hãy đóng nó rồi thử lại.' })
+      // A reader left open by a failed form job holds no card (an error empties them), so it takes the file again.
+      const again = latest.current.reading === 'form' && latest.current.jobs[id]?.status === 'error'
+      if (latest.current.reading !== null && !again) return setJob(id, { status: 'error', text: 'Bộ đọc tài liệu đang mở ở bước Giấy tờ và tờ khai. Hãy đóng nó rồi thử lại.' })
       newCommand(id, { file: form.file })
-      openReader('form')
+      if (!again) openReader('form')
     } else if (id === 'quy-trinh') {
       const docs = files.filter((f) => f.label !== 'to-khai').map((f) => f.file)
       if (!docs.length) return setJob(id, { status: 'empty', text: 'Không có tài liệu quy trình' })
@@ -463,6 +465,7 @@ export default function DesignerPage() {
     }
   }
   const afterSave = ['to-khai', 'quy-trinh', 'quy-tac']
+  const startable = (list, id) => ['idle', 'blocked'].includes(list[id]?.status ?? 'idle')
   const blockedText = 'Cần tên thủ tục và nơi nộp hồ sơ ở bước Thông tin để AI phác phần này'
   const blockAfterSave = (text) => setJobs((cur) => ({ ...cur, ...Object.fromEntries(afterSave.map((id) => [id, { status: 'blocked', text }])) }))
 
@@ -470,8 +473,8 @@ export default function DesignerPage() {
   async function sketchAll() {
     if (!codeNow || busy || running(latest.current.jobs)) return
     if (!latest.current.isNew) {
-      // Already saved (a second press): only the three jobs are asked again.
-      for (const id of afterSave) if (canStart(latest.current.jobs, id)) runJob(id, latest.current.s)
+      // Already saved (a second press): only the jobs not run yet or blocked start; a finished or failed one is never run again.
+      for (const id of afterSave) if (startable(latest.current.jobs, id)) runJob(id, latest.current.s)
       return
     }
     resetSketch(false)
@@ -636,7 +639,7 @@ export default function DesignerPage() {
     setAsked(null)
     if (!pending || !lookupFor(latest.current, pending.code)) {
       setNotice('Chưa điền gì: mã đã đổi hoặc đang đọc tài liệu. Hãy tra mã lại.')
-      settleAsk('cancelled')
+      settleAsk({ kind: 'cancelled' })
       return
     }
     if (pending.lookup.existing === true) {
@@ -763,7 +766,7 @@ export default function DesignerPage() {
 
   // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
   const lookupAsk = lookupQuestion(asking, asked)
-  const keepEditing = () => { setAsking(null); settleAsk('cancelled') }
+  const keepEditing = () => { setAsking(null); settleAsk({ kind: 'cancelled' }) }
   const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading, running: running(jobs) }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
     action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
     : asking === 'submit' ? { id: 'submit', title: 'Trình gói thủ tục cho Lãnh đạo Sở?', note: submitText(check.parts, effective), keep: 'Hủy', onKeep: keepEditing,
@@ -775,7 +778,7 @@ export default function DesignerPage() {
   const cannotSubmit = busy || check.blockers.length > 0 || nothingChanged(check.parts)
   const primary = step === 'ra-trinh' && !readOnly ? (
     <button id="d-submit" type="button" className="btn btn-primary" {...(cannotSubmit ? { 'aria-disabled': true } : {})} onClick={() => { if (!cannotSubmit) askSubmit() }}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
-  ) : fresh && step === 'bat-dau' && !readOnly ? (
+  ) : fresh && step === 'bat-dau' && !readOnly && (isNew || afterSave.some((id) => startable(jobs, id))) ? (
     <button id="d-sketch" type="button" className="btn btn-primary xs-next" {...(!codeNow || busy || running(jobs) ? { 'aria-disabled': true } : {})} onClick={() => { if (codeNow && !busy && !running(jobs)) sketchAll() }}>Phác thủ tục</button>
   ) : null
   const panel = (id, children, props = {}) => (
