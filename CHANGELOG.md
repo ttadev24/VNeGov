@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- «Phác thủ tục» một nút ở bước «Bắt đầu» của Xưởng: nhập mã, thả tối đa 5 tệp PDF hoặc Word (mỗi tệp một loại: «Mẫu tờ khai», «Quy trình nội bộ» hoặc «Quyết định công bố», đoán từ tên tệp, tối đa một mẫu tờ khai), bấm «Phác thủ tục». Trình duyệt tra mã và lưu bản nháp ngay, rồi chạy song song đọc mẫu tờ khai, phác quy trình từ các tệp còn lại bằng câu «Tạo quy trình giải quyết thủ tục <tên>» và xin đề xuất quy tắc cho tối đa 3 Điều đang có hiệu lực; bốn dòng tiến độ (Thông tin chung và giấy tờ, Tờ khai, Quy trình, Quy tắc) có «Thử lại», «Sang bước Thông tin» và «Phác tiếp phần còn thiếu». Bước AI đã điền hiện «AI đã điền, cần bạn rà» cho tới khi mở; không có gì tự áp dụng, và bước «Rà và trình» cảnh báo «Còn đề xuất AI chưa xử lý ở bước Quy tắc». Không thêm đường máy chủ.
 - Biểu đồ quy trình thành dạng infographic: ô có biểu tượng, xếp bậc thang, bước AI và cổng người chốt có huy hiệu.
 - Bảng bên của quy trình: giao một bước cho AI (máy tự thêm cổng người chốt ngay sau), chọn loại Cổng người chốt và Bước AI ([ADR 0037](docs/adr/0037-buoc-ai-va-cong-nguoi-chot.md)).
 - Xưởng thủ tục thành các bước có thanh tiến độ (Bắt đầu, Thông tin, Giấy tờ và tờ khai, Quy tắc, Quy trình, Rà và trình), tự lưu thành bản nháp, và bước «Rà và trình» gửi cả gói thủ tục, quy tắc, quy trình một lần cho Lãnh đạo Sở. Bước «Chạy thử» riêng chưa có; thử hoàn cảnh nằm ở bước «Quy tắc».
@@ -153,6 +154,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Tra mã từ ảnh chụp đi kèm điền cả các trường của chính thủ tục (tên, lĩnh vực, thời hạn, giấy tờ, nơi nộp…), không chỉ lệ phí và căn cứ pháp lý.
 - Hỏi đáp: thẻ giấy tờ trong cột đọc không còn bóp các trường đọc được thành một chữ mỗi dòng (ảnh và các trường đặt cạnh nhau theo bề rộng của thẻ, không theo cửa sổ; trạng thái và «Sửa» xuống dòng khi danh sách hẹp). Câu trả lời mới, thẻ giấy và lời đáp giấy tờ không còn nằm khuất sau ô hỏi: chúng hiện ngay dưới câu vừa gửi, câu này đứng ở đầu khung cuộc hỏi.
 - Hỏi đáp: nút «Hỏi cán bộ» chỉ còn ở lượt mới nhất; trên thẻ trả lời nó là nút nhỏ dạng liên kết, chỉ thẻ «Chưa có câu trả lời chắc chắn» dùng nó làm nút chính; lượt cũ đã gửi Sở giữ dòng «Đã gửi cho Sở» kèm mã. Thẻ «Chưa có câu trả lời chắc chắn» phẳng hơn: ghi chú tham khảo không còn nằm trong khung nền riêng mà tách khỏi câu chính bằng một đường kẻ, biểu tượng ở tiêu đề đổi sang màu cảnh báo.
 - Hỏi đáp: gửi ảnh kèm «đây là gì» chỉ còn thẻ đọc giấy và một lời đáp nói đó là giấy gì; trước đây trợ lý trả lời thêm một tin thứ ba lặp lại nội dung đó.
