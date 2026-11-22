@@ -48,8 +48,8 @@ export function ReadButton({ kind, s, open, setOpen }) {
   )
 }
 
-export function readerFor(kind, s, onClose, onApply) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} />
+export function readerFor(kind, s, onClose, onApply, { start, onJob } = {}) {
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} start={start} onJob={onJob} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
