@@ -113,10 +113,12 @@ export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore
           {files.map((f, i) => (
             <li key={`${f.name}-${i}`}>
               <span className="xs-file-name">{f.name}</span>
-              <select aria-label={`Loại tài liệu, ${f.name}`} value={f.label} onChange={(e) => change(i, e.target.value)}>
-                {LABELS.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
-              </select>
-              <button type="button" className="btn btn-ghost" aria-label={`Bỏ tệp ${f.name}`} onClick={() => { setSaid(''); put(now.current.filter((_, j) => j !== i)) }}>Bỏ tệp</button>
+              <span className="xs-file-ctl">
+                <select aria-label={`Loại tài liệu, ${f.name}`} value={f.label} onChange={(e) => change(i, e.target.value)}>
+                  {LABELS.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
+                </select>
+                <button type="button" className="btn btn-ghost" aria-label={`Bỏ tệp ${f.name}`} onClick={() => { setSaid(''); put(now.current.filter((_, j) => j !== i)) }}>Bỏ tệp</button>
+              </span>
             </li>
           ))}
         </ul>

@@ -295,7 +295,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xs-files, .xs-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .xs-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .xs-file-name { flex: 1 1 14rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-  .xs-files select { width: auto; min-width: 12rem; max-width: 100%; min-height: 44px; font: inherit; }
+  /* The select and the remove button stay together: on a phone the name takes one line and this pair the next. */
+  .xs-file-ctl { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .xs-file-ctl .btn { flex: none; }
+  .xs-files select { flex: 1 1 8rem; width: auto; min-width: 0; min-height: 44px; font: inherit; }
   .xs-job { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .xs-job > svg { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
   .xs-job[data-status='done'] > svg { color: var(--ok); }

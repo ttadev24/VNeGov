@@ -109,6 +109,7 @@ export default function DesignerPage() {
   const commandNo = useRef(0)
   const commandIds = useRef({}) // the command each job is waiting on; a report from any other is stale
   const sketchRun = useRef(0) // the sketch on its way; a new code or opening drops the one before
+  const ownReader = useRef(false) // the open reader was opened by this sketch's form command, so a retry may hand it the file again
   const askWait = useRef(null) // resolves with how the lookup question ended, while the sketch waits for it
   const sketchCitations = useRef([]) // the citations of the lookup this sketch started from
   // The Bộ role only reads; the server refuses its writes, so the buttons that write are not drawn.
@@ -334,12 +335,14 @@ export default function DesignerPage() {
     if (kind) {
       stopLookup()
       closeLookupQuestion()
+      ownReader.current = false // opened by hand; the sketch sets it again when it opens one
       // The reader files its reading under the code and keeps it read-only, so it gets the code as the server takes it.
       setS(withCleanCode)
     }
     setApplied(null)
     setReading(kind)
     // Closing the reader takes the reading away, so the sketch's form job is not running any more.
+    if (!kind) ownReader.current = false
     if (!kind && ['busy', 'error'].includes(latest.current.jobs['to-khai']?.status)) endJob('to-khai', { status: 'idle' })
   }
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
@@ -430,6 +433,7 @@ export default function DesignerPage() {
     sketchRun.current += 1
     settleAsk({ kind: 'stopped' })
     commandIds.current = {}
+    ownReader.current = false
     setJobs({})
     setFilled([])
     setSeen([])
@@ -450,10 +454,13 @@ export default function DesignerPage() {
       const form = files.find((f) => f.label === 'to-khai')
       if (!form) return setJob(id, { status: 'empty', text: 'Không có tệp mẫu tờ khai' })
       // A reader left open by a failed form job holds no card (an error empties them), so it takes the file again.
-      const again = latest.current.reading === 'form' && latest.current.jobs[id]?.status === 'error'
+      const again = ownReader.current && latest.current.reading === 'form' && latest.current.jobs[id]?.status === 'error'
       if (latest.current.reading !== null && !again) return setJob(id, { status: 'error', text: 'Bộ đọc tài liệu đang mở ở bước Giấy tờ và tờ khai. Hãy đóng nó rồi thử lại.' })
       newCommand(id, { file: form.file })
-      if (!again) openReader('form')
+      if (!again) {
+        openReader('form')
+        ownReader.current = true
+      }
     } else if (id === 'quy-trinh') {
       const docs = files.filter((f) => f.label !== 'to-khai').map((f) => f.file)
       if (!docs.length) return setJob(id, { status: 'empty', text: 'Không có tài liệu quy trình' })
