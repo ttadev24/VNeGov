@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { canStart, guessLabel, jobLines, relabel, sketchArticles, withReview } from './sketchStart.js'
@@ -33,6 +34,12 @@ test('relabel keeps one form and moves the older one back to its guess', () => {
   assert.deepEqual(r.files.map((f) => f.label), ['quyet-dinh', 'to-khai']) // 'to-khai-a' guesses to-khai, so it falls to quyet-dinh, never stays a second form
   assert.equal(r.moved, 'to-khai-a.docx')
   assert.equal(relabel(files, 1, 'quy-trinh').moved, null)
+})
+test('relabel sends a displaced form back to its own guess when that is not to-khai', () => {
+  const files = [{ name: 'quy-trinh-a.docx', label: 'to-khai' }, { name: 'b.pdf', label: 'quyet-dinh' }]
+  const r = relabel(files, 1, 'to-khai')
+  assert.deepEqual(r.files.map((f) => f.label), ['quy-trinh', 'to-khai'])
+  assert.equal(r.moved, 'quy-trinh-a.docx')
 })
 test('sketchArticles keeps articles in force, in the legislation order, at most three', () => {
   const c = [{ id: 'a', status: 'ok' }, { id: 'b', status: 'pending' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'missing' }, { id: 'e', status: 'ok' }, { id: 'f', status: 'ok' }, { id: 'g', status: 'replaced' }, { id: 'h', status: 'expired' }]
