@@ -55,8 +55,10 @@ function CitizenSteps({ luong, onUse }) {
  * The step "Quy trình": documents and one sentence in, a swimlane chart streamed out, the officer keeps, edits or drops each
  * step. It saves itself into a draft of kind quy-trinh; the submit is the step "Rà và trình". `onUseSteps` fills x:steps of
  * the procedure. `onStatus` tells the page's action bar how the autosave stands (null when this unmounts).
+ * `start` ({ id, files, prompt }) hands files in to sketch from; each id runs once, once the tab has loaded, and `onJob` hears
+ * { status: 'busy' | 'done' | 'error', text }. Nothing is kept for the officer: the steps wait for «Giữ».
  */
-export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus }) {
+export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus, start = null, onJob }) {
   const [load, setLoad] = useState({ status: 'loading' }) // loading | ready | error { message }
   const [state, dispatch] = useReducer(luongReducer, LUONG_IDLE)
   const [draft, setDraft] = useState(null)
@@ -73,6 +75,10 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   const [conflict, setConflict] = useState(false) // another draft of this procedure is open: the chart on screen is kept until the officer asks for it
   const box = useRef(null)
   const stop = useRef(null)
+  const startedId = useRef(0)
+  const told = useRef(onJob)
+  told.current = onJob
+  const lastProblem = useRef('')
   const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
 
   const viewing = !draft && approved
@@ -128,47 +134,56 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     }
   }
 
+  // Returns the files that went up: { sha256, name }.
   async function upload(list) {
-    setProblem('')
+    const got = []
+    const complain = (m) => { lastProblem.current = m; setProblem(m) }
+    complain('')
     const take = list.slice(0, MAX_FILES - files.length)
-    if (take.length < list.length) setProblem(`Mỗi quy trình dùng tối đa ${MAX_FILES} tệp.`)
+    if (take.length < list.length) complain(`Mỗi quy trình dùng tối đa ${MAX_FILES} tệp.`)
     for (const file of take) {
       const type = docType(file)
-      if (!type) { setProblem('Chỉ nhận tệp PDF hoặc Word (.docx).'); continue }
-      if (file.size > MAX_BYTES) { setProblem(readerHttpMessage({ status: 413 })); continue }
-      if (!fileLooksLike(new Uint8Array(await file.slice(0, 5).arrayBuffer()), type)) { setProblem(NOT_REAL); continue }
+      if (!type) { complain('Chỉ nhận tệp PDF hoặc Word (.docx).'); continue }
+      if (file.size > MAX_BYTES) { complain(readerHttpMessage({ status: 413 })); continue }
+      if (!fileLooksLike(new Uint8Array(await file.slice(0, 5).arrayBuffer()), type)) { complain(NOT_REAL); continue }
       setBusy(`Đang đọc chữ trong ${file.name}…`)
       try {
-        const got = await api(`/designer/services/${enc(code)}/workflow/sources`, { method: 'POST', body: file, headers: { 'Content-Type': type, 'X-File-Name': encodeURI(file.name) } })
-        setExtra((cur) => (cur.some((f) => f.sha256 === got.sha256) ? cur : [...cur, { sha256: got.sha256, name: got.name }]))
+        const row = await api(`/designer/services/${enc(code)}/workflow/sources`, { method: 'POST', body: file, headers: { 'Content-Type': type, 'X-File-Name': encodeURI(file.name) } })
+        got.push({ sha256: row.sha256, name: row.name })
+        setExtra((cur) => (cur.some((f) => f.sha256 === row.sha256) ? cur : [...cur, { sha256: row.sha256, name: row.name }]))
       } catch (e) {
-        setProblem(`${file.name}: ${readerHttpMessage(e)}`)
+        complain(`${file.name}: ${readerHttpMessage(e)}`)
       }
     }
     setBusy('')
+    return got
   }
 
   // One NDJSON stream for a sketch (a fresh chart) or a revise (the chart as it is, plus the new prompt).
+  // Returns the line that ended it ({ t: 'done' | 'error', … }), so a caller knows how the run ended.
   async function stream(path, payload, fresh) {
     const ctl = new AbortController()
     stop.current = ctl
     setBusy('Đang gửi tài liệu cho mô hình…')
     setFail('')
-    let ended = false
+    let ended = null
     try {
       await apiStream(path, { body: payload, signal: ctl.signal }, (line) => {
-        ended ||= line.t === 'done' || line.t === 'error'
+        if (line.t === 'done' || line.t === 'error') ended ||= line
         dispatch(line.t === 'start' ? { ...line, fresh } : line)
         if (line.t === 'step') setBusy(`Đang phác… ${line.step.title}`)
       })
-      if (!ended) dispatch({ t: 'error', code: 'cut', message: CUT })
+      if (!ended) { ended = { t: 'error', code: 'cut', message: CUT }; dispatch(ended) }
     } catch (e) {
-      if (e.name !== 'AbortError') dispatch({ t: 'error', code: 'http', message: readerHttpMessage(e) })
+      ended = { t: 'error', code: 'http', message: e.name === 'AbortError' ? 'Đã dừng phác.' : readerHttpMessage(e) }
+      if (e.name !== 'AbortError') dispatch(ended)
     } finally {
       setBusy('')
     }
+    return ended
   }
-  const sketch = () => stream(`/designer/services/${enc(code)}/workflow/sketch`, { prompt: prompt.trim(), sources: files.map((f) => f.sha256) }, true)
+  // Without arguments it sketches from what the screen holds; the command from `start` passes its own prompt and files.
+  const sketch = ({ prompt: said, hashes } = { prompt: prompt.trim(), hashes: files.map((f) => f.sha256) }) => stream(`/designer/services/${enc(code)}/workflow/sketch`, { prompt: said, sources: hashes }, true)
   const revise = () => stream(`/designer/services/${enc(code)}/workflow/revise`, { luong: bodyOf(state, prompt), prompt: prompt.trim(), sources: files.filter((f) => !f.locked).map((f) => f.sha256) }, false)
     .then(() => setPrompt(''))
 
@@ -196,6 +211,27 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     setDraft(row)
     setSaved(JSON.stringify(bodyOf(row.body, '')))
   })
+
+  // Each `start.id` runs once, and only after the tab has loaded, so a command that arrives early waits instead of being lost.
+  useEffect(() => {
+    if (!start || load.status !== 'ready' || start.id === startedId.current) return
+    startedId.current = start.id
+    const tell = (job) => told.current?.(job)
+    const fail = (text) => tell({ status: 'error', text })
+    if (conflict) return fail('Thủ tục đã có một bản phác đang mở. Bản đang soạn trên màn hình chưa bị thay.')
+    if (locked) return fail(draft?.status === 'cho-duyet' ? 'Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.' : 'Quy trình đã duyệt, chưa sửa được. Hãy «Sửa thành bản mới» ở bước Quy trình.')
+    tell({ status: 'busy' })
+    setPrompt(start.prompt)
+    ;(async () => {
+      const sent = await upload(start.files)
+      if (!sent.length) return fail(lastProblem.current || 'Không có tệp nào đọc được.')
+      const end = await sketch({ prompt: start.prompt.trim(), hashes: sent.map((f) => f.sha256) })
+      if (end?.t === 'done') {
+        const n = end.luong?.steps?.length ?? 0
+        tell({ status: 'done', text: `${n} bước chờ bạn giữ` })
+      } else fail(end?.message ?? 'Chưa phác được quy trình.')
+    })()
+  }, [start?.id, load.status])
 
   const key = (event, _id, e) => {
     if (frozen) return
@@ -252,10 +288,10 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
         {hasSteps ? (
           <>
             <button type="button" className="btn" disabled={!ready} onClick={revise}><Sparkle aria-hidden="true" />Gửi yêu cầu thêm</button>
-            {nothingKept && <button type="button" className="btn btn-ghost" disabled={!ready || !files.length} onClick={sketch}>Phác lại từ đầu</button>}
+            {nothingKept && <button type="button" className="btn btn-ghost" disabled={!ready || !files.length} onClick={() => sketch()}>Phác lại từ đầu</button>}
           </>
         ) : (
-          <button type="button" className="btn" disabled={!ready || !files.length} onClick={sketch}><Sparkle aria-hidden="true" />Phác quy trình</button>
+          <button type="button" className="btn" disabled={!ready || !files.length} onClick={() => sketch()}><Sparkle aria-hidden="true" />Phác quy trình</button>
         )}
       </WorkflowStrip>
 
