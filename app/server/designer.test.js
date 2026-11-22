@@ -387,6 +387,8 @@ test('lookup falls back to the bundled snapshot, unreviewed and unlocked, withou
   const body = res.json()
   assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing], ['snapshot', false, null, false, false])
   assert.deepEqual(body.service, SNAPSHOT_SERVICE)
+  // The page fills exactly the national keys the snapshot carries.
+  assert.deepEqual(body.nationalFields, Object.keys(SNAPSHOT_SERVICE).filter((k) => k !== '@type'))
   assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
 })
 

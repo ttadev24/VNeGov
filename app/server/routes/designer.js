@@ -68,7 +68,8 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     const legislation = found.service?.legislation
     const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
-      code, ...found, nationalFields: [],
+      // A snapshot holds the national values: the page fills exactly the keys it carries. A row has none to fill from.
+      code, ...found, nationalFields: found.source === 'snapshot' ? Object.keys(found.service).filter((k) => k !== '@type') : [],
       citations: citationStatus(ids, articles, laws, asOf),
       existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }
