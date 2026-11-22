@@ -189,6 +189,8 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   // The server refuses a file whose first bytes do not match its type, with no way to tell it apart from other refusals;
   // checking here first gives the person the fix as well.
   async function choose(next, fromStart = false) {
+    // A file chosen by hand takes the reading over: the sketch that handed one in is no longer waiting for it.
+    if (job.current && !fromStart) told.current?.({ status: 'idle' })
     job.current = fromStart
     const fail = (message) => {
       setPickError(message)

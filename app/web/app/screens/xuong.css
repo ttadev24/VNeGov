@@ -288,4 +288,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xs-cards h4 { margin: 0 0 4px; font-size: 15px; }
   .xs-cards p { margin: 0; overflow-wrap: anywhere; }
   .xs-warn { margin: 0 0 1rem; }
+  /* Step 1: the files to sketch from and one progress line per job (DESIGN.md, Xưởng steps). */
+  .xs-start { display: grid; gap: 12px; margin: 0 0 1rem; }
+  .xs-start .reader-error, .xs-start .xs-said { margin: 0; }
+  .xs-said { font-size: 14px; color: var(--ink-2); }
+  .xs-files, .xs-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .xs-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .xs-file-name { flex: 1 1 14rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .xs-files select { width: auto; min-width: 12rem; max-width: 100%; min-height: 44px; font: inherit; }
+  .xs-job { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .xs-job > svg { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
+  .xs-job[data-status='done'] > svg { color: var(--ok); }
+  .xs-job[data-status='error'] > svg, .xs-job[data-status='blocked'] > svg { color: var(--warn); }
+  .xs-job-name { font-weight: 700; }
+  .xs-job-say { flex: 1 1 14rem; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: no-preference) { .xs-spin { animation: xs-turn 1s linear infinite; } }
+  @keyframes xs-turn { to { transform: rotate(360deg); } }
 }
