@@ -310,9 +310,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Step 6, Chạy thử (DESIGN.md, Xưởng steps and Workflow chart run state): the chart, the side column, the setup under the chart. */
   .wf-node[data-run='todo'] { opacity: 0.45; }
   .wf-run-breath { transform-box: fill-box; transform-origin: center; opacity: 0; }
-  .trial { display: grid; gap: 16px; }
+  .trial { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .trial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .trial-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .trial-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
   .trial-pick label { font-size: 14px; font-weight: 600; }
   .trial-pick select { width: auto; max-width: 100%; min-height: 44px; }
   .large-text .trial :is(.trial-pick select, .trial-facts select) { min-height: 64px; }
