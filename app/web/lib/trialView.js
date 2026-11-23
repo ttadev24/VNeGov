@@ -74,3 +74,16 @@ export function scrollToBox(box, view) {
 
 /** The warning on «Rà và trình» when the newest finished run is not of the workflow being submitted. */
 export const trialWarning = (latest) => (latest?.matches ? null : 'Chưa chạy thử bản quy trình này')
+
+/**
+ * The server ids of the dropped files, uploading only the ones `known` (file -> id) has no id for yet: after an upload fails
+ * halfway, «Thử lại» does not upload the first files again, which would hit the five-file limit on the server.
+ */
+export async function uploadIds(files, known, put) {
+  const ids = []
+  for (const file of files) {
+    if (!known.has(file)) known.set(file, await put(file))
+    ids.push(known.get(file))
+  }
+  return ids
+}

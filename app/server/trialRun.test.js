@@ -549,3 +549,19 @@ test('one stale run that cannot be stopped does not stop the sweep of the others
   assert.deepEqual(p.state.tables.trial_runs.map((r) => r.status), ['dang-chay', 'bo'])
   assert.deepEqual(errors, [[{ errName: 'Error', status: 502 }, 'stale trial run not swept']])
 })
+
+test('a start refused after the files were taken leaves room for five new files', async () => {
+  const file = { name: 'a.png', type: 'image/png', buf: Buffer.from('x') }
+  const broken = { lanes: LANES, steps: LUONG.steps.filter((s) => s.kind !== 'end') }
+  const p = platform({ workflows: [{ service_code: CODE, body: broken }] })
+  const files = trialFiles()
+  const args = { gw: p.gw, token: 'svc', code: CODE, user: AN, files, jobs: fakeJobs().jobs }
+  const put = (n = 5) => Array.from({ length: n }, () => files.put(AN.username, file))
+  await assert.rejects(startTrial({ ...args, fileIds: put() }), (e) => e.status === 409 && e.message.startsWith('Quy trình chưa chạy được: '))
+  await assert.rejects(startTrial({ ...args, fileIds: put(), facts: 'x' }), rejectsWith(400, 'Dữ kiện không hợp lệ'))
+  // One id gone (expired, another tab): the others are freed too, since the page forgets every id after a start.
+  await assert.rejects(startTrial({ ...args, fileIds: [...put(4), 'khong-co'] }), rejectsWith(400, 'Tệp không còn, thả lại'))
+  const again = put()
+  assert.equal(again.length, 5)
+  assert.throws(() => files.put(AN.username, file), rejectsWith(409, 'Tối đa 5 tệp cho một lượt'))
+})

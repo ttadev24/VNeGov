@@ -76,9 +76,11 @@ export function trialFiles({ maxAgeMinutes = TRIAL_MAX_AGE_MINUTES, now = Date.n
     take(user, ids) {
       prune()
       const unique = [...new Set(ids)]
-      if (!unique.length || unique.some((id) => pending.get(id)?.user !== user)) throw new HttpError(400, FILES_GONE)
-      const files = unique.map((id) => pending.get(id).file)
-      for (const id of unique) pending.delete(id)
+      const mine = unique.filter((id) => pending.get(id)?.user === user)
+      const files = mine.map((id) => pending.get(id).file)
+      // A refused take still frees the files it found: the page forgets every id after a start attempt.
+      for (const id of mine) pending.delete(id)
+      if (!unique.length || mine.length < unique.length) throw new HttpError(400, FILES_GONE)
       return files
     },
     hold(runId, files) { held.set(runId, { files, at: Number(now()) }) },
@@ -287,14 +289,15 @@ function kick(args) {
  * stops (gate, end or failure) and never rejects. `fileIds` (dropped files) or `sample` (a sample set) give the papers.
  */
 export async function startTrial({ gw, token, code, user, sample, fileIds, facts, files, jobs = {}, now = () => new Date(), log }) {
-  if (facts !== undefined && !isRecord(facts)) throw new HttpError(400, 'Dữ kiện không hợp lệ')
   const own = Array.isArray(fileIds) && fileIds.length > 0
+  // Taken before any check, so every refused start frees the officer's files instead of holding them for the max age.
+  const taken = own ? files.take(user.username, fileIds) : []
+  if (facts !== undefined && !isRecord(facts)) throw new HttpError(400, 'Dữ kiện không hợp lệ')
   const set = own ? null : TRIAL_SAMPLES.find((s) => s.id === sample)
   if (!own && sample == null) throw new HttpError(400, 'Chọn bộ hồ sơ mẫu hoặc thả tệp để chạy thử')
   if (!own && !set) throw new HttpError(400, 'Không có bộ hồ sơ mẫu này')
   const { luong } = await trialSources({ gw, token, code })
   const xml = compile(code, luong)
-  const taken = own ? files.take(user.username, fileIds) : []
 
   const key = processKey(code)
   await deployProcesses({ gw, token, files: [{ name: `${key}.bpmn20.xml`, xml }] })

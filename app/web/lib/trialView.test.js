@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { replay, resultRows, scrollToBox, trialWarning } from './trialView.js'
+import { replay, resultRows, scrollToBox, trialWarning, uploadIds } from './trialView.js'
 
 const log = [
   { stepId: 's', kind: 'start', hours: 0, text: 'Tiếp nhận hồ sơ thử', ok: true },
@@ -116,4 +116,21 @@ test('scrollToBox centres a box that is out of view on that axis only', () => {
 
 test('scrollToBox never asks for a negative scroll', () => {
   assert.deepEqual(scrollToBox({ left: 20, top: 10, width: 150, height: 130 }, { left: 500, top: 0, width: 300, height: 400 }), { left: 0, top: 0 })
+})
+
+test('a retry after a failed upload sends only the files without an id', async () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => ({ name }))
+  const sent = []
+  let fail = 'c'
+  const put = async (file) => {
+    sent.push(file.name)
+    if (file.name === fail) throw new Error('mạng lỗi')
+    return `id-${file.name}`
+  }
+  const known = new Map()
+  await assert.rejects(uploadIds([a, b, c], known, put), /mạng lỗi/)
+  assert.deepEqual(sent, ['a', 'b', 'c'])
+  fail = null
+  assert.deepEqual(await uploadIds([a, b, c], known, put), ['id-a', 'id-b', 'id-c'])
+  assert.deepEqual(sent, ['a', 'b', 'c', 'c'])
 })

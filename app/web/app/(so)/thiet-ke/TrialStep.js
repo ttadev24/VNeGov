@@ -23,7 +23,7 @@ import { ArrowClockwise, Check, Pause, Play, Warning, X } from '@phosphor-icons/
 import { api, kc } from '../../../lib/api.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { startPolling } from '../../../lib/polling.js'
-import { replay, resultRows, scrollToBox } from '../../../lib/trialView.js'
+import { replay, resultRows, scrollToBox, uploadIds } from '../../../lib/trialView.js'
 import { viNum } from '../../../lib/luongView.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import WorkflowChart from './WorkflowChart.js'
@@ -148,6 +148,8 @@ export default function TrialStep({ code, onLatest, onGo }) {
   // False once the step is left: a run that starts after that is given up at once.
   const alive = useRef(true)
   const startRef = useRef(null)
+  // The ids of files already uploaded for the next start: a failed upload keeps them, any start attempt spends them.
+  const uploaded = useRef(new Map())
 
   const data = run?.data ?? null
   const status = data?.status
@@ -295,13 +297,16 @@ export default function TrialStep({ code, onLatest, onGo }) {
     setPickAlert('')
     try {
       // Each dropped file goes up on its own first; the run then names them by the ids the server gave.
-      const fileIds = []
-      for (const file of files) {
-        fileIds.push((await api('/designer/trial-files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).id)
-        if (!alive.current) return // the files left waiting expire on the server
-      }
+      const fileIds = await uploadIds(files, uploaded.current, async (file) => (await api('/designer/trial-files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).id)
+      if (!alive.current) return // the files left waiting expire on the server
       const facts = Object.fromEntries(Object.entries(answers).filter(([id, v]) => v && load.facts.some((f) => f.id === id)))
-      const { id } = await api(`/designer/services/${enc(code)}/trials`, { method: 'POST', body: fileIds.length ? { fileIds, facts } : { sample, facts } })
+      let id
+      try {
+        ({ id } = await api(`/designer/services/${enc(code)}/trials`, { method: 'POST', body: fileIds.length ? { fileIds, facts } : { sample, facts } }))
+      } finally {
+        // The server takes the files on every start, refused or not, so the ids are spent and the next start uploads again.
+        uploaded.current.clear()
+      }
       // The step was left while the run was asked for: nobody watches it, so it is given up like a run left mid-way.
       if (!alive.current) {
         api(`/designer/trials/${id}`, { method: 'DELETE' }).catch(noop)
