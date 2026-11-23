@@ -56,5 +56,21 @@ export function resultRows(result, { titleOf }) {
   ]
 }
 
+/**
+ * Where the chart's own viewport should scroll so a box is in view: `box` is in the chart's content coordinates, `view` is the
+ * viewport's scroll position and size. An axis the box already fits in keeps its scroll; on the other the box is centred.
+ * Returns null when the box is in view already.
+ */
+export function scrollToBox(box, view) {
+  const axis = (start, size, scroll, span) => {
+    if (start >= scroll && start + size <= scroll + span) return null
+    return Math.max(0, Math.round(start + size / 2 - span / 2))
+  }
+  const left = axis(box.left, box.width, view.left, view.width)
+  const top = axis(box.top, box.height, view.top, view.height)
+  if (left === null && top === null) return null
+  return { left: left ?? view.left, top: top ?? view.top }
+}
+
 /** The warning on «Rà và trình» when the newest finished run is not of the workflow being submitted. */
 export const trialWarning = (latest) => (latest?.matches ? null : 'Chưa chạy thử bản quy trình này')

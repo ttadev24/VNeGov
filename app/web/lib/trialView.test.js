@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { replay, resultRows, trialWarning } from './trialView.js'
+import { replay, resultRows, scrollToBox, trialWarning } from './trialView.js'
 
 const log = [
   { stepId: 's', kind: 'start', hours: 0, text: 'Tiếp nhận hồ sơ thử', ok: true },
@@ -97,4 +97,23 @@ test('trialWarning', () => {
   assert.equal(trialWarning({ run: {}, matches: true }), null)
   assert.equal(trialWarning({ run: {}, matches: false }), 'Chưa chạy thử bản quy trình này')
   assert.equal(trialWarning(null), 'Chưa chạy thử bản quy trình này')
+})
+
+test('scrollToBox leaves a box already in view where it is', () => {
+  const view = { left: 0, top: 0, width: 600, height: 400 }
+  assert.equal(scrollToBox({ left: 100, top: 50, width: 150, height: 130 }, view), null)
+})
+
+test('scrollToBox centres a box that is out of view on that axis only', () => {
+  const view = { left: 0, top: 0, width: 600, height: 400 }
+  // Box 4 of a long chart, right of the viewport: centred across, the vertical scroll kept.
+  assert.deepEqual(scrollToBox({ left: 1000, top: 50, width: 150, height: 130 }, view), { left: 775, top: 0 })
+  // Cut by the right edge counts as out of view too.
+  assert.deepEqual(scrollToBox({ left: 520, top: 50, width: 150, height: 130 }, view), { left: 295, top: 0 })
+  // Below the viewport: only the vertical scroll moves.
+  assert.deepEqual(scrollToBox({ left: 100, top: 600, width: 150, height: 130 }, { ...view, left: 40 }), { left: 40, top: 465 })
+})
+
+test('scrollToBox never asks for a negative scroll', () => {
+  assert.deepEqual(scrollToBox({ left: 20, top: 10, width: 150, height: 130 }, { left: 500, top: 0, width: 300, height: 400 }), { left: 0, top: 0 })
 })

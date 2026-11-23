@@ -495,7 +495,15 @@ test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
 
   const gate = page.getByRole('region', { name: 'Xác nhận kết quả đọc' })
   await expect(gate.getByText('Bạn đóng vai Lãnh đạo phòng. Chọn nhánh để hồ sơ đi tiếp.')).toBeVisible()
-  await expect(page.locator('.trial g.wf-node[aria-current="step"]')).toHaveAccessibleName(/^Bước 4,.*, đang ở đây$/)
+  const now = page.locator('.trial g.wf-node[aria-current="step"]')
+  await expect(now).toHaveAccessibleName(/^Bước 4,.*, đang ở đây$/)
+  // The chart scrolls inside itself so the box the file waits at is in view.
+  const inView = () => now.evaluate((node) => {
+    const n = node.getBoundingClientRect()
+    const v = node.closest('.wf-chart').getBoundingClientRect()
+    return n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
+  })
+  await expect.poll(inView).toBe(true)
   await expect(page.getByLabel('Nhật ký lượt chạy').getByRole('status')).toContainText('đang chờ')
   await gate.getByRole('button', { name: 'Đạt', exact: true }).click()
 

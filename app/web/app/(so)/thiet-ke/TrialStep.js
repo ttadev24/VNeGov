@@ -23,7 +23,7 @@ import { ArrowClockwise, Check, Pause, Play, Warning, X } from '@phosphor-icons/
 import { api, kc } from '../../../lib/api.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { startPolling } from '../../../lib/polling.js'
-import { replay, resultRows } from '../../../lib/trialView.js'
+import { replay, resultRows, scrollToBox } from '../../../lib/trialView.js'
 import { viNum } from '../../../lib/luongView.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import WorkflowChart from './WorkflowChart.js'
@@ -144,6 +144,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
   const wantFocus = useRef(false)
   const panelHead = useRef(null)
   const logLine = useRef(null)
+  const chartView = useRef(null)
   // False once the step is left: a run that starts after that is given up at once.
   const alive = useRef(true)
   const startRef = useRef(null)
@@ -262,6 +263,21 @@ export default function TrialStep({ code, onLatest, onGo }) {
   const taken = useMemo(() => new Set(shown.filter((e) => e.to).map((e) => `${e.stepId}>${e.to}`)), [shown.length, run?.id])
   const hours = Math.max(full.hours, Math.floor(clock))
   const panelKey = atGate ? `g${log.length}` : atAi ? `a${full.shown}` : null
+  // The box the file stops at is scrolled into the chart's own viewport, once each time it changes; the page and focus stay put.
+  const stopAt = atGate ? waiting.stepId : atAi ? last.stepId : null
+  useEffect(() => {
+    const view = chartView.current
+    const node = stopAt && view?.querySelector(`g.wf-node[data-id="${CSS.escape(stopAt)}"]`)
+    if (!node) return
+    const v = view.getBoundingClientRect()
+    const n = node.getBoundingClientRect()
+    const to = scrollToBox(
+      { left: n.left - v.left + view.scrollLeft, top: n.top - v.top + view.scrollTop, width: n.width, height: n.height },
+      { left: view.scrollLeft, top: view.scrollTop, width: view.clientWidth, height: view.clientHeight },
+    )
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (to) view.scrollTo({ ...to, behavior: reduce ? 'instant' : 'smooth' })
+  }, [stopAt])
   useEffect(() => {
     if (!panelKey || !wantFocus.current) return
     wantFocus.current = false
@@ -443,7 +459,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
       {cant && cannot(cant, true)}
       <div className="trial-body">
         <div className="trial-main">
-          <div className="wf-chart">
+          <div ref={chartView} className="wf-chart">
             <WorkflowChart luong={luong} selected={null} onSelect={noop} readOnly runState={runState} taken={taken} />
           </div>
           {load.facts.length > 0 && (
