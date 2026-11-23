@@ -136,3 +136,46 @@ test('samplePapers reads the files and refuses an unknown set', () => {
   assert.ok(got[0].buf.length > 0)
   assert.throws(() => samplePapers('khong-co'), /không có bộ mẫu khong-co/)
 })
+
+test('the draft is redacted and shortened in text and data', async () => {
+  const long = `Số 012345678901 cần bổ sung. ${'Câu dài thêm vào đây. '.repeat(100)}`
+  const r = await runAiStep('soan', { own: false, prior: { check: { missing: ['a'] } }, articles: [{ id: 'luat/1', text: 'x' }], chat: spy(answer(long, ['article:luat/1'])), localChat: spy(), visionChat: spy(), deps: deps() })
+  assert.doesNotMatch(r.data.draft.text, /012345678901/)
+  assert.match(r.data.draft.text, /\[đã ẩn\]/)
+  assert.ok(r.data.draft.text.length <= 1200)
+  assert.match(r.data.draft.text, /\.$/)
+  assert.ok(r.text.split('\n').length <= 3)
+  assert.ok(r.text.length < 400)
+  assert.match(r.text, /^Soạn phiếu yêu cầu bổ sung \(trích luat\/1\)/)
+})
+
+test('a generic paper name is redacted in data', async () => {
+  const d = deps({ readWithVision: spy(paper({ name: 'Giấy của 012345678901' })) })
+  const r = await runAiStep('doc-giay', { papers: [png], own: false, prior: {}, chat: spy(), localChat: spy(), visionChat: spy(), deps: d })
+  assert.doesNotMatch(r.data.read[0].name, /012345678901/)
+})
+
+test('a busy local model fails the read job; an unrecognised paper does not', async () => {
+  const { HttpError } = await import('./forms.js')
+  const busy = deps({ paperProvider: () => 'local', readPaper: async () => { throw new HttpError(503, 'Trợ lý AI đang không khả dụng') } })
+  const r = await runAiStep('doc-giay', { papers: [png], own: true, prior: {}, chat: spy(), localChat: spy(), visionChat: spy(), deps: busy })
+  assert.equal(r.ok, false)
+  assert.equal(r.text, 'Đọc giấy tờ: không chạy được (mô hình đang bận)')
+  const unknown = deps({ paperProvider: () => 'local', readPaper: async () => { throw new HttpError(422, 'Chưa nhận ra loại giấy tờ này') } })
+  const u = await runAiStep('doc-giay', { papers: [png], own: true, prior: {}, chat: spy(), localChat: spy(), visionChat: spy(), deps: unknown })
+  assert.equal(u.ok, true)
+  assert.deepEqual(u.data.read, [{ file: 'a.png', docType: null, name: null, ok: false }])
+})
+
+test('an undefined own is treated as the officer\'s own files', async () => {
+  const visionChat = spy(null)
+  const chat = spy(answer('x', []))
+  const localChat = spy(answer('Phiếu', []))
+  const d = deps()
+  await runAiStep('doc-giay', { papers: [png], prior: {}, chat, localChat, visionChat, deps: d })
+  await runAiStep('soan', { prior: {}, articles: [], chat, localChat, visionChat, deps: d })
+  assert.equal(d.readWithVision.calls.length, 0)
+  assert.equal(chat.calls.length, 0)
+  assert.equal(visionChat.calls.length, 0)
+  assert.equal(localChat.calls.length, 1)
+})

@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { readFileSync } from 'node:fs'
+import { HttpError } from './forms.js'
 import { readPages as realReadPages } from './ocr.js'
 import { readWithVision as realReadWithVision } from './paperVision.js'
 import { readPaper as realReadPaper } from './paperReader.js'
@@ -47,7 +48,20 @@ const typeNames = new Map(DOC_TYPES.map((t) => [t.code, t.name]))
 const hasText = (pages) => pages.some((p) => p.lines.length)
 
 // A reason short enough for the run log: an HTTP status or the error class, never the message, which may quote a paper.
-const reasonOf = (err) => err?.name ?? 'Error'
+const reasonOf = (err) => {
+  if (err instanceof HttpError) return err.status === 503 ? 'mô hình đang bận' : `lỗi ${err.status}`
+  return err?.name ?? 'Error'
+}
+const UNRECOGNIZED = 'Chưa nhận ra loại giấy tờ này'
+const DRAFT_MAX = 1200
+// Cut at the last sentence end inside the limit; a text with none is cut at the limit.
+const shorten = (text) => {
+  if (text.length <= DRAFT_MAX) return text
+  const cut = text.slice(0, DRAFT_MAX)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'))
+  return end > 0 ? cut.slice(0, end + 1) : cut
+}
+const firstSentence = (text) => (text.match(/^.*?[.!?](?=\s|$)/s)?.[0] ?? text).replace(/\s+/g, ' ').slice(0, 200)
 
 class JobError extends Error {}
 
@@ -56,8 +70,8 @@ async function readOne(paper, ctx, d) {
     .catch((err) => { throw new JobError('OCR không trả lời', { cause: err }) })
   let reading = null
   // Papers an officer dropped stay on this machine: only a sample may go to the vision model.
-  if (!ctx.own && d.paperProvider() === 'anthropic') {
-    reading = await d.readWithVision({ buf: paper.buf, type: paper.type, pages, docTypes: DOC_TYPES, chat: ctx.visionChat }).catch(() => null)
+  if (ctx.own === false && d.paperProvider() === 'anthropic') {
+    reading = await d.readWithVision({ buf: paper.buf, type: paper.type, pages, docTypes: DOC_TYPES, chat: ctx.visionChat })
   }
   if (!reading && hasText(pages)) {
     reading = await d.readPaper({ pages, docTypes: DOC_TYPES, expected: null, chat: ctx.localChat })
@@ -73,7 +87,8 @@ async function docGiay(ctx, d) {
     try {
       reading = await readOne(paper, ctx, d)
     } catch (err) {
-      if (err instanceof JobError) throw err
+      // Only "this is not a paper we know" is an answer about the file; a busy model or a failed call fails the job.
+      if (!(err instanceof HttpError && err.status === 422 && err.message === UNRECOGNIZED)) throw err
     }
     if (reading?.docType) {
       read.push({ file: paper.name, docType: reading.docType, name: reading.name, ok: true })
@@ -86,7 +101,7 @@ async function docGiay(ctx, d) {
   }
   const ok = read.filter((r) => r.ok).length
   const head = `Đọc giấy tờ: nhận ra ${ok}/${read.length} giấy`
-  return { text: [head, ...lines].slice(0, 3).join('\n'), data: { read } }
+  return { text: [head, ...lines].slice(0, 3).join('\n'), data: { read: read.map((r) => ({ ...r, name: r.name && redact(r.name) })) } }
 }
 
 function doiChieu(ctx) {
@@ -129,9 +144,10 @@ async function soan(ctx, d) {
   ].join('\n')
   const user = [`Thủ tục: ${ctx.service?.name ?? ctx.service?.identifier ?? 'đang chạy thử'}`, missing.length ? `Giấy còn thiếu: ${missing.join(', ')}` : 'Hồ sơ đủ giấy bắt buộc.'].join('\n')
   // Dropped papers: the local model only.
-  const send = ctx.own ? ctx.localChat : ctx.chat
+  // Fail closed: only an explicit own === false (a sample) may use the cloud chat.
+  const send = ctx.own === false ? ctx.chat : ctx.localChat
   const result = toolArgs(await send([{ role: 'system', content: system }, { role: 'user', content: user }], [answerTool(ids)], { signal: ctx.signal }), 'answer')
-  const text = typeof result.text === 'string' ? result.text.trim() : ''
+  const text = shorten(redact(typeof result.text === 'string' ? result.text.trim() : ''))
   const given = new Set(ids)
   const cited = [...new Set(Array.isArray(result.citations) ? result.citations : [])].filter((id) => given.has(id))
   const bySource = new Map(articles.map((a) => [`article:${a.id}`, a.text]))
@@ -142,7 +158,8 @@ async function soan(ctx, d) {
     ...(articles.length ? [] : ['(không có Điều luật để trích)']),
     ...(articles.length && cited.length && !checks.numbers ? ['(có số liệu chưa khớp Điều luật)'] : []),
   ]
-  return { text: [`Soạn văn bản: ${kind}`, text, ...notes].filter(Boolean).slice(0, 3).join('\n'), data: { draft: { text, citations } } }
+  const head = `Soạn ${kind}${cited.length ? ` (trích ${cited.map((id) => id.slice('article:'.length)).join(', ')})` : ''}`
+  return { text: [head, firstSentence(text), ...notes].filter(Boolean).slice(0, 3).join('\n'), data: { draft: { text, citations } } }
 }
 
 /**
