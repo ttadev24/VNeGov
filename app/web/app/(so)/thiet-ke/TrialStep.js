@@ -143,6 +143,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
   // Set by a press of «Chạy» or a branch: the panel that opens next takes focus, never one that opens on a poll by itself.
   const wantFocus = useRef(false)
   const panelHead = useRef(null)
+  const logLine = useRef(null)
   const startRef = useRef(null)
 
   const data = run?.data ?? null
@@ -257,7 +258,9 @@ export default function TrialStep({ code, onLatest, onGo }) {
   useEffect(() => {
     if (!panelKey || !wantFocus.current) return
     wantFocus.current = false
-    panelHead.current?.focus()
+    // Only while focus is still where the press left it: never pulled away from somewhere the officer has gone since.
+    const at = document.activeElement
+    if (at === document.body || at?.closest('.trial-bar, .trial-panel, .trial-log')) panelHead.current?.focus()
   }, [panelKey])
 
   async function start() {
@@ -303,6 +306,8 @@ export default function TrialStep({ code, onLatest, onGo }) {
       // A poll that left while the choice was on its way may still hold the gate: it must not bring the buttons back.
       epoch.current++
       setRun((cur) => (cur?.id === id ? { id, data: { ...cur.data, state } } : cur))
+      // The pressed button goes with the gate; focus waits on the log's newest line until the next panel opens.
+      logLine.current?.focus()
     } catch (e) {
       wantFocus.current = false
       setPickAlert(e.status === 409 && e.message === BUSY ? BUSY : readerHttpMessage(e))
@@ -397,7 +402,8 @@ export default function TrialStep({ code, onLatest, onGo }) {
   )
 
   return (
-    <div className="trial">
+    // Any other press in the step drops a pending focus move; «Chạy» and the branch buttons set it again in their click.
+    <div className="trial" onPointerDownCapture={() => { wantFocus.current = false }} onKeyDownCapture={() => { wantFocus.current = false }}>
       <div className="trial-bar">
         <div className="trial-pick">
           <label htmlFor="trial-sample">Bộ hồ sơ mẫu</label>
@@ -451,7 +457,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
           {run && (
             <div className="trial-log" aria-label="Nhật ký lượt chạy">
               <ol>{rows.slice(0, -1).map((r) => <li key={r.key} className="trial-row">{row(r)}</li>)}</ol>
-              <p className="trial-row" role="status">{newest && row(newest)}</p>
+              <p ref={logLine} className="trial-row" role="status" tabIndex={-1}>{newest && row(newest)}</p>
             </div>
           )}
         </div>
