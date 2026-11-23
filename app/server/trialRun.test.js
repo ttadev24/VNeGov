@@ -525,7 +525,11 @@ test('an AI job that hangs is cut off and the run still stops at the gate', { ti
   } })
   const p = platform()
   const { id, done } = await startTrial({ gw: p.gw, token: 'svc', code: CODE, user: AN, sample: 'ba-giay', files: trialFiles(), jobs: { runAiStep: hanging, timeoutMs: 20 } })
+  // The timer of AbortSignal.timeout does not hold the event loop, and on Node 22 the file would end before it fires; in the
+  // server the hung request itself holds it.
+  const hold = setTimeout(() => {}, 2000)
   await done
+  clearTimeout(hold)
   const row = rowOf(p.state, id)
   assert.equal(row.state.waiting.stepId, 'g1')
   assert.equal(row.state.busy, false)
