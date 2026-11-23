@@ -46,13 +46,13 @@ export function replay(log, { elapsedMs, speed, waiting = null }) {
 export function resultRows(result, { titleOf }) {
   const { hours, aiSteps, aiMinutes, slowest, overdueFrom, gates } = result
   return [
-    { key: 'hours', label: 'Tổng thời gian', value: WORK_HOURS(hours) },
+    { key: 'hours', label: 'Tổng giờ làm việc', value: WORK_HOURS(hours) },
     { key: 'ai', label: 'Giờ AI làm thay', value: `${viNum(aiMinutes)} phút (${aiSteps} việc)` },
     { key: 'slowest', label: 'Bước lâu nhất', value: slowest ? `${titleOf(slowest.stepId)} (${WORK_HOURS(slowest.hours)})` : 'Không có' },
     overdueFrom
       ? { key: 'overdue', label: 'Bước vượt thời hạn', value: titleOf(overdueFrom), danger: true }
       : { key: 'overdue', label: 'Bước vượt thời hạn', value: 'Không có' },
-    { key: 'gates', label: 'Cổng đã qua', value: String(gates) },
+    { key: 'gates', label: 'Số cổng đã qua', value: String(gates) },
   ]
 }
 

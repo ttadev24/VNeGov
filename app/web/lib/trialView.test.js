@@ -78,7 +78,7 @@ const result = { hours: 12, aiSteps: 2, aiMinutes: 1.5, slowest: { stepId: 'a', 
 test('resultRows gives five rows in order', () => {
   const rows = resultRows(result, { titleOf })
   assert.deepEqual(rows.map((r) => r.key), ['hours', 'ai', 'slowest', 'overdue', 'gates'])
-  assert.deepEqual(rows.map((r) => r.label), ['Tổng thời gian', 'Giờ AI làm thay', 'Bước lâu nhất', 'Bước vượt thời hạn', 'Cổng đã qua'])
+  assert.deepEqual(rows.map((r) => r.label), ['Tổng giờ làm việc', 'Giờ AI làm thay', 'Bước lâu nhất', 'Bước vượt thời hạn', 'Số cổng đã qua'])
   assert.equal(rows[0].value, '12 giờ làm việc')
   assert.equal(rows[2].value, 'Bước a (8 giờ làm việc)')
   assert.equal(rows[3].value, 'Không có')
