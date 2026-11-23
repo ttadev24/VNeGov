@@ -25,13 +25,14 @@ export const STEPS = [
   { id: 'giay-to', label: 'Giấy tờ và tờ khai' },
   { id: 'quy-tac', label: 'Quy tắc' },
   { id: 'quy-trinh', label: 'Quy trình' },
+  { id: 'chay-thu', label: 'Chạy thử' },
   { id: 'ra-trinh', label: 'Rà và trình' },
 ]
 
 export const visibleSteps = ({ isNew }) => (isNew ? STEPS : STEPS.filter((s) => s.id !== 'bat-dau'))
 export const firstStep = ({ isNew }) => (isNew ? 'bat-dau' : 'ra-trinh')
 
-export function stepState(id, { service, isNew, hasRules, hasWorkflow, blockers = [] }) {
+export function stepState(id, { service, isNew, hasRules, hasWorkflow, blockers = [], trial }) {
   const blocked = (kind) => blockers.some((b) => b.kind === kind)
   switch (id) {
     case 'bat-dau':
@@ -45,6 +46,8 @@ export function stepState(id, { service, isNew, hasRules, hasWorkflow, blockers 
       return blocked('quy-tac') ? 'warn' : hasRules ? 'done' : 'todo'
     case 'quy-trinh':
       return blocked('quy-trinh') ? 'warn' : hasWorkflow ? 'done' : 'todo'
+    case 'chay-thu':
+      return trial?.matches ? 'done' : 'todo'
     default:
       return 'todo'
   }

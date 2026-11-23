@@ -58,12 +58,23 @@ test('stepState quy-tac and quy-trinh', () => {
 test('stepState ra-trinh is always todo', () => {
   assert.equal(st('ra-trinh', { hasRules: true, hasWorkflow: true }), 'todo')
 })
+test('visibleSteps has the trial step sixth of seven', () => {
+  const s = visibleSteps({ isNew: true })
+  assert.equal(s.length, 7)
+  assert.equal(s[5].id, 'chay-thu')
+  assert.equal(s[5].label, 'Chạy thử')
+})
+test('stepState chay-thu follows the latest trial, never warns', () => {
+  assert.equal(st('chay-thu', {}), 'todo')
+  assert.equal(st('chay-thu', { trial: { matches: false } }), 'todo')
+  assert.equal(st('chay-thu', { trial: { matches: true } }), 'done')
+})
 test('stepAfter', () => {
   const s = visibleSteps({ isNew: true })
   assert.equal(stepAfter(s, 'bat-dau', 1), 'thong-tin')
   assert.equal(stepAfter(s, 'bat-dau', -1), null)
   assert.equal(stepAfter(s, 'ra-trinh', 1), null)
-  assert.equal(stepAfter(s, 'ra-trinh', -1), 'quy-trinh')
+  assert.equal(stepAfter(s, 'ra-trinh', -1), 'chay-thu')
 })
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
