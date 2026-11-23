@@ -391,10 +391,12 @@ src_lines=$(call chuyenvien.an "/designer/workflow/sources/$sha")
 cell() { jq -r --argjson n "$1" '.lines[] | select(.n == $n) | .text | split(" | ")[0:2] | join(" | ")' <<<"$src_lines"; } # line-number
 wf_luong() { # quote-of-step-2
   jq -nc --arg sha "$sha" --arg q1 "$(cell 3)" --arg q2 "$1" --arg q3 "$(cell 9)" '
-    def step($id; $title; $lane; $kind; $n; $q; $next): {id: $id, kind: $kind, title: $title, lane: $lane, time: {text: null, hours: null, days: null}, next: $next, src: {source: "s1", from: $n, to: $n, quote: $q}, status: "kept"};
+    # An unedited step carries the time the server reads from its line (luong.js sourcedTime); the line of step 2 names another lane.
+    def step($id; $title; $lane; $kind; $n; $q; $next; $time): {id: $id, kind: $kind, title: $title, lane: $lane, time: $time, next: $next, src: {source: "s1", from: $n, to: $n, quote: $q}, status: "kept"};
+    def t($text; $hours): {text: $text, hours: $hours, days: null};
     {prompt: "e2e", sources: [{id: "s1", name: "QT-cap-ban-sao.docx", sha256: $sha, lines: 9}],
      lanes: [{id: "mot-cua", name: "Bộ phận một cửa", color: 0}, {id: "chuyen-mon", name: "Công chức xử lý", color: 1}],
-     steps: [step("b1"; "Tiếp nhận hồ sơ"; "mot-cua"; "start"; 3; $q1; [{to: "b2"}]), step("b2"; "Phân công giải quyết hồ sơ"; "chuyen-mon"; "task"; 4; $q2; [{to: "b3"}]), step("b3"; "Trả kết quả"; "mot-cua"; "end"; 9; $q3; [])]}'
+     steps: [step("b1"; "Tiếp nhận hồ sơ"; "mot-cua"; "start"; 3; $q1; [{to: "b2"}]; t("01 giờ làm việc"; 1)), step("b2"; "Phân công giải quyết hồ sơ"; "chuyen-mon"; "task"; 4; $q2; [{to: "b3"}]; t(null; null)), step("b3"; "Trả kết quả"; "mot-cua"; "end"; 9; $q3; []; t("Theo giấy hẹn"; null))]}'
 }
 wf=$(post chuyenvien.an /drafts "$(jq -nc --arg r "$WF_SERVICE" --argjson b "$(wf_luong "$(cell 4)")" '{kind: "quy-trinh", ref: $r, body: $b}')")
 wf_id=$(jq -r '.id // empty' <<<"$wf")

@@ -54,24 +54,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .citation-warning li + li { margin-top: 0.25rem; }
   /* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
   .workshop-col { --screens-h: 2.75rem; }
-  .workshop-tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
-  .workshop-tabs[hidden] { display: none; }
-  /* Labels stay on one line, so a marked tab does not grow the row: the tabs share the width by their content. */
-  .workshop-tabs[role='tablist'] [role='tab'] { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.5rem; }
-  .workshop-tabs .tab-mark { color: var(--accent-ink); font-weight: 700; }
-  /* With the trial run's tab the four labels are too wide for 390px at full size; a narrower phone may wrap them. */
-  .workshop-tabs:has(> :nth-child(4))[role='tablist'] [role='tab'] { font-size: 14px; padding-inline: 0.25rem; white-space: normal; line-height: 1.2; }
-  /* --foot-h is the footer's measured height, set on :root by the footer; these values only hold until it is measured. */
-  :root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
-  /* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
-  /* DESIGN.md Action bar: both tabs of a procedure end in this one bar, at every width. */
-  .workshop-foot { position: sticky; bottom: 0; z-index: 5; min-height: 56px; margin-top: 24px; padding: 12px 0; display: flex; align-items: center;
-    flex-wrap: wrap; gap: 8px 16px; background: var(--surface); border-top: 1px solid var(--line); }
-  .workshop-foot > * { min-width: 0; }
-  /* The result of the last action, beside its button; empty, it takes no room but stays a live region. */
-  .foot-status { flex: 1 1 auto; margin: 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
-  /* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
-  .workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
   .read-aloud { display: grid; gap: 0.7rem; justify-items: start; }
   .read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .read-state { font-size: 14px; color: var(--ink-3); }
@@ -93,8 +75,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-split { display: grid; gap: 24px; }
   .reader-pane { min-width: 0; }
   .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--line); }
-  .reader-split [role='tab'], .workshop-tabs [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-  .reader-split [role='tab'][aria-selected='true'], .workshop-tabs [role='tab'][aria-selected='true'] { color: var(--accent-ink); border-bottom-color: var(--accent); }
+  .reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+  .reader-split [role='tab'][aria-selected='true'] { color: var(--accent-ink); border-bottom-color: var(--accent); }
   /* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
   .reader-line { scroll-margin-top: 2.25rem; }
   /* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */
@@ -122,7 +104,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .reader-card[data-state='loading'] { animation: skeleton-pulse 1.6s var(--ease) infinite alternate; }
     article.reader-card { transition: border-color var(--base) var(--ease); }
     .reader-drop { transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
-    .reader-split [role='tab'], .workshop-tabs [role='tab'] { transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
+    .reader-split [role='tab'] { transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
   }
   .reader-num { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: var(--surface-2); color: var(--ink); font-weight: 700; }
   /* A 40px tile would take a quarter of a 390px card (after the base rules, which it overrides). */
@@ -172,13 +154,46 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-provenance ul { margin: 8px 0 0; padding-left: 20px; }
   .role-banner svg { vertical-align: -3px; }
 
-  /* Xưởng: tabs of a procedure, the rules tab and the trial box (DESIGN.md sections 3, 5 and 7). */
-  .proc-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; padding: 4px; width: fit-content; max-width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
-  .proc-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-  .proc-tabs button:hover { background: var(--surface); color: var(--ink); }
-  .proc-tabs button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
-  .proc-tabs button svg { width: 18px; height: 18px; flex-shrink: 0; }
-  .proc-tabs button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* Xưởng: the steps of a procedure, the rules step and the trial box (DESIGN.md sections 3, 5 and 7). */
+  .xs-panel { min-width: 0; container-type: inline-size; }
+  .xs-panel > h3 { margin: 0 0 1rem; }
+  .xs-panel > h3:focus { outline: none; }
+  .xs-panel[hidden] { display: none; }
+  .xs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+  .xs-head h2 { margin: 0; }
+  /* The step bar (DESIGN.md, Xưởng step bar): a row from 1024px, one line and a select below it. */
+  .xs-steps { margin: 0 0 24px; border-bottom: 1px solid var(--line); }
+  .xs-steps ol { display: flex; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+  .xs-steps li { flex: 0 0 auto; }
+  .xs-steps button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .xs-steps button:hover { color: var(--ink); }
+  .xs-steps button[aria-current='step'] { color: var(--ink); border-bottom-color: var(--accent); }
+  .xs-steps button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .xs-steps .n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--pill); background: var(--line); color: var(--ink-2); font-size: 12px; font-weight: 700; }
+  .xs-steps .n svg { width: 14px; height: 14px; }
+  .xs-steps .n[data-state='review'] { background: var(--info-soft); color: var(--info); }
+  .xs-steps .n[data-state='done'] { background: var(--ok); color: var(--on-accent); }
+  .xs-steps .n[data-state='warn'] { background: var(--warn); color: var(--on-accent); }
+  .xs-steps button[aria-current='step'] .n[data-state='todo'] { background: var(--ink); color: var(--surface); }
+  .xs-line { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+  .xs-steps select { width: 100%; min-height: 44px; margin-bottom: 12px; font: inherit; }
+  /* The action bar of a step (DESIGN.md, Xưởng action bar); --foot-h is measured by ActionBar.js, these values hold until then. */
+  :root:has(.action-bar[data-xuong]) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
+  .action-bar[data-xuong] { margin-top: 24px; }
+  .action-bar[data-xuong] > .xs-status { flex: 1 1 12rem; order: 0; margin: 0; color: var(--ink-3); font-size: 13px; overflow-wrap: anywhere; }
+  .action-bar[data-xuong] > .xs-status[role='alert'] { color: var(--accent-ink); font-weight: 600; }
+  .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 0 0 auto; }
+  .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { margin-left: auto; }
+  .action-bar[data-xuong] .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
+  .action-bar[data-xuong] .choices { margin-left: auto; justify-content: end; }
+  .action-bar[data-xuong] button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
+  @media (max-width: 1023px) {
+    /* On a phone the status line drops under the buttons. */
+    .action-bar[data-xuong] > .xs-status { order: 2; flex: 1 1 100%; }
+    .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 1 1 auto; }
+    .action-bar[data-xuong] .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
+    .action-bar[data-xuong] .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; font-size: 15px; }
+  }
   /* The tab is its own container: its columns follow the room it has, which the sidebar and the window share. */
   .rules-tab { container-type: inline-size; display: grid; gap: 16px; }
   .rules-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -268,4 +283,28 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xw-row-body { display: grid; flex: 1 1 18rem; gap: 4px; min-width: 0; }
   .xw-row-name { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
   .drag svg { width: 20px; height: 20px; vertical-align: middle; }
+  .xs-cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 8px; }
+  .xs-cards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; }
+  .xs-cards h4 { margin: 0 0 4px; font-size: 15px; }
+  .xs-cards p { margin: 0; overflow-wrap: anywhere; }
+  .xs-warn { margin: 0 0 1rem; }
+  /* Step 1: the files to sketch from and one progress line per job (DESIGN.md, Xưởng steps). */
+  .xs-start { display: grid; gap: 12px; margin: 0 0 1rem; }
+  .xs-start .reader-error, .xs-start .xs-said { margin: 0; }
+  .xs-said { font-size: 14px; color: var(--ink-2); }
+  .xs-files, .xs-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .xs-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .xs-file-name { flex: 1 1 14rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  /* The select and the remove button stay together: on a phone the name takes one line and this pair the next. */
+  .xs-file-ctl { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .xs-file-ctl .btn { flex: none; }
+  .xs-files select { flex: 1 1 8rem; width: auto; min-width: 0; min-height: 44px; font: inherit; }
+  .xs-job { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .xs-job > svg { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
+  .xs-job[data-status='done'] > svg { color: var(--ok); }
+  .xs-job[data-status='error'] > svg, .xs-job[data-status='blocked'] > svg { color: var(--warn); }
+  .xs-job-name { font-weight: 700; }
+  .xs-job-say { flex: 1 1 14rem; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: no-preference) { .xs-spin { animation: xs-turn 1s linear infinite; } }
+  @keyframes xs-turn { to { transform: rotate(360deg); } }
 }

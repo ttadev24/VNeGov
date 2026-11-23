@@ -27,9 +27,12 @@ export const GROUPS = [
   { key: 'procedure', label: 'Thủ tục' },
   { key: 'workflow', label: 'Quy trình' },
 ]
-export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa tri thức', rule: 'Quy tắc', procedure: 'Thủ tục', workflow: 'Quy trình' }
+export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa tri thức', rule: 'Quy tắc', procedure: 'Thủ tục', workflow: 'Quy trình', bundle: 'Gói thủ tục' }
 
 const DRAFT_KIND = { 'quy-tac': 'rule', 'thu-tuc': 'procedure', 'tri-thuc': 'revision', 'quy-trinh': 'workflow' }
+// The parts of a bundle in the order the leader reads them (the same as KIND_ORDER on the server, which the web may not import).
+const PART_ORDER = ['thu-tuc', 'quy-tac', 'quy-trinh']
+export const partKind = (draftKind) => DRAFT_KIND[draftKind]
 
 function draftTitle(d) {
   if (d.kind === 'quy-tac') return `Bộ quy tắc của thủ tục ${d.ref}`
@@ -52,18 +55,35 @@ const byUrgency = (a, b) => {
   return da !== db ? later(da, db) : later(time(a.updatedAt), time(b.updatedAt))
 }
 
+// The drafts of one bundle as a single item: the parts in reading order, the day and drafter of the first part that has one.
+function bundleItem(id, rows) {
+  const ordered = PART_ORDER.flatMap((k) => rows.filter((d) => d.kind === k))
+  const parts = ordered.map((d) => ({ kind: d.kind, title: draftTitle(d), body: d.body }))
+  const ref = rows[0].ref
+  const procedure = ordered.find((d) => d.kind === 'thu-tuc')
+  const drafters = [...new Set(ordered.map((d) => d.draftedBy).filter(Boolean))]
+  return {
+    key: `b:${id}`, kind: 'bundle', group: 'procedure', id, path: `/bundles/${id}`, ref,
+    title: procedure ? draftTitle(procedure) : `Gói thủ tục ${ref}`, parts,
+    effectiveFrom: ordered.find((d) => d.effectiveFrom)?.effectiveFrom ?? null, drafters, draftedBy: drafters.join(', '),
+    updatedAt: rows.map((d) => d.updatedAt).filter(Boolean).sort().at(-1),
+  }
+}
+
 /**
  * GET /api/approvals -> one list for the box, the most urgent first. `path` is where approve and return are posted, so the page never branches on the kind
  * to build a URL; `group` is the filter chip the item sits under.
  */
 export function approvalItems({ answers = [], drafts = [] }) {
+  const bundles = Map.groupBy(drafts.filter((d) => d.bundle), (d) => d.bundle)
   return [
+    ...[...bundles].map(([id, rows]) => bundleItem(id, rows)),
     ...answers.map((a) => ({
       key: `q:${a.id}`, kind: 'answer', group: 'answer', id: a.id, path: `/questions/${a.id}`, code: a.code, question: a.question,
       title: a.draft?.title ?? a.question, draft: a.draft, checks: a.checks, draftedBy: a.draftedBy, dueAt: a.dueAt, overdue: a.overdue,
       aiDraft: a.aiDraft ?? null, messages: a.messages ?? [], facts: a.facts ?? [],
     })),
-    ...drafts.map((d) => {
+    ...drafts.filter((d) => !d.bundle).map((d) => {
       const kind = DRAFT_KIND[d.kind] ?? 'revision'
       return {
         key: `d:${d.id}`, kind, group: kind === 'revision' ? 'answer' : kind, id: d.id, path: `/drafts/${d.id}`, ref: d.ref, title: draftTitle(d),
@@ -74,7 +94,7 @@ export function approvalItems({ answers = [], drafts = [] }) {
 }
 
 /** The person who drafted may not approve (four eyes): the page hides the button, the server and the database still refuse it. */
-export const canApprove = (item, username) => !item.draftedBy || item.draftedBy !== username
+export const canApprove = (item, username) => item.drafters ? !item.drafters.includes(username) : !item.draftedBy || item.draftedBy !== username
 
 const LEDGER = { icon: 'LinkSimple', title: 'Ghi sổ duyệt chỉ thêm', note: 'Không sửa được về sau' }
 
@@ -109,6 +129,13 @@ export function effectsFor(item, today) {
     ]
   }
   const day = item.effectiveFrom ?? today
+  if (item.kind === 'bundle') {
+    return [
+      { icon: 'CalendarCheck', title: 'Cả gói có hiệu lực cùng ngày', note: day ? `Hiệu lực từ ${day}` : 'Hiệu lực từ ngày duyệt' },
+      { icon: 'UserSound', title: 'Người dân gặp thủ tục, quy tắc và quy trình mới cùng lúc', note: 'Xuất bản khi đến ngày hiệu lực' },
+      LEDGER,
+    ]
+  }
   return [
     { icon: 'CalendarCheck', title: `Thành một bản của thủ tục ${item.ref}`, note: day ? `Hiệu lực từ ${day}` : 'Hiệu lực từ ngày duyệt' },
     { icon: 'UserSound', title: 'Xuất bản khi đến ngày hiệu lực', note: 'Đã đến ngày thì xuất bản ngay; chưa đến thì máy tự xuất bản đúng ngày' },

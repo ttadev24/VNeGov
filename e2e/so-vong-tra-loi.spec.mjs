@@ -269,6 +269,8 @@ test('the Chuyên viên clarifies a question with the citizen from the rule sugg
     const choices = citizen.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button')
     await expect(choices).toHaveText(['Chưa từng', 'Đã ly hôn', 'Vợ/chồng đã mất'])
     await choices.filter({ hasText: 'Đã ly hôn' }).click()
+    // The tracking page asks before it sends the choice.
+    await citizen.getByRole('dialog').getByRole('button', { name: 'Gửi cho Sở', exact: true }).click()
     const holder = citizen.getByRole('heading', { name: 'Chuyên viên Sở đang đọc câu trả lời của bạn', level: 2 })
     await expect(holder).toBeVisible()
     await expect(holder).toBeFocused()

@@ -25,7 +25,7 @@ import { buildDraft, approvedContent, claim, moveAndComplete } from './questions
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
-import { sourcedTime, structureErrors } from './luong.js'
+import { AI_TASKS, sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
 import { redact } from './redact.js'
 import { parseTime } from './qtnb.js'
@@ -34,7 +34,9 @@ const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
 export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc', 'quy-trinh']
 export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
-const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,created_at,updated_at'
+export const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,bundle,created_at,updated_at'
+// The kinds that take effect on a day of their own; a bundle holds exactly these.
+const DATED = ['thu-tuc', 'quy-tac', 'quy-trinh']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_ID = /^KT-\d{4,6}$/
 export const ARTICLE_ID = /^[\w./-]+$/
@@ -57,6 +59,7 @@ export const draftView = (row) => ({
   draftedBy: row.drafted_by,
   approvedBy: row.approved_by ?? null,
   returnReason: row.return_reason ?? null,
+  bundle: row.bundle ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -75,7 +78,7 @@ export async function listDrafts({ gw, token, status }) {
 }
 
 
-const unprocessable = (errors) => Object.assign(new HttpError(422, 'Bản thảo chưa qua được phép kiểm'), { errors })
+export const unprocessable = (errors) => Object.assign(new HttpError(422, 'Bản thảo chưa qua được phép kiểm'), { errors })
 
 const DRAFT_STEP = { table: 'drafts', busy: 'Bản thảo đã được xử lý ở bước khác, hãy tải lại', noStep: 'Quy trình của bản thảo chưa ở bước này' }
 const touch = (patch) => ({ ...patch, updated_at: new Date().toISOString() })
@@ -138,7 +141,7 @@ export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, u
     await revisableItem(gw, token, ref)
     stored = (await buildDraft({ gw, token, body, now })).draft
   }
-  return insertDraft(gw, token, { kind, ref, body: stored, effective_from: kind === 'thu-tuc' ? effectiveFrom ?? null : null, drafted_by: user.username })
+  return insertDraft(gw, token, { kind, ref, body: stored, effective_from: DATED.includes(kind) ? effectiveFrom ?? null : null, drafted_by: user.username })
 }
 
 /** A new tri-thuc draft that starts from the item as it is stored; the officer edits it, the checks run at submit. */
@@ -156,17 +159,18 @@ export async function updateDraft({ gw, token, row, body, effectiveFrom, user, n
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
   const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : readTimes(row.kind, body)
   const patch = { body: stored, drafted_by: user.username }
-  if (row.kind === 'thu-tuc') patch.effective_from = effectiveFrom ?? null
+  if (DATED.includes(row.kind)) patch.effective_from = effectiveFrom ?? null
   const saved = await claimDraft(gw, token, row, row.status, patch)
   return draftView(saved)
 }
 
 export const safeIds = (ids) => [...new Set(ids.filter((id) => typeof id === 'string' && ARTICLE_ID.test(id)))]
 
-async function ruleErrors({ gw, token, row }) {
+// `service` is the procedure body the rules are checked against when it is not the live one (a bundle's own).
+async function ruleErrors({ gw, token, row, service: given }) {
   const rules = row.body
   const errors = []
-  const [service] = await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=jsonld`)
+  const service = given ? { jsonld: given } : (await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=jsonld`))[0]
   if (!service) return [`Không tìm thấy thủ tục ${row.ref}`]
   if (rules.service !== undefined && rules.service !== row.ref) errors.push(`Bộ quy tắc ghi thủ tục ${rules.service}, không khớp ${row.ref}`)
   const ids = safeIds((rules.rules ?? []).map((r) => r?.basis?.article))
@@ -213,6 +217,11 @@ async function workflowErrors({ gw, token, row }) {
   const open = steps.filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
   if (open) errors.push(`Còn ${open} bước chưa giữ`)
   // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote or without any line range claims no source and is allowed).
+  // An ai step's time is the catalogue's estimate, whatever the body says (the web reducer always writes it).
+  for (const s of steps) {
+    if (s?.kind !== 'ai' || !Object.hasOwn(AI_TASKS, s.does)) continue
+    if (s.time?.text !== AI_TASKS[s.does].estimate || s.time.hours != null || s.time.days != null) errors.push(`Bước «${s.title}»: thời gian của bước AI phải là ước lượng của danh mục.`)
+  }
   const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && (s.src.from != null || s.src.to != null))
   if (!quoted.length) return errors
   const sources = Array.isArray(row.body.sources) ? row.body.sources : []
@@ -227,7 +236,7 @@ async function workflowErrors({ gw, token, row }) {
     const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
     if (!there) { errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`); continue }
     // A step the officer did not edit keeps the time the server read from its line; numbers forged in the body are refused.
-    if (s.status === 'edited') continue
+    if (s.status === 'edited' || s.kind === 'ai') continue // an ai step's time is an estimate, not a line of the source
     const rowsText = lines.filter((l) => l.n >= s.src.from && l.n <= s.src.to).map((l) => l.text)
     const want = sourcedTime(lanes.find((l) => l?.id === s.lane)?.name, rowsText)
     const got = s.time ?? { text: null, hours: null, days: null }
@@ -237,11 +246,11 @@ async function workflowErrors({ gw, token, row }) {
 }
 
 /** The checks that gate a submission and an approval, one list of Vietnamese messages; empty when the draft may go on. */
-export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors, 'quy-trinh': workflowErrors })[row.kind]({ gw, token, row, now })
+export const draftErrors = ({ gw, token, row, now, service }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors, 'quy-trinh': workflowErrors })[row.kind]({ gw, token, row, now, service })
 
-export async function submitDraft({ gw, token, row, user, now = new Date(), log }) {
+export async function submitDraft({ gw, token, row, user, now = new Date(), log, service }) {
   if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo chưa ở bước soạn')
-  const errors = await draftErrors({ gw, token, row, now })
+  const errors = await draftErrors({ gw, token, row, now, service })
   if (errors.length) throw unprocessable(errors)
   if (row.status === 'tra-ve' && row.process_instance_id) {
     await moveAndCompleteDraft({ gw, token, row, from: 'tra-ve', patch: { status: 'cho-duyet' }, taskKey: 'sua', variables: {}, log })
@@ -278,7 +287,7 @@ const ledgerHash = (row) => (row.kind === 'tri-thuc' ? approvedContent(row.body)
  * change and writes the ledger row, then what only the BFF can do (publish a procedure, rebuild retrieval chunks), and last
  * the Flowable task. A second call on an approved draft only finishes a task a first call left open.
  */
-export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log }) {
+export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log, service }) {
   if (row.drafted_by === user.username) throw new HttpError(409, SAME_PERSON)
   const finishTask = async () => {
     const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
@@ -286,16 +295,16 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
   }
   if (row.status === 'da-duyet') {
     await finishTask()
-    return { status: 'da-duyet' }
+    return { status: 'da-duyet', effectiveFrom: row.effective_from ?? null }
   }
   if (row.status !== 'cho-duyet') throw new HttpError(409, 'Bản thảo chưa chờ duyệt')
   // A submission whose process could not be recorded yet: approving now would leave its task open.
   if (!row.process_instance_id) throw new HttpError(409, 'Bản thảo chưa sẵn sàng để duyệt, thử lại sau ít giây')
-  const errors = await draftErrors({ gw, token, row, now })
+  const errors = await draftErrors({ gw, token, row, now, service })
   if (errors.length) throw unprocessable(errors)
 
   const today = todayVN(now)
-  const effectiveFrom = row.kind === 'thu-tuc' ? row.effective_from ?? today : null
+  const effectiveFrom = DATED.includes(row.kind) ? row.effective_from ?? today : null
   const afterPublish = putFile && ((published) => storeBlank({ service: published, putFile })
     .catch((err) => log?.warn({ err, code: published.identifier }, 'blank form not stored')))
   const goLive = () => publish(token, row.body, user.username, { gw, sync, afterPublish })
@@ -327,5 +336,5 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
   // The new item reaches retrieval a moment later; the approval does not wait for the embedding model.
   if (row.kind === 'tri-thuc') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after a knowledge revision failed'))
   await finishTask()
-  return { status: 'da-duyet', ref: result.ref, ...(row.kind === 'thu-tuc' ? { effectiveFrom, published } : {}) }
+  return { status: 'da-duyet', ref: result.ref, ...(row.kind === 'thu-tuc' ? { effectiveFrom, published } : effectiveFrom ? { effectiveFrom } : {}) }
 }

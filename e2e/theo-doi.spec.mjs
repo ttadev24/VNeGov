@@ -49,6 +49,12 @@ const holder = (page, name) => page.getByRole('heading', { name, level: 2 })
 const progress = (page) => page.getByRole('region', { name: 'Tiến độ' })
 const stepsOf = (page) => progress(page).getByRole('list', { name: 'Các bước' }).locator(':scope > li')
 // The exchange lives inside the steps: one list of messages per step that has any (a done "Làm rõ" keeps its list folded until opened).
+// Every send of the tracking page asks first (DESIGN.md section 5, Confirm before sending); this taps the dialog's action.
+const confirmSend = async (page, action = 'Gửi cho Sở') => {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: action, exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+}
 const thread = (page) => progress(page).getByRole('list', { name: /^Trao đổi ở bước/ })
 const roleStrip = (page) => page.getByRole('list', { name: 'Ai đang giữ câu hỏi' })
 
@@ -111,7 +117,17 @@ test('the holder card follows the question from the Sở to the citizen and back
 
   await test.step('a typed answer ends the wait, and the focus goes to the sentence that says who holds the question', async () => {
     await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Tôi xin lần đầu, năm nay đi du lịch.')
+    // The dialog quotes what will be sent; "Thôi" sends nothing, keeps the text and gives the focus back to "Gửi".
     await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Gửi câu trả lời cho Sở?' })
+    await expect(dialog).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
+    await dialog.getByRole('button', { name: 'Thôi' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Gửi', exact: true })).toBeFocused()
+    await expect(page.getByRole('textbox', { name: 'Câu trả lời của bạn' })).toHaveValue('Tôi xin lần đầu, năm nay đi du lịch.')
+    await expect(holder(page, 'Sở đang chờ bạn trả lời')).toBeVisible()
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+    await confirmSend(page)
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeFocused()
     await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
     await expect(thread(page).getByRole('listitem').last()).not.toContainText('Bạn chọn')
@@ -156,6 +172,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await expect(more).toBeFocused()
     await more.fill('Hộ chiếu của tôi còn hạn hai tháng.')
     await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await confirmSend(page)
     await expect(thread(page).getByRole('listitem')).toHaveCount(1)
     await expect(thread(page).getByRole('listitem')).toContainText('Bạn')
     await expect(opener).toBeFocused()
@@ -173,6 +190,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await expect(more).toHaveCount(0)
     await box.fill('Tôi ở trong nước, tại Thành phố.')
     await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+    await confirmSend(page)
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeVisible()
   })
 
@@ -183,6 +201,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await opener.click()
     await more.fill('Tôi cần hộ chiếu trước tháng sau.')
     await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await confirmSend(page)
     await expect(thread(page).getByRole('listitem').filter({ hasText: 'Tôi cần hộ chiếu trước tháng sau.' })).toBeVisible()
     await expect(stepsOf(page).filter({ hasText: 'Làm rõ' }).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true')
     await expect(opener).toBeFocused()
@@ -191,6 +210,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await opener.click()
     await more.fill('Tôi nộp hồ sơ ở phường được không?')
     await progress(page).getByRole('button', { name: 'Gửi', exact: true }).click()
+    await confirmSend(page)
     await expect(thread(page).getByRole('listitem').filter({ hasText: 'Tôi nộp hồ sơ ở phường được không?' })).toBeVisible()
     await expect(opener).toBeFocused()
     await progress(page).getByRole('button', { name: 'Tất cả' }).click()
@@ -216,6 +236,7 @@ test('a choice the citizen taps is kept in the exchange as "Bạn chọn", and t
   await page.goto(`/theo-doi?ma=${code}`)
   await expect(holder(page, 'Sở đang chờ bạn trả lời')).toBeVisible()
   await page.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button', { name: CHOICES[1] }).click()
+  await confirmSend(page)
   await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeVisible()
   await expect(thread(page).getByRole('listitem')).toHaveCount(2)
   const answer = thread(page).getByRole('listitem').last()
@@ -280,6 +301,7 @@ test('in Chữ lớn the holder screen asks bác, takes a tap on a choice, and i
     expect(box.height, `"${name}" is ${box.height}px high`).toBeGreaterThanOrEqual(63.5)
   }
   await step.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button', { name: CHOICES[1] }).click()
+  await confirmSend(page)
   await expect(step.getByRole('heading', { name: 'Chuyên viên Sở đang đọc câu trả lời của bác' })).toBeVisible()
   await expect(step.getByRole('list', { name: 'Các lựa chọn' })).toHaveCount(0)
 })

@@ -110,7 +110,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .designer fieldset { border: 0; border-top: 1px solid var(--line); margin: 24px 0 0; padding: 20px 0 0; display: grid; gap: 12px; min-width: 0; }
   .designer legend { font-family: var(--font-body); font-weight: 600; font-size: 17px; padding-right: 8px; }
   .designer .grid { margin-top: 0; }
-  /* The Bộ role's lock (Workshop.js): no box of its own, only the disabled state for every control inside. */
+  /* The Bộ role's lock (thiet-ke/page.js): no box of its own, only the disabled state for every control inside. */
   .designer fieldset.edit-lock { display: contents; }
   /* Read, not greyed out: the browser's disabled text would fall below AA. */
   .edit-lock:disabled :is(input, select, textarea) { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--surface-2); border-color: var(--line); cursor: default; }
@@ -140,36 +140,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .workshop-col > .doc-meta[data-tone='warn'] { color: var(--warn); font-weight: 600; }
   /* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
   @container (max-width: 40rem) {
-    .workshop-col .reorder > li { flex-wrap: wrap; }
-    .workshop-col .reorder .grow { flex-basis: calc(100% - 2rem); }
-    .workshop-col .order { flex: 1; width: auto; justify-content: end; }
+    .xs-panel .reorder > li { flex-wrap: wrap; }
+    .xs-panel .reorder .grow { flex-basis: calc(100% - 2rem); }
+    .xs-panel .order { flex: 1; width: auto; justify-content: end; }
   }
-  @media (min-width: 1024px) {
-    .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr); }
-    /* The hidden columns would still hold their tracks' minimum widths. */
-    .workshop[data-reading], .workshop[data-trying] { grid-template-columns: minmax(0, 1fr); }
-    /* Only here: below 1024px the trial run is a fourth tab and the columns stay tab panels. */
-    .workshop[data-trying] > .workshop-col { display: none; }
-  }
-  /* The three minimums take 944px; the sheet's 3vw padding beside a scrollbar leaves less than that until about 1060px. */
-  @media (min-width: 1024px) and (max-width: 1099px) {
-    .sheet.designer { padding-inline: 0.75rem; }
-  }
-  .workshop-foot .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
-  /* «Xem bản đồ phường» under the signer line keeps its own width instead of the grid's full row. */
-  .workshop-foot .confirm > button { justify-self: start; }
-  .workshop-foot .choices { margin-left: auto; justify-content: end; }
   /* The remove button of a chip is a 44px target at every width (DESIGN.md section 7). */
-  .workshop .chips .chip button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
-  @media (max-width: 1023px) {
-    :root:has(.workshop-foot) { --foot-h: 10.5rem; }
-    /* The link, then the buttons. «Lưu nháp», «Chạy thử» and «Xuất bản cho N phường» do not fit
-       one row at 390px, so the publish button takes the next row, full width; a wider phone keeps them on one. */
-    .workshop-foot { gap: 0.5rem 0.75rem; }
-    .workshop-foot > .btn-ghost { flex: 0 0 auto; }
-    .workshop-foot .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
-    .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; font-size: 15px; }
-  }
+  .xs-panel .chips .chip button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .graph { display: block; width: 100%; height: auto; }
   .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
   @media (max-width: 640px) {
@@ -295,19 +271,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   @media (min-width: 1024px) { .track-page { padding-top: 24px; } }
 
-  /* The open question: the dossier, the holder card with the answer and the progress (the main), then the e-mail box, in reading
-     order so the Tab key follows it. Below 1024px that is one column. From 1024px the main takes the left column and both rows,
-     the dossier is the right column's first row and stays in view under the top bar (64px) while the page scrolls, the e-mail
-     box is its second row. Every grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
+  /* The open question: below 1024px one column, the dossier, the main (holder card, answer, progress), the e-mail box. From 1024px
+     the page draws the main, then .track-aside, the right column that holds the dossier and the e-mail box together and stays in
+     view under the top bar (64px) while the page scrolls, so the e-mail box never moves with the length of the progress. Every
+     grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
   .track-layout, .track-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
   .track-layout .track-mail { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .track-main .track-answer, .track-progress.card { padding: 16px; }
   @media (min-width: 1024px) {
     .track-page--open { max-width: none; }
-    .track-layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: 1fr auto; gap: 24px; align-items: start; }
-    .track-main { grid-column: 1; grid-row: 1 / span 2; gap: 24px; }
-    .track-dossier { grid-column: 2; grid-row: 1; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
-    .track-layout .track-mail { grid-column: 2; grid-row: 2; }
+    .track-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+    .track-main { grid-column: 1; grid-row: 1; gap: 24px; }
+    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
   }
 
   /* DESIGN.md section 5, Dossier. */

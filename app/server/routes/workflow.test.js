@@ -311,6 +311,40 @@ test('submit refuses a kept step whose time was not read from its source line', 
   assert.notEqual(honest.statusCode, 422, JSON.stringify(honest.json()))
 })
 
+test('an ai step keeps its estimate on submit', async (t) => {
+  const { call, upload } = await setup(t)
+  const { sha256 } = (await upload()).json()
+  const line = (await call('GET', `/api/designer/workflow/sources/${sha256}`)).json().lines.find((l) => l.text.includes(' | '))
+  const ai = { id: 'b2', kind: 'ai', does: 'doc-giay', title: 'Đọc', lane: 'tro-ly-ai', next: [{ to: 'b3' }], status: 'kept', time: { text: 'khoảng 2 phút', hours: null, days: null }, src: { source: 's1', from: line.n, to: line.n, quote: line.text } }
+  const body = {
+    steps: [{ id: 'b1', kind: 'start', title: 'a', lane: 'x', next: [{ to: 'b2' }], status: 'kept' }, ai,
+      { id: 'b3', kind: 'gate', title: 'Chốt', lane: 'x', next: [{ to: 'b4' }], status: 'kept' }, { id: 'b4', kind: 'end', title: 'z', lane: 'x', next: [], status: 'kept' }],
+    lanes: [{ id: 'x', name: 'X', color: 0 }, { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }], sources: [{ id: 's1', name: 'QT5.docx', sha256, lines: 9 }],
+  }
+  const made = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref: '2.000021', body } })
+  const res = await call('POST', `/api/drafts/${made.json().id}/submit`)
+  assert.notEqual(res.statusCode, 422, JSON.stringify(res.json()))
+})
+
+test('an ai step without a quote must still carry the catalogue estimate', async (t) => {
+  const { call } = await setup(t)
+  const submit = async (ref, time) => {
+    const ai = { id: 'b2', kind: 'ai', does: 'doc-giay', title: 'Đọc', lane: 'tro-ly-ai', next: [{ to: 'b3' }], status: 'kept', time }
+    const body = {
+      steps: [{ id: 'b1', kind: 'start', title: 'a', lane: 'x', next: [{ to: 'b2' }], status: 'kept' }, ai,
+        { id: 'b3', kind: 'gate', title: 'Chốt', lane: 'x', next: [{ to: 'b4' }], status: 'kept' }, { id: 'b4', kind: 'end', title: 'z', lane: 'x', next: [], status: 'kept' }],
+      lanes: [{ id: 'x', name: 'X', color: 0 }, { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }], sources: [],
+    }
+    const made = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref, body } })
+    return call('POST', `/api/drafts/${made.json().id}/submit`)
+  }
+  const forged = await submit('2.000022', { text: '3 giờ', hours: 3, days: null })
+  assert.equal(forged.statusCode, 422)
+  assert.ok(forged.json().errors.includes('Bước «Đọc»: thời gian của bước AI phải là ước lượng của danh mục.'), JSON.stringify(forged.json()))
+  const honest = await submit('2.000023', { text: 'khoảng 2 phút', hours: null, days: null })
+  assert.equal(honest.statusCode, 500, JSON.stringify(honest.json())) // past the checks: the fake gateway has no Flowable, so starting the process is where it stops
+})
+
 test('revise refuses a chart over the step or lane limit before any model call', async (t) => {
   const { chat, calls } = fakeChat('{"steps":[]}')
   const { call, upload } = await setup(t, { chat })

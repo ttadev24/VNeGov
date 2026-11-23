@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUUpLeft, CheckCircle, Info, SealCheck } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { approvalItems, canApprove, GROUPS, KIND_LABEL, procedureRows, ruleRows } from '../../../../lib/approvals.js'
+import { approvalItems, canApprove, GROUPS, KIND_LABEL, partKind, procedureRows, ruleRows } from '../../../../lib/approvals.js'
 import { citeHref, citeLabel } from '../../../../lib/checklistView.js'
 import { waitLabel } from '../../../../lib/queue.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
@@ -90,6 +90,17 @@ function WorkflowBody({ body }) {
 // The read-only body of what is waiting: an answer's text and sources, a rule set's rules, a procedure's fields.
 function Body({ item }) {
   const labels = useLawLabels()
+  if (item.kind === 'bundle') {
+    return item.parts.map((p) => {
+      const kind = partKind(p.kind)
+      return (
+        <section key={p.kind} aria-labelledby={`part-${item.id}-${p.kind}`}>
+          <h3 id={`part-${item.id}-${p.kind}`}>{KIND_LABEL[kind]}</h3>
+          <Body item={{ kind, body: p.body, effectiveFrom: item.effectiveFrom }} />
+        </section>
+      )
+    })
+  }
   if (item.kind === 'answer' || item.kind === 'revision') {
     const d = draftOf(item)
     return (
@@ -165,7 +176,7 @@ function Detail({ item, me, reveal, listRef, onChanged }) {
       )}
       <ApproveEffects item={item} today={todayVN()} />
       {error && (
-        <ErrorBlock message={`Chưa duyệt được: ${error}`} kept="Bản trình vẫn chờ duyệt, chưa có gì được phát hành." onRetry={approve}>
+        <ErrorBlock message={`Chưa duyệt được: ${error}`} kept={item.kind === 'bundle' ? 'Một phần của gói có thể đã được duyệt. Bấm Thử lại để hoàn tất.' : 'Bản trình vẫn chờ duyệt, chưa có gì được phát hành.'} onRetry={approve}>
           {problems.length > 0 && <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         </ErrorBlock>
       )}

@@ -21,6 +21,16 @@ import { cardKey, nextKey } from './reader.js'
 
 export const LUONG_IDLE = { status: 'idle', provider: null, lanes: [], steps: [], errors: [], refused: [], selected: null, error: null, prev: null, before: null }
 
+// same as server/luong.js AI_TASKS (web may not import it)
+export const AI_LANE = { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }
+export const AI_TASKS = {
+  'doc-giay': { label: 'Đọc giấy tờ', estimate: 'khoảng 2 phút' },
+  'doi-chieu': { label: 'Đối chiếu thành phần hồ sơ', estimate: 'khoảng 1 phút' },
+  soan: { label: 'Soạn kết quả, thông báo', estimate: 'khoảng 2 phút' },
+}
+const NO_TIME = { text: null, hours: null, days: null }
+const withAiLane = (lanes) => (lanes.some((l) => l.id === AI_LANE.id) ? lanes : [...lanes, { ...AI_LANE }])
+
 const EDITABLE = ['title', 'lane', 'kind', 'next']
 const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 const snapshot = ({ prev, before, ...rest }) => rest
@@ -88,15 +98,39 @@ export function luongReducer(state, event) {
       if (!event.patch) return state
       // `newLane` is a lane name typed by the officer: an existing lane of that name is reused, else one is added.
       const { base, patch } = withLane(state, event.patch)
-      const next = change(base, event.id, (s) => {
+      const toAi = patch.kind === 'ai'
+      const fromAi = (s) => s.kind === 'ai' && 'kind' in patch && !toAi
+      const human = base.lanes.find((l) => l.id !== AI_LANE.id)?.id
+      const next = change(toAi ? { ...base, lanes: withAiLane(base.lanes) } : base, event.id, (s) => {
         const fields = Object.fromEntries(EDITABLE.filter((k) => k in patch).map((k) => [k, patch[k]]))
         // A new time text has no number until the server reads it again, so the old one must not stay on screen.
         const time = typeof patch.time?.text === 'string'
           ? (patch.time.text === s.time?.text ? s.time : { text: patch.time.text, hours: null, days: null })
           : s.time
-        return { ...s, ...fields, time, status: 'edited' }
+        const out = { ...s, ...fields, time, status: 'edited' }
+        if (toAi) {
+          const does = patch.does ?? (s.kind === 'ai' ? s.does : 'doc-giay')
+          return { ...out, does, lane: AI_LANE.id, time: AI_TASKS[does] ? { text: AI_TASKS[does].estimate, hours: null, days: null } : time }
+        }
+        if (fromAi(s)) {
+          const { does, ...rest } = out
+          return { ...rest, lane: patch.lane ?? human ?? s.lane }
+        }
+        return out
       })
       return !state.steps.some((s) => s.id === event.id) ? state : { ...prune(next), errors: [], prev: snapshot(state) }
+    }
+    case 'toAi': {
+      const step = state.steps.find((s) => s.id === event.id)
+      if (!step || (step.kind !== 'task' && step.kind !== 'decision') || !AI_TASKS[event.does]) return state
+      const ofId = new Map(state.steps.map((s) => [s.id, s]))
+      const gated = step.next.length > 0 && step.next.every((e) => ofId.get(e.to)?.kind === 'gate')
+      let n = 1
+      while (ofId.has(`g${n}`)) n++
+      const gate = { id: `g${n}`, kind: 'gate', title: 'Xác nhận kết quả AI', lane: step.lane, next: step.next, time: { ...NO_TIME }, status: 'edited', src: { source: null, from: null, to: null, quote: '' } }
+      const ai = { ...step, kind: 'ai', does: event.does, lane: AI_LANE.id, time: { text: AI_TASKS[event.does].estimate, hours: null, days: null }, status: 'edited', ...(gated ? {} : { next: [{ to: gate.id }] }) }
+      const steps = state.steps.map((s) => (s.id === event.id ? ai : s))
+      return { ...prune({ ...state, lanes: withAiLane(state.lanes), steps: gated ? steps : [...steps, gate] }), errors: [], prev: snapshot(state) }
     }
     case 'drop': {
       const next = dropStep(state, event.id)
@@ -109,6 +143,9 @@ export function luongReducer(state, event) {
 export const canSubmit = (state) => state.status === 'done' && state.steps.length > 0 && state.errors.length === 0
   && state.steps.every((s) => s.status === 'kept' || s.status === 'edited')
 
+/** A number the Vietnamese way: «0,5», «20,5». */
+export const viNum = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+
 const hoursOf = (s) => s.time?.hours ?? (s.time?.days != null ? s.time.days * 8 : null)
 
 /** Main path = from `start`, first branch of every step that is not yet on the path; hours of the steps with a number, slowest of all steps. */
@@ -116,11 +153,13 @@ export function pathSummary({ steps = [] }) {
   const byId = new Map(steps.map((s) => [s.id, s]))
   let hours = 0
   let missing = 0
+  const aiSteps = []
   const seen = new Set()
   // The first branch that does not lead back onto the path: a «quay lại» branch listed first must not end it early.
   const onward = (s) => byId.get(s.next?.find((e) => byId.has(e.to) && !seen.has(e.to))?.to)
-  for (let s = steps.find((x) => x.kind === 'start'); s; s = onward(s)) {
+  for (let s = steps.find((x) => x.kind === 'start'); s && !seen.has(s.id); s = onward(s)) {
     seen.add(s.id)
+    if (s.kind === 'ai') { aiSteps.push(steps.indexOf(s) + 1); continue }
     const h = hoursOf(s)
     if (h === null) missing++
     else hours += h
@@ -128,10 +167,10 @@ export function pathSummary({ steps = [] }) {
   let slowest = null
   let max = -1
   for (const s of steps) {
-    const h = hoursOf(s)
+    const h = s.kind === 'ai' ? null : hoursOf(s)
     if (h !== null && h > max) { max = h; slowest = s.id }
   }
-  return { hours, missing, slowest }
+  return { hours, missing, slowest, aiSteps, gates: steps.filter((s) => s.kind === 'gate').length }
 }
 
 const STATUS = { ai: 'AI đề xuất', unsourced: 'chưa có câu gốc', kept: 'đã giữ', edited: 'đã sửa' }
@@ -141,9 +180,12 @@ export function stepsText({ steps = [], lanes = [] }) {
   return steps.map((s, i) => {
     const h = s.time?.hours
     const d = s.time?.days
-    const time = h != null ? `${h} giờ` : d != null ? `${d} ngày` : s.time?.text
+    const time = h != null ? `${viNum(h)} giờ` : d != null ? `${viNum(d)} ngày` : s.time?.text
     const to = s.next.filter((e) => no.has(e.to)).map((e) => `Bước ${no.get(e.to)}${e.label ? ` (${e.label})` : ''}`)
-    return [`Bước ${i + 1}`, lanes.find((l) => l.id === s.lane)?.name ?? s.lane, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`]
+    const lane = lanes.find((l) => l.id === s.lane)?.name ?? s.lane
+    const head = s.kind === 'ai' ? [`Bước ${i + 1}, AI: ${AI_TASKS[s.does]?.label ?? s.title}`]
+      : s.kind === 'gate' ? [`Bước ${i + 1}, cổng người chốt`, lane] : [`Bước ${i + 1}`, lane]
+    return [...head, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`]
       .filter(Boolean).join(', ')
   })
 }

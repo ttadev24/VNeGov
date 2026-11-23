@@ -58,6 +58,16 @@ export async function promoteDueVersions({ gw, svc, today = todayVN(), sync, log
   return promoted
 }
 
+// Rule sets and workflows whose day has come go live in one database call; the function returns the codes it changed.
+export async function promoteDueParts({ gw, svc, today = todayVN(), log }) {
+  try {
+    return await gw(svc, '/data/rpc/promote_due_parts', { method: 'POST', body: { p: { today } } })
+  } catch (err) {
+    log?.error({ err }, 'rule sets and workflows could not be promoted')
+    return { rules: [], workflows: [] }
+  }
+}
+
 // A caller that does not wait for the chunk rebuild passes this as `sync`.
 export const backgroundSync = (log) => (args) => {
   syncChunks(args).catch((err) => log?.error({ err }, 'chunk sync after promoting a version failed'))
