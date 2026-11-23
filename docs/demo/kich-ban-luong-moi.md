@@ -104,6 +104,10 @@ curl -H 'Accept: application/ld+json' http://localhost:8000/id/hoi-dap/KT-0001
 
 **2.8 Kho tri thức và cờ luật (1 phút).** Ở `lanhdao.so` mở **Kho tri thức**. Lọc **Gắn cờ**: các mục minh hoạ trích Luật Hộ tịch 2014, sắp hết hiệu lực (28/02/2027), mang cờ (sau khi chạy `seed-demo.py`). Nói: *từ ngày luật hết hiệu lực, trợ lý ngừng trích mục đó cho tới khi có bản cập nhật được duyệt*.
 
+## Xưởng: phác thủ tục bằng một nút (3 phút, tuỳ chọn)
+
+Đăng nhập `chuyenvien.an`, mở **Xưởng** (`/thiet-ke`), thêm thủ tục mới. Ở bước **Bắt đầu** nhập mã `2.000635`, thả hai tệp `app/test-fixtures/qt-cap-ban-sao.docx` (Quy trình nội bộ) và `app/test-fixtures/to-khai-mau.docx` (Mẫu tờ khai), bấm **Phác thủ tục**. Chỉ ra bốn dòng tiến độ chạy song song, rồi các bước mang «AI đã điền, cần bạn rà»; mở từng bước và nói rõ máy chưa áp dụng gì, cán bộ vẫn bấm **Áp dụng** từng phần. Cần mô hình AI đang chạy như ở phần chuẩn bị.
+
 ## Bảng điều hành và đối soát (1 phút)
 
 Mở **Điều hành** (`/so/dieu-hanh`), chọn **7 ngày** hoặc **30 ngày**: số câu hỏi theo ngày, tỉ lệ trả lời ngay so với không có căn cứ, câu chờ và quá hạn, thủ tục và phường được hỏi nhiều nhất, thủ tục thiếu quy tắc, ô «Luật thay đổi» đếm ngược tới 01/3/2027 (ngày Luật Hộ tịch 2026 có hiệu lực). Nói: *số liệu minh hoạ do `seed-demo.py` tạo; số liệu thật chỉ đếm, không lưu nội dung câu hỏi*. Bấm **Đối soát**: «Chuỗi nguyên vẹn, N bản ghi», chứng tỏ mọi lần duyệt, kể cả lần vừa rồi, nằm trong sổ chỉ thêm.

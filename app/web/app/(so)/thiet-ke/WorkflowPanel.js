@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { AI_LANE, AI_TASKS } from '../../../lib/luongView.js'
 import { loadSource, spanText } from '../../../lib/workflowSource.js'
 import { ArrowUUpLeft, Check, PencilSimple, Plus, Trash, X } from '@phosphor-icons/react'
 
@@ -43,19 +44,20 @@ function parts(quote, words) {
 function EditForm({ step, luong, onSave, onCancel }) {
   const first = useRef(null)
   const others = luong.steps.filter((s) => s.id !== step.id)
-  const [f, setF] = useState({ title: step.title, lane: step.lane, newLane: '', time: step.time?.text ?? '', kind: step.kind, next: step.next.map((e) => ({ to: e.to, label: e.label ?? '' })) })
+  const [f, setF] = useState({ title: step.title, lane: step.lane === AI_LANE.id && step.kind !== 'ai' ? (luong.lanes.find((l) => l.id !== AI_LANE.id)?.id ?? NEW_LANE) : step.lane, newLane: '', time: step.time?.text ?? '', kind: step.kind, does: step.does ?? 'doc-giay', next: step.next.map((e) => ({ to: e.to, label: e.label ?? '' })) })
   useEffect(() => first.current?.focus(), [])
   const set = (patch) => setF((cur) => ({ ...cur, ...patch }))
   const setEdge = (i, patch) => set({ next: f.next.map((e, j) => (j === i ? { ...e, ...patch } : e)) })
   const fixed = step.kind === 'start' || step.kind === 'end'
+  const isAi = f.kind === 'ai'
   const save = () => onSave({
     title: f.title.trim(),
-    ...(f.lane === NEW_LANE ? { newLane: f.newLane } : { lane: f.lane }),
+    ...(isAi ? { does: f.does } : f.lane === NEW_LANE ? { newLane: f.newLane } : { lane: f.lane }),
     ...(fixed ? {} : { kind: f.kind }),
     time: { text: f.time.trim() },
     next: f.next.filter((e) => e.to).map((e) => (e.label.trim() ? { to: e.to, label: e.label.trim() } : { to: e.to })),
   })
-  const bad = !f.title.trim() || (f.lane === NEW_LANE && !f.newLane.trim())
+  const bad = !f.title.trim() || (!isAi && f.lane === NEW_LANE && !f.newLane.trim())
   const id = `wf-${step.id}`
   return (
     // Not a <form>: the whole tab already sits inside the procedure's form.
@@ -67,14 +69,16 @@ function EditForm({ step, luong, onSave, onCancel }) {
         <label htmlFor={`${id}-title`}>Tên bước</label>
         <input ref={first} id={`${id}-title`} value={f.title} maxLength={120} onChange={(e) => set({ title: e.target.value })} />
       </div>
-      <div className="field">
-        <label htmlFor={`${id}-lane`}>Vai thực hiện</label>
-        <select id={`${id}-lane`} value={f.lane} onChange={(e) => set({ lane: e.target.value })}>
-          {luong.lanes.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          <option value={NEW_LANE}>Thêm vai mới…</option>
-        </select>
-      </div>
-      {f.lane === NEW_LANE && (
+      {!isAi && (
+        <div className="field">
+          <label htmlFor={`${id}-lane`}>Vai thực hiện</label>
+          <select id={`${id}-lane`} value={f.lane} onChange={(e) => set({ lane: e.target.value })}>
+            {luong.lanes.filter((l) => l.id !== AI_LANE.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            <option value={NEW_LANE}>Thêm vai mới…</option>
+          </select>
+        </div>
+      )}
+      {!isAi && f.lane === NEW_LANE && (
         <div className="field">
           <label htmlFor={`${id}-new`}>Tên vai mới</label>
           <input id={`${id}-new`} value={f.newLane} maxLength={80} onChange={(e) => set({ newLane: e.target.value })} />
@@ -88,9 +92,19 @@ function EditForm({ step, luong, onSave, onCancel }) {
       {!fixed && (
         <div className="field">
           <label htmlFor={`${id}-kind`}>Loại</label>
-          <select id={`${id}-kind`} value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
+          <select id={`${id}-kind`} value={f.kind} onChange={(e) => set({ kind: e.target.value, ...(f.lane === AI_LANE.id ? { lane: luong.lanes.find((l) => l.id !== AI_LANE.id)?.id ?? NEW_LANE } : {}) })}>
             <option value="task">Bước</option>
             <option value="decision">Rẽ nhánh</option>
+            <option value="gate">Cổng người chốt</option>
+            {step.kind === 'ai' && <option value="ai">Bước AI</option>}
+          </select>
+        </div>
+      )}
+      {isAi && (
+        <div className="field">
+          <label htmlFor={`${id}-does`}>Việc AI làm</label>
+          <select id={`${id}-does`} value={f.does} onChange={(e) => set({ does: e.target.value })}>
+            {Object.entries(AI_TASKS).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
           </select>
         </div>
       )}
@@ -154,7 +168,9 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
         <>
           <h3 id="wf-step-title">Bước {number} · {step.title}</h3>
           <p className="wf-chips">
-            {lane && <span className="chip" style={{ background: `var(--lane-${(lane.color ?? 0) % 8}-soft)`, borderColor: `var(--lane-${(lane.color ?? 0) % 8})` }}>{lane.name}</span>}
+            {step.kind === 'ai' && <span className="chip">{`AI: ${AI_TASKS[step.does]?.label ?? step.title}`}</span>}
+            {step.kind === 'gate' && <span className="chip">Cổng người chốt</span>}
+            {lane && step.kind !== 'ai' && <span className="chip" style={{ background: `var(--lane-${(lane.color ?? 0) % 8}-soft)`, borderColor: `var(--lane-${(lane.color ?? 0) % 8})` }}>{lane.name}</span>}
             {time && <span className="chip">{time}</span>}
             {tone && <span className="chip" data-tone={tone[1]}>{tone[0]}</span>}
           </p>
@@ -176,6 +192,15 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
               <button type="button" className="btn" onClick={() => setEditing(true)}><PencilSimple aria-hidden="true" />Sửa</button>
               <button type="button" className="btn btn-danger" onClick={() => act({ t: 'drop', id: step.id })}><Trash aria-hidden="true" />Bỏ</button>
               {canUndo && <button type="button" className="btn btn-ghost" onClick={() => act({ t: 'undo' })}><ArrowUUpLeft aria-hidden="true" />Hoàn tác</button>}
+            </div>
+          )}
+          {step.kind === 'ai' && <p className="help-line">Thời gian là ước lượng, không tính vào giờ làm việc luật định.</p>}
+          {!readOnly && !editing && (step.kind === 'task' || step.kind === 'decision') && (step.status === 'ai' || step.status === 'unsourced') && (
+            <div className="wf-actions" role="group" aria-label="Giao cho AI">
+              <p className="help-line">AI làm xong, máy tự thêm một cổng người chốt ngay sau để cán bộ xác nhận.</p>
+              {Object.entries(AI_TASKS).map(([does, t]) => (
+                <button key={does} type="button" className="btn btn-sm" onClick={() => act({ t: 'toAi', id: step.id, does })}>{`Giao cho AI: ${t.label}`}</button>
+              ))}
             </div>
           )}
           {!readOnly && <p className="help-line">Vai phải có trong dòng gốc (máy chủ kiểm); thời gian do máy chủ đọc từ dòng gốc. AI chỉ đề xuất thứ tự và nhánh. Phím: mũi tên đi giữa các bước, Enter giữ, E hoặc F2 sửa, Delete bỏ.</p>}

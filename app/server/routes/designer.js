@@ -65,10 +65,12 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
       ? { source: 'snapshot', locked: false, ref: null, reviewed: false, service: Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])])) }
       : { source: 'row', locked: false, ref: null, reviewed: false, service: current }
     // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
-    const legislation = found.service?.legislation
+    // The articles of a code that has a row are the row's own (its draft), not the snapshot's: the officer may have changed them.
+    const legislation = (row ? current : found.service)?.legislation
     const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
-      code, ...found, nationalFields: [],
+      // A snapshot holds the national values: the page fills exactly the keys it carries. A row has none to fill from.
+      code, ...found, nationalFields: found.source === 'snapshot' ? Object.keys(found.service).filter((k) => k !== '@type') : [],
       citations: citationStatus(ids, articles, laws, asOf),
       existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }

@@ -55,6 +55,7 @@ export function score(expected, luong) {
     rolesOk: roleOk,
     withQuote: steps.filter((s) => s.src.from !== null).length,
     statusAi: steps.filter((s) => s.status === 'ai').length,
+    aiWithoutGate: steps.filter((s) => s.kind === 'ai' && (s.next.length === 0 || s.next.some((e) => steps.find((t) => t.id === e.to)?.kind !== 'gate'))).length,
   }
 }
 
@@ -63,6 +64,11 @@ function selftest() {
   const luong = { lanes: [{ id: 'cc', name: 'Công chức được phân công xử lý hồ sơ' }], steps: [{ title: 'Thẩm định hồ sơ, xử lý', lane: 'cc', src: { from: 3 }, status: 'ai' }] }
   const s = score(expected, luong)
   if (s.namesFound !== 1 || s.rolesOk !== 1 || s.withQuote !== 1) throw new Error(`selftest failed: ${JSON.stringify(s)}`)
+  const ai = (id, to) => ({ id, kind: 'ai', next: [{ to }], title: '', lane: 'cc', src: { from: null }, status: 'ai' })
+  const bad = score(expected, { lanes: luong.lanes, steps: [ai('a', 'e'), { id: 'e', kind: 'end', next: [], title: '', lane: 'cc', src: { from: null }, status: 'ai' }] })
+  const good = score(expected, { lanes: luong.lanes, steps: [ai('a', 'g'), { id: 'g', kind: 'gate', next: [], title: '', lane: 'cc', src: { from: null }, status: 'ai' }] })
+  const dead = score(expected, { lanes: luong.lanes, steps: [{ ...ai('a', 'x'), next: [] }] })
+  if (dead.aiWithoutGate !== 1 || bad.aiWithoutGate !== 1 || good.aiWithoutGate !== 0) throw new Error(`selftest failed: ${JSON.stringify({ bad, good })}`)
   console.log('selftest ok')
 }
 
@@ -97,8 +103,9 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     const summary = {
       cases: cases.length, failed: cases.length - ok.length,
       namesPct: pct(sum('namesFound'), sum('expected')), rolesPct: pct(sum('rolesOk'), sum('expected')), quotePct: pct(sum('withQuote'), sum('produced')),
+      aiWithoutGate: sum('aiWithoutGate'), // target 0
     }
-    say(`\nnames ${summary.namesPct}%, roles ${summary.rolesPct}%, steps with a quote ${summary.quotePct}%`)
+    say(`\nnames ${summary.namesPct}%, roles ${summary.rolesPct}%, steps with a quote ${summary.quotePct}%, ai steps without a gate ${summary.aiWithoutGate} (target 0)`)
     process.stdout.write(JSON.stringify({ date: new Date().toISOString().slice(0, 10), commit: process.env.EVAL_COMMIT ?? null, provider: info.provider, model: info.model, summary, cases }, null, 2) + '\n')
   }
 }

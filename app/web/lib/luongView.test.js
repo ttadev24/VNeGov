@@ -87,8 +87,8 @@ test('drop removes an emptied lane and keeps decision labels', () => {
 })
 
 test('pathSummary of QT01: 8 hours, one step without a number, slowest is step 3', () => {
-  assert.deepEqual(pathSummary(qt01()), { hours: 8, missing: 1, slowest: 'b3' })
-  assert.deepEqual(pathSummary({ steps: [] }), { hours: 0, missing: 0, slowest: null })
+  assert.deepEqual(pathSummary(qt01()), { hours: 8, missing: 1, slowest: 'b3', aiSteps: [], gates: 0 })
+  assert.deepEqual(pathSummary({ steps: [] }), { hours: 0, missing: 0, slowest: null, aiSteps: [], gates: 0 })
 })
 
 test('pathSummary follows the first branch, counts days as 8 hours and stops on a cycle', () => {
@@ -97,7 +97,7 @@ test('pathSummary follows the first branch, counts days as 8 hours and stops on 
     { id: 'b', kind: 'decision', time: { hours: 2, days: null }, next: [{ to: 'a', label: 'Lại' }, { to: 'z' }] },
     { id: 'z', kind: 'end', time: { hours: 50, days: null }, next: [] }] }
   // b's first branch goes back to a (already on the path), so the path goes on through its second branch to z.
-  assert.deepEqual(pathSummary(l), { hours: 60, missing: 0, slowest: 'z' })
+  assert.deepEqual(pathSummary(l), { hours: 60, missing: 0, slowest: 'z', aiSteps: [], gates: 0 })
   const loop = { steps: [{ id: 'a', kind: 'start', time: { hours: 1, days: null }, next: [{ to: 'b' }] }, { id: 'b', kind: 'task', time: { hours: 2, days: null }, next: [{ to: 'a' }] }] }
   assert.equal(pathSummary(loop).hours, 3)
 })
@@ -183,4 +183,74 @@ test('reset names the provider the sketch fell back to', () => {
   const s = run([{ t: 'start', provider: 'claude' }, { t: 'step', step: qt01().steps[0] }, { t: 'reset', provider: 'ollama' }])
   assert.equal(s.provider, 'ollama')
   assert.equal(run([{ t: 'start', provider: 'claude' }, { t: 'reset' }]).provider, 'claude')
+})
+
+const T0 = { text: null, hours: null, days: null }
+const aiChart = () => ({
+  lanes,
+  steps: [
+    { id: 'a', kind: 'start', title: 'Nộp', lane: 'mot-cua', time: { text: '1 giờ', hours: 1, days: null }, next: [{ to: 'b' }], status: 'kept' },
+    { id: 'b', kind: 'ai', does: 'soan', title: 'Soạn', lane: 'tro-ly-ai', time: { text: 'khoảng 2 phút', hours: null, days: null }, next: [{ to: 'c' }], status: 'kept' },
+    { id: 'c', kind: 'gate', title: 'Duyệt', lane: 'cong-chuc', time: { text: '2 giờ', hours: 2, days: null }, next: [{ to: 'd' }], status: 'kept' },
+    { id: 'd', kind: 'end', title: 'Xong', lane: 'mot-cua', time: T0, next: [], status: 'kept' },
+  ],
+})
+
+test('pathSummary skips ai steps in hours and missing and lists them', () => {
+  assert.deepEqual(pathSummary(aiChart()), { hours: 3, missing: 1, slowest: 'c', aiSteps: [2], gates: 1 })
+})
+
+test('toAi turns a task into an ai step and adds a gate after it', () => {
+  const s = run([done(), { t: 'toAi', id: 'b3', does: 'doc-giay' }])
+  const ai = s.steps.find((x) => x.id === 'b3')
+  assert.equal(ai.kind, 'ai')
+  assert.equal(ai.does, 'doc-giay')
+  assert.equal(ai.lane, 'tro-ly-ai')
+  assert.deepEqual(ai.time, { text: 'khoảng 2 phút', hours: null, days: null })
+  assert.equal(ai.status, 'edited')
+  assert.deepEqual(ai.next, [{ to: 'g1' }])
+  assert.deepEqual(s.steps.find((x) => x.id === 'g1'), {
+    id: 'g1', kind: 'gate', title: 'Xác nhận kết quả AI', lane: 'cong-chuc', next: [{ to: 'b4' }], time: T0, status: 'edited',
+    src: { source: null, from: null, to: null, quote: '' },
+  })
+  assert.ok(s.lanes.some((l) => l.id === 'tro-ly-ai' && l.color === 6))
+})
+
+test('toAi adds no gate when the next step already is one', () => {
+  const s = run([done(aiChart()), { t: 'edit', id: 'b', patch: { kind: 'task' } }, { t: 'toAi', id: 'b', does: 'soan' }])
+  assert.equal(s.steps.length, 4)
+  assert.equal(s.steps.find((x) => x.id === 'b').kind, 'ai')
+})
+
+test('toAi can be undone', () => {
+  const s = run([done(), { t: 'toAi', id: 'b3', does: 'soan' }, { t: 'undo' }])
+  assert.deepEqual(s.steps, qt01().steps)
+  assert.deepEqual(s.lanes, lanes)
+})
+
+test('editing an ai step to a task moves it out of the AI lane', () => {
+  const s = run([done(aiChart()), { t: 'edit', id: 'b', patch: { kind: 'task' } }])
+  const b = s.steps.find((x) => x.id === 'b')
+  assert.equal(b.kind, 'task')
+  assert.equal('does' in b, false)
+  assert.equal(b.lane, 'mot-cua')
+  assert.ok(!s.lanes.some((l) => l.id === 'tro-ly-ai'))
+  const back = run([{ t: 'edit', id: 'b', patch: { kind: 'ai' } }], s)
+  assert.equal(back.steps.find((x) => x.id === 'b').lane, 'tro-ly-ai')
+  assert.equal(back.steps.find((x) => x.id === 'b').does, 'doc-giay')
+})
+
+test('stepsText says an ai step and a gate in words', () => {
+  const t = stepsText({ ...aiChart(), lanes: [...lanes, { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }] })
+  assert.match(t[1], /^Bước 2, AI: Đọc giấy tờ|^Bước 2, AI: Soạn kết quả, thông báo, khoảng 2 phút/)
+  assert.match(t[2], /^Bước 3, cổng người chốt, Công chức được phân công, 2 giờ/)
+})
+
+test('stepsText writes hours with a decimal comma', () => {
+  const luong = { lanes: [{ id: 'l', name: 'Vai' }], steps: [{ id: 'a', kind: 'task', title: 'A', lane: 'l', time: { hours: 0.5, days: null, text: null }, next: [], status: 'kept' }] }
+  assert.match(stepsText(luong)[0], /0,5 giờ/)
+})
+
+test('a step without an id does not loop pathSummary', { timeout: 1000 }, () => {
+  assert.equal(pathSummary({ steps: [{ id: 's', kind: 'start', next: [] }, { next: [] }] }).missing, 2)
 })

@@ -25,7 +25,7 @@ import { buildDraft, approvedContent, claim, moveAndComplete } from './questions
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
-import { sourcedTime, structureErrors } from './luong.js'
+import { AI_TASKS, sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
 import { redact } from './redact.js'
 import { parseTime } from './qtnb.js'
@@ -217,6 +217,11 @@ async function workflowErrors({ gw, token, row }) {
   const open = steps.filter((s) => s?.status === 'ai' || s?.status === 'unsourced').length
   if (open) errors.push(`Còn ${open} bước chưa giữ`)
   // The quote comes from the drafter's browser: it must be found in the stored document, on the same redacted lines the sketch matched (a step without a quote or without any line range claims no source and is allowed).
+  // An ai step's time is the catalogue's estimate, whatever the body says (the web reducer always writes it).
+  for (const s of steps) {
+    if (s?.kind !== 'ai' || !Object.hasOwn(AI_TASKS, s.does)) continue
+    if (s.time?.text !== AI_TASKS[s.does].estimate || s.time.hours != null || s.time.days != null) errors.push(`Bước «${s.title}»: thời gian của bước AI phải là ước lượng của danh mục.`)
+  }
   const quoted = steps.filter((s) => typeof s?.src?.quote === 'string' && s.src.quote.trim() && (s.src.from != null || s.src.to != null))
   if (!quoted.length) return errors
   const sources = Array.isArray(row.body.sources) ? row.body.sources : []
@@ -231,7 +236,7 @@ async function workflowErrors({ gw, token, row }) {
     const there = found?.span && s.src.from != null && s.src.to != null && found.span.from <= s.src.to && found.span.to >= s.src.from
     if (!there) { errors.push(`Bước «${s.title}»: câu gốc không có trong tài liệu nguồn ở dòng đã ghi`); continue }
     // A step the officer did not edit keeps the time the server read from its line; numbers forged in the body are refused.
-    if (s.status === 'edited') continue
+    if (s.status === 'edited' || s.kind === 'ai') continue // an ai step's time is an estimate, not a line of the source
     const rowsText = lines.filter((l) => l.n >= s.src.from && l.n <= s.src.to).map((l) => l.text)
     const want = sourcedTime(lanes.find((l) => l?.id === s.lane)?.name, rowsText)
     const got = s.time ?? { text: null, hours: null, days: null }

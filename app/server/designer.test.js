@@ -387,6 +387,8 @@ test('lookup falls back to the bundled snapshot, unreviewed and unlocked, withou
   const body = res.json()
   assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing], ['snapshot', false, null, false, false])
   assert.deepEqual(body.service, SNAPSHOT_SERVICE)
+  // The page fills exactly the national keys the snapshot carries.
+  assert.deepEqual(body.nationalFields, Object.keys(SNAPSHOT_SERVICE).filter((k) => k !== '@type'))
   assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
 })
 
@@ -408,6 +410,14 @@ test('lookup of a code that has a snapshot and a row says so, gives the snapshot
   assert.equal(body.service.name, SNAPSHOT_SERVICE.name)
   assert.equal(body.citations.length, 1)
   assert.deepEqual(body.current, draft, 'the row as the designer left it, draft first')
+})
+
+test('lookup of a code with a snapshot and a row reads the citations from the row\'s draft, not the snapshot', async (t) => {
+  const draft = { ...SNAPSHOT_SERVICE, legislation: ['luat-ho-tich-2014/phu-luc'] }
+  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
+  const { call } = await app(t, ['chuyen-vien-so'], [{ code: '9.000002', name: SNAPSHOT_SERVICE.name, jsonld: SNAPSHOT_SERVICE, status: 'nhap', draft }], { snapshots })
+  const body = (await lookupOf(call, '9.000002')).json()
+  assert.deepEqual(body.citations.map((c) => c.id), ['luat-ho-tich-2014/phu-luc'])
 })
 
 // Q12: a code the province already has opens that row, even with no national values to fill from.
