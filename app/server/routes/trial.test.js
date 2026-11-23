@@ -57,7 +57,7 @@ function platform() {
   const processes = {}
   let n = 0
   const move = (pi, node, branch) => {
-    const bpmn = processes[pi.key]
+    const bpmn = processes[pi.def]
     for (;;) {
       if (bpmn.tasks.has(node)) { pi.task = node; return }
       if (bpmn.ends.has(node)) { pi.task = null; return }
@@ -83,13 +83,16 @@ function platform() {
       const xml = await form.get('file').text()
       const ids = (tag) => [...xml.matchAll(new RegExp(`<${tag} id="([^"]+)"`, 'g'))].map((m) => m[1])
       const flows = [...xml.matchAll(/<sequenceFlow id="[^"]+" sourceRef="([^"]+)" targetRef="([^"]+)"(?:\/>|>\s*<conditionExpression[^>]*>\$\{branch == '([^']+)'\}<\/conditionExpression>)/g)].map(([, from, to, cond]) => ({ from, to, cond }))
-      processes[form.get('file').name.replace('.bpmn20.xml', '')] = { start: ids('startEvent')[0], tasks: new Set(ids('userTask')), ends: new Set(ids('endEvent')), flows }
-      return {}
+      const deploymentId = `dep-${Object.keys(processes).length + 1}`
+      processes[deploymentId] = { start: ids('startEvent')[0], tasks: new Set(ids('userTask')), ends: new Set(ids('endEvent')), flows }
+      return { id: deploymentId }
     }
+    // One definition per deployment, named after it here.
+    if (path.startsWith('/workflow/repository/process-definitions?deploymentId=')) return { data: [{ id: decodeURIComponent(path.split('=')[1]) }] }
     if (path === '/workflow/runtime/process-instances' && method === 'POST') {
       const id = `pi-${++n}`
-      instances[id] = { key: body.processDefinitionKey, task: null }
-      move(instances[id], processes[body.processDefinitionKey].start)
+      instances[id] = { def: body.processDefinitionId, task: null }
+      move(instances[id], processes[body.processDefinitionId].start)
       return { id }
     }
     if (path === '/workflow/query/tasks') {
@@ -99,7 +102,7 @@ function platform() {
     if (path.startsWith('/workflow/runtime/tasks/')) {
       const [, pid, key] = decodeURIComponent(path.split('/').pop()).split(':')
       const branch = body.variables.find((v) => v.name === 'branch')?.value
-      move(instances[pid], processes[instances[pid].key].flows.find((f) => f.from === key).to, branch)
+      move(instances[pid], processes[instances[pid].def].flows.find((f) => f.from === key).to, branch)
       return null
     }
     if (path.startsWith('/workflow/runtime/process-instances/') && method === 'DELETE') { delete instances[decodeURIComponent(path.split('/').pop())]; return null }

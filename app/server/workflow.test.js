@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { deployProcesses, deployInBackground, startProcess, findTask, completeTask, toVariables, readProcessFiles, readVariables, activeTaskKey, latestDefinitionId, definitionIdOf } from './workflow.js'
+import { deployProcesses, deployDefinition, deployInBackground, startProcess, findTask, completeTask, toVariables, readProcessFiles, readVariables, activeTaskKey, latestDefinitionId, definitionIdOf } from './workflow.js'
 import { HttpError } from './forms.js'
 
 const XML = '<definitions/>'
@@ -55,6 +55,31 @@ test('start sends businessKey and variables', async () => {
   assert.deepEqual(pi, { id: 'p1' })
   assert.equal(sent.path, '/workflow/runtime/process-instances')
   assert.deepEqual(sent.body, { processDefinitionKey: 'vong-tra-loi', businessKey: 'q-1', variables: [{ name: 'code', value: 'HD-1' }] })
+})
+
+test('deployDefinition answers the definition of the deployment named after this XML, deployed now or before', async () => {
+  const paths = []
+  const gw = (existing) => async (_t, path, opts = {}) => {
+    paths.push(`${opts.method ?? 'GET'} ${path}`)
+    if (path.startsWith('/workflow/repository/deployments?name=')) return { data: existing ? [{ id: 'd-old' }] : [] }
+    if (path.startsWith('/workflow/repository/deployments?deploymentName=')) return { id: 'd-new' }
+    if (path.startsWith('/workflow/repository/process-definitions?deploymentId=')) return { data: [{ id: `def-of-${path.split('=')[1]}` }] }
+    throw new Error(`unexpected ${path}`)
+  }
+  const file = { name: 'thu-1.bpmn20.xml', xml: XML }
+  assert.equal(await deployDefinition({ gw: gw(true), token: 't', file }), 'def-of-d-old')
+  assert.equal(paths.some((p) => p.startsWith('POST')), false)
+  assert.equal(await deployDefinition({ gw: gw(false), token: 't', file }), 'def-of-d-new')
+  assert.ok(paths.includes(`POST /workflow/repository/deployments?deploymentName=${nameOf('thu-1', XML)}`))
+  const empty = async (_t, path) => (path.includes('process-definitions') ? { data: [] } : { data: [{ id: 'd-x' }] })
+  await assert.rejects(deployDefinition({ gw: empty, token: 't', file }), /holds no process/)
+})
+
+test('start by definition id names that definition instead of the key', async () => {
+  let sent
+  const gw = async (_t, _path, opts) => { sent = opts.body; return { id: 'p2' } }
+  await startProcess({ gw, token: 't', definitionId: 'thu-1:3:9', businessKey: 'r-1', variables: {} })
+  assert.deepEqual(sent, { processDefinitionId: 'thu-1:3:9', businessKey: 'r-1', variables: [] })
 })
 
 test('findTask asks for the task key and answers null when there is none', async () => {

@@ -25,7 +25,7 @@ import { safeIds } from './drafts.js'
 import { redact } from './redact.js'
 import { toBpmn, taskKey, stepOf, BRANCH_VAR } from './toBpmn.js'
 import { runAiStep, samplePapers, TRIAL_SAMPLES } from './trialJobs.js'
-import { deployProcesses, startProcess, activeTaskKey, findTask, completeTask, deleteProcess } from './workflow.js'
+import { deployDefinition, startProcess, activeTaskKey, findTask, completeTask, deleteProcess } from './workflow.js'
 
 const enc = encodeURIComponent
 export const TRIAL_MAX_AGE_MINUTES = Math.max(1, Number(process.env.TRIAL_MAX_AGE_MINUTES) || 120)
@@ -299,10 +299,10 @@ export async function startTrial({ gw, token, code, user, sample, fileIds, facts
   const { luong } = await trialSources({ gw, token, code })
   const xml = compile(code, luong)
 
-  const key = processKey(code)
-  await deployProcesses({ gw, token, files: [{ name: `${key}.bpmn20.xml`, xml }] })
+  // By definition id, not key: the key's latest version may be the XML of another run, and the walk follows this luong.
+  const definitionId = await deployDefinition({ gw, token, file: { name: `${processKey(code)}.bpmn20.xml`, xml } })
   const id = randomUUID()
-  const pi = await startProcess({ gw, token, key, businessKey: id, variables: {} })
+  const pi = await startProcess({ gw, token, definitionId, businessKey: id, variables: {} })
   const start = luong.steps.find((s) => s.kind === 'start')
   const state = {
     busy: true, at: start.id, waiting: null, hours: 0,

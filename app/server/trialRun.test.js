@@ -75,9 +75,9 @@ function platform({ services = [{ code: CODE, jsonld: SERVICE, draft: null }], w
     services, service_workflows: workflows, service_rules: rules, drafts, trial_runs: runs,
     law_articles: [{ id: 'luat-ho-tich/dieu-16', text: 'Điều 16. Thủ tục đăng ký khai sinh' }, { id: 'luat-ho-tich/dieu-17', text: 'Điều 17. Thẩm quyền' }],
   }
-  const state = { tables, deployments: [], processes: {}, instances: { ...instances }, completed: [], deleted: [], calls: [], nextPi: 1 }
+  const state = { tables, deployments: [], processes: {}, latest: {}, startedOn: {}, instances: { ...instances }, completed: [], deleted: [], calls: [], nextPi: 1 }
   const move = (pi, node, vars) => {
-    const bpmn = state.processes[pi.key]
+    const bpmn = state.processes[pi.def]
     for (;;) {
       if (bpmn.tasks.has(node)) { pi.task = node; return }
       if (bpmn.ends.has(node)) { pi.task = null; return }
@@ -109,20 +109,30 @@ function platform({ services = [{ code: CODE, jsonld: SERVICE, draft: null }], w
       if (method === 'PATCH') { for (const r of found) Object.assign(r, structuredClone(body)); return structuredClone(found) }
     }
     if (path.startsWith('/workflow/repository/deployments?name=')) {
-      return { data: state.deployments.filter((d) => d.name === decodeURIComponent(path.split('=')[1])) }
+      return { data: state.deployments.filter((d) => d.name === decodeURIComponent(path.split('=')[1])).map(({ id, name }) => ({ id, name })) }
     }
+    // Each deployment holds one definition `<key>:<n>`; a start by key runs the latest one, as Flowable does.
     if (path.startsWith('/workflow/repository/deployments?deploymentName=') && method === 'POST') {
       const file = form.get('file')
       const xml = await file.text()
-      state.deployments.push({ name: decodeURIComponent(path.split('=')[1]), file: file.name })
-      state.processes[file.name.replace('.bpmn20.xml', '')] = parseBpmn(xml)
-      return {}
+      const key = file.name.replace('.bpmn20.xml', '')
+      const n = state.deployments.length + 1
+      const deployment = { id: `dep-${n}`, name: decodeURIComponent(path.split('=')[1]), file: file.name, definitionId: `${key}:${n}` }
+      state.deployments.push(deployment)
+      state.processes[deployment.definitionId] = parseBpmn(xml)
+      state.latest[key] = deployment.definitionId
+      return { id: deployment.id, name: deployment.name }
+    }
+    if (path.startsWith('/workflow/repository/process-definitions?deploymentId=')) {
+      const id = decodeURIComponent(path.split('=')[1])
+      return { data: state.deployments.filter((d) => d.id === id).map((d) => ({ id: d.definitionId })) }
     }
     if (path === '/workflow/runtime/process-instances' && method === 'POST') {
       const id = `pi-${state.nextPi++}`
-      const pi = { key: body.processDefinitionKey, task: null }
+      const pi = { def: body.processDefinitionId ?? state.latest[body.processDefinitionKey], task: null }
       state.instances[id] = pi
-      move(pi, state.processes[pi.key].start, {})
+      state.startedOn[id] = pi.def
+      move(pi, state.processes[pi.def].start, {})
       return { id }
     }
     if (path === '/workflow/query/tasks') {
@@ -136,7 +146,7 @@ function platform({ services = [{ code: CODE, jsonld: SERVICE, draft: null }], w
       if (pi?.task !== key) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 404' })
       const variables = Object.fromEntries(body.variables.map((v) => [v.name, v.value]))
       state.completed.push({ key, variables })
-      const out = state.processes[pi.key].flows.find((f) => f.from === key)
+      const out = state.processes[pi.def].flows.find((f) => f.from === key)
       move(pi, out.to, variables)
       return null
     }
@@ -564,4 +574,25 @@ test('a start refused after the files were taken leaves room for five new files'
   const again = put()
   assert.equal(again.length, 5)
   assert.throws(() => files.put(AN.username, file), rejectsWith(409, 'Tối đa 5 tệp cho một lượt'))
+})
+
+test('running an older workflow again starts the definition of its own XML, not the latest one', async () => {
+  // B adds a step between the task and the AI step; A again must not walk B's BPMN.
+  const B = { ...LUONG, steps: [LUONG.steps[0], step('b1', 'task', [{ to: 'b2' }], { time: { hours: 4 } }), step('b2', 'task', [{ to: 'a1' }]), ...LUONG.steps.slice(2)] }
+  const p = platform()
+  const runWith = async (luong) => {
+    p.state.tables.service_workflows[0].body = luong
+    return begin({ platform: p })
+  }
+  const a = await runWith(LUONG)
+  const b = await runWith(B)
+  const again = await runWith(LUONG)
+  const defOf = (ctx) => p.state.startedOn[rowOf(p.state, ctx.id).process_instance_id]
+  assert.equal(p.state.deployments.length, 2)
+  assert.notEqual(defOf(a), defOf(b))
+  assert.equal(defOf(again), defOf(a))
+  const row = rowOf(p.state, again.id)
+  assert.equal(row.status, 'dang-chay')
+  assert.equal(row.state.waiting?.stepId, 'g1')
+  assert.deepEqual(row.state.log.map((l) => l.stepId), ['s', 'b1', 'a1'])
 })
