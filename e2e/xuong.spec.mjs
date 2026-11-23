@@ -174,7 +174,7 @@ test('an existing procedure opens on the review step', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   const panel = page.getByRole('region', { name: 'Rà và trình', exact: true })
   await expect(page.getByRole('heading', { name: 'Rà và trình', level: 3 })).toBeVisible()
-  await expect(panel.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(4)
+  await expect(panel.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(5)
   await expect(panel.getByLabel('Ngày hiệu lực của cả gói (để trống là ngày duyệt)')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Trình duyệt' })).toBeVisible()
 })
