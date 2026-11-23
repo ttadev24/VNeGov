@@ -32,6 +32,8 @@ const MAX_BYTES = 10 * 1024 * 1024
 const UNIT = 'trường'
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
+const BUSY_READER = 'Bộ đọc đang có kết quả, hãy áp dụng hoặc đóng nó trước.'
+const BUSY_READER_EMPTY = 'Bộ đọc đang có kết quả, hãy đóng nó trước.' // a finished reading with no card has nothing to apply
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
 const NOT_REAL = 'Nội dung tệp không phải PDF hoặc Word thật (có thể đã đổi đuôi). Hãy chọn đúng tệp PDF hoặc Word (.docx).'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
@@ -92,7 +94,7 @@ function Tabs({ tab, setTab }) {
 }
 
 /** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
-export default function DocReader({ code, context, onClose, onApply }) {
+export default function DocReader({ code, context, onClose, onApply, start = null, onJob }) {
   const zone = useRef(null)
   const heading = useRef(null)
   // Two readers could be on one page, so the hint's id is made per screen.
@@ -126,6 +128,11 @@ export default function DocReader({ code, context, onClose, onApply }) {
   // Counts file choices, since checking a file's first bytes waits on the browser.
   const picking = useRef(0)
   const mounted = useRef(true)
+  // True while the reading on screen was handed in through `start`; its progress is told to `onJob`.
+  const job = useRef(false)
+  const told = useRef(onJob)
+  told.current = onJob
+  const startedId = useRef(0)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -183,28 +190,60 @@ export default function DocReader({ code, context, onClose, onApply }) {
 
   // The server refuses a file whose first bytes do not match its type, with no way to tell it apart from other refusals;
   // checking here first gives the person the fix as well.
-  async function choose(next) {
-    if (!docType(next)) return setPickError('Chỉ nhận tệp PDF hoặc Word (.docx)')
-    if (next.size > MAX_BYTES) return setPickError(readerHttpMessage({ status: 413 }))
+  async function choose(next, fromStart = false) {
+    // A file chosen by hand takes the reading over: the sketch that handed one in is no longer waiting for it.
+    if (job.current && !fromStart) told.current?.({ status: 'empty', text: 'Bạn đã chọn tệp khác trong bộ đọc' })
+    job.current = fromStart
+    const fail = (message) => {
+      setPickError(message)
+      if (fromStart) told.current?.({ status: 'error', text: message })
+      return false
+    }
+    if (!docType(next)) return fail('Chỉ nhận tệp PDF hoặc Word (.docx)')
+    if (next.size > MAX_BYTES) return fail(readerHttpMessage({ status: 413 }))
     const pick = ++picking.current
     let head
     try {
       head = new Uint8Array(await next.slice(0, 5).arrayBuffer())
     } catch {
-      if (pick === picking.current) setPickError('Không mở được tệp này. Hãy chọn lại tệp.')
-      return
+      return pick === picking.current && fail('Không mở được tệp này. Hãy chọn lại tệp.')
     }
     // A later choice made while this file was being opened wins.
-    if (pick !== picking.current) return
-    if (!fileLooksLike(head, docType(next))) return setPickError(NOT_REAL)
+    if (pick !== picking.current) return false
+    if (!fileLooksLike(head, docType(next))) return fail(NOT_REAL)
     setPickError('')
     dispatch({ t: 'idle' })
     clearCards()
     setFile(next)
+    return true
   }
 
-  async function read() {
+  // Each `start.id` is run once; a newer id replaces the older run the way a new manual choice does.
+  useEffect(() => {
+    if (!start || start.id === startedId.current) return
+    startedId.current = start.id
+    // A reading with cards on screen is the officer's work: a command never clears it, it says so.
+    if (state.status !== 'idle' && state.status !== 'error') return told.current?.({ status: 'error', text: state.items.length ? BUSY_READER : BUSY_READER_EMPTY })
+    ;(async () => {
+      if (await choose(start.file, true) && mounted.current) read(start.file)
+    })()
+  }, [start?.id])
+
+  // Said to `onJob` from the screen's own state, so the count is the one the person sees.
+  useEffect(() => {
+    if (!job.current) return
+    if (state.status === 'error') told.current?.({ status: 'error', text: state.error.message })
+    else if (state.status === 'done') {
+      told.current?.(state.items.length
+        ? { status: 'done', text: `${state.items.length} ${UNIT} chờ bạn xác nhận` }
+        : { status: 'empty', text: emptySentence({ unit: UNIT }) })
+    }
+  }, [state.status])
+
+  async function read(target = file) {
     stop()
+    // Also a read the officer starts by hand («Thử lại») in a reader the sketch opened: its line follows it.
+    if (job.current) told.current?.({ status: 'busy' })
     const id = run.current.id
     const controller = new AbortController()
     run.current.controller = controller
@@ -213,13 +252,13 @@ export default function DocReader({ code, context, onClose, onApply }) {
     shownResult.current = false
     setTab('text')
     clearCards()
-    send({ t: 'start', name: file.name })
+    send({ t: 'start', name: target.name })
     // The button that started this reading disappears with its phase, so focus moves to the screen heading.
     heading.current?.focus()
     let ended = false
     try {
       await apiStream(`/designer/services/${encodeURIComponent(code)}/readings?kind=form`, {
-        body: file, headers: { 'Content-Type': docType(file), 'X-File-Name': encodeURI(file.name) }, signal: controller.signal,
+        body: target, headers: { 'Content-Type': docType(target), 'X-File-Name': encodeURI(target.name) }, signal: controller.signal,
       }, (event) => {
         if (event.t === 'done' || event.t === 'error') ended = true
         send(event)
@@ -372,7 +411,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
           page before the reading starts, because a live region inserted with its text already in it is often not read. */}
       <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest || 'AI đang đọc…' : notice}</span>
       {dropping ? (
-        <Drop file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} zone={zone} />
+        <Drop file={file} choose={(f) => choose(f)} error={pickError || state.error?.message || ''} onRead={() => read()} zone={zone} />
       ) : (
         <div className="reader-split" data-tab={tab}>
           <Tabs tab={tab} setTab={setTab} />
@@ -404,7 +443,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
               <div className="error" role="alert">
                 <p><X aria-hidden="true" /> {state.error.message}</p>
                 <p className="choices">
-                  <button type="button" className="btn" onClick={read}>Thử lại</button>
+                  <button type="button" className="btn" onClick={() => read()}>Thử lại</button>
                   <button type="button" className="btn btn-ghost" onClick={again}>Chọn tệp khác</button>
                 </p>
               </div>

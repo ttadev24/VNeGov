@@ -19,10 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sketch, revise } from './workflowSketch.js'
+import { sketch, revise, SCHEMA_SKETCH } from './workflowSketch.js'
 import { redact } from './redact.js'
 import { ReadError } from './readErrors.js'
-import { MAX_STEPS, structureErrors } from './luong.js'
+import { AI_TASKS, MAX_STEPS, structureErrors } from './luong.js'
 
 const ROWS = [
   'Bước 1 | Tiếp nhận hồ sơ | Bộ phận một cửa | 01 giờ làm việc',
@@ -164,4 +164,30 @@ test('the prompt example ends with an end step that points nowhere', async () =>
   const ex = JSON.parse(PROMPT_SKETCH.slice(PROMPT_SKETCH.indexOf('Trả về: {') + 8))
   assert.deepEqual(ex.steps.map((s) => s.kind), ['start', 'task', 'end'])
   assert.deepEqual(ex.steps.at(-1).next, [])
+})
+
+test('the schema allows ai and gate and a does field', () => {
+  const props = SCHEMA_SKETCH.properties.steps.items.properties
+  assert.ok(props.kind.enum.includes('ai') && props.kind.enum.includes('gate'))
+  assert.deepEqual(props.does.enum, Object.keys(AI_TASKS))
+  assert.ok(!SCHEMA_SKETCH.properties.steps.items.required.includes('does'))
+})
+
+test('a sketched ai step without a gate after it is listed as a structure error', async () => {
+  const steps = [
+    step(1),
+    { id: 'b2', title: 'Đối chiếu hồ sơ', lane: 'Trợ lý AI', kind: 'ai', does: 'doi-chieu', next: [{ to: 'b3' }], source: 's1', quote: ROWS[1] },
+    step(3),
+  ]
+  const { chat } = fakeChat([JSON.stringify({ steps })])
+  const { luong } = await sketch({ prompt: 'x', sources, chat })
+  assert.equal(luong.steps[1].kind, 'ai')
+  assert.ok(structureErrors(luong).includes('Bước «Đối chiếu hồ sơ» do AI làm phải dẫn thẳng tới một cổng người chốt.'))
+})
+
+test('revise: the user text keeps the does of an existing ai step', async () => {
+  const luong = { lanes: [{ id: 'tro-ly-ai', name: 'Trợ lý AI' }], sources: [], steps: [{ id: 'a1', title: 'Đối chiếu', lane: 'tro-ly-ai', kind: 'ai', does: 'doi-chieu', next: [], status: 'ai' }] }
+  const { chat, calls } = fakeChat([JSON.stringify({ ops: [] })])
+  await revise({ luong, prompt: 'x', sources, chat })
+  assert.ok(calls[0].messages[1].content.includes('"does":"doi-chieu"'))
 })

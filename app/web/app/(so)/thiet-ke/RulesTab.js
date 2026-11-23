@@ -19,14 +19,14 @@
 // ============================================================================
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowClockwise, PaperPlaneTilt, Plus, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { addFact, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, setFact } from '../../../lib/ruleEdit.js'
 import RuleEditor, { ArticleCite, ArticlePicker, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
-import { useFootHeight } from './WorkshopFooter.js'
+import { useAutosave } from '../../../lib/useAutosave.js'
 
 const CHECK_MS = 700
 const STATUS = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'tra-ve': 'Trả về', 'da-duyet': 'Đang dùng' }
@@ -72,48 +72,47 @@ function FactList({ ruleSet, disabled, onChange }) {
 
 const shortQuote = (quote) => (quote.length > QUOTE_SHOWN ? `${quote.slice(0, QUOTE_SHOWN)}…` : quote)
 
-function Suggest({ code, ruleSet, docs, labels, remember, onUse }) {
+const upsert = (groups, group) => (groups.some((g) => g.article === group.article) ? groups.map((g) => (g.article === group.article ? group : g)) : [...groups, group])
+
+// `groups` is one entry per article asked about: { article, status: busy | ready | error, rules, message }.
+function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
   const uid = useId()
   const [article, setArticle] = useState('')
-  const [state, setState] = useState(NONE) // none | busy | ready { rules } | error { message }
-  const ask = async () => {
-    setState({ status: 'busy' })
-    try {
-      const { rules } = await api(`/rules/${encodeURIComponent(code)}/suggest`, { method: 'POST', body: { article, ruleSet } })
-      setState({ status: 'ready', rules })
-    } catch (e) {
-      setState({ status: 'error', message: readerHttpMessage(e) })
-    }
-  }
+  const asking = groups.some((g) => g.article === article && g.status === 'busy')
   return (
     <section className="rule-suggest" aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`}>AI đề xuất từ điều luật</h3>
       <p className="rule-note">Chọn một điều luật; mô hình đề xuất tối đa 3 quy tắc. Đề xuất có đoạn trích không khớp nguyên văn bị bỏ, phần còn lại bạn đọc và sửa trước khi dùng.</p>
       <ArticlePicker idPrefix={uid} picked={article} labels={labels} remember={remember} onPick={setArticle} />
       {article && <p className="rule-cited"><ArticleCite labels={labels} id={article} /></p>}
-      <button type="button" className="btn btn-sm" disabled={!article || state.status === 'busy'} onClick={ask}><Sparkle aria-hidden="true" />Nhờ AI đề xuất</button>
+      <button type="button" className="btn btn-sm" disabled={!article || asking} onClick={() => onAsk(article)}><Sparkle aria-hidden="true" />Nhờ AI đề xuất</button>
       <div aria-live="polite">
-        {state.status === 'busy' && <p className="rule-note" role="status">Đang nhờ mô hình đọc điều luật…</p>}
-        {state.status === 'error' && (
-          <p className="rule-error" role="alert"><span className="chip" data-tone="warn">AI chưa dùng được</span> {state.message} Bạn vẫn soạn quy tắc bằng tay được.</p>
-        )}
-        {state.status === 'ready' && state.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
-        {state.status === 'ready' && state.rules.length > 0 && (
-          <ul className="rule-found" aria-label="Các đề xuất">
-            {state.rules.map((rule, i) => {
-              // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
-              const words = ruleWords(rule, ruleSet.facts, docs)
-              return (
-                <li key={i} className="rule-proposal">
-                  <p><span className="rule-kw">Nếu</span> {words.when}</p>
-                  <p><span className="rule-kw">Thì</span> {words.then}</p>
-                  <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                  <button type="button" className="btn btn-sm" onClick={() => { onUse(rule); setState((s) => ({ ...s, rules: s.rules.filter((_, j) => j !== i) })) }}>Dùng đề xuất</button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        {groups.map((group) => (
+          <div key={group.article}>
+            {group.article !== article && <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>}
+            {group.status === 'busy' && <p className="rule-note" role="status">Đang nhờ mô hình đọc điều luật…</p>}
+            {group.status === 'error' && (
+              <p className="rule-error" role="alert"><span className="chip" data-tone="warn">AI chưa dùng được</span> {group.message} Bạn vẫn soạn quy tắc bằng tay được.</p>
+            )}
+            {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
+            {group.status === 'ready' && group.rules.length > 0 && (
+              <ul className="rule-found" aria-label="Các đề xuất">
+                {group.rules.map((rule, i) => {
+                  // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
+                  const words = ruleWords(rule, ruleSet.facts, docs)
+                  return (
+                    <li key={i} className="rule-proposal">
+                      <p><span className="rule-kw">Nếu</span> {words.when}</p>
+                      <p><span className="rule-kw">Thì</span> {words.then}</p>
+                      <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
+                      <button type="button" className="btn btn-sm" onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
       </div>
     </section>
   )
@@ -135,11 +134,14 @@ function RulesSkeleton() {
 }
 
 /**
- * The tab "Quy tắc tính hồ sơ": the rule set of one procedure as NẾU and THÌ blocks, with a trial box. It saves into a
- * draft of kind quy-tac and submits it, like any other draft; nothing here writes the table the citizens read.
- * `service` is the procedure on screen, so a document just added is already offered to the rules.
+ * The step "Quy tắc": the rule set of one procedure as NẾU and THÌ blocks, with a trial box. It saves itself into a draft
+ * of kind quy-tac (the submit is the step "Rà và trình"); nothing here writes the table the citizens read.
+ * `service` is the procedure on screen, so a document just added is already offered to the rules. `onStatus` tells the
+ * page's action bar how the autosave stands: { status, savedAt, retry, flush, blocked } (null when this unmounts).
+ * `start` ({ id, articles }) asks for suggestions for those articles, one after the other; each id runs once, once the tab has
+ * loaded, and `onJob` hears { status, text }. The suggestions wait in the box for «Dùng đề xuất»; the rule set is not changed.
  */
-export default function RulesTab({ code, service, readOnly, onBack }) {
+export default function RulesTab({ code, service, readOnly, onStatus, start = null, onJob }) {
   const [loaded, setLoaded] = useState({ status: 'loading' }) // loading | ready { ruleSet, draft } | error { message }
   const [work, setWork] = useState(null)
   const [saved, setSaved] = useState('')
@@ -149,18 +151,31 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
   const [check, setCheck] = useState(NO_CHECK)
   const [docTypes, setDocTypes] = useState([])
   const [labels, setLabels] = useState(new Map())
-  const [busy, setBusy] = useState('')
   const [problems, setProblems] = useState([])
-  const [retry, setRetry] = useState(null) // 'save' | 'submit': the action a failure of the server can run again
-  const [notice, setNotice] = useState('')
   const [again, setAgain] = useState(0)
-  const [leaving, setLeaving] = useState(false)
+  const [groups, setGroups] = useState([])
+  // The suggestions still waiting for «Dùng đề xuất», told to the review step as a warning.
+  const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length : 0), 0)
+  const workRef = useRef(null)
+  workRef.current = work
+  const startedId = useRef(0)
+  const told = useRef(onJob)
+  told.current = onJob
+  const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
   const checkNo = useRef(0)
   const problemBox = useRef(null)
 
   const remember = (list) => setLabels((cur) => new Map([...cur, ...list.map((a) => [a.id, { cite: `${a.law}, ${a.article}`, title: a.title }])]))
   const locked = readOnly || draft?.status === 'cho-duyet'
   const dirty = work !== null && JSON.stringify(work) !== saved
+  // A rule set with gaps waits for the officer to fill them (the same check the server makes); nothing half-made is saved.
+  const gaps = work ? localProblems(work) : []
+  const auto = useAutosave({ value: work, ready: loaded.status === 'ready' && !locked && gaps.length === 0, dirty, save: (v) => persist(v) })
+  const blocked = dirty && !locked && gaps.length > 0
+  useEffect(() => {
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked, has: (work?.rules.length ?? 0) > 0, count: work?.rules.length ?? 0, pending })
+  }, [auto.status, auto.savedAt, blocked, work?.rules.length, pending])
+  useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {
     let live = true
@@ -170,6 +185,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
       const start = normal(answer.draft?.body ?? answer.ruleSet ?? blankSet(code), code)
       setWork(start)
       setSaved(JSON.stringify(start))
+      draftRef.current = answer.draft
       setDraft(answer.draft)
       setPick(start.rules[0]?.id ?? null)
       setDocTypes(types)
@@ -201,7 +217,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
 
   useEffect(() => { if (problems.length) problemBox.current?.focus() }, [problems])
 
-  const change = (next) => { setNotice(''); setProblems([]); setRetry(null); setWork(next) }
+  const change = (next) => { setProblems([]); setWork(next) }
   // A rule can only require or remove a paper; a note of the procedure is not one (server/rules.js validateRuleSet).
   const docs = papersOf(service.documentsRequired)
   const selectedAt = work?.rules.findIndex((r) => r.id === pick) ?? -1
@@ -212,7 +228,53 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
     change({ ...work, rules: [...work.rules, rule] })
     setPick(rule.id)
   }
-  const useProposal = (proposal) => {
+  // Asks for one article's suggestions with the rule set as it is now; the answer is kept under that article. Returns the group.
+  const ask = async (article) => {
+    setGroups((gs) => upsert(gs, { article, status: 'busy', rules: [], message: '' }))
+    let group
+    try {
+      const { rules } = await api(`/rules/${encodeURIComponent(code)}/suggest`, { method: 'POST', body: { article, ruleSet: workRef.current } })
+      group = { article, status: 'ready', rules, message: '' }
+    } catch (e) {
+      group = { article, status: 'error', rules: [], message: readerHttpMessage(e) }
+    }
+    setGroups((gs) => upsert(gs, group))
+    return group
+  }
+  // Each `start.id` runs once, and only after the tab has loaded, so a command that arrives early waits instead of being lost.
+  useEffect(() => {
+    if (!start || start.id === startedId.current) return
+    const tell = (job) => told.current?.(job)
+    const refuse = (text) => tell({ status: 'error', text })
+    if (loaded.status === 'error') { startedId.current = start.id; return refuse(loaded.message) }
+    if (loaded.status !== 'ready') return
+    startedId.current = start.id
+    if (locked) return refuse(draft?.status === 'cho-duyet' ? 'Bộ quy tắc đang chờ Lãnh đạo Sở duyệt, nên chưa nhận đề xuất.' : 'Bạn chỉ được xem bộ quy tắc này, nên chưa nhận đề xuất.')
+    tell({ status: 'busy' })
+    ;(async () => {
+      try {
+        let total = 0
+        let failed = 0
+        let message = ''
+        for (const article of start.articles) {
+          const group = await ask(article)
+          total += group.rules.length
+          if (group.status === 'error') { failed += 1; message = group.message }
+        }
+        const some = `${failed}/${start.articles.length} Điều chưa hỏi được AI: ${message}`
+        if (failed === start.articles.length) refuse(message || 'Chưa nhờ được AI đề xuất.')
+        else if (failed && !total) refuse(some)
+        else if (total) tell({ status: 'done', text: `${total} đề xuất chờ bạn xem${failed ? `; ${some}` : ''}` })
+        else tell({ status: 'empty', text: 'AI chưa đề xuất được quy tắc nào từ các Điều này' })
+      } catch (e) {
+        refuse(readerHttpMessage(e))
+      }
+    })()
+  }, [start?.id, loaded.status])
+
+  const useProposal = (article, proposal) => {
+    // The proposal leaves its article's group; a group with nothing left disappears.
+    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules: g.rules.filter((r) => r !== proposal) } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
     const rule = { ...proposal, id: nextRuleId(work.rules) }
     setAiIds((ids) => [...ids, rule.id])
     addRule(rule)
@@ -224,44 +286,22 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
     setPick(rules[0]?.id ?? null)
   }
 
-  // Creates the draft, or updates the one there; a draft being reviewed cannot be saved over.
-  async function persist() {
-    const body = { ...work, service: code }
-    const next = draft ? await api(`/drafts/${draft.id}`, { method: 'PUT', body: { body } }) : await api('/drafts', { method: 'POST', body: { kind: 'quy-tac', ref: code, body } })
-    setDraft(next)
-    setSaved(JSON.stringify(work))
-    return next
-  }
-
-  async function run(label, name, job) {
-    setBusy(label)
-    setNotice('')
-    setRetry(null)
+  // Creates the draft, or updates the one there; a draft being reviewed cannot be saved over. Says why in the box when it fails.
+  async function persist(value) {
+    const body = { ...value, service: code }
+    const cur = draftRef.current
     try {
-      await job()
+      const next = cur ? await api(`/drafts/${cur.id}`, { method: 'PUT', body: { body } }) : await api('/drafts', { method: 'POST', body: { kind: 'quy-tac', ref: code, body } })
+      draftRef.current = next
+      setDraft(next)
+      setSaved(JSON.stringify(value))
+      setProblems([])
     } catch (e) {
       // The server's list of problems is in its own words; anything else is said the way the rest of the Xưởng says it.
       setProblems(e.errors?.length ? e.errors : [readerHttpMessage(e)])
-      setRetry(name)
-    } finally {
-      setBusy('')
+      throw e
     }
   }
-
-  const save = () => run('Đang lưu…', 'save', async () => {
-    const gaps = localProblems(work)
-    if (gaps.length) return setProblems(gaps)
-    await persist()
-    setNotice('Đã lưu bản nháp quy tắc. Người dân vẫn dùng bộ quy tắc đã duyệt.')
-  })
-  const submit = () => run('Đang trình duyệt…', 'submit', async () => {
-    const gaps = localProblems(work)
-    if (gaps.length) return setProblems(gaps)
-    const row = dirty || !draft ? await persist() : draft
-    await api(`/drafts/${row.id}/submit`, { method: 'POST' })
-    setDraft({ ...row, status: 'cho-duyet' })
-    setNotice('Đã trình duyệt bộ quy tắc. Lãnh đạo Sở sẽ xem và duyệt.')
-  })
 
   if (loaded.status === 'loading') return <RulesSkeleton />
   if (loaded.status === 'error') {
@@ -279,14 +319,15 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
       <div className="rules-bar">
         <span className="chip" data-tone={draft?.status === 'tra-ve' ? 'warn' : draft ? 'info' : undefined}>{status}</span>
         {dirty && <span className="chip" data-tone="warn">Có thay đổi chưa lưu</span>}
+        {blocked && <span className="rule-note" role="status">Chưa tự lưu được: {gaps[0]}</span>}
       </div>
       {draft?.status === 'tra-ve' && draft.returnReason && <p className="rule-error" role="status">Lãnh đạo Sở trả về: {draft.returnReason}</p>}
       {draft?.status === 'cho-duyet' && <p className="rule-note" role="status">Bộ quy tắc đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được. Bạn vẫn thử hoàn cảnh được.</p>}
       {problems.length > 0 && (
         <div ref={problemBox} className="rule-error" role="alert" tabIndex={-1}>
-          <p>Chưa lưu hoặc trình duyệt được. Bản đang soạn vẫn còn trên màn hình.</p>
+          <p>Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.</p>
           <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
-          {retry && <button type="button" className="btn btn-sm" disabled={Boolean(busy)} onClick={retry === 'save' ? save : submit}><ArrowClockwise aria-hidden="true" />Thử lại</button>}
+          <button type="button" className="btn btn-sm" onClick={auto.retry}><ArrowClockwise aria-hidden="true" />Thử lại</button>
         </div>
       )}
       {check.failed && <p className="rule-note" role="status">Chưa kiểm được đoạn trích lúc này. {check.failed} Chip «Chưa kiểm» sẽ cập nhật khi kiểm lại được.</p>}
@@ -316,53 +357,10 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
           ) : (
             <p className="rule-note">Chọn một quy tắc trong danh sách để sửa.</p>
           )}
-          {!locked && <Suggest code={code} ruleSet={work} docs={docs} labels={labels} remember={remember} onUse={useProposal} />}
+          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} remember={remember} groups={groups} onAsk={ask} onUse={useProposal} />}
         </div>
         <TrySituation code={code} ruleSet={work} service={service} />
       </div>
-
-      <RulesFooter busy={busy} notice={notice} dirty={dirty} leaving={leaving} setLeaving={setLeaving} onBack={onBack} readOnly={readOnly}
-        canSave={!locked && dirty && !busy} canSubmit={!locked && !busy && (dirty || Boolean(draft))} save={save} submit={submit} />
-    </div>
-  )
-}
-
-/**
- * The same sticky footer as the tab "Thông tin thủ tục": the way back on the left, the result of the last action, then
- * «Lưu nháp» and the one primary «Trình duyệt». Leaving with unsaved changes asks in its place first.
- */
-function RulesFooter({ busy, notice, dirty, leaving, setLeaving, onBack, readOnly, canSave, canSubmit, save, submit }) {
-  const foot = useRef(null)
-  const safe = useRef(null)
-  const backButton = useRef(null)
-  const asked = useRef(false)
-  useFootHeight(foot)
-  // The question takes the place of the buttons, so focus goes into it and, when it is closed, back to «Quay lại danh sách».
-  useEffect(() => {
-    if (leaving) safe.current?.focus()
-    else if (asked.current) backButton.current?.focus()
-    asked.current = leaving
-  }, [leaving])
-  return (
-    <div ref={foot} className="workshop-foot">
-      {leaving ? (
-        <div className="confirm" role="alertdialog" aria-labelledby="rt-leave" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setLeaving(false) } }}>
-          <p id="rt-leave">Bộ quy tắc có thay đổi chưa lưu. Bỏ thay đổi và quay lại danh sách?</p>
-          <div className="choices">
-            <button ref={safe} type="button" className="btn" onClick={() => setLeaving(false)}>Tiếp tục sửa</button>
-            <button type="button" className="btn btn-danger" onClick={onBack}>Bỏ thay đổi</button>
-          </div>
-        </div>
-      ) : (
-        <button ref={backButton} type="button" className="btn btn-ghost" onClick={() => (dirty ? setLeaving(true) : onBack())}>Quay lại danh sách</button>
-      )}
-      <p className="foot-status" role="status">{busy || notice}</p>
-      {!leaving && !readOnly && (
-        <div className="choices">
-          <button type="button" className="btn" disabled={!canSave} onClick={save}>Lưu nháp</button>
-          <button type="button" className="btn btn-primary" disabled={!canSubmit} onClick={submit}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
-        </div>
-      )}
     </div>
   )
 }

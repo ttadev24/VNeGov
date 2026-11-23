@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowDown, ArrowUp, DotsSixVertical } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, DotsSixVertical, Warning } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
 import { FIELD_TYPES, durationText } from '../../../lib/helpers.js'
@@ -258,4 +258,10 @@ export function StepList({ s, move, remove, patch, add, locked }) {
       {!locked && <button type="button" className="btn" disabled={steps.length >= 10} onClick={add}>Thêm bước</button>}
     </fieldset>
   )
+}
+
+/** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */
+export function CitationWarnings({ lines }) {
+  if (lines.length === 0) return null
+  return <ul className="citation-warning">{lines.map((text) => <li key={text}><Warning aria-hidden="true" /> {text}</li>)}</ul>
 }

@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0035: Phác quy trình bằng một câu, tự vẽ biểu đồ chia làn
 
-Trạng thái: chấp nhận. Nới phạm vi của [ADR 0034](0034-claude-mac-dinh.md): việc phác quy trình chạy Claude mặc định. Thiết kế: [docs/design/2026-11-18-phac-quy-trinh-design.md](../design/2026-11-18-phac-quy-trinh-design.md).
+Trạng thái: chấp nhận; cách vẽ đã đổi từ làn sang bậc thang ở [ADR 0037](0037-buoc-ai-va-cong-nguoi-chot.md). Nới phạm vi của [ADR 0034](0034-claude-mac-dinh.md): việc phác quy trình chạy Claude mặc định. Thiết kế: [docs/design/2026-11-18-phac-quy-trinh-design.md](../design/2026-11-18-phac-quy-trinh-design.md).
 
 ## Bối cảnh
 
@@ -29,7 +29,7 @@ Quy trình nội bộ của một thủ tục hiện chỉ có dạng bảng Wor
 
 ## Quyết định
 
-- **Vẽ bằng SVG tự viết**, không thêm thư viện. Hàm xếp làn thuần `layoutLuong` (`app/web/lib/luongLayout.js`) đặt vai thành hàng, hạng sau sắp xếp topo thành cột, cạnh quay lại đi nét đứt dưới đáy làn; có test cho vòng lặp và bước không tới được từ `start`.
+- **Vẽ bằng SVG tự viết**, không thêm thư viện. Hàm xếp thuần `layoutLuong` (`app/web/lib/luongLayout.js`; lúc đầu xếp vai thành hàng, nay xếp bậc thang theo ADR 0037); có test cho vòng lặp và bước không tới được từ `start`.
 - **Dữ liệu `luong`** là một JSON (làn, bước, cạnh `next`, câu gốc, trạng thái) nằm trong bản thảo `quy-trinh` của `api.drafts`; bản đã duyệt nằm ở `api.service_workflows`. Không lưu toạ độ. Dòng chữ của tài liệu nằm ở `api.workflow_sources` để thân bản thảo nhỏ.
 - **AI chỉ đề xuất.** Mô hình trả `{"steps":[…]}` được stream, máy chủ tách từng bước, kiểm câu trích bằng `quoteSpan`, kiểm vai có trong dòng gốc và đọc thời gian từ dòng gốc (AI không viết số); bước không có câu gốc khớp là `unsourced` (dấu «?»). Cán bộ giữ, sửa hoặc bỏ từng bước; Lãnh đạo Sở duyệt bằng vòng `duyet-ban-thao` có sẵn. Máy chủ chặn cả lúc gửi duyệt lẫn lúc duyệt: một câu trích không có trong tài liệu đã lưu, hoặc không nằm ở dòng bước ghi, bị từ chối (422).
 - **Claude mặc định, Ollama dự phòng.** `LLM_PROVIDER=ollama`, thiếu khoá, quá `ANTHROPIC_DAILY_CALLS` hoặc Claude đứt giữa chừng thì chạy lại bằng `qwen3:4b-instruct`; trình duyệt xoá các bước đã nhận (`reset`) trước khi nhận lại. Giới hạn ký tự: `SKETCH_MAX_CHARS` (mặc định 120000) với Claude, `READER_MAX_CHARS` với Ollama; quá thì báo, không cắt.
@@ -48,5 +48,5 @@ Quy trình nội bộ của một thủ tục hiện chỉ có dạng bảng Wor
 - Khi có khoá, tài liệu nội bộ của cán bộ (đã qua `redact()`) được gửi tới Anthropic ở nước ngoài; đơn vị không muốn thì đặt `LLM_PROVIDER=ollama`. README ghi ở "Cấu hình" và "Hạn chế đã biết".
 - Mô hình 4B có thể bỏ sót nhánh (xem số đo ở [docs/danh-gia-tro-ly.md](../danh-gia-tro-ly.md)); cán bộ thêm nhánh bằng bảng bên hoặc prompt thêm, và không bước nào vào bản duyệt khi chưa được giữ.
 - Chỉ đọc được PDF có lớp chữ và tệp Word (cùng bộ đọc với tờ khai); tối đa 5 tệp, 40 bước, 8 làn.
-- Bộ xếp làn có một giới hạn đã biết: cạnh nhảy cóc giữa hai bước cùng làn có thể cắt ngang một bước ở giữa.
+- Bộ xếp là hàm tự viết, không phải bộ layout tổng quát: cạnh nhảy cóc vẽ cong quanh ô nên có thể dài.
 - Mỗi thủ tục có tối đa một bản thảo `quy-trinh` đang mở (chỉ mục duy nhất một phần).

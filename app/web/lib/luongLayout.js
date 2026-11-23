@@ -19,10 +19,15 @@
 // ============================================================================
 
 /**
- * Swimlane layout of a luong: one row per lane, one column per rank. Never throws or loops on broken input
- * (unknown lanes, dangling edges, cycles, no start, unreachable steps).
+ * Staircase layout of a luong. The main path (from `start`, always taking the first branch not yet on the path,
+ * as `pathSummary` does) runs left to right in rows of `perRow`; odd rows are stepped in by half a cell. A step
+ * off the main path goes in a sub-row right under its first source, in the source's column (shifted right when
+ * taken). Steps nobody reaches follow the main path's slots.
+ * Returns `{ width, height, nodes: [{ id, x, y, w, h, row, col }], edges: [{ from, to, d, back, label?, lx?, ly? }] }`;
+ * `row` is the visual row (main rows and sub-rows together), `col` the column slot before the half-cell stepping.
+ * Never throws or loops on broken input (unknown lanes, dangling edges, cycles, no start, unreachable steps).
  */
-export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, gap = 16 } = {}) {
+export function layoutLuong(luong, { cellW = 150, cellH = 130, gapX = 56, gapY = 72, perRow = 4 } = {}) {
   const steps = []
   const byId = new Map()
   for (const s of Array.isArray(luong?.steps) ? luong.steps : []) {
@@ -33,82 +38,151 @@ export function layoutLuong(luong, { laneLabel = 112, cellW = 132, cellH = 74, g
   }
   for (const s of steps) s.out = s.out.filter((e) => byId.has(e.to))
 
-  // Lanes in the given order; a role name not (yet) in `lanes` gets a trailing provisional lane.
-  const laneIds = (Array.isArray(luong?.lanes) ? luong.lanes : []).filter((l) => l && typeof l === 'object').map((l) => l.id)
-  const rowOf = new Map(laneIds.map((id, i) => [id, i]))
-  for (const s of steps) if (!rowOf.has(s.lane)) { rowOf.set(s.lane, laneIds.length); laneIds.push(s.lane) }
-
-  // DFS from the root: edges to a step on the current path are back edges; reverse postorder orders the rest.
+  // Main path: first branch not yet on the path.
   const root = steps.find((s) => s.kind === 'start') ?? steps[0]
-  const state = new Map()
-  const back = new Set()
-  const post = []
-  const visit = (s) => {
-    state.set(s.id, 1)
-    for (const e of s.out) {
-      const t = byId.get(e.to)
-      if (state.get(t.id) === 1) back.add(`${s.id}>${t.id}`)
-      else if (!state.has(t.id)) visit(t)
+  const main = []
+  const seen = new Set()
+  for (let s = root; s && !seen.has(s.id); s = byId.get(s.out.find((e) => !seen.has(e.to))?.to)) {
+    seen.add(s.id)
+    main.push(s)
+  }
+
+  // slot: group = main row, sub = sub-row inside the group, col.
+  const slot = new Map()
+  const pos = new Map() // reading order: main path index; a branch sits just after its source
+  const used = new Set()
+  const put = (s, group, sub, col) => {
+    while (used.has(`${group}|${sub}|${col}`)) col++
+    used.add(`${group}|${sub}|${col}`)
+    slot.set(s.id, { group, sub, col })
+  }
+  main.forEach((s, i) => { put(s, Math.floor(i / perRow), 0, i % perRow); pos.set(s.id, i) })
+
+  // Branches in `steps` order, each under its first placed source; passes repeat while something gets placed.
+  for (let moved = true; moved;) {
+    moved = false
+    for (const s of steps) {
+      if (slot.has(s.id)) continue
+      const src = steps.find((p) => slot.has(p.id) && p.out.some((e) => e.to === s.id))
+      if (!src) continue
+      const a = slot.get(src.id)
+      put(s, a.group, a.sub + 1, a.col)
+      pos.set(s.id, pos.get(src.id) + 0.1 + pos.size * 1e-4)
+      moved = true
     }
-    state.set(s.id, 2)
-    post.push(s)
   }
-  if (root) visit(root)
+  // Unreached steps continue the main path's slots.
+  let i = main.length
+  for (const s of steps) if (!slot.has(s.id)) { put(s, Math.floor(i / perRow), 0, i % perRow); pos.set(s.id, i); i++ }
 
-  const col = new Map()
-  const base = new Map()
-  const taken = new Set()
-  for (const s of post.reverse()) {
-    let c = base.get(s.id) ?? 0
-    while (taken.has(`${s.lane}|${c}`)) c++
-    taken.add(`${s.lane}|${c}`)
-    col.set(s.id, c)
-    for (const e of s.out) if (!back.has(`${s.id}>${e.to}`)) base.set(e.to, Math.max(base.get(e.to) ?? 0, c + 1))
-  }
-  let next = Math.max(-1, ...col.values()) + 1
-  for (const s of steps) if (!col.has(s.id)) col.set(s.id, next++)
+  const depth = new Map()
+  for (const { group, sub } of slot.values()) depth.set(group, Math.max(depth.get(group) ?? 0, sub))
+  const firstRow = new Map()
+  let rows = 0
+  for (const g of [...depth.keys()].sort((p, q) => p - q)) { firstRow.set(g, rows); rows += depth.get(g) + 1 }
 
-  const laneH = cellH + 3 * gap
-  const lanes = laneIds.map((id, i) => ({ id, y: i * laneH, h: laneH }))
+  const stepX = cellW + gapX
+  const stepY = cellH + gapY
+  const padX = gapX / 2
+  const padY = gapY
   const nodes = steps.map((s) => {
-    const row = rowOf.get(s.lane)
-    return { id: s.id, x: laneLabel + gap + col.get(s.id) * (cellW + gap), y: row * laneH + gap, w: cellW, h: cellH, col: col.get(s.id), row }
+    const { group, sub, col } = slot.get(s.id)
+    const row = firstRow.get(group) + sub
+    return { id: s.id, x: padX + col * stepX + (group % 2 ? stepX / 2 : 0), y: padY + row * stepY, w: cellW, h: cellH, row, col }
   })
   const at = new Map(nodes.map((n) => [n.id, n]))
 
+  // DFS from the root: edges onto the current path are back edges (a loop).
+  const state = new Map()
+  const loops = new Set()
+  const visit = (s) => {
+    state.set(s.id, 1)
+    for (const e of s.out) {
+      if (state.get(e.to) === 1) loops.add(`${s.id}>${e.to}`)
+      else if (!state.has(e.to)) visit(byId.get(e.to))
+    }
+    state.set(s.id, 2)
+  }
+  if (root) visit(root)
+
+  const inside = (n, [x, y]) => x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.h
+  const cubic = (p) => {
+    const pts = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24
+      const u = 1 - t
+      const f = (k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]
+      return [f(0), f(1)]
+    })
+    return { d: `M ${p[0][0]} ${p[0][1]} C ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]} ${p[3][0]} ${p[3][1]}`, pts, mid: pts[12] }
+  }
+  // Straight runs joined by small rounded corners; `mid` is the point halfway along the path.
+  const rounded = (raw) => {
+    const w = raw.filter((q, i) => i === 0 || q[0] !== raw[i - 1][0] || q[1] !== raw[i - 1][1])
+    const len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1])
+    const toward = (p, q, r) => [p[0] + ((q[0] - p[0]) * r) / len(p, q), p[1] + ((q[1] - p[1]) * r) / len(p, q)]
+    let d = `M ${w[0][0]} ${w[0][1]}`
+    for (let i = 1; i < w.length - 1; i++) {
+      const r = Math.min(14, len(w[i - 1], w[i]) / 2, len(w[i], w[i + 1]) / 2)
+      const a = toward(w[i], w[i - 1], r)
+      const b = toward(w[i], w[i + 1], r)
+      d += ` L ${a[0]} ${a[1]} C ${w[i][0]} ${w[i][1]} ${w[i][0]} ${w[i][1]} ${b[0]} ${b[1]}`
+    }
+    d += ` L ${w[w.length - 1][0]} ${w[w.length - 1][1]}`
+    const pts = []
+    let total = 0
+    for (let i = 1; i < w.length; i++) {
+      const n = Math.max(1, Math.ceil(len(w[i - 1], w[i]) / 6))
+      for (let k = 0; k < n; k++) pts.push(toward(w[i - 1], w[i], (len(w[i - 1], w[i]) * k) / n))
+      total += len(w[i - 1], w[i])
+    }
+    pts.push(w[w.length - 1])
+    let left = total / 2
+    let m = w[0]
+    for (let i = 1; i < w.length; i++) {
+      if (left <= len(w[i - 1], w[i])) { m = toward(w[i - 1], w[i], left); break }
+      left -= len(w[i - 1], w[i])
+    }
+    return { d, pts, mid: m }
+  }
+
+  const gutterX = Math.max(0, ...nodes.map((n) => n.x + n.w)) + gapX / 2
+  let wraps = 0
   const edges = []
   for (const s of steps) {
     for (const e of s.out) {
       const a = at.get(s.id)
       const b = at.get(e.to)
-      const isBack = back.has(`${s.id}>${e.to}`) || b.col <= a.col
-      let points
-      let gutter = false
-      if (isBack) {
-        const by = lanes[a.row].y + laneH - gap / 2
-        const toBottom = by >= b.y + b.h
-        points = [[a.x + a.w / 2, a.y + a.h], [a.x + a.w / 2, by], [b.x + b.w / 2, by], [b.x + b.w / 2, toBottom ? b.y + b.h : b.y]]
-      } else if (nodes.some((n) => n.row === a.row && n.col > a.col && n.col < b.col)) {
-        // A step sits between them on the source row: leave through the lane gutter instead of running under it.
-        const up = b.row < a.row
-        const gy = up ? lanes[a.row].y + gap / 2 : lanes[a.row].y + laneH - gap / 2
-        const ay = up ? a.y : a.y + a.h
-        if (b.row === a.row) points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [b.x + b.w / 2, gy], [b.x + b.w / 2, b.y + b.h]]
-        else {
-          const mx = b.x - gap / 2
-          const y2 = b.y + b.h / 2
-          points = [[a.x + a.w / 2, ay], [a.x + a.w / 2, gy], [mx, gy], [mx, y2], [b.x, y2]]
-        }
-        gutter = true
-      } else {
-        const y1 = a.y + a.h / 2
-        const y2 = b.y + b.h / 2
-        const mx = b.x - gap / 2
-        points = [[a.x + a.w, y1], [mx, y1], [mx, y2], [b.x, y2]]
+      const isBack = loops.has(`${s.id}>${e.to}`) || pos.get(e.to) <= pos.get(s.id)
+      const ax = a.x + cellW / 2
+      const bx = b.x + cellW / 2
+      // Last resort, clear by construction: drop into the gap under the source row, run along the right-hand
+      // gutter, and enter the target from the gap above it (or below it when it lies above the source).
+      const wrap = () => {
+        const gx = gutterX + 16 * wraps++
+        const y1 = a.y + cellH + gapY / 2
+        const below = b.row > a.row
+        const y2 = below ? b.y - gapY / 2 : b.y + cellH + gapY / 2
+        return rounded([[ax, a.y + cellH], [ax, y1], [gx, y1], [gx, y2], [bx, y2], [bx, below ? b.y : b.y + cellH]])
       }
-      edges.push({ from: s.id, to: e.to, points, back: isBack, ...(gutter ? { gutter } : {}), ...(e.label ? { label: e.label } : {}) })
+      const k = (b.y - (a.y + cellH)) / 2
+      const high = a.y - gapY * 0.5
+      const low = Math.max(a.y, b.y) + cellH + gapY * 0.7
+      const adjacent = a.row === b.row && !nodes.some((n) => n.row === a.row && n.x > a.x && n.x < b.x)
+      const tries = isBack
+        ? [...(b.row >= a.row ? [() => cubic([[ax, a.y + cellH], [ax, low], [bx, low], [bx, b.y + cellH]])] : []), wrap]
+        : adjacent ? [() => rounded([[a.x + cellW, a.y + cellH / 2], [b.x, b.y + cellH / 2]]), wrap]
+        : a.row === b.row ? [() => cubic([[ax, a.y], [ax, high], [bx, high], [bx, b.y]]), wrap]
+        : [() => cubic([[ax, a.y + cellH], [ax, a.y + cellH + k], [bx, b.y - k], [bx, b.y]]), wrap]
+      let route
+      for (const t of tries) {
+        route = t()
+        if (!route.pts.some((p) => nodes.some((n) => n !== a && n !== b && inside(n, p)))) break
+      }
+      edges.push({ from: s.id, to: e.to, d: route.d, back: isBack, pts: route.pts, ...(e.label ? { label: e.label, lx: route.mid[0], ly: route.mid[1] } : {}) })
     }
   }
 
-  return { width: laneLabel + gap + next * (cellW + gap), height: lanes.length * laneH, lanes, nodes, edges }
+  const all = [...nodes.flatMap((n) => [[n.x + n.w, n.y + n.h]]), ...edges.flatMap((e) => e.pts)]
+  for (const e of edges) delete e.pts
+  return { width: Math.max(0, ...all.map((p) => p[0])) + padX, height: Math.max(0, ...all.map((p) => p[1])) + gapY / 2, nodes, edges }
 }

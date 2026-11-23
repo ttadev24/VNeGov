@@ -23,8 +23,14 @@ import { parseTime } from './qtnb.js'
 export const MAX_STEPS = 40
 export const MAX_LANES = 8
 
-const KINDS = ['start', 'task', 'decision', 'end']
-const COLORS = 8
+const KINDS = ['start', 'task', 'decision', 'end', 'ai', 'gate']
+const COLORS = [0, 1, 2, 3, 4, 5, 7] // colour 6 is the AI lane's alone
+export const AI_LANE = { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }
+export const AI_TASKS = {
+  'doc-giay': { label: 'Đọc giấy tờ', estimate: 'khoảng 2 phút' },
+  'doi-chieu': { label: 'Đối chiếu thành phần hồ sơ', estimate: 'khoảng 1 phút' },
+  soan: { label: 'Soạn kết quả, thông báo', estimate: 'khoảng 2 phút' },
+}
 // A luong sent by the browser may be malformed: arrays are arrays, steps are objects, `next` is a list of edges.
 const shape = (luong) => ({
   ...luong,
@@ -48,9 +54,13 @@ function slug(name, taken) {
 function laneFor(lanes, value) {
   const name = normText(value)
   if (!name) return null
+  if (value === AI_LANE.id || laneKey(name) === laneKey(AI_LANE.name)) {
+    if (!lanes.some((l) => l.id === AI_LANE.id)) lanes.push({ ...AI_LANE })
+    return AI_LANE.id
+  }
   const found = lanes.find((l) => l.id === value) ?? lanes.find((l) => laneKey(l.name) === laneKey(name))
   if (found) return found.id
-  const lane = { id: slug(name, new Set(lanes.map((l) => l.id))), name, color: lanes.length % COLORS }
+  const lane = { id: slug(name, new Set(lanes.map((l) => l.id))), name, color: COLORS[lanes.filter((l) => l.id !== AI_LANE.id).length % COLORS.length] }
   lanes.push(lane)
   return lane.id
 }
@@ -87,14 +97,17 @@ export function checkStep(raw, { sources = [] } = {}) {
   const quote = typeof r.quote === 'string' ? normText(r.quote) : ''
   const source = sources.find((s) => s.id === r.source)
   const found = source && quote ? evidence(quote, source.lines) : { status: 'missing', span: null }
-  const lane = normText(r.lane) || null
+  const isAi = r.kind === 'ai' && Object.hasOwn(AI_TASKS, r.does)
+  const lane = isAi ? AI_LANE.name : normText(r.lane) || null
   const matched = found.status !== 'missing'
   const rows = matched ? source.lines.filter((l) => l.n >= found.span.from && l.n <= found.span.to).map((l) => l.text) : []
   const sourced = matched && lane !== null && laneKey(rows.join(' | ')).includes(laneKey(lane))
-  const time = sourced ? stepTime(rows.join(' | ')) : { text: null, hours: null, days: null }
+  const time = isAi ? { text: AI_TASKS[r.does].estimate, hours: null, days: null }
+    : sourced ? stepTime(rows.join(' | ')) : { text: null, hours: null, days: null }
   return {
     id: String(r.id ?? ''),
-    kind: KINDS.includes(r.kind) ? r.kind : 'task',
+    kind: r.kind === 'ai' ? (isAi ? 'ai' : 'task') : KINDS.includes(r.kind) ? r.kind : 'task',
+    ...(isAi && { does: r.does }),
     title,
     lane,
     time,
@@ -130,6 +143,16 @@ export function structureErrors(luong) {
   for (const s of steps) {
     if (!laneIds.has(s.lane)) errors.push(`Bước ${label(s)} chưa thuộc làn nào có thật.`)
     for (const e of s.next) if (!ids.has(e.to)) errors.push(`Bước ${label(s)} nối tới «${e.to}» không tồn tại.`)
+    if (s.kind === 'ai') {
+      if (s.lane !== AI_LANE.id) errors.push(`Bước ${label(s)} do AI làm phải nằm ở làn «${AI_LANE.name}».`)
+      if (!Object.hasOwn(AI_TASKS, s.does)) errors.push(`Bước ${label(s)} giao cho AI một việc không có trong danh mục.`)
+      const kinds = s.next.map((e) => steps.find((t) => t.id === e.to)?.kind)
+      if (!kinds.length || kinds.some((k) => k !== undefined && k !== 'gate')) errors.push(`Bước ${label(s)} do AI làm phải dẫn thẳng tới một cổng người chốt.`)
+    } else if (s.lane === AI_LANE.id) errors.push(`Bước ${label(s)} không do AI làm, không được nằm ở làn «${AI_LANE.name}».`)
+    if (s.kind === 'gate') {
+      if (s.next.length < 1 || s.next.length > 4) errors.push(`Cổng ${label(s)} cần 1 đến 4 nhánh, hiện có ${s.next.length}.`)
+      if (s.next.length > 1) for (const e of s.next) if (!e.label) errors.push(`Một nhánh của cổng ${label(s)} thiếu nhãn.`)
+    }
     if (s.kind === 'decision') {
       if (s.next.length < 2 || s.next.length > 4) errors.push(`Bước rẽ nhánh ${label(s)} cần 2 đến 4 nhánh, hiện có ${s.next.length}.`)
       for (const e of s.next) if (!e.label) errors.push(`Một nhánh của bước ${label(s)} thiếu nhãn.`)
@@ -177,7 +200,7 @@ export function dropStep(input, id) {
  * status is always `ai` or `unsourced` and their time comes from the document: an op cannot set `status`, `time` or
  * `src` itself. Ops (`lane` may be a lane id or a role name, a new name adds a lane):
  *   { op: 'add',  step }               a new step ({ id, title, lane, kind, next, source, quote }); its id must be free.
- *   { op: 'edit', id, patch }          patch may hold title, lane, kind, next, source, quote of an unlocked step.
+ *   { op: 'edit', id, patch }          patch may hold title, lane, kind, does, next, source, quote of an unlocked step.
  *   { op: 'drop', id }                 removes an unlocked step and joins its neighbours (dropStep).
  *   { op: 'link', from, to, label? }   adds an edge; from a locked step only to a step added by these ops.
  * @param {object} luong
@@ -208,8 +231,10 @@ export function applyOps(luong, ops, { sources = [] } = {}) {
       else if (o.op === 'drop') cur = dropStep(cur, s.id)
       else {
         const p = o.patch ?? {}
-        const base = { title: s.title, lane: s.lane, kind: s.kind, next: s.next, source: s.src?.source, quote: s.src?.quote }
-        for (const k of ['title', 'lane', 'kind', 'next', 'source', 'quote']) if (k in p) base[k] = p[k]
+        const base = { title: s.title, lane: s.lane, kind: s.kind, next: s.next, source: s.src?.source, quote: s.src?.quote, does: s.does }
+        for (const k of ['title', 'lane', 'kind', 'next', 'source', 'quote', 'does']) if (k in p) base[k] = p[k]
+        // Leaving kind «ai» must not keep the AI lane: no human lane is known, so the step stays unplaced and structureErrors names it.
+        if (base.kind !== 'ai' && (base.lane === AI_LANE.id || base.lane === AI_LANE.name)) base.lane = null
         const checked = recheck(s.id, base)
         if (checked) Object.assign(s, checked)
         else refused.push(`Bước ${label(s)} không sửa được: thiếu tên.`)

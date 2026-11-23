@@ -81,20 +81,32 @@ Trang `/so/tri-thuc` liệt kê các mục `KT-NNNN` đã được duyệt, có 
 
 ## 3. Xưởng thủ tục và quy tắc
 
-Trang `/thiet-ke`. Danh sách thủ tục ở bên trái; chọn một thủ tục để sửa. Mỗi thủ tục có hai tab: **Thông tin thủ tục** và **Quy tắc tính hồ sơ**. Lãnh đạo Sở cũng mở được Xưởng nhưng chỉ xem.
+Trang `/thiet-ke`. Danh sách thủ tục ở bên trái; chọn một thủ tục để sửa. Mỗi thủ tục đi qua các bước trên thanh tiến độ: **Bắt đầu** (thủ tục mới), **Thông tin**, **Giấy tờ và tờ khai**, **Quy tắc**, **Quy trình** và **Rà và trình**; thay đổi tự lưu thành bản nháp. Lãnh đạo Sở cũng mở được Xưởng nhưng chỉ xem.
 
-Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản thảo: bạn lưu nháp, rồi bấm **Trình duyệt** để đưa vào hàng của Lãnh đạo Sở. Thủ tục hoặc quy tắc chỉ thành bản đang dùng sau khi được duyệt. Khi một bản thảo đang chờ duyệt thì bạn không sửa được nó; chờ Lãnh đạo duyệt hoặc trả về.
+Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản thảo: thay đổi tự lưu thành bản nháp, rồi ở bước **Rà và trình** bạn bấm **Trình duyệt** để đưa cả gói (thủ tục, quy tắc, quy trình) vào hàng của Lãnh đạo Sở. Thủ tục hoặc quy tắc chỉ thành bản đang dùng sau khi được duyệt. Khi một bản thảo đang chờ duyệt thì bạn không sửa được nó; chờ Lãnh đạo duyệt hoặc trả về.
 
-### Tab Thông tin thủ tục
+### Bước Bắt đầu: Phác thủ tục
+
+Khi thêm thủ tục mới, bước **Bắt đầu** gom các nút AI vào một nút:
+
+1. Nhập mã thủ tục (ví dụ `2.000635`). **Tra mã** vẫn dùng riêng được nếu bạn chỉ cần tra.
+2. Thả tối đa 5 tệp PDF có lớp chữ hoặc Word `.docx` (mỗi tệp tối đa 10 MB). Mỗi tệp có một **Loại tài liệu**, đoán từ tên tệp và sửa được: **Mẫu tờ khai** (tối đa một tệp), **Quy trình nội bộ** hoặc **Quyết định công bố**.
+3. Bấm **Phác thủ tục**. Máy tra mã và lưu bản nháp ngay, rồi chạy song song bốn việc, mỗi việc một dòng tiến độ: **Thông tin chung và giấy tờ** (từ ảnh chụp thủ tục), **Tờ khai** (đọc tệp mẫu tờ khai), **Quy trình** (phác từ các tệp còn lại với câu «Tạo quy trình giải quyết thủ tục <tên>») và **Quy tắc** (đề xuất từ tối đa 3 Điều đang có hiệu lực trong căn cứ). Một việc lỗi thì các việc khác vẫn chạy; dòng lỗi có **Thử lại**.
+4. Việc thiếu đầu vào dừng với một câu nói rõ vì sao (ví dụ mã chưa có trong ảnh chụp: điền tay ở bước Thông tin, rồi bấm **Sang bước Thông tin**). Điền xong, bấm **Phác tiếp phần còn thiếu** để chạy các việc còn lại.
+5. Bước nào AI đã điền hiện «AI đã điền, cần bạn rà» trên thanh bước cho tới khi bạn mở nó. **Phác không tự áp dụng gì**: thẻ tờ khai, đề xuất quy tắc và bước quy trình vẫn do bạn bấm như ở từng bước. Còn đề xuất quy tắc chưa xử lý thì bước **Rà và trình** cảnh báo «Còn đề xuất AI chưa xử lý ở bước Quy tắc».
+
+Thử nhanh: mã `2.000635` với `app/test-fixtures/qt-cap-ban-sao.docx` (Quy trình nội bộ) và `app/test-fixtures/to-khai-mau.docx` (Mẫu tờ khai).
+
+### Các bước Thông tin, Giấy tờ và tờ khai
 
 - **Thông tin chung và nơi nộp**: tên, loại, nơi nộp, lệ phí, thời hạn. Mọi con số người dân thấy trong khối trả lời lấy từ đây, nên đúng chữ và đúng đơn vị.
 - **Giấy tờ phải nộp**: mỗi giấy có tên, cờ bắt buộc và **loại giấy** (chọn trong danh mục `app/data/doc-types.json`: căn cước, quyết định ly hôn, giấy chứng tử, giấy khai sinh, giấy chứng nhận kết hôn, xác nhận cư trú, giấy xác nhận tình trạng hôn nhân đã cấp, văn bản uỷ quyền). Gắn loại giấy thì người dân chụp ảnh giấy đó là hệ thống nhận ra, và quy tắc tham chiếu được giấy này.
 - **Các bước giải quyết**: danh sách người dân thấy ở trang thủ tục (1 đến 10 bước; mỗi bước có tiêu đề và ghi chú tuỳ chọn). Thêm, xoá, sửa và kéo để sắp xếp. Đây chỉ là chữ để hiển thị, không điều khiển quy trình nào.
 - **Trường tờ khai** và **căn cứ**: căn cứ chọn từ kho điều luật; ô «Xem như ngày» ở đầu trang quyết định luật nào còn hiệu lực. Luật chưa hiệu lực không có trong bộ chọn.
-- **Tra mã**: nhập mã thủ tục (ví dụ `1.004873`) rồi bấm **Tra mã** để điền sẵn từ ảnh chụp thủ tục đi kèm (`app/data/snapshots/services/`). Ảnh chụp chưa thẩm định: dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức.
+- **Tra mã**: nhập mã thủ tục (ví dụ `1.004873`) rồi bấm **Tra mã** để điền sẵn tên, lĩnh vực, thời hạn, giấy tờ, nơi nộp, lệ phí và căn cứ từ ảnh chụp thủ tục đi kèm (`app/data/snapshots/services/`). Ảnh chụp chưa thẩm định: dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức.
 - **Đọc từ tài liệu**: ở ô **Mẫu tờ khai**. Tải lên PDF có lớp chữ hoặc Word `.docx` (tối đa 10 MB, 50 trang); AI đọc ra các trường tờ khai; bạn đối chiếu từng thẻ với chữ gốc (**Xác nhận**, **Sửa**, **Bỏ**, **Hoàn tác**) rồi **Áp dụng N trường vào bản nháp**. Chưa có gì vào bản nháp cho tới khi bạn xác nhận. Cấu hình và giới hạn: README, mục «Đọc từ tài liệu».
 
-### Tab Quy tắc tính hồ sơ
+### Bước Quy tắc
 
 Quy tắc quyết định giấy nào hiện trong phiếu chuẩn bị của người dân theo hoàn cảnh của họ. Ví dụ: người đã ly hôn phải thêm giấy thông tin quyết định ly hôn; người nhờ người khác nộp phải thêm văn bản uỷ quyền.
 
@@ -104,9 +116,13 @@ Quy tắc quyết định giấy nào hiện trong phiếu chuẩn bị của ng
 4. **Nhờ AI đề xuất** (chỉ Chuyên viên): bấm **AI đề xuất từ điều luật** rồi **Nhờ AI đề xuất**; AI đọc điều luật của thủ tục và gợi ý quy tắc, mỗi gợi ý vẫn đi qua máy kiểm đoạn trích. Bấm **Dùng đề xuất** để đưa vào bộ quy tắc, rồi sửa. Đề xuất mang nhãn «AI đề xuất, chuyên viên sửa»: máy kiểm chỉ bảo đảm đoạn trích là nguyên văn, **không** bảo đảm quy tắc đúng nghĩa; bạn là người chịu trách nhiệm đọc điều luật.
 5. **Thử hoàn cảnh.** Ô **Thử hoàn cảnh** cho chọn giá trị của từng sự kiện và hiện phiếu kết quả ngay. Nó gọi đúng hàm tính phiếu của máy chủ, nên kết quả thử và phiếu thật của người dân không thể lệch nhau. Thử cả hoàn cảnh bình thường lẫn hoàn cảnh biên trước khi trình.
 
+### Bước Quy trình: giao một bước cho AI
+
+Ở bảng bên của một bước, bấm **Giao cho AI: …** rồi chọn việc (Đọc giấy tờ, Đối chiếu thành phần hồ sơ, Soạn kết quả, thông báo). Bước chuyển sang làn «Trợ lý AI» và máy tự thêm ngay sau nó một cổng **Xác nhận kết quả AI** để người chốt («Đạt» hoặc «Chưa đạt: trả bổ sung»). Ô máy làm mang huy hiệu ✦ (riêng đối chiếu: «Máy kiểm»), ô cổng mang con dấu đỏ. Ở **Sửa** bạn còn chọn được loại **Cổng người chốt** và **Bước AI**. Bước AI không cộng vào giờ làm việc của đường chính; quy trình có bước AI mà không dẫn tới cổng thì không gửi duyệt được.
+
 ### Lưu và trình duyệt
 
-Chân trang có **Lưu nháp** và **Trình duyệt**. Ô **Ngày hiệu lực** (mặc định hôm nay; để trống nghĩa là ngày duyệt) áp cho bản thảo thủ tục: bản có ngày hiệu lực ở tương lai chỉ thành bản đang dùng khi tới ngày, và «Xem như ngày» vẫn trả lời theo bản của từng ngày. Trình duyệt chạy lại phép kiểm theo loại bản thảo; lỗi hiện thành danh sách ngay dưới nút, và bản đang soạn vẫn còn trên màn hình. Rời trang khi còn thay đổi chưa lưu thì hộp xác nhận hỏi **Bỏ thay đổi** hay **Tiếp tục sửa**.
+Bước **Rà và trình** có nút **Trình duyệt**; bản nháp đã tự lưu. Ô **Ngày hiệu lực của cả gói** (để trống nghĩa là ngày duyệt) áp cho cả gói thủ tục, quy tắc và quy trình ([ADR 0036](../adr/0036-goi-duyet-thu-tuc.md)), không chỉ bản thảo thủ tục. Bấm **Trình duyệt** thì hộp hỏi «Trình gói thủ tục cho Lãnh đạo Sở?» hiện ra trước khi gửi. Bản có ngày hiệu lực ở tương lai chỉ thành bản đang dùng khi tới ngày, và «Xem như ngày» vẫn trả lời theo bản của từng ngày. Trình duyệt chạy lại phép kiểm theo loại bản thảo; lỗi hiện trong khung báo lỗi ở đầu trang, và bản đang soạn vẫn còn trên màn hình. Nhờ tự lưu, hộp hỏi khi bấm **Quay lại** chỉ hiện khi một lần lưu thất bại, bản nháp chưa lưu được (mã thủ tục mới chưa hợp lệ, bộ quy tắc còn chỗ thiếu) hoặc lần đọc tài liệu đang mở: hộp hỏi **Bỏ thay đổi** hay **Tiếp tục sửa**.
 
 Hiện chỉ thủ tục `1.004873` có bộ quy tắc. Ba thủ tục còn lại tính phiếu từ danh sách giấy tờ của thủ tục; ô «Thủ tục thiếu quy tắc» ở Điều hành liệt kê chúng.
 
