@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0025: Luồng mới, VNeGov đứng trước Cổng Dịch vụ công và bỏ nộp hồ sơ
 
-Trạng thái: chấp nhận. Thay luồng nộp và xử lý hồ sơ ở phường, ký số và cấp giấy, kho gói thủ tục và nhân vật 3D của các ADR [0010](0010-thiet-ke-thu-tuc.md) (phần luồng), [0013](0013-goi-thu-tuc-mo.md), [0015](0015-ky-pades.md), [0017](0017-nhan-vat-3d.md), [0019](0019-yeu-cau-phat-hanh-co-chu-ky.md) và [0022](0022-nhan-vat-rocketbox.md); thu hẹp [0014](0014-openbao.md).
+Trạng thái: chấp nhận. Phần «Flowable chỉ chạy hai quy trình cố định» được [ADR 0038](0038-chay-thu-tren-flowable.md) bổ sung: Chạy thử của Xưởng chạy quy trình đang soạn, sinh BPMN theo từng thủ tục. Thay luồng nộp và xử lý hồ sơ ở phường, ký số và cấp giấy, kho gói thủ tục và nhân vật 3D của các ADR [0010](0010-thiet-ke-thu-tuc.md) (phần luồng), [0013](0013-goi-thu-tuc-mo.md), [0015](0015-ky-pades.md), [0017](0017-nhan-vat-3d.md), [0019](0019-yeu-cau-phat-hanh-co-chu-ky.md) và [0022](0022-nhan-vat-rocketbox.md); thu hẹp [0014](0014-openbao.md).
 
 ## Bối cảnh
 
