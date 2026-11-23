@@ -149,6 +149,27 @@ test('the sample sets are listed with their file names', async (t) => {
   assert.ok(first.papers.length > 0 && first.papers.every((p) => typeof p === 'string'))
 })
 
+test('the source of a run is the workflow and rule questions it would run, with the hash it would record', async (t) => {
+  const { call, tables } = await setup(t)
+  const url = `/api/designer/services/${CODE}/trials/source`
+  const FACT = { id: 'so-goc', question: 'Đã có sổ gốc?', options: [{ value: 'co', label: 'Có' }, { value: 'khong', label: 'Không' }] }
+  tables.service_rules = [{ service_code: CODE, body: { service: CODE, facts: [FACT], rules: [] } }]
+  const approved = (await call('GET', url)).json()
+  assert.deepEqual(approved, { luong: LUONG, luongHash: contentHash(LUONG), facts: [FACT] })
+  // A submitted draft is not what a run plays; an open one is.
+  const open = { ...LUONG, prompt: 'đang soạn' }
+  tables.drafts = [{ ref: CODE, kind: 'quy-trinh', status: 'cho-duyet', body: open }]
+  assert.equal((await call('GET', url)).json().luongHash, contentHash(LUONG))
+  tables.drafts[0].status = 'nhap'
+  const drafted = (await call('GET', url, { user: 'lanhdao' })).json()
+  assert.deepEqual(drafted.luong, open)
+  assert.equal(drafted.luongHash, contentHash(open))
+  tables.drafts = []
+  tables.service_workflows = []
+  assert.equal((await call('GET', url)).statusCode, 204)
+  assert.equal((await call('GET', `/api/designer/services/khong%20hop%20le/trials/source`)).statusCode, 404)
+})
+
 test('a citizen without a department role is refused', async (t) => {
   const { call } = await setup(t)
   assert.equal((await call('GET', '/api/designer/trial-samples', { user: 'dan' })).statusCode, 403)

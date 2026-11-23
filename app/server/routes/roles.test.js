@@ -55,6 +55,7 @@ const STAFF_ROUTES = [
   'POST /api/designer/trials/:id/choose',
   'DELETE /api/designer/trials/:id',
   'GET /api/designer/services/:code/trials/latest',
+  'GET /api/designer/services/:code/trials/source',
 ]
 const CV_ROUTES = [
   'POST /api/questions/:id/classify',

@@ -21,7 +21,8 @@ import { HttpError, isRecord } from '../forms.js'
 import { CODE } from '../designer.js'
 import { staffAny } from '../roles.js'
 import { TRIAL_SAMPLES } from '../trialJobs.js'
-import { startTrial, choose, cancel, readTrial, latestTrial } from '../trialRun.js'
+import { startTrial, choose, cancel, readTrial, latestTrial, trialSources } from '../trialRun.js'
+import { contentHash } from '../knowledge.js'
 import { fileName } from './readings.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -56,6 +57,14 @@ export default async function trialRoutes(app, { gw, bffToken, trialFiles: files
     }
     const { id } = await startTrial(run({ token: await bffToken(), code: req.params.code, user: req.user, sample, fileIds, facts: body.facts }))
     return reply.code(202).send({ id })
+  })
+
+  // What a run of this procedure would play now: the step draws its chart and facts from it, the workshop asks for `latest` by its hash.
+  app.get('/api/designer/services/:code/trials/source', { preHandler: staffAny }, async (req, reply) => {
+    checkCode(req.params.code)
+    const { luong, ruleSet } = await trialSources({ gw, token: await bffToken(), code: req.params.code })
+    if (!luong) return reply.code(204).send()
+    return { luong, luongHash: contentHash(luong), facts: Array.isArray(ruleSet?.facts) ? ruleSet.facts : [] }
   })
 
   // Before `/trials/:id`, so `latest` is never read as a run id.
