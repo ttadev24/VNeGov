@@ -145,8 +145,9 @@ test('the sample sets are listed with their file names', async (t) => {
   const res = await call('GET', '/api/designer/trial-samples')
   assert.equal(res.statusCode, 200)
   const first = res.json()[0]
-  assert.deepEqual(Object.keys(first).sort(), ['id', 'name', 'papers'])
+  assert.deepEqual(Object.keys(first).sort(), ['facts', 'id', 'name', 'papers'])
   assert.ok(first.papers.length > 0 && first.papers.every((p) => typeof p === 'string'))
+  assert.equal(typeof first.facts, 'object')
 })
 
 test('the source of a run is the workflow and rule questions it would run, with the hash it would record', async (t) => {

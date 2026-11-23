@@ -39,7 +39,7 @@ export default async function trialRoutes(app, { gw, bffToken, trialFiles: files
   const jobs = { chat, localChat, visionChat }
   const run = (extra) => ({ gw, files, jobs, now, log: app.log, ...extra })
 
-  app.get('/api/designer/trial-samples', { preHandler: staffAny }, async () => TRIAL_SAMPLES.map(({ id, name, papers }) => ({ id, name, papers })))
+  app.get('/api/designer/trial-samples', { preHandler: staffAny }, async () => TRIAL_SAMPLES.map(({ id, name, papers, facts }) => ({ id, name, papers, facts: facts ?? {} })))
 
   app.post('/api/designer/trial-files', { preHandler: staffAny, config: { rateLimit: rate(10) } }, async (req) => {
     const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
