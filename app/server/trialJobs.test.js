@@ -179,3 +179,24 @@ test('an undefined own is treated as the officer\'s own files', async () => {
   assert.equal(visionChat.calls.length, 0)
   assert.equal(localChat.calls.length, 1)
 })
+
+test('a run with dropped files logs only the paper type, never a field value', async () => {
+  const fields = [{ id: 'ho-ten', label: 'Họ và tên', value: 'Nguyễn Văn An' }, { id: 'so', label: 'Số định danh', value: '079200001234' }]
+  const d = deps({ paperProvider: () => 'local', readPaper: spy(paper({ name: 'Giấy của Nguyễn Văn An', fields })) })
+  for (const own of [true, undefined]) {
+    const r = await runAiStep('doc-giay', { papers: [{ ...png, name: 'Tệp 1' }], own, prior: {}, chat: spy(), localChat: spy(), visionChat: spy(), deps: d })
+    assert.equal(r.ok, true)
+    assert.equal(r.text, 'Đọc giấy tờ: nhận ra 1/1 giấy\nTệp 1: Căn cước/Căn cước công dân')
+    assert.deepEqual(r.data.read, [{ file: 'Tệp 1', docType: 'can-cuoc', name: 'Căn cước/Căn cước công dân', ok: true }])
+    const all = JSON.stringify(r)
+    for (const f of fields) assert.ok(!all.includes(f.value) && !all.includes(f.label), f.id)
+    assert.doesNotMatch(all, /đã ẩn/)
+  }
+})
+
+test('a sample run still shows the first two field values', async () => {
+  const fields = [{ id: 'ho-ten', label: 'Họ và tên', value: 'Nguyễn Văn An' }, { id: 'ns', label: 'Ngày sinh', value: '01/02/2000' }]
+  const d = deps({ readWithVision: spy(paper({ name: 'Giấy khai sinh', docType: 'giay-khai-sinh', fields })) })
+  const r = await runAiStep('doc-giay', { papers: [png], own: false, prior: {}, chat: spy(), localChat: spy(), visionChat: spy(), deps: d })
+  assert.equal(r.text, 'Đọc giấy tờ: nhận ra 1/1 giấy\na.png: Giấy khai sinh (Họ và tên Nguyễn Văn An, Ngày sinh 01/02/2000)')
+})

@@ -91,9 +91,12 @@ async function docGiay(ctx, d) {
       if (!(err instanceof HttpError && err.status === 422 && err.message === UNRECOGNIZED)) throw err
     }
     if (reading?.docType) {
-      read.push({ file: paper.name, docType: reading.docType, name: reading.name, ok: true })
-      const shown = (reading.fields ?? []).slice(0, 2).map((f) => `${f.label} ${f.value}`).join(', ')
-      lines.push(`${paper.name}: ${reading.name}${shown ? ` (${shown})` : ''}`)
+      // The run log is kept: a dropped paper is shown by its catalogue type only, never by what it says (sample data is made up).
+      const sample = ctx.own === false
+      const name = sample ? reading.name : (typeNames.get(reading.docType) ?? reading.name)
+      read.push({ file: paper.name, docType: reading.docType, name, ok: true })
+      const shown = sample ? (reading.fields ?? []).slice(0, 2).map((f) => `${f.label} ${f.value}`).join(', ') : ''
+      lines.push(`${paper.name}: ${name}${shown ? ` (${shown})` : ''}`)
     } else {
       read.push({ file: paper.name, docType: null, name: null, ok: false })
       lines.push(`${paper.name}: không nhận ra giấy tờ`)
