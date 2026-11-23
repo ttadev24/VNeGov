@@ -230,11 +230,15 @@ export default function TrialStep({ code, onLatest, onGo }) {
 
   // Leaving the step while the run goes on gives it up; nothing is on screen any more to tell a failure, and the server's
   // sweep ends a run left behind.
-  useEffect(() => () => {
-    alive.current = false
-    const cur = runRef.current
-    if (cur && (!cur.data || cur.data.status === 'dang-chay')) {
-      api(`/designer/trials/${cur.id}`, { method: 'DELETE' }).catch(noop)
+  useEffect(() => {
+    // Set again on every mount: StrictMode mounts, cleans up and mounts once more in development.
+    alive.current = true
+    return () => {
+      alive.current = false
+      const cur = runRef.current
+      if (cur && (!cur.data || cur.data.status === 'dang-chay')) {
+        api(`/designer/trials/${cur.id}`, { method: 'DELETE' }).catch(noop)
+      }
     }
   }, [])
 
