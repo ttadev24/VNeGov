@@ -144,6 +144,8 @@ export default function TrialStep({ code, onLatest, onGo }) {
   const wantFocus = useRef(false)
   const panelHead = useRef(null)
   const logLine = useRef(null)
+  // False once the step is left: a run that starts after that is given up at once.
+  const alive = useRef(true)
   const startRef = useRef(null)
 
   const data = run?.data ?? null
@@ -229,6 +231,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
   // Leaving the step while the run goes on gives it up; nothing is on screen any more to tell a failure, and the server's
   // sweep ends a run left behind.
   useEffect(() => () => {
+    alive.current = false
     const cur = runRef.current
     if (cur && (!cur.data || cur.data.status === 'dang-chay')) {
       api(`/designer/trials/${cur.id}`, { method: 'DELETE' }).catch(noop)
@@ -275,9 +278,15 @@ export default function TrialStep({ code, onLatest, onGo }) {
       const fileIds = []
       for (const file of files) {
         fileIds.push((await api('/designer/trial-files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).id)
+        if (!alive.current) return // the files left waiting expire on the server
       }
       const facts = Object.fromEntries(Object.entries(answers).filter(([id, v]) => v && load.facts.some((f) => f.id === id)))
       const { id } = await api(`/designer/services/${enc(code)}/trials`, { method: 'POST', body: fileIds.length ? { fileIds, facts } : { sample, facts } })
+      // The step was left while the run was asked for: nobody watches it, so it is given up like a run left mid-way.
+      if (!alive.current) {
+        api(`/designer/trials/${id}`, { method: 'DELETE' }).catch(noop)
+        return
+      }
       epoch.current++
       clockRef.current = 0
       setClock(0)
