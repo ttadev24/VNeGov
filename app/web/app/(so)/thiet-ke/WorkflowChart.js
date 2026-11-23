@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useId, useMemo, useRef } from 'react'
-import { Certificate, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
+import { Certificate, Check, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
 import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
 
@@ -35,6 +35,7 @@ const EXPORT_MIN_W = 560
 const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
 const ICONS = { start: TrayArrowDown, task: ClipboardText, decision: GitFork, gate: UserCheck, end: Certificate }
 const AI_ICONS = { 'doc-giay': Scan, 'doi-chieu': ListChecks, soan: FileText }
+const RUN_WORDS = { done: 'đã qua', now: 'đang ở đây', todo: 'chưa tới' }
 
 const timeText = (s) => (s.time?.hours != null ? `${viNum(s.time.hours)} giờ` : s.time?.days != null ? `${viNum(s.time.days)} ngày` : s.time?.text ?? '')
 
@@ -100,7 +101,17 @@ function Badge({ x, y, w, step }) {
   )
 }
 
-function Node({ step, n, label, box, color, tileFill, slow, selected, tab, onPick, onKey }) {
+// The sign of a step the trial file has passed, at the bottom-left corner: the state is never told by dimming alone.
+function Passed({ x, y }) {
+  return (
+    <g aria-hidden="true">
+      <circle cx={x} cy={y} r={9} style={{ fill: 'var(--ok)', stroke: 'var(--surface)', strokeWidth: 2 }} />
+      <Check x={x - 6} y={y - 6} width={12} height={12} weight="bold" style={{ color: 'var(--on-accent)' }} />
+    </g>
+  )
+}
+
+function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, onPick, onKey }) {
   const { x, y, w, h } = box
   const decision = step.kind === 'decision'
   const dash = step.kind === 'ai' ? '6 4' : undefined
@@ -116,8 +127,10 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, onPic
   const iconY = decision ? y + 22 : y + 12
   const textY = decision ? y + h / 2 + 4 : y + 60
   return (
-    <g className="wf-node" data-id={step.id} role="button" tabIndex={tab ? 0 : -1} aria-pressed={selected} aria-label={label} onClick={onPick} onFocus={onPick} onKeyDown={onKey}>
+    <g className="wf-node" data-id={step.id} data-run={run} role="button" tabIndex={tab ? 0 : -1} aria-pressed={selected} aria-current={run === 'now' ? 'step' : undefined}
+      aria-label={run ? `${label}, ${RUN_WORDS[run]}` : label} onClick={onPick} onFocus={onPick} onKeyDown={onKey}>
       <g data-skip="" className="wf-focus" display="none">{ring(8, 'var(--ring)', 2)}</g>
+      {run === 'now' && <g data-skip="">{ring(5, 'var(--accent)', 3)}<g className="wf-run-breath">{ring(5, 'var(--accent)', 3)}</g></g>}
       {selected && <g data-skip="">{ring(2, 'var(--surface)', 3)}{ring(6, 'var(--ink)', 2)}</g>}
       {slow && ring(4, 'var(--ink)', 2, '5 3')}
       {decision
@@ -141,6 +154,7 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, onPic
       )}
       <Mark x={decision ? x + w / 4 : x + 16} y={decision ? y + h / 4 : y + 16} status={step.status} />
       {(step.kind === 'ai' || step.kind === 'gate') && <Badge x={x} y={y} w={w} step={step} />}
+      {run === 'done' && <Passed x={decision ? x + w / 4 : x + 16} y={decision ? y + (3 * h) / 4 : y + h - 16} />}
     </g>
   )
 }
@@ -149,8 +163,10 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, onPic
  * The workflow of a luong as an infographic: one SVG of tiles on a staircase joined by gradient arrows, with a
  * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
+ * At step "Chạy thử" `runState` maps a step id to done | now | todo (a step it does not name is todo), and `taken` holds the
+ * branches the file went down as `<from>><to>` keys, whose labels are drawn bold.
  */
-export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '' }) {
+export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '', runState, taken }) {
   const mid = useId().replace(/:/g, '')
   const svg = useRef(null)
   const laid = useMemo(() => layoutLuong(luong), [luong])
@@ -247,11 +263,11 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
         </g>
         {laid.edges.filter((e) => e.label).map((e, i) => (
           <text key={i} x={e.lx} y={e.ly - 10} textAnchor="middle"
-            style={{ ...TEXT, fontWeight: 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
+            style={{ ...TEXT, fontWeight: taken?.has(`${e.from}>${e.to}`) ? 800 : 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
         ))}
         {steps.map((s, i) => at.get(s.id) && (
           <Node key={s.id} step={s} n={i + 1} label={words[i]} box={at.get(s.id)} color={colorStep(s)} tileFill={`url(#${mid}-t${colorStep(s)})`} slow={s.id === slowest} selected={s.id === selected}
-            tab={s.id === first} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
+            tab={s.id === first} run={runState ? runState[s.id] ?? 'todo' : undefined} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
         ))}
         <g data-export="" display="none" aria-hidden="true">
           <g data-part="head">

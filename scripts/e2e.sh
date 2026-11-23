@@ -403,6 +403,45 @@ wf_id=$(jq -r '.id // empty' <<<"$wf")
 check "workflow: the draft is created" true "$([ -n "$wf_id" ] && echo true || echo false)"
 check "workflow: a second open sketch for the procedure is refused" 409 \
   "$(code chuyenvien.an /drafts -X POST -d "$(jq -nc --arg r "$WF_SERVICE" --argjson b "$(wf_luong "$(cell 4)")" '{kind: "quy-trinh", ref: $r, body: $b}')")"
+
+# Trial run (step 6): the open draft is saved with a fixed workflow that has an AI step and a gate, so the run does not hang on
+# what the model sketched; it runs on the real Flowable, stops at the gate even if the AI job fails, and ends on the branch taken.
+# It goes into the draft just created, whose sketched steps the checks below save again: a procedure holds one open workflow draft.
+trial_luong=$(jq -nc --arg sha "$sha" '
+  def step($id; $kind; $title; $lane; $hours; $next): {id: $id, kind: $kind, title: $title, lane: $lane, time: {text: null, hours: $hours, days: null}, next: $next, src: {source: null, from: null, to: null, quote: ""}, status: "kept"};
+  {prompt: "e2e", sources: [{id: "s1", name: "QT-cap-ban-sao.docx", sha256: $sha, lines: 9}],
+   lanes: [{id: "mot-cua", name: "Bộ phận một cửa", color: 0}, {id: "tro-ly-ai", name: "Trợ lý AI", color: 6}, {id: "lanh-dao", name: "Lãnh đạo phòng", color: 1}],
+   steps: [step("t1"; "start"; "Tiếp nhận hồ sơ"; "mot-cua"; null; [{to: "t2"}]), step("t2"; "task"; "Kiểm tra thành phần hồ sơ"; "mot-cua"; 2; [{to: "t3"}]),
+     (step("t3"; "ai"; "Đọc giấy tờ"; "tro-ly-ai"; null; [{to: "t4"}]) + {does: "doc-giay"}),
+     step("t4"; "gate"; "Xác nhận kết quả đọc"; "lanh-dao"; 1; [{to: "t5", label: "Đạt"}, {to: "t6", label: "Chưa đạt: trả bổ sung"}]),
+     step("t5"; "end"; "Trả kết quả"; "mot-cua"; null; []), step("t6"; "end"; "Trả hồ sơ bổ sung"; "mot-cua"; null; [])]}')
+put chuyenvien.an "/drafts/$wf_id" "$(jq -nc --argjson b "$trial_luong" '{body: $b}')" >/dev/null
+trial_hash=$(call chuyenvien.an "/designer/services/$WF_SERVICE/trials/source" | jq -r .luongHash)
+trial_id=$(post chuyenvien.an "/designer/services/$WF_SERVICE/trials" '{"sample":"ba-giay"}' | jq -r '.id // empty')
+check "trial: a run starts" true "$([ -n "$trial_id" ] && echo true || echo false)"
+trial=""
+for _ in $(seq 120); do
+  trial=$(call chuyenvien.an "/designer/trials/$trial_id")
+  [ "$(jq -r '.state.waiting.stepId // empty' <<<"$trial")" = t4 ] || [ "$(jq -r .status <<<"$trial")" != dang-chay ] && break
+  sleep 1
+done
+check "trial: the run stops at the gate after the AI step" "dang-chay t4 gate" "$(jq -r '"\(.status) \(.state.waiting.stepId) \(.state.waiting.kind)"' <<<"$trial")"
+check "trial: the AI step left a line in the log" true "$(jq '[.state.log[] | select(.kind == "ai" and .stepId == "t3")] | length == 1' <<<"$trial")"
+check "trial: a leader cannot choose for the officer who started the run" 403 \
+  "$(code lanhdao.so "/designer/trials/$trial_id/choose" -X POST -d '{"branch":"t5"}')"
+post chuyenvien.an "/designer/trials/$trial_id/choose" '{"branch":"t5"}' >/dev/null
+for _ in $(seq 60); do
+  trial=$(call chuyenvien.an "/designer/trials/$trial_id")
+  [ "$(jq -r .status <<<"$trial")" != dang-chay ] && break
+  sleep 1
+done
+check "trial: the run ends on the branch taken" "xong t5" "$(jq -r '"\(.status) \(.state.log[-1].stepId)"' <<<"$trial")"
+check "trial: the newest run matches the workflow it ran" true \
+  "$(call chuyenvien.an "/designer/services/$WF_SERVICE/trials/latest?hash=$trial_hash" | jq -r '"\(.matches) \(.run.id)"' | grep -qx "true $trial_id" && echo true || echo false)"
+svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+check "trial: no instance of the trial process is left on Flowable" 0 \
+  "$(curl -s -H "Authorization: Bearer $svc" "http://localhost:${GATEWAY_PORT:-9080}/workflow/runtime/process-instances?processDefinitionKey=thu-$WF_SERVICE" | jq -r .total)"
+
 # A quote that is not in the stored document must stop the submission.
 put chuyenvien.an "/drafts/$wf_id" "$(jq -nc --argjson b "$(wf_luong 'Câu này không có trong tài liệu')" '{body: $b}')" >/dev/null
 check "workflow: a forged quote is refused on submit" 422 "$(code chuyenvien.an "/drafts/$wf_id/submit" -X POST -d '{}')"

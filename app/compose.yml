@@ -162,6 +162,8 @@ services:
       # Seconds between two sweeps of the questions, and days the messages of a closed question are kept.
       QUESTION_SWEEP_SECONDS: ${QUESTION_SWEEP_SECONDS:-60}
       QUESTION_MESSAGES_TTL_DAYS: ${QUESTION_MESSAGES_TTL_DAYS:-30}
+      # Minutes a trial run and its dropped files are kept before the sweep ends the run (ADR 0038).
+      TRIAL_MAX_AGE_MINUTES: ${TRIAL_MAX_AGE_MINUTES:-120}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}

@@ -39,15 +39,30 @@ export const toVariables = (obj) => Array.isArray(obj) ? obj : Object.entries(ob
  * an unchanged one is skipped, however many times the app starts.
  */
 export async function deployProcesses({ gw, token, files }) {
-  for (const { name: file, xml } of files) {
-    const key = file.endsWith(SUFFIX) ? file.slice(0, -SUFFIX.length) : file
-    const name = `${key}-${createHash('sha256').update(xml).digest('hex').slice(0, 16)}`
-    const same = await gw(token, `/workflow/repository/deployments?name=${enc(name)}`)
-    if (same.data.length) continue
-    const form = new FormData()
-    form.append('file', new Blob([xml], { type: 'text/xml' }), `${key}${SUFFIX}`)
-    await gw(token, `/workflow/repository/deployments?deploymentName=${enc(name)}`, { method: 'POST', form })
-  }
+  for (const file of files) await deployOne({ gw, token, file })
+}
+
+// The id of the deployment named after this file's content: the one already there, else a new one.
+async function deployOne({ gw, token, file: { name: file, xml } }) {
+  const key = file.endsWith(SUFFIX) ? file.slice(0, -SUFFIX.length) : file
+  const name = `${key}-${createHash('sha256').update(xml).digest('hex').slice(0, 16)}`
+  const [same] = (await gw(token, `/workflow/repository/deployments?name=${enc(name)}`)).data
+  if (same) return same.id
+  const form = new FormData()
+  form.append('file', new Blob([xml], { type: 'text/xml' }), `${key}${SUFFIX}`)
+  // deployProcesses ignores the answer, so one without a body still counts as deployed there.
+  return (await gw(token, `/workflow/repository/deployments?deploymentName=${enc(name)}`, { method: 'POST', form }))?.id
+}
+
+/**
+ * Deploys one file like deployProcesses and answers the id of the definition in the deployment of exactly this XML. A start
+ * by that id runs this XML even when a deployment of other XML under the same key came later and is the latest version.
+ */
+export async function deployDefinition({ gw, token, file }) {
+  const deploymentId = await deployOne({ gw, token, file })
+  const [definition] = (await gw(token, `/workflow/repository/process-definitions?deploymentId=${enc(deploymentId)}`)).data
+  if (!definition) throw new Error(`deployment ${deploymentId} holds no process`)
+  return definition.id
 }
 
 /**
@@ -72,9 +87,11 @@ export function deployInBackground({ gw, bffToken, files = readProcessFiles(), l
   return Object.assign(() => { stopped = true }, { done })
 }
 
-export async function startProcess({ gw, token, key, businessKey, variables }) {
+/** Starts the latest version of `key`, or exactly the definition `definitionId` when one is given. */
+export async function startProcess({ gw, token, key, definitionId, businessKey, variables }) {
+  const definition = definitionId ? { processDefinitionId: definitionId } : { processDefinitionKey: key }
   const pi = await gw(token, '/workflow/runtime/process-instances', {
-    method: 'POST', body: { processDefinitionKey: key, businessKey, variables: toVariables(variables) },
+    method: 'POST', body: { ...definition, businessKey, variables: toVariables(variables) },
   })
   return { id: pi.id }
 }
