@@ -30,6 +30,8 @@ import { deployProcesses, startProcess, activeTaskKey, findTask, completeTask, d
 const enc = encodeURIComponent
 export const TRIAL_MAX_AGE_MINUTES = Math.max(1, Number(process.env.TRIAL_MAX_AGE_MINUTES) || 120)
 const MAX_FILES = 5
+// Long enough for two OCR pages and a local model reply; a job past it frees the model queue and logs ok:false.
+export const TRIAL_JOB_MS = 5 * 60_000
 const WORK_DAY_HOURS = 8
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HASH = /^[0-9a-f]{64}$/
@@ -221,10 +223,10 @@ export async function advance({ gw, token, id, files, jobs = {}, now = () => new
     const key = await activeTaskKey({ gw, token, processInstanceId: pi })
     if (key === null) {
       const end = endReached(state.log, byId)
-      if (end) {
-        state.at = end.id
-        state.log.push({ stepId: end.id, kind: 'end', hours: state.hours, text: end.title, ok: true })
-      }
+      // No end step reached: the instance was removed under the run (a cancel or a sweep writing bo next), never a finish.
+      if (!end) return stop(LOG.failed)
+      state.at = end.id
+      state.log.push({ stepId: end.id, kind: 'end', hours: state.hours, text: end.title, ok: true })
       Object.assign(state, { busy: false, waiting: null })
       if (await save({ status: 'xong', result: summary(state.log, service), finished_at: now().toISOString() })) {
         await removeInstance(gw, token, pi)
@@ -249,6 +251,7 @@ export async function advance({ gw, token, id, files, jobs = {}, now = () => new
       const out = await j.runAiStep(step.does, {
         papers: papersOf(run, files, j), service, ruleSet, facts: state.facts ?? {}, prior: state.prior ?? {}, articles,
         own: run.own_files === true, chat: j.chat, localChat: j.localChat, visionChat: j.visionChat,
+        signal: AbortSignal.timeout(j.timeoutMs ?? TRIAL_JOB_MS),
       })
       state.prior = { ...state.prior, ...out.data }
       const minutes = Math.round((Number(now()) - began) / 6_000) / 10
@@ -377,10 +380,17 @@ export async function latestTrial({ gw, token, code, luongHash }) {
 }
 
 /** Ends the runs started more than maxAgeMinutes ago that are still going (a closed tab, a restart); returns how many. */
-export async function sweepTrials({ gw, token, files, now = () => new Date(), maxAgeMinutes = TRIAL_MAX_AGE_MINUTES }) {
+export async function sweepTrials({ gw, token, files, now = () => new Date(), maxAgeMinutes = TRIAL_MAX_AGE_MINUTES, log }) {
   const before = new Date(Number(now()) - maxAgeMinutes * 60_000).toISOString()
   const stale = await gw(token, `/data/trial_runs?status=eq.dang-chay&started_at=lt.${enc(before)}&select=${RUN_COLUMNS}`)
   let swept = 0
-  for (const run of stale) if (await stopRun({ gw, token, run, files, now, text: LOG.swept })) swept++
+  for (const run of stale) {
+    try {
+      if (await stopRun({ gw, token, run, files, now, text: LOG.swept })) swept++
+    } catch (err) {
+      // That run stays dang-chay and the next sweep tries it again; the others are still swept now.
+      log?.error(errorOf(err), 'stale trial run not swept')
+    }
+  }
   return swept
 }

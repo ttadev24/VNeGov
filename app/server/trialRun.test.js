@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
 import { contentHash } from './knowledge.js'
 import { AI_LANE } from './luong.js'
+import { runAiStep } from './trialJobs.js'
 import { trialSources, startTrial, advance, choose, cancel, readTrial, latestTrial, sweepTrials, trialFiles } from './trialRun.js'
 
 const CODE = '1.004873'
@@ -500,4 +501,47 @@ test('the file store hands files to their owner once and forgets them after the 
   assert.equal(files.has('run-1'), false)
   assert.equal(files.get('run-1'), undefined)
   assert.doesNotThrow(() => files.put(AN.username, file))
+})
+
+test('an instance removed between two task steps leaves the run abandoned, never xong', async () => {
+  const luong = { lanes: LANES, steps: [step('s', 'start', [{ to: 't1' }]), step('t1', 'task', [{ to: 't2' }], { time: { hours: 1 } }),
+    step('t2', 'task', [{ to: 'end' }], { time: { hours: 1 } }), step('end', 'end')] }
+  // A cancel or a sweep deletes the instance right after t1 completes, before it writes bo.
+  const on = ({ path, state }) => {
+    if (path === '/workflow/query/tasks' && state.completed.some((c) => c.key === 't-t1')) for (const id of Object.keys(state.instances)) delete state.instances[id]
+  }
+  const p = platform({ workflows: [{ service_code: CODE, body: luong }], on })
+  const ctx = await begin({ platform: p })
+  const row = rowOf(p.state, ctx.id)
+  assert.equal(row.status, 'bo')
+  assert.equal(row.result, null)
+  assert.equal(await latestTrial({ gw: p.gw, token: 'svc', code: CODE, luongHash: contentHash(luong) }), null)
+})
+
+test('an AI job that hangs is cut off and the run still stops at the gate', { timeout: 2000 }, async () => {
+  const hanging = (does, ctx) => runAiStep(does, { ...ctx, deps: {
+    paperProvider: () => 'ollama',
+    readPages: (_buf, _type, { signal }) => new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason))),
+  } })
+  const p = platform()
+  const { id, done } = await startTrial({ gw: p.gw, token: 'svc', code: CODE, user: AN, sample: 'ba-giay', files: trialFiles(), jobs: { runAiStep: hanging, timeoutMs: 20 } })
+  await done
+  const row = rowOf(p.state, id)
+  assert.equal(row.state.waiting.stepId, 'g1')
+  assert.equal(row.state.busy, false)
+  assert.deepEqual([row.state.log.at(-1).stepId, row.state.log.at(-1).ok, row.state.log.at(-1).text], ['a1', false, 'Đọc giấy tờ: không chạy được (OCR không trả lời)'])
+})
+
+test('one stale run that cannot be stopped does not stop the sweep of the others', async () => {
+  const run = (id, pi) => ({ id, ref: CODE, luong_hash: '1'.repeat(64), run_by: AN.username, process_instance_id: pi, status: 'dang-chay',
+    started_at: new Date(NOW - 180 * 60_000).toISOString(), finished_at: null, state: { busy: false, at: 'g1', waiting: { stepId: 'g1' }, hours: 4, log: [] } })
+  const on = ({ method, path }) => {
+    if (method === 'DELETE' && path.endsWith('/pi-down')) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'secret detail' })
+  }
+  const p = platform({ runs: [run('down', 'pi-down'), run('up', 'pi-up')], instances: { 'pi-down': { key: 'k', task: 't-g1' }, 'pi-up': { key: 'k', task: 't-g1' } }, on })
+  const errors = []
+  const swept = await sweepTrials({ gw: p.gw, token: 'svc', files: trialFiles(), now: () => new Date(NOW), maxAgeMinutes: 120, log: { error: (...a) => errors.push(a) } })
+  assert.equal(swept, 1)
+  assert.deepEqual(p.state.tables.trial_runs.map((r) => r.status), ['dang-chay', 'bo'])
+  assert.deepEqual(errors, [[{ errName: 'Error', status: 502 }, 'stale trial run not swept']])
 })
