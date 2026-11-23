@@ -27,7 +27,6 @@ import { sketchConfig } from '../agent.js'
 import { sketch, revise } from '../workflowSketch.js'
 import { MAX_LANES, MAX_STEPS, structureErrors } from '../luong.js'
 import { draftView } from '../drafts.js'
-import { contentHash } from '../knowledge.js'
 import { MAX_DOC_BYTES, DOCX, MAGIC, DOC_KIND, fileName } from './readings.js'
 
 const enc = encodeURIComponent
@@ -107,13 +106,10 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       gw(svc, `/data/service_workflows?service_code=eq.${enc(code)}&select=body,approved_at`),
       gw(svc, `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(code)}&status=neq.da-duyet&select=id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,created_at,updated_at&order=updated_at.desc&limit=1`),
     ])
-    // The hashes a trial run records for the workflow it ran, so the browser can ask for the newest run of either.
     return {
       approved: approved?.body ?? null,
       approvedAt: approved?.approved_at ?? null,
       draft: draft ? draftView(draft) : null,
-      approvedHash: approved ? contentHash(approved.body) : null,
-      draftHash: draft ? contentHash(draft.body) : null,
     }
   })
 

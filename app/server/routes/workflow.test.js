@@ -25,7 +25,6 @@ import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { readerConfig } from '../readerLlm.js'
 import { ReadError } from '../readErrors.js'
-import { contentHash } from '../knowledge.js'
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const QT5 = readFileSync(new URL('../../eval/docs/qt5-khai-sinh-o-gop.docx', import.meta.url))
@@ -236,20 +235,15 @@ test('revise refuses more than five sources in all, known and new together', asy
 test('the workflow route shows the approved body and the newest open draft', async (t) => {
   const { call, tables } = await setup(t)
   const empty = (await call('GET', `/api/designer/services/${CODE}/workflow`)).json()
-  assert.deepEqual(empty, { approved: null, approvedAt: null, draft: null, approvedHash: null, draftHash: null })
-  const approvedBody = { steps: [], lanes: [], prompt: 'đã duyệt' }
-  tables.service_workflows = [{ service_code: CODE, body: approvedBody, approved_at: '2026-11-18T00:00:00Z' }]
+  assert.deepEqual(empty, { approved: null, approvedAt: null, draft: null })
+  tables.service_workflows = [{ service_code: CODE, body: { steps: [], lanes: [] }, approved_at: '2026-11-18T00:00:00Z' }]
   const body = { steps: [], lanes: [] }
   const created = await call('POST', '/api/drafts', { body: { kind: 'quy-trinh', ref: CODE, body } })
   assert.equal(created.statusCode, 200)
   const got = (await call('GET', `/api/designer/services/${CODE}/workflow`, { user: 'lanhdao' })).json()
-  assert.deepEqual(got.approved, approvedBody)
+  assert.deepEqual(got.approved, body)
   assert.equal(got.approvedAt, '2026-11-18T00:00:00Z')
   assert.equal(got.draft.id, created.json().id)
-  // The hashes are those a trial run records, so the workshop can ask for the newest run of the workflow on screen.
-  assert.equal(got.approvedHash, contentHash(approvedBody))
-  assert.equal(got.draftHash, contentHash(got.draft.body))
-  assert.notEqual(got.draftHash, got.approvedHash)
 })
 
 test('a second open quy-trinh draft is 409, and a draft with an unkept step is 422 on submit', async (t) => {
