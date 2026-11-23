@@ -50,4 +50,4 @@ Quy trình chuyên viên phác ở Xưởng mới là tài liệu và sơ đồ.
 
 - Flowable có thêm một định nghĩa cho mỗi thủ tục từng chạy thử, và thêm một phiên bản mỗi lần quy trình đổi. Định nghĩa cũ không xoá vì Flowable giữ lịch sử; quy trình đã duyệt không đổi và không phụ thuộc chạy thử.
 - Lượt chạy và tệp thả giữ trong bộ nhớ của một BFF: khởi động lại BFF thì lượt đang chạy bị bỏ (về `bo`), cán bộ bấm «Chạy lại». BFF chạy nhiều bản sao sẽ cần chuyển `trialFiles` sang nơi dùng chung.
-- Không thêm thư viện, dịch vụ Docker hay biến bắt buộc; chỉ có `TRIAL_MAX_AGE_MINUTES` (mặc định `120`).
+- Không thêm thư viện, dịch vụ Docker hay biến bắt buộc; chỉ có `TRIAL_MAX_AGE_MINUTES` (mặc định `120`), là biến môi trường của tiến trình BFF. `app/compose.yml` không truyền biến này vào container `app`, nên khi chạy bằng Docker Compose giá trị luôn là `120` và đặt trong `.env` không có tác dụng.
