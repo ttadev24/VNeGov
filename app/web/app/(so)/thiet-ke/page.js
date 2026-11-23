@@ -264,8 +264,8 @@ export default function DesignerPage() {
   const loadLatest = async () => {
     const no = ++trialNo.current
     try {
-      const { draftHash, approvedHash } = await api(`/designer/services/${s.identifier}/workflow`)
-      const hash = draftHash ?? approvedHash
+      // The hash of the workflow a run would play now; no workflow is a 204, an empty body, and then no run can match.
+      const hash = (await api(`/designer/services/${s.identifier}/trials/source`))?.luongHash
       const answer = await api(`/designer/services/${s.identifier}/trials/latest${hash ? `?hash=${hash}` : ''}`)
       // No run yet is a 204, which comes back as an empty body.
       if (no === trialNo.current) setLastTrial(answer?.run ? answer : null)

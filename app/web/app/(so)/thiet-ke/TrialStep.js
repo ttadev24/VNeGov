@@ -154,19 +154,24 @@ export default function TrialStep({ code, onLatest, onGo }) {
   useEffect(() => {
     let live = true
     setLoad({ status: 'loading' })
-    Promise.all([api(`/designer/services/${enc(code)}/workflow`), api(`/rules/${enc(code)}`), api('/designer/trial-samples')]).then(([workflow, rules, samples]) => {
+    // The server's own choice of workflow and rule set, so the chart is the one the run plays (a 204, no workflow, is an empty body).
+    Promise.all([api(`/designer/services/${enc(code)}/trials/source`), api('/designer/trial-samples')]).then(([source, samples]) => {
       if (!live) return
-      const luong = workflow.draft?.body ?? workflow.approved
-      const ruleSet = rules.draft?.body ?? rules.ruleSet
-      setLoad({ status: 'ready', luong: luong?.steps?.length ? luong : null, facts: ruleSet?.facts ?? [], samples })
+      const luong = source?.luong
+      setLoad({ status: 'ready', luong: luong?.steps?.length ? luong : null, facts: source?.facts ?? [], samples })
       setSample((cur) => cur || samples[0]?.id || '')
     }, (e) => { if (live) setLoad({ status: 'error', message: readerHttpMessage(e) }) })
     return () => { live = false }
   }, [code, again])
 
-  // The facts of a sample set are the case it stands for; the officer may change them before pressing «Chạy».
+  // The facts of a sample set are the case it stands for: they preset the questions this rule set asks, and only those.
+  // The officer may change them before pressing «Chạy».
   const samples = load.samples ?? []
-  useEffect(() => { setAnswers({ ...(samples.find((x) => x.id === sample)?.facts ?? {}) }) }, [sample, load.status])
+  useEffect(() => {
+    const preset = samples.find((x) => x.id === sample)?.facts ?? {}
+    const asked = Object.entries(preset).filter(([id]) => (load.facts ?? []).some((f) => f.id === id))
+    setAnswers((cur) => ({ ...cur, ...Object.fromEntries(asked) }))
+  }, [sample, load.status])
 
   const going = Boolean(run) && (!data || status === 'dang-chay')
   useEffect(() => {
@@ -268,7 +273,7 @@ export default function TrialStep({ code, onLatest, onGo }) {
       for (const file of files) {
         fileIds.push((await api('/designer/trial-files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).id)
       }
-      const facts = Object.fromEntries(Object.entries(answers).filter(([, v]) => v))
+      const facts = Object.fromEntries(Object.entries(answers).filter(([id, v]) => v && load.facts.some((f) => f.id === id)))
       const { id } = await api(`/designer/services/${enc(code)}/trials`, { method: 'POST', body: fileIds.length ? { fileIds, facts } : { sample, facts } })
       epoch.current++
       clockRef.current = 0
@@ -344,7 +349,8 @@ export default function TrialStep({ code, onLatest, onGo }) {
 
   const rows = shown.map((e, i) => ({ key: i, at: `${viNum(e.hours)} giờ`, text: e.kind === 'ai' ? String(e.text ?? '').split('\n')[0] : e.text }))
   if (atGate) {
-    const where = waiting.kind === 'gate' ? `Cổng ${numberOf.get(waiting.stepId)}, người chốt` : `Bước ${numberOf.get(waiting.stepId)}, chọn nhánh`
+    const n = numberOf.get(waiting.stepId)
+    const where = waiting.kind === 'gate' ? (n ? `Cổng ${n}, người chốt` : 'Cổng người chốt') : (n ? `Bước ${n}, chọn nhánh` : 'Chọn nhánh')
     rows.push({ key: 'wait', at: 'đang chờ', text: where })
   }
   const newest = rows.at(-1)
