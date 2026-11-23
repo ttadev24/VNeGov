@@ -48,6 +48,12 @@ test('tabAfter ignores every other key', () => {
   for (const key of ['ArrowUp', 'ArrowDown', 'Enter', ' ', 'Tab', 'a']) assert.equal(tabAfter(TABS, 'thu-tuc', key), null)
 })
 
+test('discardQuestion adds the jobs still running', () => {
+  const q = discardQuestion({ dirty: false, reading: null, running: true })
+  assert.match(q.note, /Còn việc AI đang chạy/)
+  assert.match(discardQuestion({ dirty: true, reading: 'form', running: true }).note, /Còn việc AI đang chạy/)
+})
+
 test('discardQuestion names what leaving would lose', () => {
   assert.deepEqual(discardQuestion({ dirty: true, reading: null }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
   const reading = discardQuestion({ dirty: false, reading: 'flow' })

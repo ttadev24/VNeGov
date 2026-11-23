@@ -18,22 +18,22 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { Check, Warning } from '@phosphor-icons/react'
+import { Check, Sparkle, Warning } from '@phosphor-icons/react'
 import { useWide } from '../../../lib/useWide.js'
 
-const WORDS = { todo: 'chưa làm', done: 'đã xong', warn: 'có điều cần xem' }
+const WORDS = { todo: 'chưa làm', review: 'AI đã điền, cần bạn rà', done: 'đã xong', warn: 'có điều cần xem' }
 
 function Mark({ state, n }) {
   return (
     <span className="n" data-state={state} aria-hidden="true">
-      {state === 'done' ? <Check weight="bold" /> : state === 'warn' ? <Warning weight="bold" /> : n}
+      {state === 'done' ? <Check weight="bold" /> : state === 'warn' ? <Warning weight="bold" /> : state === 'review' ? <Sparkle weight="bold" /> : n}
     </span>
   )
 }
 
 /**
  * The steps of a procedure, every one reachable at any time. From 1024px a row of buttons; below it one line and a select,
- * so the row never scrolls the page. `states` maps a step id to todo | done | warn.
+ * so the row never scrolls the page. `states` maps a step id to todo | review | done | warn.
  */
 export default function StepBar({ steps, current, states, onPick }) {
   const wide = useWide()

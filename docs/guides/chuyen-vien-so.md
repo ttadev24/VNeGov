@@ -85,13 +85,25 @@ Trang `/thiet-ke`. Danh sách thủ tục ở bên trái; chọn một thủ t�
 
 Xưởng **không xuất bản thẳng**. Mọi thay đổi là một bản thảo: thay đổi tự lưu thành bản nháp, rồi ở bước **Rà và trình** bạn bấm **Trình duyệt** để đưa cả gói (thủ tục, quy tắc, quy trình) vào hàng của Lãnh đạo Sở. Thủ tục hoặc quy tắc chỉ thành bản đang dùng sau khi được duyệt. Khi một bản thảo đang chờ duyệt thì bạn không sửa được nó; chờ Lãnh đạo duyệt hoặc trả về.
 
+### Bước Bắt đầu: Phác thủ tục
+
+Khi thêm thủ tục mới, bước **Bắt đầu** gom các nút AI vào một nút:
+
+1. Nhập mã thủ tục (ví dụ `2.000635`). **Tra mã** vẫn dùng riêng được nếu bạn chỉ cần tra.
+2. Thả tối đa 5 tệp PDF có lớp chữ hoặc Word `.docx` (mỗi tệp tối đa 10 MB). Mỗi tệp có một **Loại tài liệu**, đoán từ tên tệp và sửa được: **Mẫu tờ khai** (tối đa một tệp), **Quy trình nội bộ** hoặc **Quyết định công bố**.
+3. Bấm **Phác thủ tục**. Máy tra mã và lưu bản nháp ngay, rồi chạy song song bốn việc, mỗi việc một dòng tiến độ: **Thông tin chung và giấy tờ** (từ ảnh chụp thủ tục), **Tờ khai** (đọc tệp mẫu tờ khai), **Quy trình** (phác từ các tệp còn lại với câu «Tạo quy trình giải quyết thủ tục <tên>») và **Quy tắc** (đề xuất từ tối đa 3 Điều đang có hiệu lực trong căn cứ). Một việc lỗi thì các việc khác vẫn chạy; dòng lỗi có **Thử lại**.
+4. Việc thiếu đầu vào dừng với một câu nói rõ vì sao (ví dụ mã chưa có trong ảnh chụp: điền tay ở bước Thông tin, rồi bấm **Sang bước Thông tin**). Điền xong, bấm **Phác tiếp phần còn thiếu** để chạy các việc còn lại.
+5. Bước nào AI đã điền hiện «AI đã điền, cần bạn rà» trên thanh bước cho tới khi bạn mở nó. **Phác không tự áp dụng gì**: thẻ tờ khai, đề xuất quy tắc và bước quy trình vẫn do bạn bấm như ở từng bước. Còn đề xuất quy tắc chưa xử lý thì bước **Rà và trình** cảnh báo «Còn đề xuất AI chưa xử lý ở bước Quy tắc».
+
+Thử nhanh: mã `2.000635` với `app/test-fixtures/qt-cap-ban-sao.docx` (Quy trình nội bộ) và `app/test-fixtures/to-khai-mau.docx` (Mẫu tờ khai).
+
 ### Các bước Thông tin, Giấy tờ và tờ khai
 
 - **Thông tin chung và nơi nộp**: tên, loại, nơi nộp, lệ phí, thời hạn. Mọi con số người dân thấy trong khối trả lời lấy từ đây, nên đúng chữ và đúng đơn vị.
 - **Giấy tờ phải nộp**: mỗi giấy có tên, cờ bắt buộc và **loại giấy** (chọn trong danh mục `app/data/doc-types.json`: căn cước, quyết định ly hôn, giấy chứng tử, giấy khai sinh, giấy chứng nhận kết hôn, xác nhận cư trú, giấy xác nhận tình trạng hôn nhân đã cấp, văn bản uỷ quyền). Gắn loại giấy thì người dân chụp ảnh giấy đó là hệ thống nhận ra, và quy tắc tham chiếu được giấy này.
 - **Các bước giải quyết**: danh sách người dân thấy ở trang thủ tục (1 đến 10 bước; mỗi bước có tiêu đề và ghi chú tuỳ chọn). Thêm, xoá, sửa và kéo để sắp xếp. Đây chỉ là chữ để hiển thị, không điều khiển quy trình nào.
 - **Trường tờ khai** và **căn cứ**: căn cứ chọn từ kho điều luật; ô «Xem như ngày» ở đầu trang quyết định luật nào còn hiệu lực. Luật chưa hiệu lực không có trong bộ chọn.
-- **Tra mã**: nhập mã thủ tục (ví dụ `1.004873`) rồi bấm **Tra mã** để điền sẵn từ ảnh chụp thủ tục đi kèm (`app/data/snapshots/services/`). Ảnh chụp chưa thẩm định: dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức.
+- **Tra mã**: nhập mã thủ tục (ví dụ `1.004873`) rồi bấm **Tra mã** để điền sẵn tên, lĩnh vực, thời hạn, giấy tờ, nơi nộp, lệ phí và căn cứ từ ảnh chụp thủ tục đi kèm (`app/data/snapshots/services/`). Ảnh chụp chưa thẩm định: dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức.
 - **Đọc từ tài liệu**: ở ô **Mẫu tờ khai**. Tải lên PDF có lớp chữ hoặc Word `.docx` (tối đa 10 MB, 50 trang); AI đọc ra các trường tờ khai; bạn đối chiếu từng thẻ với chữ gốc (**Xác nhận**, **Sửa**, **Bỏ**, **Hoàn tác**) rồi **Áp dụng N trường vào bản nháp**. Chưa có gì vào bản nháp cho tới khi bạn xác nhận. Cấu hình và giới hạn: README, mục «Đọc từ tài liệu».
 
 ### Bước Quy tắc
