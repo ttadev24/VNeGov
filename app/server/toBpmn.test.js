@@ -89,3 +89,29 @@ test('taskKey and stepOf are inverse', () => {
   assert.equal(taskKey('s5'), 't-s5')
   assert.equal(stepOf('t-s5'), 's5')
 })
+
+test('two edges from one step to the same target are refused', () => {
+  const l = {
+    lanes: [],
+    steps: [
+      step('s1', 'start', [{ to: 'g1' }]),
+      step('g1', 'gate', [{ to: 's5', label: 'A' }, { to: 's5', label: 'B' }]),
+      step('s5', 'end'),
+    ],
+  }
+  assert.throws(() => toBpmn(l, { key: 'k' }), new Error('hai đường nối trùng mã: f-x-g1-s5'))
+})
+
+test('edges whose ids collide through hyphens are refused', () => {
+  const l = {
+    lanes: [],
+    steps: [
+      step('s', 'start', [{ to: 'a' }]),
+      step('a', 'task', [{ to: 'b-c' }]),
+      step('a-b', 'task', [{ to: 'c' }]),
+      step('b-c', 'task', [{ to: 'c' }]),
+      step('c', 'end'),
+    ],
+  }
+  assert.throws(() => toBpmn(l, { key: 'k' }), new Error('hai đường nối trùng mã: f-a-b-c'))
+})

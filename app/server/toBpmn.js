@@ -44,9 +44,15 @@ export function toBpmn(luong, { key }) {
 
   const nodes = []
   const flows = []
-  const flow = (id, from, to, cond) => flows.push(cond
+  const flowIds = new Set()
+  const flow = (id, from, to, cond) => {
+    // Hyphens are legal in step ids, so distinct edges can map to one id; Flowable would reject the deployment.
+    if (flowIds.has(id)) throw new Error(`hai đường nối trùng mã: ${id}`)
+    flowIds.add(id)
+    flows.push(cond
     ? `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}">\n      <conditionExpression xsi:type="tFormalExpression">\${${BRANCH_VAR} == '${cond}'}</conditionExpression>\n    </sequenceFlow>`
     : `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}"/>`)
+  }
 
   for (const s of steps) {
     const id = nodeId(s)
