@@ -458,25 +458,10 @@ export default function TrialStep({ code, onLatest, onGo }) {
       {failLine}
       {cant && cannot(cant, true)}
       <div className="trial-body">
-        <div className="trial-main">
-          <div ref={chartView} className="wf-chart">
-            <WorkflowChart luong={luong} selected={null} onSelect={noop} readOnly runState={runState} taken={taken} />
-          </div>
-          {load.facts.length > 0 && (
-            <fieldset className="trial-facts" disabled={playing}>
-              <legend>Hoàn cảnh của hồ sơ thử</legend>
-              {load.facts.map((f) => (
-                <div key={f.id}>
-                  <label htmlFor={`trial-f-${f.id}`}>{f.question}</label>
-                  <select id={`trial-f-${f.id}`} value={answers[f.id] ?? ''} onChange={(e) => setAnswers((cur) => ({ ...cur, [f.id]: e.target.value }))}>
-                    <option value="">Chưa chọn</option>
-                    {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label ?? o.value}</option>)}
-                  </select>
-                </div>
-              ))}
-            </fieldset>
-          )}
-          <Drop files={files} setFiles={setFiles} disabled={playing} />
+        {/* The side column comes right after the chart: on a narrow screen it is the sheet under it, and the keyboard order
+            follows what is seen at every width. From 1024px the grid puts it beside the chart. */}
+        <div ref={chartView} className="wf-chart">
+          <WorkflowChart luong={luong} selected={null} onSelect={noop} readOnly runState={runState} taken={taken} />
         </div>
         <div className="trial-side">
           {!run && <p className="trial-line">Chọn bộ hồ sơ mẫu rồi bấm Chạy.</p>}
@@ -490,6 +475,21 @@ export default function TrialStep({ code, onLatest, onGo }) {
             </div>
           )}
         </div>
+        {load.facts.length > 0 && (
+          <fieldset className="trial-facts" disabled={playing}>
+            <legend>Hoàn cảnh của hồ sơ thử</legend>
+            {load.facts.map((f) => (
+              <div key={f.id}>
+                <label htmlFor={`trial-f-${f.id}`}>{f.question}</label>
+                <select id={`trial-f-${f.id}`} value={answers[f.id] ?? ''} onChange={(e) => setAnswers((cur) => ({ ...cur, [f.id]: e.target.value }))}>
+                  <option value="">Chưa chọn</option>
+                  {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label ?? o.value}</option>)}
+                </select>
+              </div>
+            ))}
+          </fieldset>
+        )}
+        <Drop files={files} setFiles={setFiles} disabled={playing} />
       </div>
     </div>
   )
