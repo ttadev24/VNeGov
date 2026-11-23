@@ -16,6 +16,7 @@
 --
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS api.trial_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   ref text NOT NULL,
