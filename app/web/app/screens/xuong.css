@@ -317,9 +317,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .trial-pick select { width: auto; max-width: 100%; min-height: 44px; }
   .large-text .trial :is(.trial-pick select, .trial-facts select) { min-height: 64px; }
   .trial-speed { display: inline-flex; }
-  .trial-speed .btn { border-radius: 0; }
-  .trial-speed .btn:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
-  .trial-speed .btn:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; margin-left: -1px; }
+  /* The pair reads as one control, so only its outer corners are round. */
+  .trial-speed .btn:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+  .trial-speed .btn:last-child { border-start-start-radius: 0; border-end-start-radius: 0; margin-left: -1px; }
   .trial-speed .btn[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--on-accent); }
   .trial-clock { margin-left: auto; text-align: right; }
   .trial-clock b { display: block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
