@@ -484,7 +484,10 @@ test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   // Opens on «Rà và trình»: no run of this workflow yet.
   await expect(page.locator('.xs-warn').getByText('Chưa chạy thử bản quy trình này')).toBeVisible()
+  // Opened by its code: the notice says so on the step it opened on, and another step shows its own line.
+  await expect(page.getByRole('status').filter({ hasText: 'đã mở thủ tục đó thay vì tạo mới' })).toBeVisible()
   await openStep(page, 'Chạy thử')
+  await expect(page.getByRole('status').filter({ hasText: 'Chạy thử không bắt buộc' })).toBeVisible()
   await page.getByLabel('Bộ hồ sơ mẫu').selectOption({ label: 'Bộ mẫu: Căn cước, Giấy khai sinh' })
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await page.getByRole('group', { name: 'Tốc độ phát lại' }).getByRole('button', { name: '×5' }).click()

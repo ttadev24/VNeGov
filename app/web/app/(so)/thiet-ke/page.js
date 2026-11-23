@@ -607,7 +607,12 @@ export default function DesignerPage() {
     }
   }, [asking])
 
-  const openedNotice = (code, r) => `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
+  // The notice of a procedure opened by its code is about the opening: it stays until the officer goes to another step.
+  const opened = useRef('')
+  const showOpened = (code, r) => {
+    opened.current = `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
+    setNotice(opened.current)
+  }
 
   // Never from the lookup's `service` or `current`: the row is opened as the list holds it, like a click on it.
   async function openRow(code, list) {
@@ -619,7 +624,7 @@ export default function DesignerPage() {
     }
     await edit(r)
     // After the open: its run clears the notice when it starts.
-    setNotice(openedNotice(code, r))
+    showOpened(code, r)
   }
 
   // `day` is the day the lookup was made for: its citation statuses are true for that day only.
@@ -754,7 +759,7 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (r) {
       await edit(r)
-      setNotice(openedNotice(code, r))
+      showOpened(code, r)
       return
     }
     await edit(null)
@@ -795,7 +800,11 @@ export default function DesignerPage() {
   const before = stepAfter(stepList, step, -1)
   const after = stepAfter(stepList, step, 1)
   const labelOf = (id) => stepList.find((x) => x.id === id)?.label
-  const goTo = (id) => { setStep(id); setFocusNext(`xs-h-${id}`) }
+  const toStep = (id) => {
+    setStep(id)
+    setNotice((n) => (n === opened.current ? '' : n))
+  }
+  const goTo = (id) => { toStep(id); setFocusNext(`xs-h-${id}`) }
   const off = busy ? { 'aria-disabled': true } : {}
   const idle = (action) => () => { if (!busy) action() }
 
@@ -888,7 +897,7 @@ export default function DesignerPage() {
                 <h2 id="h-procedure" tabIndex={-1}>{isNew || !s.name ? 'Thủ tục mới' : s.name}</h2>
                 <button id="xs-back" type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
               </div>
-              <StepBar steps={stepList} current={step} states={states} onPick={setStep} />
+              <StepBar steps={stepList} current={step} states={states} onPick={toStep} />
               {fresh && panel('bat-dau', (
                 <>
                 <Slot title={<label htmlFor="d-code">Mã thủ tục<Req /></label>} state={codeSlot.state}>
