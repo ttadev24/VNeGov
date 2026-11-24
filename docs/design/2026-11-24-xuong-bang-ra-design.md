@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Xưởng thủ tục làm lại cho người mới: bảng rà một cột, thiết kế
 
-Ngày 24/11/2026. Trạng thái: đã duyệt hướng; R0 xong (PR #136); R1–R4 chưa có kế hoạch chi tiết, người làm bắt đầu từ mục 9.
+Ngày 24/11/2026. Trạng thái: đã duyệt hướng; R0 xong (PR #136); R1, R2 có kế hoạch chi tiết; R3, R4 chưa, người làm bắt đầu từ mục 9.
 
 ## 1. Vì sao làm
 
@@ -224,12 +224,20 @@ Thứ tự ưu tiên khi thiếu thời gian: R0, R2, R3, R1, R4.
 - Hai chuyên viên cùng mở một thủ tục thì đề xuất của ai hiện?
 - e2e dọn dữ liệu bằng cách nào mà không xoá nhầm dữ liệu minh hoạ của `seed-demo.py`?
 
-**R2, bảng rà**
-- Tách `page.js` (1094 dòng) thành những thành phần nào, và trạng thái nào lên bảng rà, trạng thái nào ở lại từng phần?
-- Trạng thái mỗi thẻ suy ra từ đâu: tái dùng `stepState` và phép kiểm gói (`/api/designer/services/:code/check`), hay tính mới?
-- «Thử với tài liệu mẫu» dùng mã `2.000635`, nhưng mã này có thể đã có bản nháp. Khi đó mở bản cũ, tạo một mã thử riêng, hay hỏi người dùng?
-- Bấm thẻ thì mở tại chỗ (accordion) hay vào màn riêng của phần đó? Thẻ Quy trình chắc chắn cần màn riêng; các thẻ khác thì sao?
-- Bộ lọc của trang danh sách lấy trạng thái từ những bảng nào?
+**R2, bảng rà**: đã chốt ngày 24/11, xem bảng dưới. Kế hoạch: [2026-11-24-xuong-r2-plan.md](2026-11-24-xuong-r2-plan.md).
+
+| Câu hỏi | Chốt |
+|---|---|
+| Thứ tự với R1 | R1 do đồng đội làm song song. Thẻ đọc `blockers` của `/check`; khi R1 merge, `pendingSuggestions` tự vào đó. R1 gắn `pending: true` cho mục đề xuất để thẻ tách «cần rà» khỏi «thiếu». Trước khi R1 merge, «cần rà» của Tờ khai và Quy tắc chỉ đúng trong phiên. |
+| Bấm thẻ đi đâu | Thông tin mở tại chỗ. Giấy tờ và tờ khai, Quy tắc, Quy trình, Chạy thử vào màn riêng qua `?phan=<id>`, có đầu «← Bảng rà». Các phần vẫn gắn sẵn, chỉ ẩn, nên việc phác đang chạy không đứt. |
+| Mẫu `2.000635` đã có bản nháp | Hỏi «Làm lại từ đầu» (bỏ bản nháp bằng đường bỏ sẵn có rồi phác lại) hoặc «Mở bản đang làm». Bản đang chờ duyệt chỉ cho «Mở». |
+| Bộ lọc danh sách | Route list đọc thêm `drafts` (`cho-duyet`, `tra-ve`), mỗi mã một trạng thái theo ưu tiên Trả về > Chờ duyệt > Bản nháp > Đang dùng. Tìm (mã, tên không dấu) và lọc trên trang; mặc định «Tất cả». |
+| Trong lúc phác | Bấm «Phác thủ tục» vào bảng rà ngay; mỗi thẻ hiện việc phác của nó (Đang phác…, lỗi kèm Thử lại). «Thêm tài liệu và phác tiếp» mở lại màn Bắt đầu với mã đã khoá. |
+| Trạng thái thẻ | Suy hoàn toàn từ dữ liệu (`cardState` thuần thay `stepState`), không có nút «Đánh dấu đã rà». Việc phác đang chạy hoặc lỗi đè lên mọi trạng thái. Chạy thử không bắt buộc, không tính vào «Còn N việc». |
+| Nút chính | Bỏ bước «Rà và trình» và `ActionBar`. «Trình duyệt» ở đầu bảng, mở xác nhận ngay dưới đầu bảng. Màn riêng không có nút trình. Trạng thái lưu ở đầu bảng. |
+| Tách `page.js` | Chỉ tách phần nhìn (`ServiceList`, `StartScreen`, `BoardHeader`, `Board`, `PartScreen`) và logic thuần (`lib/board.js`). Trạng thái và luồng phác ở lại `page.js`. Tách trạng thái để sau 9/12 nếu cần. |
+
+Người viết tự quyết, người dùng chưa phản đối: mã ngoài danh mục thì bấm «Phác» tra mã trước, 404 thì hiện ô Tên và Nơi nộp ngay trên màn rồi mới chạy đủ bốn việc (B7); mã đã có (không phải bản mẫu) thì hỏi mở và phác thêm, giữ tệp đã thả (B6); Chờ duyệt là bảng chỉ đọc; Trả về hiện lý do ở đầu bảng; dưới 1024px vẫn một cột, bỏ `<select>` chọn bước.
 
 **R3, Quy trình dạng danh sách**
 - Mặc định mở tab «Danh sách» hay «Biểu đồ»? Thiết kế chọn Danh sách; người giao việc có thể đảo lại.
