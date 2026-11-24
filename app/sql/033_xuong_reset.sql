@@ -24,11 +24,15 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   s api.services;
 BEGIN
-  -- The row lock makes a reset and a submission of the same procedure wait for each other.
+  -- This lock only makes two resets of one procedure wait for each other (and approve_draft, through its FK key-share lock).
   SELECT * INTO s FROM api.services x WHERE x.code = p_code FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Không tìm thấy thủ tục %', p_code USING ERRCODE = 'P0404';
   END IF;
+  -- A submission only moves drafts to cho-duyet. Locking them first makes a reset wait for a submission in flight and
+  -- see its parts as cho-duyet, so it never deletes the rest of a bundle that is already in review.
+  PERFORM 1 FROM api.drafts d WHERE d.ref = p_code AND d.kind IN ('thu-tuc', 'quy-tac', 'quy-trinh')
+    AND d.status IN ('nhap', 'tra-ve', 'cho-duyet') FOR UPDATE;
   IF EXISTS (SELECT 1 FROM api.drafts d WHERE d.ref = p_code AND d.kind IN ('thu-tuc', 'quy-tac', 'quy-trinh') AND d.status = 'cho-duyet') THEN
     RAISE EXCEPTION 'Thủ tục % có phần đang chờ duyệt', p_code USING ERRCODE = 'P0409';
   END IF;

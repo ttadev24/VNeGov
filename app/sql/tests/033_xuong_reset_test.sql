@@ -21,20 +21,31 @@ BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
   INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by, draft) VALUES ('t.rs1', 'Thủ tục thử', '{}', 'bat-ky', 'xuat-ban', 'chuyen.vien', '{"name":"Bản đang soạn"}');
+  INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by, draft) VALUES ('t.rs-khac', 'Thủ tục thử', '{}', 'bat-ky', 'xuat-ban', 'chuyen.vien', '{"name":"Bản đang soạn"}');
   INSERT INTO api.drafts (kind, ref, body, drafted_by) VALUES ('quy-tac', 't.rs1', '{}', 'chuyen.vien'), ('quy-trinh', 't.rs1', '{}', 'chuyen.vien'),
-    ('quy-tac', 't.rs1', '{}', 'chuyen.vien'), ('tri-thuc', 't.rs1', '{}', 'chuyen.vien');
+    ('quy-tac', 't.rs1', '{}', 'chuyen.vien'), ('tri-thuc', 't.rs1', '{}', 'chuyen.vien'), ('thu-tuc', 't.rs1', '{}', 'chuyen.vien'),
+    ('thu-tuc', 't.rs1', '{}', 'chuyen.vien'), ('quy-tac', 't.rs-khac', '{}', 'chuyen.vien');
   UPDATE api.drafts SET status = 'tra-ve', return_reason = 'Thiếu căn cứ'
   WHERE id = (SELECT id FROM api.drafts WHERE ref = 't.rs1' AND kind = 'quy-tac' ORDER BY id LIMIT 1);
+  -- Only approve_draft may set approved_by, so the owner marks one draft approved here.
+  RESET ROLE;
+  UPDATE api.drafts SET status = 'da-duyet', approved_by = 'lanh.dao'
+  WHERE id = (SELECT id FROM api.drafts WHERE ref = 't.rs1' AND kind = 'thu-tuc' ORDER BY id LIMIT 1);
+  SET LOCAL ROLE app_service;
   PERFORM api.reset_service_draft('t.rs1');
   ASSERT (SELECT draft IS NULL AND status = 'xuat-ban' FROM api.services WHERE code = 't.rs1'), 'a published procedure keeps its row and loses its draft';
-  ASSERT NOT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs1' AND kind <> 'tri-thuc'), 'the nhap and tra-ve drafts are gone';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs1' AND kind <> 'tri-thuc' AND status <> 'da-duyet'), 'the nhap and tra-ve drafts are gone, thu-tuc included';
+  ASSERT (SELECT count(*) FROM api.drafts WHERE ref = 't.rs1' AND status = 'da-duyet') = 1, 'an approved draft is kept';
+  ASSERT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs-khac'), 'a draft of another procedure is untouched';
+  ASSERT (SELECT draft IS NOT NULL FROM api.services WHERE code = 't.rs-khac'), 'another procedure keeps its draft';
   ASSERT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs1' AND kind = 'tri-thuc'), 'a knowledge draft is not part of the procedure';
 
   INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by, draft) VALUES ('t.rs2', 'Thủ tục thử', '{}', 'bat-ky', 'nhap', 'chuyen.vien', '{"name":"Bản đang soạn"}');
-  INSERT INTO api.drafts (kind, ref, body, drafted_by) VALUES ('quy-tac', 't.rs2', '{}', 'chuyen.vien');
+  INSERT INTO api.drafts (kind, ref, body, drafted_by) VALUES ('quy-tac', 't.rs2', '{}', 'chuyen.vien'), ('quy-trinh', 't.rs2', '{}', 'chuyen.vien');
+  UPDATE api.drafts SET status = 'tra-ve', return_reason = 'Thiếu căn cứ' WHERE ref = 't.rs2' AND kind = 'quy-trinh';
   PERFORM api.reset_service_draft('t.rs2');
   ASSERT NOT EXISTS (SELECT 1 FROM api.services WHERE code = 't.rs2'), 'a never-published procedure loses its row';
-  ASSERT NOT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs2'), 'its drafts are gone too';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.drafts WHERE ref = 't.rs2'), 'its drafts are gone too, tra-ve included';
 
   INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by, draft) VALUES ('t.rs3', 'Thủ tục thử', '{}', 'bat-ky', 'nhap', 'chuyen.vien', '{"name":"Bản đang soạn"}');
   INSERT INTO api.service_versions (code, effective_from, jsonld) VALUES ('t.rs3', '2099-01-01', '{}');
