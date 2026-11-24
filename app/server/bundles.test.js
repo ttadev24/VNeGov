@@ -47,8 +47,8 @@ const row = (kind, body, extra = {}) => ({ id: randomUUID(), kind, ref: 'dv.1', 
 const param = (path, name) => new RegExp(`[?&]${name}=(?:eq\\.|in\\.\\()([^&)]+)`).exec(path)?.[1]
 
 // A stand-in for the platform: the procedure's live and draft bodies, the rule set in force, the drafts and the Flowable tasks.
-function start({ draft = null, rules = null, workflow = null, drafts = [] } = {}) {
-  const state = { workflow, drafts: structuredClone(drafts), service: { code: 'dv.1', jsonld: SERVICE, draft }, rules, rpc: [], publishes: [], tasks: {}, completed: [] }
+function start({ draft = null, rules = null, workflow = null, drafts = [], status } = {}) {
+  const state = { workflow, drafts: structuredClone(drafts), service: { code: 'dv.1', jsonld: SERVICE, draft, status }, rules, rpc: [], publishes: [], tasks: {}, completed: [] }
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     const byId = (id) => state.drafts.find((d) => d.id === id)
     if (path === '/data/drafts' && method === 'POST') { const r = row(body.kind, body.body, structuredClone(body)); state.drafts.push(r); return [structuredClone(r)] }
@@ -103,6 +103,19 @@ test('submitBundle refuses with 422 when nothing differs from what is in force',
   const { args, state } = start({ draft: SERVICE, rules: RULES('to-khai'), drafts: [row('quy-tac', RULES('to-khai'))] })
   await rejects(submitBundle({ ...args, user: CV }), 422, 'Chưa có thay đổi nào để trình.')
   assert.deepEqual(state.drafts.map((d) => d.status), ['nhap'])
+})
+
+test('submitBundle sends the procedure of a code never published, even when its draft equals the row it was created with', async () => {
+  const { args, state } = start({ draft: SERVICE, status: 'nhap' })
+  const res = await submitBundle({ ...args, user: CV })
+  assert.deepEqual(res.submitted, ['thu-tuc'])
+  assert.deepEqual(state.drafts.filter((d) => d.status === 'cho-duyet').map((d) => d.kind), ['thu-tuc'])
+})
+
+test('checkBundle of a published procedure whose draft equals it still reports nothing changed', async () => {
+  const { args } = start({ draft: SERVICE, status: 'xuat-ban' })
+  const { parts } = await checkBundle(args)
+  assert.deepEqual(parts, [{ kind: 'thu-tuc', changed: false }])
 })
 
 test('submitBundle submits only the changed parts, in KIND_ORDER, under one bundle id and one effective day', async () => {

@@ -34,16 +34,17 @@ const openDrafts = (gw, token, code, statuses) =>
 
 /**
  * The parts a procedure could send: its draft (api.services.draft, shown as a row of kind thu-tuc), and the open
- * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force.
+ * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force; a procedure
+ * never published (status nhap) has nothing in force, even though its row was created with jsonld equal to the draft.
  */
 export async function bundleParts({ gw, token, code }) {
   const [[service], [rules], [workflow], open] = await Promise.all([
-    gw(token, `/data/services?code=eq.${enc(code)}&select=code,jsonld,draft`),
+    gw(token, `/data/services?code=eq.${enc(code)}&select=code,status,jsonld,draft`),
     gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`),
     gw(token, `/data/service_workflows?service_code=eq.${enc(code)}&select=body`),
     openDrafts(gw, token, code, 'nhap,tra-ve'),
   ])
-  const live = { 'thu-tuc': service?.jsonld, 'quy-tac': rules?.body, 'quy-trinh': workflow?.body }
+  const live = { 'thu-tuc': service?.status === 'nhap' ? null : service?.jsonld, 'quy-tac': rules?.body, 'quy-trinh': workflow?.body }
   const rows = [...(service?.draft ? [{ kind: 'thu-tuc', ref: code, body: service.draft }] : []), ...open.filter((r) => r.kind !== 'thu-tuc')]
   return rows.sort(byOrder).map((row) => ({ kind: row.kind, row, changed: !live[row.kind] || contentHash(row.body) !== contentHash(live[row.kind]) }))
 }
