@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Xưởng thủ tục làm lại cho người mới: bảng rà một cột, thiết kế
 
-Ngày 24/11/2026. Trạng thái: đã duyệt hướng, chưa làm.
+Ngày 24/11/2026. Trạng thái: đã duyệt hướng; R0 xong (PR #136); R1–R4 chưa có kế hoạch chi tiết, người làm bắt đầu từ mục 9.
 
 ## 1. Vì sao làm
 
@@ -200,7 +200,56 @@ Thứ tự ưu tiên khi thiếu thời gian: R0, R2, R3, R1, R4.
 - Chỗ lưu đề xuất AI và hình dạng dữ liệu của nó.
 - Câu chữ cụ thể của từng lỗi và từng việc kế tiếp, miễn theo mục 6.
 
-## 9. Kiểm chứng
+## 9. Cách triển khai từng đợt (dành cho người làm)
+
+Đọc trước khi bắt đầu một đợt R1–R4. R0 đã xong (PR #136). Thiết kế này chỉ chốt hướng; mỗi đợt còn những chỗ phải quyết cùng người giao việc trước khi viết code. Hướng dẫn dưới đây dành cho người làm cùng Claude Code có cài bộ kỹ năng `superpowers`; tên trong ngoặc là tên kỹ năng để gọi.
+
+### 9.1 Trình tự cho mỗi đợt
+
+1. **Đọc bối cảnh.** Đọc thiết kế này (mục 3, 4, 6 và dòng của đợt trong mục 7), `DESIGN.md`, `CONTRIBUTING.md`, và các tệp mục 6 nêu. Chạy stack và tự đi lại luồng hiện tại một lần trên trình duyệt, vai `chuyenvien.an`, trước khi sửa.
+2. **Động não (`superpowers:brainstorming`).** Thảo luận với người giao việc để chốt các câu hỏi mở của đợt ở mục 9.2. Đừng tự đoán: mỗi câu có câu trả lời khác thì code khác. Với đợt giao diện (R2, R3, R4), nên vẽ phác bằng chữ hoặc mockup để người giao việc nhìn và chọn.
+3. **Vặn hỏi (`grill-me`).** Khi đã có phương án, để Claude hỏi dồn từng nhánh quyết định, mỗi câu kèm câu trả lời đề xuất, cho tới khi hai bên cùng hiểu. Ghi mỗi quyết định vào thiết kế này (mục 4), không chỉ để trong cuộc trò chuyện.
+4. **Thiết kế giao diện (`ui-ux-pro-max:ui-ux-pro-max`).** Chỉ cho đợt có giao diện. Hệ thiết kế là `DESIGN.md` sẵn có; không sinh hệ mới. Đổi bố cục thì sửa `DESIGN.md` trước, trong cùng PR.
+5. **Viết kế hoạch (`superpowers:writing-plans`).** Lưu ở `docs/design/2026-MM-DD-xuong-rN-plan.md`, theo mẫu [kế hoạch R0](2026-11-24-xuong-r0-plan.md): mỗi task có tệp, chữ ký hàm, test cụ thể. Đưa người giao việc đọc và đồng ý trước khi làm.
+6. **Làm theo kế hoạch.** Dùng `superpowers:executing-plans` (làm ngay trong phiên, rẻ) hoặc `superpowers:subagent-driven-development` (mỗi task một agent và một reviewer, kỹ hơn). Mọi task theo `superpowers:test-driven-development`: viết test, thấy đỏ, rồi mới sửa. Lỗi khó thì dùng `superpowers:systematic-debugging`.
+7. **Rà và hoàn tất.** Rà cả nhánh bằng `superpowers:requesting-code-review` với một reviewer mới. Trước khi báo xong, kiểm bằng `superpowers:verification-before-completion`. Mở PR theo `superpowers:finishing-a-development-branch` và quy định nhánh trong `CLAUDE.md`.
+8. **Kiểm trên trình duyệt.** Đi lại đúng các ca ở mục 10 trên stack thật, không chỉ dựa vào test.
+
+### 9.2 Câu hỏi mở cần thảo luận theo đợt
+
+**R1, lưu đề xuất AI**
+- Lưu ở đâu: cột mới trên `drafts` / `services`, hay một trường trong `body`? Cần ADR.
+- Những gì được tính là «đề xuất chưa rà»: trường tờ khai, đề xuất quy tắc, bước quy trình chưa giữ, hay còn gì khác?
+- Đề xuất bị xoá khi nào: khi người dùng bỏ, khi phác lại, khi trình, hay sau một thời hạn?
+- Hai chuyên viên cùng mở một thủ tục thì đề xuất của ai hiện?
+- e2e dọn dữ liệu bằng cách nào mà không xoá nhầm dữ liệu minh hoạ của `seed-demo.py`?
+
+**R2, bảng rà**
+- Tách `page.js` (1094 dòng) thành những thành phần nào, và trạng thái nào lên bảng rà, trạng thái nào ở lại từng phần?
+- Trạng thái mỗi thẻ suy ra từ đâu: tái dùng `stepState` và phép kiểm gói (`/api/designer/services/:code/check`), hay tính mới?
+- «Thử với tài liệu mẫu» dùng mã `2.000635`, nhưng mã này có thể đã có bản nháp. Khi đó mở bản cũ, tạo một mã thử riêng, hay hỏi người dùng?
+- Bấm thẻ thì mở tại chỗ (accordion) hay vào màn riêng của phần đó? Thẻ Quy trình chắc chắn cần màn riêng; các thẻ khác thì sao?
+- Bộ lọc của trang danh sách lấy trạng thái từ những bảng nào?
+
+**R3, Quy trình dạng danh sách**
+- Mặc định mở tab «Danh sách» hay «Biểu đồ»? Thiết kế chọn Danh sách; người giao việc có thể đảo lại.
+- Danh sách sửa nhanh gồm những lỗi nào của `structureErrors`, và mỗi lỗi sửa ra sao?
+- Có giữ nút «Giữ tất cả các bước có câu gốc» không? Nút này nhanh, nhưng có thể khiến người dùng giữ mà không đọc.
+- «Gửi yêu cầu thêm» báo kết quả thế nào: liệt kê từng thay đổi, hay chỉ đếm số thay đổi?
+
+**R4, chữ và các bước người dân thấy**
+- Danh sách thuật ngữ nội bộ cần thay, và chữ thay thế cho từng thuật ngữ.
+- «Gợi ý từ quy trình» lấy những bước nào khi quy trình có nhánh trả lại?
+- Câu lỗi khi AI tắt ở màn Quy trình còn vế «Chữ của tài liệu vẫn ở bên trái», không đúng ngữ cảnh này.
+
+### 9.3 Điểm nhỏ còn để lại từ R0
+
+Reviewer của R0 ghi ba điểm, chưa sửa:
+- Thủ tục chưa xuất bản, đã duyệt với ngày hiệu lực tương lai, vẫn gửi lại được bản y hệt cho tới ngày đó (`bundles.js`).
+- Chạy thử lấy thủ tục từ `services.draft` chứ không từ bản đang chờ duyệt, nên nếu chuyên viên lưu lại sau khi trình, Lãnh đạo chạy thử bản mới đó (`trialRun.js`).
+- Lượt chạy thử đang chạy bị cắt nếu Lãnh đạo duyệt quy trình với ngày hiệu lực tương lai giữa chừng.
+
+## 10. Kiểm chứng
 
 **Mỗi đợt chạy:**
 - `cd app && npm test`
