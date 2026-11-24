@@ -16,6 +16,7 @@
 --
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 ALTER TABLE api.service_readings ADD COLUMN IF NOT EXISTS dismissed_at timestamptz;
 COMMENT ON COLUMN api.service_readings.dismissed_at IS 'Lúc cán bộ bỏ lần đọc chưa áp dụng; null khi chưa bỏ. Lần đọc không bao giờ bị xoá, chỉ được đánh dấu bỏ';
 

@@ -17,6 +17,8 @@ limitations under the License.
 
 SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
 # ADR 0039: Lưu đề xuất AI chưa ra
 
 Trạng thái: chấp nhận. Thiết kế: [docs/design/2026-11-24-xuong-bang-ra-design.md](../design/2026-11-24-xuong-bang-ra-design.md), mục 2 (phản mục tiêu 1, 2), mục 3 (B8) và mục 6; kế hoạch [R1](../design/2026-11-24-xuong-r1-plan.md).
