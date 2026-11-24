@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStart, guessLabel, jobLines, relabel, sketchArticles, withReview } from './sketchStart.js'
+import { canStart, guessLabel, jobLines, relabel, sketchArticles } from './sketchStart.js'
 
 test('guessLabel reads the file name without accents or case', () => {
   assert.equal(guessLabel('To-khai mau.docx'), 'to-khai')
@@ -55,8 +55,4 @@ test('canStart refuses a job that is running or waiting', () => {
   assert.equal(canStart({ 'to-khai': { status: 'busy' } }, 'to-khai'), false)
   assert.equal(canStart({ 'thong-tin': { status: 'wait' } }, 'thong-tin'), false)
   assert.equal(canStart({ 'to-khai': { status: 'error' } }, 'to-khai'), true)
-})
-test('withReview marks a filled step not seen yet, and warn wins', () => {
-  const s = withReview({ 'thong-tin': 'done', 'giay-to': 'todo', 'quy-tac': 'warn' }, new Set(['thong-tin', 'giay-to', 'quy-tac']), new Set(['giay-to']))
-  assert.deepEqual(s, { 'thong-tin': 'review', 'giay-to': 'todo', 'quy-tac': 'warn' })
 })

@@ -509,7 +509,7 @@ test('the bundle routes check the role, the code, the id and the date before the
   const bundle = randomUUID()
   const check = await call('GET', '/api/designer/services/dv.1/check')
   assert.equal(check.statusCode, 200, check.body)
-  assert.deepEqual(check.json(), { parts: [], blockers: [] })
+  assert.deepEqual(check.json(), { parts: [], blockers: [], returnReason: null })
   assert.equal((await call('GET', '/api/designer/services/%20x/check')).statusCode, 400)
   assert.equal((await call('GET', '/api/designer/services/dv.1/check?effectiveFrom=2026-02-30')).statusCode, 400)
   const bad = await call('POST', '/api/designer/services/dv.1/submit', { effectiveFrom: '2026-02-30' })

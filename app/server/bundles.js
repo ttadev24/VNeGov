@@ -79,12 +79,19 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
   return found.flat()
 }
 
-/** Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. */
+/**
+ * Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. `returnReason` is
+ * the Lãnh đạo's reason when a part was sent back, else null: the procedure part comes from services.draft, which has none.
+ */
 export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom }) {
-  const parts = await bundleParts({ gw, token, code })
+  const [parts, returned] = await Promise.all([bundleParts({ gw, token, code }), openDrafts(gw, token, code, 'tra-ve')])
   const procedure = parts.find((p) => p.kind === 'thu-tuc')
   if (procedure && effectiveFrom) procedure.row = { ...procedure.row, effective_from: effectiveFrom }
-  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: await blockersOf({ gw, token, parts, now, service: procedure?.row.body }) }
+  return {
+    parts: parts.map(({ kind, changed }) => ({ kind, changed })),
+    blockers: await blockersOf({ gw, token, parts, now, service: procedure?.row.body }),
+    returnReason: returned.map((r) => r.return_reason).find(Boolean) ?? null,
+  }
 }
 
 /**

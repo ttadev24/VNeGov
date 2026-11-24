@@ -154,46 +154,58 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-provenance ul { margin: 8px 0 0; padding-left: 20px; }
   .role-banner svg { vertical-align: -3px; }
 
-  /* Xưởng: the steps of a procedure, the rules step and the trial box (DESIGN.md sections 3, 5 and 7). */
+  /* Xưởng: the board of a procedure, the screens of its parts, the rules part and the trial box (DESIGN.md sections 3, 5 and 7). */
   .xs-panel { min-width: 0; container-type: inline-size; }
-  .xs-panel > h3 { margin: 0 0 1rem; }
-  .xs-panel > h3:focus { outline: none; }
   .xs-panel[hidden] { display: none; }
-  .xs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
-  .xs-head h2 { margin: 0; }
-  /* The step bar (DESIGN.md, Xưởng step bar): a row from 1024px, one line and a select below it. */
-  .xs-steps { margin: 0 0 24px; border-bottom: 1px solid var(--line); }
-  .xs-steps ol { display: flex; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
-  .xs-steps li { flex: 0 0 auto; }
-  .xs-steps button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .xs-steps button:hover { color: var(--ink); }
-  .xs-steps button[aria-current='step'] { color: var(--ink); border-bottom-color: var(--accent); }
-  .xs-steps button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  .xs-steps .n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--pill); background: var(--line); color: var(--ink-2); font-size: 12px; font-weight: 700; }
-  .xs-steps .n svg { width: 14px; height: 14px; }
-  .xs-steps .n[data-state='review'] { background: var(--info-soft); color: var(--info); }
-  .xs-steps .n[data-state='done'] { background: var(--ok); color: var(--on-accent); }
-  .xs-steps .n[data-state='warn'] { background: var(--warn); color: var(--on-accent); }
-  .xs-steps button[aria-current='step'] .n[data-state='todo'] { background: var(--ink); color: var(--surface); }
-  .xs-line { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
-  .xs-steps select { width: 100%; min-height: 44px; margin-bottom: 12px; font: inherit; }
-  /* The action bar of a step (DESIGN.md, Xưởng action bar); --foot-h is measured by ActionBar.js, these values hold until then. */
-  :root:has(.action-bar[data-xuong]) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
-  .action-bar[data-xuong] { margin-top: 24px; }
-  .action-bar[data-xuong] > .xs-status { flex: 1 1 12rem; order: 0; margin: 0; color: var(--ink-3); font-size: 13px; overflow-wrap: anywhere; }
-  .action-bar[data-xuong] > .xs-status[role='alert'] { color: var(--accent-ink); font-weight: 600; }
-  .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 0 0 auto; }
-  .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { margin-left: auto; }
-  .action-bar[data-xuong] .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
-  .action-bar[data-xuong] .choices { margin-left: auto; justify-content: end; }
-  .action-bar[data-xuong] button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
+  .xs-panel :is(h2, h3):focus, .xb :is(h2, h3):focus { outline: none; }
+  .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* The board (DESIGN.md, Xưởng board): one column at most 880px, its head holding the one submit. */
+  .xb { max-width: 880px; margin-inline: auto; }
+  .xb-head, .xb-part-head { display: grid; gap: 8px; margin: 0 0 20px; }
+  .xb-head h2, .xb-part-head h2 { margin: 0; overflow-wrap: anywhere; }
+  .xb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .xb-save { flex: 1 1 14rem; margin: 0; color: var(--ink-3); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+  .xb-save[role='alert'] { color: var(--accent-ink); font-weight: 600; }
+  .xb-meta { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .xb-return { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--warn-soft); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+  .xb-return svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--warn); }
+  .xb-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-block: 1px solid var(--line); }
+  .xb-go #d-submit { flex: none; white-space: nowrap; }
+  .xb-go #d-submit[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
+  .xb-todo { margin: 0; font-weight: 700; }
+  .xb-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  /* The things left are links to their part: their words may wrap, unlike a button's. */
+  .xb-head :is(.xb-lines, .error) .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .xb-warn { margin: 0; }
+  .xb-ask { margin: 0; }
+  .xb-ask .choices { justify-content: end; }
+  .xb-cards { display: grid; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+  .xb-card { padding: 16px; }
+  .xb-card-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .xb-card-body { display: grid; gap: 4px; flex: 1 1 20rem; min-width: 0; }
+  .xb-card h3 { margin: 0; font-size: 17px; }
+  .xb-card p { margin: 0; overflow-wrap: anywhere; }
+  .xb-state { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .xb-state svg { flex: none; width: 18px; height: 18px; }
+  .xb-state[data-tone='done'] svg { color: var(--ok); }
+  .xb-state[data-tone='review'] svg, .xb-state[data-tone='busy'] svg { color: var(--info); }
+  .xb-state[data-tone='warn'] svg, .xb-state[data-tone='error'] svg { color: var(--warn); }
+  .xb-state[data-tone='error'] { color: var(--accent-ink); }
+  .xb-next { font-size: 14px; color: var(--ink-2); }
+  .xb-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .xb-card-actions .btn { white-space: nowrap; }
+  .xb-info { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .xb-more, .xb-start-go { margin: 0 0 1rem; }
+  .xb-part-head .xb-todo { font-weight: 600; color: var(--ink-2); font-size: 14px; }
+  /* Below 1024px the board stays one column; the save status goes under the buttons and each button takes the row it needs. */
   @media (max-width: 1023px) {
-    /* On a phone the status line drops under the buttons. */
-    .action-bar[data-xuong] > .xs-status { order: 2; flex: 1 1 100%; }
-    .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 1 1 auto; }
-    .action-bar[data-xuong] .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
-    .action-bar[data-xuong] .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; font-size: 15px; }
+    .xb-save { flex-basis: 100%; text-align: left; }
+    .xb-go #d-submit { flex: 1 1 100%; }
   }
+  /* Chữ lớn: the same column, 20px text and 64px controls (large.css gives the buttons their height). */
+  .large-text .xb-card h3, .large-text .xb-part-head h2 { font-size: 24px; }
+  .large-text :is(.xb-state, .xb-next, .xb-meta, .xb-todo, .xb-save) { font-size: 20px; }
+  .large-text .xb-state svg { width: 24px; height: 24px; }
   /* The tab is its own container: its columns follow the room it has, which the sidebar and the window share. */
   .rules-tab { container-type: inline-size; display: grid; gap: 16px; }
   .rules-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -297,12 +309,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xw-state:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
   .xw-count { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }
   .drag svg { width: 20px; height: 20px; vertical-align: middle; }
-  .xs-cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 8px; }
-  .xs-cards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; }
-  .xs-cards h4 { margin: 0 0 4px; font-size: 15px; }
-  .xs-cards p { margin: 0; overflow-wrap: anywhere; }
-  .xs-warn { margin: 0 0 1rem; }
-  /* Step 1: the files to sketch from and one progress line per job (DESIGN.md, Xưởng steps). */
+  /* The start screen: the files to sketch from and one progress line per job (DESIGN.md, Xưởng steps). */
   .xs-start { display: grid; gap: 12px; margin: 0 0 1rem; }
   .xs-start .reader-error, .xs-start .xs-said { margin: 0; }
   .xs-said { font-size: 14px; color: var(--ink-2); }
@@ -387,3 +394,4 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @keyframes trial-breath { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-in { from { opacity: 0; transform: translateY(8px); } }
 }
+

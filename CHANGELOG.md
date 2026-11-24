@@ -81,6 +81,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Xưởng: bảng rà một cột thay thanh 7 bước; nút Trình duyệt ở đầu bảng; mỗi phần có trạng thái bằng chữ và việc kế tiếp.
 - Hỏi đáp là một khung cao bằng cửa sổ, chỉ cuộc hỏi cuộn, khung chat rộng hơn, cột phiên thu gọn được, câu vừa gửi lên đầu khung và câu trả lời đến không làm trang nhảy.
 - «Hỏi cán bộ» mở một hộp thoại: một ô email duy nhất, câu hỏi do AI tóm tắt từ các câu vừa hỏi (`POST /public/questions/draft`) để người dân đọc và sửa, kèm nguyên văn cho cán bộ; ảnh giấy tờ không gửi cho Sở. Ở chế độ Chữ lớn hộp thoại phủ kín màn hình và nút Quay lại đóng nó. Cán bộ thấy các câu đó ở khối «Nguyên văn người dân hỏi» trên màn phân loại, làm rõ và soạn; câu gợi ý do người dân bấm không được tính là chữ của họ.
 - Claude (Anthropic) là nhà cung cấp mặc định cho trợ lý và đọc giấy tờ khi có `ANTHROPIC_API_KEY`; đặt `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local` để chạy nội bộ ([ADR 0034](docs/adr/0034-claude-mac-dinh.md)). `scripts/init-env.sh` ghi hai biến này là `anthropic` cho `.env` mới. Tệp `.env` đã tạo từ trước giữ nguyên `ollama` / `local` đang có; sửa hai dòng đó thành `anthropic` để dùng Claude.

@@ -19,45 +19,6 @@
 // ============================================================================
 import { durationText, fmtDate } from './helpers.js'
 
-export const STEPS = [
-  { id: 'bat-dau', label: 'Bắt đầu' },
-  { id: 'thong-tin', label: 'Thông tin' },
-  { id: 'giay-to', label: 'Giấy tờ và tờ khai' },
-  { id: 'quy-tac', label: 'Quy tắc' },
-  { id: 'quy-trinh', label: 'Quy trình' },
-  { id: 'chay-thu', label: 'Chạy thử' },
-  { id: 'ra-trinh', label: 'Rà và trình' },
-]
-
-export const visibleSteps = ({ isNew }) => (isNew ? STEPS : STEPS.filter((s) => s.id !== 'bat-dau'))
-export const firstStep = ({ isNew }) => (isNew ? 'bat-dau' : 'ra-trinh')
-
-export function stepState(id, { service, isNew, hasRules, hasWorkflow, blockers = [], trial }) {
-  const blocked = (kind) => blockers.some((b) => b.kind === kind)
-  switch (id) {
-    case 'bat-dau':
-      return isNew ? 'todo' : 'done'
-    case 'thong-tin':
-      if (blocked('thu-tuc')) return 'warn'
-      return service?.name && service.processingTime && service.offers?.price != null && service.offers.price !== '' ? 'done' : 'todo'
-    case 'giay-to':
-      return service?.documentsRequired?.length > 0 && service['x:fields']?.length > 0 ? 'done' : 'todo'
-    case 'quy-tac':
-      return blocked('quy-tac') ? 'warn' : hasRules ? 'done' : 'todo'
-    case 'quy-trinh':
-      return blocked('quy-trinh') ? 'warn' : hasWorkflow ? 'done' : 'todo'
-    case 'chay-thu':
-      return trial?.matches ? 'done' : 'todo'
-    default:
-      return 'todo'
-  }
-}
-
-export function stepAfter(steps, id, dir) {
-  const i = steps.findIndex((s) => s.id === id)
-  return steps[i + dir]?.id ?? null
-}
-
 // Mirrors what PUT /api/designer/services/:code accepts (app/server/routes/designer.js).
 const CODE = /^[a-z0-9.\-]{3,40}$/
 const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
@@ -72,7 +33,7 @@ export const blockerStep = (kind) => BLOCKER_STEP[kind]
 
 const PART_WORDS = { 'thu-tuc': 'thủ tục', 'quy-tac': 'quy tắc', 'quy-trinh': 'quy trình' }
 
-/** The one line a step's card shows on «Rà và trình». `count` is the rules or the workflow steps the step holds. */
+/** The one line a card of the board shows once its part is done. `count` is the rules or the workflow steps the part holds. */
 export function reviewLine(id, { service, count = 0 } = {}) {
   switch (id) {
     case 'thong-tin':

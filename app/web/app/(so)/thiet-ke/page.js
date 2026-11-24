@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowClockwise, Check, Info, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, Info, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { moved } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
@@ -27,16 +27,18 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { canStart, JOB_STEPS, sketchArticles, withReview } from '../../../lib/sketchStart.js'
-import { autosaveReady, effectiveText, firstStep, nothingChanged, stepAfter, stepState, submitText, unsavedStep, visibleSteps } from '../../../lib/wizard.js'
+import { canStart, sketchArticles } from '../../../lib/sketchStart.js'
+import { autosaveReady, effectiveText, nothingChanged, submitText, unsavedStep } from '../../../lib/wizard.js'
+import { CARDS, LIST_STATES, cardState, screenFromUrl, todoCount, todoLines, urlFor } from '../../../lib/board.js'
+import { trialWarning } from '../../../lib/trialView.js'
 import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import StartStep from './StartStep.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
-import StepReview from './StepReview.js'
-import StepBar from './StepBar.js'
-import ActionBar from './ActionBar.js'
+import Board from './Board.js'
+import BoardHeader, { Question } from './BoardHeader.js'
+import PartScreen from './PartScreen.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
@@ -67,7 +69,7 @@ export default function DesignerPage() {
   const [isNew, setIsNew] = useState(false)
   const [errors, setErrors] = useState([])
   const [notice, setNotice] = useState('')
-  const [asking, setAsking] = useState(null) // 'submit' | 'discard' | 'open-existing' | 'fill': the confirmation shown in the action bar
+  const [asking, setAsking] = useState(null) // 'submit' | 'discard' | 'open-existing' | 'fill': the confirmation shown in place of the button that asked it
   const [saved, setSaved] = useState('') // the service as last opened or saved, to tell unsaved edits
   const savedNow = useRef('') // the same, readable right after a save, before the page has drawn again
   const markSaved = (text) => { savedNow.current = text; setSaved(text) }
@@ -83,10 +85,10 @@ export default function DesignerPage() {
   const [looked, setLooked] = useState(null) // { code, lookup, day, undo, filled }: the last fill from «Tra mã», made for `day` (null: today); undo is the draft before it
   const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the bar's question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
-  const [reveal, setReveal] = useState(null) // { step, focus }: a step to show, and what to focus there
-  const [fresh, setFresh] = useState(false) // opened with «Thêm thủ tục mới»: keeps step 1 on the bar after the first autosave
-  const [leftStart, setLeftStart] = useState(false) // a new procedure is not autosaved until the person has left step 1
-  const [focusNext, setFocusNext] = useState(null) // the id to focus once the step holding it is shown
+  const [reveal, setReveal] = useState(null) // { step, focus }: a part to show (step is its id), and what to focus there
+  const [fresh, setFresh] = useState(false) // opened with «Thêm thủ tục»: keeps the start screen after the first autosave
+  const [leftStart, setLeftStart] = useState(false) // a new procedure is not autosaved until the person has left the start screen
+  const [focusNext, setFocusNext] = useState(null) // the id to focus once the screen holding it is shown
   const [kids, setKids] = useState({}) // the autosave status each of the rules and workflow steps reports
   const [effective, setEffective] = useState('') // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
@@ -99,14 +101,13 @@ export default function DesignerPage() {
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
   const readingsAsk = useRef(0)
   // An apply answers after an await: it merges into the draft as it is then, not as it was when the request left.
-  const [startFiles, setStartFiles] = useState([]) // step 1: [{ file, name, label }] the sketch reads from
+  const [startFiles, setStartFiles] = useState([]) // the start screen: [{ file, name, label }] the sketch reads from
   const [jobs, setJobs] = useState({}) // the four jobs of the sketch: { status, text }
-  const [filled, setFilled] = useState([]) // the steps the AI filled
-  const [seen, setSeen] = useState([]) // the steps the officer has opened since
   const [commands, setCommands] = useState({}) // what each part is told to do: { id, ... }, null once it has ended
-  const [step, setStep] = useState('bat-dau') // the step on screen
-  const latest = useRef({ s, isNew, reading, startFiles, jobs, step })
-  useLayoutEffect(() => { latest.current = { s, isNew, reading, startFiles, jobs, step } })
+  const [part, setPart] = useState(null) // the screen on show: null is the board, else the id of a part (?phan= in the address)
+  const [infoOpen, setInfoOpen] = useState(false) // the card «Thông tin» is open on the board
+  const latest = useRef({ s, isNew, reading, startFiles, jobs, part, fresh })
+  useLayoutEffect(() => { latest.current = { s, isNew, reading, startFiles, jobs, part, fresh } })
   const commandNo = useRef(0)
   const commandIds = useRef({}) // the command each job is waiting on; a report from any other is stale
   const sketchRun = useRef(0) // the sketch on its way; a new code or opening drops the one before
@@ -160,7 +161,10 @@ export default function DesignerPage() {
 
   const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law}, ${a.article}. ${a.title}`])]))
 
-  const edit = (row) => run('Đang mở…', async () => {
+  // The address of a screen: the code once the procedure is saved, and the part on show.
+  const address = (code, at) => `${location.pathname}${code || at ? urlFor({ code, part: at }) : ''}`
+  // `at` is the part a reload comes back to; a new procedure opens on its start screen.
+  const edit = (row, { part: at = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     stopLookup()
     resetSketch(true)
@@ -177,7 +181,10 @@ export default function DesignerPage() {
     setIsNew(!row)
     setFresh(!row)
     setLeftStart(false)
-    setStep(firstStep({ isNew: !row }))
+    const first = row ? (at === 'bat-dau' ? null : at) : 'bat-dau'
+    setPart(first)
+    setInfoOpen(false)
+    history.replaceState(null, '', address(row?.code ?? null, row ? first : null))
     markSaved(JSON.stringify(service))
     setAsking(null)
     setErrors([])
@@ -228,10 +235,10 @@ export default function DesignerPage() {
   }
 
   // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, or the code is not valid yet.
-  // A new procedure waits until step 1 is left (its code is still being typed), and a fill from «Tra mã» waits for the
-  // first edit after it, so «Hoàn tác» (which belongs to step 1) is not cleared by a save of what the officer has not looked at.
-  useEffect(() => { if (s && step !== 'bat-dau') setLeftStart(true) }, [step])
-  const holdFill = step === 'bat-dau' && Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
+  // A new procedure waits until the start screen is left (its code is still being typed), and a fill from «Tra mã» waits for
+  // the first edit after it, so «Hoàn tác» (which belongs to the start screen) is not cleared by a save of what the officer has not looked at.
+  useEffect(() => { if (s && part !== 'bat-dau') setLeftStart(true) }, [part])
+  const holdFill = part === 'bat-dau' && Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
   const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s) && (!fresh || leftStart) && !holdFill && !hold, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
@@ -244,8 +251,9 @@ export default function DesignerPage() {
   }, [viewing])
   // Every autosave settles before the bundle is checked or sent: what the officer sees is what goes.
   const flushAll = () => Promise.all([auto.flush(), ...Object.values(kids).map((k) => k?.flush())])
-  // The check of the whole procedure (what changed, what blocks), asked again on opening step 7 and after each autosave there.
-  const [check, setCheck] = useState({ parts: [], blockers: [] })
+  // The check of the whole procedure (what changed, what blocks, why a part came back), asked again on coming back to the
+  // board and after each autosave.
+  const [check, setCheck] = useState({ parts: [], blockers: [], returnReason: null })
   const checkNo = useRef(0)
   const loadCheck = async () => {
     const no = ++checkNo.current
@@ -256,9 +264,9 @@ export default function DesignerPage() {
   }
   const savedStamp = [auto.savedAt, kids['quy-tac']?.savedAt, kids['quy-trinh']?.savedAt].map((d) => d?.getTime() ?? 0).join()
   useEffect(() => {
-    if (s && !isNew && step === 'ra-trinh') loadCheck()
-  }, [step, savedStamp, s?.identifier])
-  // The newest finished trial run, and whether it ran the workflow now in the draft: the mark of step 6 and a warning at step 7.
+    if (s && !isNew) loadCheck()
+  }, [part === null, savedStamp, s?.identifier, isNew])
+  // The newest finished trial run, and whether it ran the workflow now in the draft: the state of the card «Chạy thử» and a warning on the board.
   const [lastTrial, setLastTrial] = useState(null)
   const trialNo = useRef(0)
   const loadLatest = async () => {
@@ -269,25 +277,25 @@ export default function DesignerPage() {
       const answer = await api(`/designer/services/${s.identifier}/trials/latest${hash ? `?hash=${hash}` : ''}`)
       // No run yet is a 204, which comes back as an empty body.
       if (no === trialNo.current) setLastTrial(answer?.run ? answer : null)
-    } catch {} // the last answer stays on screen: it is a hint, and opening step 7 asks again
+    } catch {} // the last answer stays on screen: it is a hint, and coming back to the board asks again
   }
   const workflowSaved = kids['quy-trinh']?.savedAt?.getTime()
   useEffect(() => {
     if (s && !isNew) loadLatest()
     else setLastTrial(null)
-  }, [s?.identifier, isNew, step === 'ra-trinh', workflowSaved])
+  }, [s?.identifier, isNew, part === null, workflowSaved])
   // The whole procedure goes to the Lãnh đạo Sở as one bundle; it reaches the citizens only when they approve it.
   // Flushes every autosave, then refuses (true) when an edit is still unsaved: that edit must not be left out of the bundle.
   const refuseUnsaved = async () => {
     try {
       await flushAll()
     } catch {
-      return true // the failed save is on the bar with «Thử lại»
+      return true // the failed save is in the save status with «Thử lại»
     }
     // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open.
     const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked), reading: latest.current.reading })
     if (!left) return false
-    setErrors([`Chưa trình: còn thay đổi chưa lưu ở bước ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
+    setErrors([`Chưa trình: còn thay đổi chưa lưu ở phần ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
     setReveal({ step: left })
     return true
   }
@@ -299,7 +307,7 @@ export default function DesignerPage() {
   }
   const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
-    // The step bar stays usable while the question is open: an edit made since is flushed, or the bundle is not sent.
+    // The parts stay open while the question is: an edit made since is flushed, or the bundle is not sent.
     if (await refuseUnsaved()) return
     const code = s.identifier.trim()
     await api(`/designer/services/${code}/submit`, { method: 'POST', body: { effectiveFrom: effective || null } })
@@ -348,7 +356,7 @@ export default function DesignerPage() {
   }, 'save')
   // Runs after ReadButton's own effect has put focus back on its button, so the result of the apply is what gets focus.
   useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
-  // The error box sits above the steps, but the person may be on another step or far down the page: focus takes it to them.
+  // The error box sits above the parts, but the person may be on another screen or far down the page: focus takes it to them.
   // Counted, not keyed on the message, so the same error twice in a row still moves focus. Declared after the effect
   // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
@@ -380,13 +388,15 @@ export default function DesignerPage() {
     listFocus.current = s?.identifier ?? ''
     setS(null)
     setKids({})
-    setCheck({ parts: [], blockers: [] })
+    setCheck({ parts: [], blockers: [], returnReason: null })
     setFocusNext(null)
     setErrors([])
     setAsking(null)
     setReading(null)
     setApplied(null)
     loadReadings(null)
+    setInfoOpen(false)
+    history.replaceState(null, '', location.pathname)
     // The autosave may have changed the list while the procedure was open.
     run('Đang tải danh sách thủ tục…', refreshRows, 'list')
   }
@@ -404,7 +414,7 @@ export default function DesignerPage() {
     close()
   }
   // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
-  useEffect(() => { if (openings) document.getElementById('h-procedure')?.focus() }, [openings])
+  useEffect(() => { if (openings) document.getElementById(latest.current.part ? `xs-h-${latest.current.part}` : 'h-procedure')?.focus() }, [openings])
   useEffect(() => {
     if (s !== null || listFocus.current === null) return
     const left = document.getElementById(`d-row-${listFocus.current}`)
@@ -425,18 +435,13 @@ export default function DesignerPage() {
     settleAsk({ kind: 'cancelled' })
   }
 
-  // --- the sketch of step 1 ---
+  // --- the sketch of the start screen ---
   const running = (list) => Object.values(list).some((j) => j?.status === 'busy' || j?.status === 'wait')
   const setJob = (id, job) => setJobs((cur) => ({ ...cur, [id]: job }))
   const settleAsk = (how) => {
     const done = askWait.current
     askWait.current = null
     done?.(how)
-  }
-  // The AI filled these steps: they read «review» until the officer opens them (the one on screen is being looked at).
-  const markFilled = (ids) => {
-    setFilled((cur) => [...new Set([...cur, ...ids])])
-    setSeen((cur) => cur.filter((x) => !ids.includes(x) || x === latest.current.step))
   }
   // A job ended: its command is spent, so a rebuilt part does not run it again and a late report is not heard.
   const endJob = (id, job) => {
@@ -449,7 +454,6 @@ export default function DesignerPage() {
     if (cmdId == null || commandIds.current[id] !== cmdId) return
     if (job.status === 'busy') return setJob(id, job)
     endJob(id, job)
-    if (job.status === 'done') markFilled(JOB_STEPS[id])
   }
   // The form job's reader reports on its own too once its command has ended: a read the officer starts by hand in the
   // sketch's reader (its «Thử lại») still tells the ① line how it ended.
@@ -458,7 +462,6 @@ export default function DesignerPage() {
     if (cmd != null && commandIds.current['to-khai'] === cmd) return reportJob('to-khai', cmd)(job)
     if (!ownReader.current) return
     setJob('to-khai', job)
-    if (job.status === 'done') markFilled(JOB_STEPS['to-khai'])
   }
   const resetSketch = (withFiles) => {
     sketchRun.current += 1
@@ -467,8 +470,6 @@ export default function DesignerPage() {
     ownReader.current = false
     setHold(false)
     setJobs({})
-    setFilled([])
-    setSeen([])
     setCommands({})
     if (withFiles) setStartFiles([])
   }
@@ -545,7 +546,7 @@ export default function DesignerPage() {
     let outcome = await lookUp(codeNow)
     if (!alive()) return
     if (outcome.kind === 'asked') {
-      setJob('thong-tin', { status: 'wait', text: 'Chờ bạn chọn ở thanh dưới' })
+      setJob('thong-tin', { status: 'wait', text: 'Chờ bạn trả lời câu hỏi về mã thủ tục' })
       outcome = await new Promise((resolve) => { askWait.current = resolve })
       if (!alive()) return
     }
@@ -553,7 +554,6 @@ export default function DesignerPage() {
     if (outcome.kind === 'dropped' || outcome.kind === 'stopped') return setJob('thong-tin', { status: 'empty', text: 'Mã hoặc bản nháp đã đổi trong lúc tra, nên chưa điền gì' })
     if (outcome.kind === 'filled') {
       setJob('thong-tin', { status: 'done', text: 'đã điền thông tin chung và giấy tờ phải nộp từ mã' })
-      markFilled(JOB_STEPS['thong-tin'])
     } else if (outcome.kind === 'failed') {
       setJob('thong-tin', outcome.notFound ? { status: 'empty', text: 'Mã chưa có trong ảnh chụp đi kèm: điền tay ở bước Thông tin' } : { status: 'error', text: outcome.message })
     } else {
@@ -580,18 +580,28 @@ export default function DesignerPage() {
   }
   const moreJobs = () => { for (const id of afterSave) if (startable(latest.current.jobs, id)) runJob(id, latest.current.s) }
   useEffect(() => stopLookup, [])
-  // A reveal shows a step that holds something the person must see, such as a lookup's error after they moved to another
-  // step. Focus waits for the render that unhides the panel.
+  // A reveal shows a part that holds something the person must see, such as a lookup's error after they moved to another
+  // screen. Focus waits for the render that unhides the panel.
   useEffect(() => {
     if (!reveal) return
-    setStep(reveal.step)
+    show(reveal.step)
     setFocusNext(reveal.focus ?? null)
   }, [reveal])
   useEffect(() => {
     if (!focusNext) return
     document.getElementById(focusNext)?.focus()
     setFocusNext(null)
-  }, [focusNext, step])
+  }, [focusNext, part, infoOpen])
+  // Back and Forward move between the board and the parts of the procedure on screen; the address says which.
+  useEffect(() => {
+    const moved = () => {
+      if (!latest.current.s) return
+      const at = screenFromUrl(location.search).part
+      setPart(at === 'bat-dau' && !latest.current.fresh ? null : at)
+    }
+    addEventListener('popstate', moved)
+    return () => removeEventListener('popstate', moved)
+  }, [])
   // The confirmation takes the place of the buttons and its opener goes with them, so when it closes focus goes back by hand.
   const shown = useRef(null)
   useEffect(() => {
@@ -603,11 +613,11 @@ export default function DesignerPage() {
     // person is typing: it moves only when it was in the bar or has been dropped.
     else {
       const at = document.activeElement
-      if (!at || at === document.body || document.querySelector('.action-bar')?.contains(at)) document.getElementById('d-lookup')?.focus()
+      if (!at || at === document.body || document.querySelector('.xb-ask')?.contains(at)) document.getElementById('d-lookup')?.focus()
     }
   }, [asking])
 
-  // The notice of a procedure opened by its code is about the opening: it stays until the officer goes to another step.
+  // The notice of a procedure opened by its code is about the opening: it stays until the officer goes to another screen.
   const opened = useRef('')
   const showOpened = (code, r) => {
     opened.current = `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
@@ -672,8 +682,8 @@ export default function DesignerPage() {
         if (!lookupFor(latest.current, code)) return
         failure = { kind: 'failed', notFound: e?.status === 404, message: lookupFailure(e) }
         setLookupError({ code, message: failure.message })
-        // The error is an alert, so it is read once wherever focus is. Focus (and the step) moves to «Tra mã»
-        // only when nobody is using it; someone typing elsewhere keeps their place, and the step carries a mark instead.
+        // The error is an alert, so it is read once wherever focus is. Focus (and the screen) moves to «Tra mã»
+        // only when nobody is using it; someone typing elsewhere keeps their place.
         if (focusIsFree(document.activeElement)) setReveal({ step: 'bat-dau', focus: 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
@@ -698,7 +708,7 @@ export default function DesignerPage() {
     return { kind: 'asked' }
   }
 
-  // The bar question's «Thay» or «Mở thủ tục đó». The draft may have changed while it waited, so it is checked again.
+  // The lookup question's «Thay» or «Mở thủ tục đó». The draft may have changed while it waited, so it is checked again.
   function lookupGo() {
     const pending = asked
     setAsking(null)
@@ -751,14 +761,14 @@ export default function DesignerPage() {
     undo: Boolean(codeLine && looked.undo && JSON.stringify(s) === looked.filled),
   }
 
-  // /thiet-ke?ma=<code>, from Kho: the code's row, or a new draft with the code looked up once. The parameter is taken
-  // off the address before anything else, so neither a reload nor a second run of this effect opens it again.
-  async function openLinked(code, list) {
+  // /thiet-ke?ma=<code>, from Kho or a reload: the code's row, on the part `at` the address names, or a new draft with the
+  // code looked up once. A second run of the effect opens nothing, since a procedure is open by then.
+  async function openLinked(code, list, at) {
     // The person may have opened something while the list loaded.
     if (latest.current.s !== null) return
     const r = list.find((x) => x.code === code)
     if (r) {
-      await edit(r)
+      await edit(r, { part: at })
       showOpened(code, r)
       return
     }
@@ -778,8 +788,8 @@ export default function DesignerPage() {
   useEffect(() => {
     if (!kc.authenticated) return
     const linked = linkedCode(location.search)
-    if (new URLSearchParams(location.search).has('ma')) history.replaceState(null, '', location.pathname)
-    loadList().then((list) => { if (linked && list) openLinked(linked, list) })
+    const { part: at } = screenFromUrl(location.search)
+    loadList().then((list) => { if (linked && list) openLinked(linked, list, at) })
   }, [])
   // Named, not kept as a function: a retried save or submit must send the draft on screen now, not the one that failed.
   const kidStatus = (name) => (value) => setKids((cur) => ({ ...cur, [name]: value }))
@@ -791,24 +801,30 @@ export default function DesignerPage() {
     submit: submitNow,
   }
 
-  // --- the steps ---
-  const stepList = visibleSteps({ isNew: fresh })
-  useEffect(() => { setSeen((cur) => (cur.includes(step) ? cur : [...cur, step])) }, [step])
-  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has, blockers: check.blockers, trial: lastTrial })]))
-  Object.assign(states, withReview(states, filled, new Set(seen)))
-  if (codeError) states['bat-dau'] = 'warn'
-  const before = stepAfter(stepList, step, -1)
-  const after = stepAfter(stepList, step, 1)
-  const labelOf = (id) => stepList.find((x) => x.id === id)?.label
-  const toStep = (id) => {
-    setStep(id)
+  // --- the board and the screens of the parts ---
+  const labelOf = (id) => (id === 'bat-dau' ? 'Bắt đầu' : CARDS.find((c) => c.id === id)?.label)
+  // Each change of screen is a step of the browser's history: Back returns to the board, and a reload to the same screen.
+  // «Thông tin» has no screen of its own; it opens in place on the board.
+  function show(id) {
+    const at = id === 'thong-tin' ? null : id
+    if (id === 'thong-tin') setInfoOpen(true)
     setNotice((n) => (n === opened.current ? '' : n))
+    if (at === latest.current.part) return
+    setPart(at)
+    latest.current.part = at
+    history.pushState(null, '', address(latest.current.isNew ? null : latest.current.s?.identifier, at))
   }
-  const goTo = (id) => { toStep(id); setFocusNext(`xs-h-${id}`) }
+  const goTo = (id) => { show(id); setFocusNext(id === 'thong-tin' ? 'xb-h-thong-tin' : `xs-h-${id}`) }
+  // Back on the board, focus goes to the button of the card just left.
+  const toBoard = () => {
+    const left = part
+    show(null)
+    setFocusNext(left && left !== 'bat-dau' ? `xb-open-${left}` : 'h-procedure')
+  }
   const off = busy ? { 'aria-disabled': true } : {}
   const idle = (action) => () => { if (!busy) action() }
 
-  // What the bar says: a failed save first, then what runs now, a notice, why nothing is saved yet, and last the time of the last save.
+  // What the save status says: a failed save first, then what runs now, a notice, why nothing is saved yet, and last the time of the last save.
   const saves = [auto, ...Object.values(kids).filter(Boolean)]
   const failed = saves.find((a) => a.status === 'error')
   const savedAt = saves.map((a) => a.savedAt).filter(Boolean).sort((a, b) => b - a)[0]
@@ -827,13 +843,9 @@ export default function DesignerPage() {
   else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
   else if (notice) status = { text: notice }
   else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
-  else if (!readOnly && dirty && autosaveReady(s) && fresh && step === 'bat-dau' && (!leftStart || holdFill)) status = { text: 'Chưa lưu: sang bước tiếp theo để lưu thủ tục.' }
+  else if (!readOnly && dirty && autosaveReady(s) && part === 'bat-dau' && (!leftStart || holdFill)) status = { text: 'Chưa lưu: bấm «Phác thủ tục» hoặc về Bảng rà để lưu thủ tục.' }
   else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
-  else if (kids[step]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
-  else if (step === 'ra-trinh' && !readOnly && running(jobs)) status = { text: 'Còn việc AI đang chạy ở bước Bắt đầu: chờ xong rồi mới trình duyệt.' }
-  else if (step === 'ra-trinh' && !readOnly && check.blockers.length > 0) status = { text: `Còn ${check.blockers.length} điều cần sửa trước khi trình.` }
-  else if (step === 'ra-trinh' && !readOnly && nothingChanged(check.parts)) status = { text: 'Chưa có thay đổi nào để trình.' }
-  else if (step === 'chay-thu') status = { text: 'Chạy thử không bắt buộc' }
+  else if (kids[part]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
   else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
 
   // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
@@ -842,27 +854,37 @@ export default function DesignerPage() {
   const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading, running: running(jobs) }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
     action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
     : asking === 'submit' ? { id: 'submit', title: 'Trình gói thủ tục cho Lãnh đạo Sở?', note: submitText(check.parts, effective), keep: 'Hủy', onKeep: keepEditing,
+      extra: (
+        <div className="field">
+          <label htmlFor="d-effective">Ngày hiệu lực của cả gói (để trống là ngày duyệt)</label>
+          <input id="d-effective" type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />
+        </div>
+      ),
       action: <button type="button" className="btn btn-primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button> }
       // A lookup question with no answer behind it is no question: the buttons stay.
       : asking && lookupAsk ? { id: asking, ...lookupAsk, keep: lookupAsk.keep ?? 'Tiếp tục sửa', onKeep: keepEditing,
         action: <button type="button" className="btn btn-primary" {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
         : null
-  const cannotSubmit = busy || running(jobs) || check.blockers.length > 0 || nothingChanged(check.parts)
-  const primary = step === 'ra-trinh' && !readOnly ? (
-    <button id="d-submit" type="button" className="btn btn-primary" {...(cannotSubmit ? { 'aria-disabled': true } : {})} onClick={() => { if (!cannotSubmit) askSubmit() }}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
+  // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the jobs of the sketch.
+  const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, jobs }
+  const todo = s ? todoCount(ctx) : 0
+  // A card that a blocker holds is named in the list of blockers, with every reason the server gave.
+  const lines = s ? todoLines(ctx).filter((l) => cardState(l.id, ctx).tone !== 'warn') : []
+  const listed = rows.find((r) => r.code === s?.identifier)
+  const shownState = isNew ? 'Chưa lưu' : LIST_STATES[listed?.state] ?? LIST_STATES.nhap
+  // Why «Trình duyệt» is shut once nothing is left to do on the cards.
+  const cannotSubmit = running(jobs) ? 'Còn việc AI đang phác: chờ xong rồi mới trình duyệt.'
+    : isNew ? 'Thủ tục chưa được lưu lần nào.'
+      : check.blockers.length > 0 ? `Còn ${check.blockers.length} điều cần sửa trước khi trình.`
+        : nothingChanged(check.parts) ? 'Chưa có thay đổi nào để trình.'
+          : null
+  const boardAsks = question && (question.id === 'submit' || question.id === 'discard')
   // While jobs run the button stays, aria-disabled, so focus is never lost with it; with a job blocked on a saved draft
   // «Phác tiếp phần còn thiếu» is the one that runs them, so this one goes.
-  ) : fresh && step === 'bat-dau' && !readOnly && (running(jobs) || isNew || (!afterSave.some((id) => jobs[id]?.status === 'blocked') && afterSave.some((id) => startable(jobs, id)))) ? (
-    <button id="d-sketch" type="button" className="btn btn-primary xs-next" {...(!codeNow || busy || running(jobs) ? { 'aria-disabled': true } : {})} onClick={() => {
-      if (!codeNow || busy || running(jobs)) return
-      sketchAll()
-      document.getElementById('xs-jobs')?.focus() // the pressed button may go once the jobs are done: focus waits on the list of jobs
-    }}>Phác thủ tục</button>
-  ) : null
+  const sketchable = fresh && !readOnly && (running(jobs) || isNew || (!afterSave.some((id) => jobs[id]?.status === 'blocked') && afterSave.some((id) => startable(jobs, id))))
   const panel = (id, children, props = {}) => (
-    <section id={`xs-panel-${id}`} className="xs-panel" aria-labelledby={`xs-h-${id}`} hidden={step !== id} {...props}>
-      <h3 id={`xs-h-${id}`} tabIndex={-1}>{labelOf(id)}</h3>
-      {children}
+    <section id={`xs-panel-${id}`} className="xs-panel" aria-labelledby={`xs-h-${id}`} hidden={part !== id} {...props}>
+      <PartScreen id={id} label={labelOf(id)} todo={todo} savedLine={part === id ? status : null} onBack={toBoard}>{children}</PartScreen>
     </section>
   )
 
@@ -886,18 +908,99 @@ export default function DesignerPage() {
               )}
             </div>
           )}
-          {/* With a procedure open these lines are in its action bar, beside the buttons that caused them. */}
+          {/* With a procedure open these lines are in the save status of the board or of the part on screen. */}
           {!s && notice && <p className="status" role="status">{notice}</p>}
           {!s && busy && <p className="status" role="status">{busy}</p>}
 
           {s ? (
             // Enter in a field must never submit: the form's submit does nothing; submitting is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
-              <div className="xs-head">
-                <h2 id="h-procedure" tabIndex={-1}>{isNew || !s.name ? 'Thủ tục mới' : s.name}</h2>
-                <button id="xs-back" type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
-              </div>
-              <StepBar steps={stepList} current={step} states={states} onPick={toStep} />
+              {part === null && (
+                <div className="xb">
+                  <BoardHeader service={{ name: isNew ? '' : s.name }} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason}
+                    todo={todo} lines={lines} blockers={check.blockers} question={boardAsks ? question : null} busy={busy} readOnly={readOnly}
+                    warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
+                    cannotSubmit={cannotSubmit} onSubmit={askSubmit} onGo={goTo} onList={back} />
+                  <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)}
+                    onOpen={goTo} onRetry={retryJob} onMore={fresh ? () => goTo('bat-dau') : null} readOnly={readOnly} busy={busy}>
+                    <Locked locked={readOnly}>
+                      <fieldset>
+                        <legend>Thông tin chung</legend>
+                        <div className="grid">
+                          <div className="field">
+                            <label htmlFor="d-type">Lĩnh vực</label>
+                            <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} />
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-name">Tên thủ tục<Req /></label>
+                            <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} />
+                          </div>
+                          <DurationField id="d-time" label={<>Thời hạn giải quyết<Req /></>} required value={s.processingTime} onChange={(iso) => set('processingTime', iso)} />
+                          {/* Left empty, the key goes: an empty string is no duration. */}
+                          <DurationField id="d-vtime" label="Thời hạn khi có xác minh (nếu luật quy định)" value={s['x:verificationTime']}
+                            onChange={(iso) => setS((cur) => withOptional(cur, 'x:verificationTime', iso === '' ? undefined : iso))} />
+                          <div className="field">
+                            <label htmlFor="d-price">Lệ phí (đồng)<Req /></label>
+                            <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required onChange={(e) => setOffer('price', numberOf(e.target.value))} />
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<Req /></label>
+                            <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required onChange={(e) => setOffer('description', e.target.value)} />
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-note">Ghi chú thời hạn</label>
+                            <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} />
+                          </div>
+                        </div>
+                      </fieldset>
+                      <fieldset>
+                        <legend>Nơi nộp hồ sơ</legend>
+                        {Object.entries(JURISDICTIONS).map(([id, label]) => (
+                          <label key={id} className="radio">
+                            <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <fieldset>
+                        <legend>Căn cứ pháp lý</legend>
+                        <ul className="chips">
+                          {s.legislation.map((id) => (
+                            <li key={id} className="chip">
+                              {basisLabel(id)}
+                              {!readOnly && (
+                                <>
+                                  {' '}<button type="button" className="btn btn-ghost btn-sm" aria-label={`Bỏ căn cứ ${basisLabel(id)}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}><X aria-hidden="true" /></button>
+                                </>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        <CitationWarnings lines={pendingWarnings} />
+                        {!readOnly && <div className="field">
+                          <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
+                          <div className="ask-line">
+                            <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
+                            <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
+                          </div>
+                        </div>}
+                        <p className="help-line" role="status">{found?.length === 0 ? 'Không thấy điều luật nào khớp. Thử số Điều hoặc một từ trong tiêu đề.' : ''}</p>
+                        {!readOnly && found?.length > 0 && (
+                          <ul className="picker" aria-label="Kết quả tìm Điều luật">
+                            {found.map((a) => (
+                              <li key={a.id}>
+                                <span>{a.law}, {a.article}. {a.title}</span>
+                                <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
+                                  {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </fieldset>
+                    </Locked>
+                  </Board>
+                </div>
+              )}
               {fresh && panel('bat-dau', (
                 <>
                 <Slot title={<label htmlFor="d-code">Mã thủ tục<Req /></label>} state={codeSlot.state}>
@@ -925,86 +1028,19 @@ export default function DesignerPage() {
                     </>
                   )}
                 </Slot>
+                {question && !boardAsks && <Question question={question} busy={busy} />}
                 {!readOnly && <StartStep files={startFiles} setFiles={setStartFiles} jobs={jobs} onRetry={retryJob} onGo={goTo} onMore={moreJobs}
                   canMore={!isNew && afterSave.some((id) => jobs[id]?.status === 'blocked')} disabled={!!busy} />}
+                {sketchable && (
+                  <p className="xb-start-go">
+                    <button id="d-sketch" type="button" className="btn btn-primary" {...(!codeNow || busy || running(jobs) ? { 'aria-disabled': true } : {})} onClick={() => {
+                      if (!codeNow || busy || running(jobs)) return
+                      sketchAll()
+                      document.getElementById('xs-jobs')?.focus() // the pressed button may go once the jobs are done: focus waits on the list of jobs
+                    }}>Phác thủ tục</button>
+                  </p>
+                )}
                 </>
-              ))}
-              {panel('thong-tin', (
-                <Locked locked={readOnly}>
-                  <fieldset>
-                    <legend>Thông tin chung</legend>
-                    <div className="grid">
-                      <div className="field">
-                        <label htmlFor="d-type">Lĩnh vực</label>
-                        <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} />
-                      </div>
-                      <div className="field wide">
-                        <label htmlFor="d-name">Tên thủ tục<Req /></label>
-                        <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} />
-                      </div>
-                      <DurationField id="d-time" label={<>Thời hạn giải quyết<Req /></>} required value={s.processingTime} onChange={(iso) => set('processingTime', iso)} />
-                      {/* Left empty, the key goes: an empty string is no duration. */}
-                      <DurationField id="d-vtime" label="Thời hạn khi có xác minh (nếu luật quy định)" value={s['x:verificationTime']}
-                        onChange={(iso) => setS((cur) => withOptional(cur, 'x:verificationTime', iso === '' ? undefined : iso))} />
-                      <div className="field">
-                        <label htmlFor="d-price">Lệ phí (đồng)<Req /></label>
-                        <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required onChange={(e) => setOffer('price', numberOf(e.target.value))} />
-                      </div>
-                      <div className="field wide">
-                        <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<Req /></label>
-                        <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required onChange={(e) => setOffer('description', e.target.value)} />
-                      </div>
-                      <div className="field wide">
-                        <label htmlFor="d-note">Ghi chú thời hạn</label>
-                        <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} />
-                      </div>
-                    </div>
-                  </fieldset>
-                  <fieldset>
-                    <legend>Nơi nộp hồ sơ</legend>
-                    {Object.entries(JURISDICTIONS).map(([id, label]) => (
-                      <label key={id} className="radio">
-                        <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <fieldset>
-                    <legend>Căn cứ pháp lý</legend>
-                    <ul className="chips">
-                      {s.legislation.map((id) => (
-                        <li key={id} className="chip">
-                          {basisLabel(id)}
-                          {!readOnly && (
-                            <>
-                              {' '}<button type="button" className="btn btn-ghost btn-sm" aria-label={`Bỏ căn cứ ${basisLabel(id)}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}><X aria-hidden="true" /></button>
-                            </>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                    <CitationWarnings lines={pendingWarnings} />
-                    {!readOnly && <div className="field">
-                      <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
-                      <div className="ask-line">
-                        <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
-                        <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
-                      </div>
-                    </div>}
-                    <p className="help-line" role="status">{found?.length === 0 ? 'Không thấy điều luật nào khớp. Thử số Điều hoặc một từ trong tiêu đề.' : ''}</p>
-                    {!readOnly && found?.length > 0 && (
-                      <ul className="picker" aria-label="Kết quả tìm Điều luật">
-                        {found.map((a) => (
-                          <li key={a.id}>
-                            <span>{a.law}, {a.article}. {a.title}</span>
-                            <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
-                              {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </fieldset>
-                </Locked>
               ))}
               {/* The lists stay mounted while a document is read: they are only hidden, so they keep their drag and drop and the reader's opener is there to take focus back. */}
               {panel('giay-to', (
@@ -1047,15 +1083,10 @@ export default function DesignerPage() {
               ))}
               {panel('chay-thu', isNew ? (
                 <p className="rule-note" role="status">Chạy thử mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
-              ) : step === 'chay-thu' && (
-                // Mounted only while the step is on screen: leaving the step gives up a run still going.
+              ) : part === 'chay-thu' && (
+                // Mounted only while its screen is on show: leaving it gives up a run still going.
                 <TrialStep key={s.identifier} code={s.identifier} readOnly={readOnly} onLatest={loadLatest} onGo={goTo} />
               ))}
-              {panel('ra-trinh', (
-                <StepReview service={s} labelOf={labelOf} states={states} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }}
-                  parts={check.parts} blockers={check.blockers} warnings={pendingWarnings} pending={kids['quy-tac']?.pending ?? 0} trial={lastTrial} onGo={goTo} effective={effective} setEffective={setEffective} readOnly={readOnly} />
-              ))}
-              <ActionBar prev={before && labelOf(before)} next={after && labelOf(after)} onPrev={() => goTo(before)} onNext={() => goTo(after)} status={status} question={question} primary={primary} busy={busy} />
             </form>
           ) : (
             <ServiceList rows={rows} readOnly={readOnly} busy={busy} error={error} onOpen={edit} onNew={() => edit(null)}
@@ -1074,3 +1105,4 @@ export default function DesignerPage() {
     </section>
   )
 }
+

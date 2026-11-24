@@ -134,8 +134,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      --reader-offset: the sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
   .workshop { --reader-offset: 4.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .workshop[data-reading] > .workshop-col { display: none; }
-  /* The reading panes stop above the sticky footer; the fallback keeps the calc valid before the footer is measured. */
-  .workshop[data-reading] { --reader-offset: calc(4.5rem + var(--foot-h, 0px)); }
   .workshop[data-reading] .workshop-reader { grid-column: 1 / -1; }
   .workshop-col > .doc-meta[data-tone='warn'] { color: var(--warn); font-weight: 600; }
   /* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
