@@ -45,6 +45,7 @@ const STAFF_ROUTES = [
   'GET /api/designer/services/:code/workflow',
   'GET /api/doc-types',
   'GET /api/rules/:code',
+  'GET /api/rules/:code/suggestions',
   'POST /api/rules/:code/try',
   'POST /api/rules/:code/check',
   'GET /api/dashboard',
@@ -82,6 +83,7 @@ const CV_ROUTES = [
   'POST /api/designer/services/:code/workflow/sketch',
   'POST /api/designer/services/:code/workflow/revise',
   'POST /api/rules/:code/suggest',
+  'PUT /api/rules/:code/suggestions/:article',
 ]
 const LD_ROUTES = [
   'POST /api/questions/:id/approve',
