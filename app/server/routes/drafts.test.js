@@ -92,7 +92,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       }
       if (path.startsWith('/data/drafts?bundle=eq.')) return structuredClone(state.drafts.filter((d) => d.bundle === /bundle=eq\.([^&]+)/.exec(path)[1]))
       if (path.startsWith('/data/drafts?ref=eq.')) return []
-      if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?')) return []
+      if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?') || path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) return []
       if (path.startsWith('/data/questions')) return []
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
       if (path.startsWith('/data/services?code=eq.')) {
