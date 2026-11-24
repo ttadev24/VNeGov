@@ -230,11 +230,20 @@ export function lookupNext(screen, code, lookup) {
   return untouched ? 'fill' : 'ask-fill'
 }
 
-/** The footer question before a lookup replaces typed work, or null for any other question. */
+/**
+ * The question of the start screen before a lookup replaces typed work, before the sketch goes into a procedure that already
+ * has the code (the dropped files stay), or before the sample starts over; null for any other question.
+ */
 export function lookupQuestion(asking, asked) {
   if (!asked) return null
   if (asking === 'open-existing') return { title: `Mã ${asked.code} đã có. Mở thủ tục đó?`, note: 'Các ô đã nhập ở thủ tục mới sẽ bỏ.', keep: 'Tiếp tục sửa', go: 'Mở thủ tục đó' }
   if (asking === 'fill') return { title: `Thay các ô đã nhập bằng giá trị từ ${Object.hasOwn(FROM, asked.lookup.source) ? FROM[asked.lookup.source](asked.lookup) : 'kết quả tra mã'}?`, note: '', keep: 'Hủy', go: 'Thay' }
+  if (asking === 'sketch-existing') return { title: `Mã ${asked.code} đã có. Mở thủ tục đó và phác thêm từ các tệp này?`, note: 'Các tệp đã thả vẫn giữ.', keep: 'Hủy', go: 'Mở và phác thêm' }
+  // A waiting draft cannot be thrown away (the server refuses), so it can only be opened.
+  if (asking === 'sample-reset') {
+    return asked.waiting ? { title: 'Bản mẫu đang chờ Lãnh đạo Sở duyệt.', keep: 'Hủy', go: 'Mở bản đang làm' }
+      : { title: `Đã có bản nháp mẫu ${asked.code}.`, note: '', keep: 'Mở bản đang làm', go: 'Làm lại từ đầu' }
+  }
   return null
 }
 
@@ -245,7 +254,7 @@ export function lookupQuestion(asking, asked) {
 export const focusIsFree = (el) => !el || el.tagName === 'BODY' || el.id === 'h-procedure' || Boolean(el.closest?.('[hidden], [inert]'))
 
 /** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
-export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking === 'open-existing' ? null : asking)
+export const withoutLookupQuestion = (asking) => (['fill', 'open-existing', 'sketch-existing', 'sample-reset'].includes(asking) ? null : asking)
 
 /**
  * The sentence shown next to the code when a lookup fails. The server's own sentence is kept: a 404 is not always

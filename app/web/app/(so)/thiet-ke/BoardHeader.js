@@ -58,14 +58,15 @@ export function Question({ question, busy }) {
  * The head of the board, the one place a procedure is submitted from: its name, code and state, the save status, the reason
  * of a return, «Trình duyệt» with the line that says what is left, then those things (each a link to its part) and the
  * warnings that do not block. A question (the submit, or leaving with unsaved work) opens in place of the button.
- * `cannotSubmit` is the sentence that says why the button is shut when nothing is left to do, or null. `lines` are [{ id, text }];
+ * `cannotSubmit` is the sentence that says why the button is shut when nothing is left to do, or null; while the bundle is
+ * `waiting` for approval it is said whatever is left. `lines` are [{ id, text }];
  * `warnings` are { citations, untried, pending, parts }.
  */
-export default function BoardHeader({ service, code, state, savedLine, returnReason, todo, lines, blockers, warnings, question, onSubmit, cannotSubmit, readOnly, busy, onGo, onList }) {
+export default function BoardHeader({ service, code, state, savedLine, returnReason, todo, lines, blockers, warnings, question, onSubmit, cannotSubmit, waiting, readOnly, busy, onGo, onList }) {
   const off = busy ? { 'aria-disabled': true } : {}
   const idle = (action) => () => { if (!busy) action() }
   const shut = Boolean(busy || cannotSubmit || todo > 0)
-  const why = todo > 0 ? `Còn ${todo} việc trước khi trình` : cannotSubmit ?? 'Không còn việc nào trước khi trình'
+  const why = todo > 0 && !waiting ? `Còn ${todo} việc trước khi trình` : cannotSubmit ?? 'Không còn việc nào trước khi trình'
   const empty = !(warnings.citations.length > 0 || nothingChanged(warnings.parts) || warnings.pending > 0 || warnings.untried)
   return (
     <div className="xb-head">

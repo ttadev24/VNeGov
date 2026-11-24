@@ -38,11 +38,15 @@ test.use({ storageState: authFile('cv') })
 const card = (page, label) => page.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: label, level: 3, exact: true }) })
 const openPart = (page, label) => card(page, label).getByRole('button', { name: /^(Mở|Sửa) / }).click()
 const cardState = (page, label) => card(page, label).locator('.xb-state')
-// Back from a part screen to the board; a no-op when the board is already on screen.
+// Back from a part screen to the board; a no-op when the board is already on screen. A sketch takes the start screen to the
+// board by itself once it saves, which may hide the Back button between the look and the click: then the click is tried again.
 async function toBoard(page) {
   const back = page.getByRole('button', { name: 'Bảng rà', exact: true })
-  if (await back.isVisible()) await back.click()
-  await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
+  const board = page.getByRole('list', { name: 'Các phần của thủ tục' })
+  await expect(async () => {
+    if (await back.isVisible()) await back.click({ timeout: 1000 })
+    await expect(board).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
 }
 // «Thông tin» opens in place on the board; its button says whether it is open.
 async function openInfo(page) {
@@ -215,6 +219,10 @@ test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as
   await expect(ask.getByLabel('Ngày hiệu lực của cả gói (để trống là ngày duyệt)')).toBeVisible()
   await ask.getByRole('button', { name: 'Trình duyệt' }).click()
   await expect(page.getByText(`Đã trình gói thủ tục ${OTHER}.`, { exact: false })).toBeVisible()
+  // A waiting bundle reads only: the button stays shut and says why, and nothing offers to sketch more.
+  await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
+  await expect(page.getByRole('button', { name: 'Trình duyệt' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('button', { name: 'Thêm tài liệu và phác tiếp' })).toHaveCount(0)
 
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   await ld.goto('/so/duyet')
@@ -284,13 +292,14 @@ const SUGGESTION = {
   basis: { article: ARTICLE, quote: 'Mọi sự kiện hộ tịch của cá nhân phải được đăng ký đầy đủ' },
 }
 
-// What each mocked route was asked, and how the suggestion route answers (a status code, changed by a test while it runs).
+// What each mocked route was asked, and how the suggestion route answers (a status code, changed by a test while it runs). The
+// lookup of `code` answers from the snapshot, or 404 as for a code outside the catalogue.
 async function mockAi(page, { code, suggest = 200, reading = READING, lookup = 'snapshot', sketchDelay = 0 }) {
   const calls = { readings: 0, sketch: 0, suggest: 0 }
   const state = { suggest, reading }
   const json = (route, body, status = 200) => route.fulfill({ status, json: body })
   await page.route(`**/designer/lookup/${code}`, (route) => {
-    if (lookup === 'missing') return json(route, { error: `Mã ${code} không có trong ảnh chụp đi kèm.` }, 404)
+    if (lookup === 404) return json(route, { error: `Mã ${code} không có trong ảnh chụp đi kèm.` }, 404)
     const service = { ...SNAPSHOT, identifier: code }
     return json(route, {
       code, source: 'snapshot', locked: false, ref: null, reviewed: false, service,
@@ -320,6 +329,13 @@ async function startNew(page, code) {
 const dropFiles = (page, files) => page.locator('.xs-start input[type=file]').setInputFiles(files)
 const jobLine = (page, label) => page.getByRole('list', { name: 'Các việc của phác thủ tục' }).getByRole('listitem').filter({ hasText: label })
 const sketchButton = (page) => page.getByRole('button', { name: 'Phác thủ tục', exact: true })
+// A press of «Phác thủ tục» goes to the board once the draft is saved; «Thêm tài liệu và phác tiếp» opens the start screen again,
+// with its job lines and the files it holds.
+async function toStart(page) {
+  await toBoard(page)
+  await page.getByRole('button', { name: 'Thêm tài liệu và phác tiếp' }).click()
+  await expect(page.getByRole('heading', { name: 'Bắt đầu', level: 2, exact: true })).toBeVisible()
+}
 
 test('one press sketches a new procedure from its code and two labelled files', async ({ page }) => {
   const code = `e2e-${Date.now()}`
@@ -330,6 +346,8 @@ test('one press sketches a new procedure from its code and two labelled files', 
   await expect(page.getByRole('combobox', { name: 'Loại tài liệu, to-khai-mau.docx' }).locator('option:checked')).toHaveText('Mẫu tờ khai')
   await expect(page.getByRole('combobox', { name: 'Loại tài liệu, qt-cap-ban-sao.docx' }).locator('option:checked')).toHaveText('Quy trình nội bộ')
   await sketchButton(page).click()
+  await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await toStart(page)
   for (const label of ['Thông tin chung và giấy tờ', 'Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText(/xong/i)
   // Each card tells what the sketch left to review, from the data: the open reader, the waiting suggestion, the steps to keep.
   await toBoard(page)
@@ -356,6 +374,7 @@ test('a failed rule suggestion leaves the other jobs done and offers Thử lại
   await startNew(page, code)
   await dropFiles(page, [FORM, PROCESS])
   await sketchButton(page).click()
+  await toStart(page)
   for (const label of ['Thông tin chung và giấy tờ', 'Tờ khai', 'Quy trình']) await expect(jobLine(page, label)).toContainText(/xong/i)
   await expect(jobLine(page, 'Quy tắc').getByRole('button', { name: 'Thử lại' })).toBeVisible()
   await expect(jobLine(page, 'Quy tắc')).not.toContainText(/xong/i)
@@ -384,9 +403,10 @@ test('a finished sketch is never run again by the button', async ({ page }) => {
   await dropFiles(page, [FORM, PROCESS])
   // Two presses at once: the button stays (aria-disabled) while the jobs run, so the second press really lands on it.
   await sketchButton(page).dblclick()
+  await toStart(page)
   for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText(/xong/i)
   // No job is left to run, so the button is gone; nothing asks the model a second time.
-  await expect(sketchButton(page)).toHaveCount(0)
+  await expect(page.locator('#d-sketch')).toHaveCount(0)
   await page.waitForTimeout(500)
   expect(calls).toEqual({ readings: 1, sketch: 1, suggest: 1 })
 })
@@ -397,6 +417,7 @@ test('Thử lại on a failed form job reads again in the sketch\'s own reader',
   await startNew(page, code)
   await dropFiles(page, [FORM, PROCESS])
   await sketchButton(page).click()
+  await toStart(page)
   await expect(jobLine(page, 'Tờ khai').getByRole('button', { name: 'Thử lại' })).toBeVisible()
   expect(calls.readings).toBe(1)
   state.reading = READING
@@ -405,16 +426,20 @@ test('Thử lại on a failed form job reads again in the sketch\'s own reader',
   expect(calls.readings).toBe(2)
 })
 
+// A code outside the catalogue stops the sketch before the save, to ask the name and place; another code drops that question.
 test('changing the code after a sketch that stopped before the save sets the four lines back to Chưa chạy', async ({ page }) => {
   const code = `e2e-${Date.now()}`
-  await mockAi(page, { code, lookup: 'missing' })
+  await mockAi(page, { code, lookup: 404 })
   await startNew(page, code)
   await dropFiles(page, [FORM, PROCESS])
   await sketchButton(page).click()
-  await expect(jobLine(page, 'Thông tin chung và giấy tờ')).toContainText('Mã chưa có trong ảnh chụp đi kèm: điền tay ở bước Thông tin')
-  for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText('Cần tên thủ tục và nơi nộp hồ sơ ở bước Thông tin để AI phác phần này')
+  await expect(jobLine(page, 'Thông tin chung và giấy tờ')).toContainText('Mã chưa có trong danh mục: nhập tên thủ tục và nơi nộp hồ sơ ở trên')
+  await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).toBeFocused()
+  for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText('Chưa chạy')
   await page.getByRole('textbox', { name: /^Mã thủ tục/ }).fill(`${code}-b`)
   for (const label of ['Thông tin chung và giấy tờ', 'Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).toContainText('Chưa chạy')
+  await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).toHaveCount(0)
+  await expect(sketchButton(page)).toBeVisible()
 })
 
 test('a name typed at step 2 is never overwritten without asking', async ({ page }) => {
@@ -436,6 +461,7 @@ test('a name typed at step 2 is never overwritten without asking', async ({ page
   await expect(ask).toContainText('Thay các ô đã nhập')
   await page.clock.resume()
   await ask.getByRole('button', { name: 'Hủy' }).click()
+  await toStart(page)
   for (const label of ['Tờ khai', 'Quy trình']) await expect(jobLine(page, label)).toContainText(/xong/i)
   // The typed draft holds no legislation (nothing was filled from the code), so the rules have no article to ask about.
   await expect(jobLine(page, 'Quy tắc')).toContainText('Căn cứ pháp lý chưa có Điều nào đang có hiệu lực')
@@ -601,4 +627,80 @@ test('the sketch keeps running while the officer opens a part', async ({ page })
   await toBoard(page)
   // The sketched steps wait for «Giữ»: the card counts them, as a review or, once the server has checked the saved draft, a blocker.
   await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+})
+
+
+// The lookup of SERVICE is the server's own, which knows the code; the AI routes are mocked, and so is the save of the sketched
+// workflow (the one thing the sketch writes by itself), so SERVICE keeps no draft and the other specs read it as it was.
+test('an existing code keeps the dropped files and sketches into that procedure', async ({ page }) => {
+  const { calls } = await mockAi(page, { code: 'x' })
+  const saved = []
+  await page.route('**/api/drafts', (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    saved.push(r.request().postDataJSON())
+    return r.fulfill({ json: { id: 'mock-wf', status: 'nhap', ...r.request().postDataJSON() } })
+  })
+  await page.route('**/api/drafts/mock-wf', (r) => r.fulfill({ json: { id: 'mock-wf', status: 'nhap', ...r.request().postDataJSON() } }))
+  await startNew(page, SERVICE)
+  await dropFiles(page, [FORM, PROCESS])
+  await sketchButton(page).click()
+  const ask = page.getByRole('alertdialog', { name: `Mã ${SERVICE} đã có. Mở thủ tục đó và phác thêm từ các tệp này?` })
+  await expect(ask).toContainText('Các tệp đã thả vẫn giữ.')
+  await ask.getByRole('button', { name: 'Mở và phác thêm' }).click()
+  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
+  await expect(cardState(page, 'Quy trình')).toHaveText(/^Đang phác…$|^Còn \d+ bước cần rà$/)
+  await expect(cardState(page, 'Quy trình')).toHaveText(/^Còn \d+ bước cần rà$/)
+  await expect.poll(() => saved.map((d) => `${d.kind} ${d.ref}`)).toContain(`quy-trinh ${SERVICE}`)
+  await toStart(page)
+  await expect(page.getByRole('list', { name: 'Tệp đã chọn' }).getByRole('listitem')).toHaveCount(2)
+  expect(calls.sketch).toBe(1)
+})
+
+test('a code outside the catalog asks its name on the start screen and runs all four jobs', async ({ page }) => {
+  const code = `e2e-ngoai-${Date.now()}`
+  await mockAi(page, { code, lookup: 404 })
+  await startNew(page, code)
+  await dropFiles(page, [FORM, PROCESS])
+  await sketchButton(page).click()
+  const name = page.getByRole('textbox', { name: /^Tên thủ tục/ })
+  await expect(name).toBeVisible()
+  await name.fill('Thủ tục ngoài danh mục kiểm thử')
+  await page.getByRole('group', { name: 'Nơi nộp hồ sơ' }).getByRole('radio').first().check()
+  await page.getByRole('button', { name: 'Phác với thông tin này' }).click()
+  const cards = page.getByRole('list', { name: 'Các phần của thủ tục' })
+  await expect(cards).toBeVisible()
+  await expect(cardState(page, 'Giấy tờ và tờ khai')).toHaveText('AI đã điền, cần rà')
+  await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+  await expect(cards).not.toContainText(/chặn|Cần tên thủ tục/)
+  await toStart(page)
+  for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).not.toContainText('Cần tên thủ tục')
+  // Saved once, the procedure is in the address: a reload opens it again, on the board.
+  await expect(page).toHaveURL(new RegExp(`[?&]ma=${code}`))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Thủ tục ngoài danh mục kiểm thử', level: 2 })).toBeVisible()
+})
+
+// The sample uses the fixed code 2.000635, so its draft is thrown away after the run and no later run (nor main) keeps it.
+test.describe('the sample', () => {
+  const SAMPLE = '2.000635'
+  test.afterEach(async ({ page }) => {
+    await page.close()
+    await staffApi('cv', `/designer/services/${SAMPLE}/reset`, { method: 'POST' }).catch((e) => { if (!/HTTP 404/.test(e.message)) throw e })
+  })
+
+  test('the sample asks before it starts over', async ({ page }) => {
+    await mockAi(page, { code: SAMPLE, sketchDelay: 1500 })
+    await page.goto('/thiet-ke')
+    await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
+    await expect(cardState(page, 'Quy trình')).toHaveText('Đang phác…')
+    await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+    await page.goto('/thiet-ke')
+    await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
+    const ask = page.getByRole('alertdialog', { name: `Đã có bản nháp mẫu ${SAMPLE}.` })
+    await expect(ask.getByRole('button', { name: 'Mở bản đang làm' })).toBeVisible()
+    await ask.getByRole('button', { name: 'Làm lại từ đầu' }).click()
+    await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
+    await expect(cardState(page, 'Quy trình')).toHaveText('Đang phác…')
+    await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+  })
 })
