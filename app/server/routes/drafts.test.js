@@ -56,7 +56,7 @@ const RULES = (quote) => ({
 const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
-async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null } = {}) {
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban' } = {}) {
   const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
@@ -91,13 +91,16 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
         return structuredClone(state.drafts.filter((d) => !status || d.status === status))
       }
       if (path.startsWith('/data/drafts?bundle=eq.')) return structuredClone(state.drafts.filter((d) => d.bundle === /bundle=eq\.([^&]+)/.exec(path)[1]))
+      if (path.startsWith('/data/drafts?ref=eq.') && method === 'DELETE') return null
+      if (path.startsWith('/data/drafts?ref=eq.') && path.includes('status=in.(cho-duyet)')) return structuredClone(state.drafts.filter((d) => d.status === 'cho-duyet'))
       if (path.startsWith('/data/drafts?ref=eq.')) return []
       if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?')) return []
       if (path.startsWith('/data/questions')) return []
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
+      if (path.startsWith('/data/services?code=eq.') && method !== 'GET') return null
       if (path.startsWith('/data/services?code=eq.')) {
         const code = /code=eq\.([^&]+)/.exec(path)[1]
-        return state.services.includes(code) ? [{ code, jsonld: structuredClone(SERVICE), draft: structuredClone(serviceDraft) }] : []
+        return state.services.includes(code) ? [{ code, status: serviceStatus, jsonld: structuredClone(SERVICE), draft: structuredClone(serviceDraft) }] : []
       }
       if (path.startsWith('/data/service_versions?')) {
         const code = /code=eq\.([^&]+)/.exec(path)[1]
@@ -548,4 +551,41 @@ test('a draft that belongs to a bundle cannot be submitted, approved or returned
   await refused('POST', `/api/drafts/${row.id}/return`, { reason: 'Không đủ căn cứ' })
   assert.deepEqual(state.rpc, [])
   assert.equal(state.drafts[0].status, 'nhap')
+})
+
+const RESET = '/api/designer/services/2.000635/reset'
+
+test('reset drops the open drafts and the procedure draft', async (t) => {
+  const { state, call } = await start(t, { services: ['2.000635'], serviceDraft: { identifier: 'dv.1' } })
+  const res = await call('POST', RESET)
+  assert.equal(res.statusCode, 204, res.body)
+  const done = writes(state.calls)
+  assert.deepEqual(done.map((c) => [c.method, c.path, c.body]), [
+    ['PATCH', '/data/services?code=eq.2.000635', { draft: null }],
+    ['DELETE', '/data/drafts?ref=eq.2.000635&kind=in.(thu-tuc,quy-tac,quy-trinh)&status=in.(nhap,tra-ve)', undefined],
+  ])
+})
+
+test('reset refuses while a part waits for approval', async (t) => {
+  const row = { id: randomUUID(), kind: 'quy-tac', ref: '2.000635', body: RULES('x'), status: 'cho-duyet', drafted_by: 'chuyenvien.an' }
+  const { state, call } = await start(t, { services: ['2.000635'], drafts: [row] })
+  const res = await call('POST', RESET)
+  assert.equal(res.statusCode, 409, res.body)
+  assert.equal(res.json().message, 'Bản này đang chờ Lãnh đạo Sở duyệt, chưa làm lại được.')
+  assert.deepEqual(writes(state.calls), [])
+})
+
+test('reset of a never-published procedure removes its row', async (t) => {
+  const { state, call } = await start(t, { services: ['2.000635'], serviceStatus: 'nhap' })
+  assert.equal((await call('POST', RESET)).statusCode, 204)
+  const done = writes(state.calls).map((c) => [c.method, c.path.split('&')[0]])
+  assert.deepEqual(done, [['DELETE', '/data/services?code=eq.2.000635'], ['DELETE', '/data/drafts?ref=eq.2.000635']])
+})
+
+test('reset answers 404 for an unknown procedure and 403 for a lanh-dao-so', async (t) => {
+  const { state, call } = await start(t, { services: [] })
+  assert.equal((await call('POST', RESET)).statusCode, 404)
+  assert.deepEqual(writes(state.calls), [])
+  state.user = LD
+  assert.equal((await call('POST', RESET)).statusCode, 403)
 })

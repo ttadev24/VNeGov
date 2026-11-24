@@ -20,7 +20,7 @@
 import { HttpError, isCalendarDate } from '../forms.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { CODE } from '../designer.js'
-import { checkBundle, submitBundle, approveBundle, returnBundle } from '../bundles.js'
+import { checkBundle, submitBundle, resetDraft, approveBundle, returnBundle } from '../bundles.js'
 import { createDraft, updateDraft, submitDraft, approveDraft, returnDraft, loadDraft, listDrafts, STATUSES } from '../drafts.js'
 
 // A rule set or a procedure with its fields is far larger than a question's answer.
@@ -91,6 +91,11 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
     const effectiveFrom = req.body?.effectiveFrom ?? null
     dateOf(effectiveFrom)
     return submitBundle({ gw, token: await bffToken(), code, effectiveFrom, user: req.user, now: now(), log: req.log })
+  })
+
+  app.post('/api/designer/services/:code/reset', { preHandler: cvOnly }, async (req, reply) => {
+    await resetDraft({ gw, token: await bffToken(), code: codeOf(req) })
+    return reply.code(204).send()
   })
 
   app.post('/api/bundles/:id/approve', { preHandler: ldOnly }, async (req) => {

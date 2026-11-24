@@ -72,6 +72,7 @@ const CV_ROUTES = [
   'PUT /api/drafts/:id',
   'POST /api/drafts/:id/submit',
   'POST /api/designer/services/:code/submit',
+  'POST /api/designer/services/:code/reset',
   'POST /api/knowledge/:id/revise',
   'PUT /api/designer/services/:code',
   'POST /api/designer/services/:code/readings',
