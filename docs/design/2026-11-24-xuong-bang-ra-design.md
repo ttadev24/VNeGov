@@ -55,7 +55,7 @@ Kết quả mong muốn: một chuyên viên lần đầu mở Xưởng tự đi
 
 1. Phác quy trình luôn lỗi trên `main`. `app/server/index.js:138` truyền `sketchChat: deps.sketchChat`, mà chỉ test mới gán giá trị này, nên khi chạy thật nó là `undefined` và ném TypeError. Giao diện báo «lỗi của hệ thống». Test không bắt được vì luôn tự tiêm `sketchChat`.
 2. Thủ tục mới không vào gói. `api.services.draft` có đủ tên và lệ phí đã nhập, nhưng `bundleParts` (`app/server/bundles.js`) tính `changed=false`. Nghi `jsonld` của thủ tục mới trùng đúng `draft`. Hệ quả: hộp xác nhận ghi «Gồm: quy trình», và Lãnh đạo chỉ thấy phần quy trình.
-3. Chạy thử báo «Cần ít nhất một bước kết thúc» (`app/server/trialRun.js`, dùng `structureErrors`), nhưng Trình duyệt vẫn cho gửi chính quy trình đó. Sau khi trình, Chạy thử báo «Chưa có quy trình để chạy thử» vì chỉ đọc bản nháp ở trạng thái `nhap` hoặc `tra-ve`.
+3. Sau khi trình, Chạy thử báo «Chưa có quy trình để chạy thử» vì chỉ đọc bản nháp ở trạng thái `nhap` hoặc `tra-ve`. Đính chính sau khi đọc log: lúc test, Chạy thử báo «Cần ít nhất một bước kết thúc» là đúng, vì khi đó quy trình chưa có bước kết thúc. Lượt «Gửi yêu cầu thêm» ngay sau đã đặt bước bắt đầu và kết thúc mà không báo gì (xem B5), nên Trình duyệt mới qua. Trình duyệt vẫn dùng `structureErrors` như Chạy thử.
 
 **B. Người dùng kẹt, không tự gỡ được**
 
@@ -64,7 +64,7 @@ Kết quả mong muốn: một chuyên viên lần đầu mở Xưởng tự đi
 6. Nhập mã đã có thì Xưởng mở bản cũ và lặng lẽ bỏ các tệp vừa thả.
 7. Nhập mã không có trong danh mục thì 3/4 việc dừng lại. Người dùng phải tự hiểu là sang bước Thông tin, rồi quay lại bấm «Phác tiếp phần còn thiếu».
 8. Tải lại trang làm mất kết quả AI chưa rà (21 trường tờ khai), và mất luôn bước «Bắt đầu»: thanh bước từ 7 còn 6.
-9. Khi AI tắt, bước Tờ khai báo «Máy AI đang không chạy», còn bước Quy trình báo «lỗi của hệ thống».
+9. Khi AI tắt, bước Tờ khai báo «Máy AI đang không chạy», còn bước Quy trình báo «lỗi của hệ thống». Đính chính: chỉ là hệ quả của A1; đường phác đã có sẵn câu «Máy AI đang không chạy…», và sửa A1 là đủ.
 
 **C. Rối mắt**
 
@@ -186,7 +186,7 @@ Những quyết định sau do người viết đề xuất và người dùng c
 
 Mỗi đợt đi theo quy trình: nhánh, PR, CI, merge commit. Thay đổi người dùng thấy được ghi vào `CHANGELOG.md` mục `[Unreleased]` trong cùng commit. Các đợt được gọi R0–R4, để khỏi lẫn với PR1–PR4 cũ của Xưởng.
 
-- **R0 `fix/xuong-luong-gay`**: sửa A1 kèm một test dựng app mà không tiêm `sketchChat`; sửa A2; sửa A3 (Trình duyệt kiểm `structureErrors`, Chạy thử đọc cả bản chờ duyệt); sửa B9 bằng một câu lỗi chung khi AI tắt.
+- **R0 `fix/xuong-luong-gay`**: sửa A1 kèm một test dựng app mà không tiêm `sketchChat` (test này cũng khoá câu lỗi B9); sửa A2; sửa A3 (Chạy thử đọc cả bản chờ duyệt khi không còn bản đang soạn).
 - **R1 `feat/xuong-de-xuat-luu`**: lưu đề xuất AI chưa rà (máy chủ, migration nếu cần, ADR); gói chặn đề xuất chưa rà; e2e dọn dữ liệu sau khi chạy.
 - **R2 `feat/xuong-bang-ra`**: bảng rà một cột; màn Bắt đầu mới; trang danh sách có tìm và lọc; khối «Xưởng làm gì» với «Thử với tài liệu mẫu».
 - **R3 `feat/xuong-quy-trinh-danh-sach`**: tab Danh sách và Biểu đồ; Loại Bắt đầu, Kết thúc; lỗi trên dòng kèm sửa nhanh; «Gửi yêu cầu thêm» báo kết quả; đổi nhãn thành «Cần rà».
