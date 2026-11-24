@@ -17,6 +17,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
+-- One-time backfill: readings made before this column existed were never reviewed through the pending-suggestions flow, so they must not block a submit.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'api' AND table_name = 'service_readings' AND column_name = 'dismissed_at') THEN
+    ALTER TABLE api.service_readings ADD COLUMN dismissed_at timestamptz;
+    UPDATE api.service_readings SET dismissed_at = now() WHERE kind = 'form' AND applied_at IS NULL;
+  END IF;
+END $$;
 ALTER TABLE api.service_readings ADD COLUMN IF NOT EXISTS dismissed_at timestamptz;
 COMMENT ON COLUMN api.service_readings.dismissed_at IS 'Lúc cán bộ bỏ lần đọc chưa áp dụng; null khi chưa bỏ. Lần đọc không bao giờ bị xoá, chỉ được đánh dấu bỏ';
 
@@ -28,7 +35,7 @@ CREATE TABLE IF NOT EXISTS api.rule_suggestions (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (service_code, created_by, article)
 );
-COMMENT ON TABLE api.rule_suggestions IS 'Đề xuất quy tắc AI chưa dùng và chưa bỏ, riêng từng người làm: mỗi người một dòng cho mỗi điều luật; đề xuất mới thay đề xuất cũ; dùng hoặc bỏ thì xoá dòng';
+COMMENT ON TABLE api.rule_suggestions IS 'Đề xuất quy tắc AI chưa dùng và chưa bỏ, riêng từng người làm: mỗi người một dòng cho mỗi điều luật; đề xuất mới thay đề xuất cũ; dùng hoặc bỏ một phần thì cập nhật dòng, hết quy tắc thì xoá dòng';
 COMMENT ON COLUMN api.rule_suggestions.article IS 'Điều luật mà các quy tắc đề xuất dựa vào';
 COMMENT ON COLUMN api.rule_suggestions.created_by IS 'Người làm đã yêu cầu AI đề xuất; chỉ người đó thấy và rà';
 COMMENT ON COLUMN api.rule_suggestions.rules IS 'Mảng quy tắc đề xuất, không rỗng';

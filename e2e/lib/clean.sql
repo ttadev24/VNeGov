@@ -17,11 +17,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Run by e2e/teardown.mjs after a browser run: removes what the flows made, never the demo data. The e2e procedures are named
--- e2e-<time>; the questions carry «(kiểm thử» in their text. api.approval_events is left alone: it is append-only (a trigger refuses
--- any delete).
--- ponytail: Flowable instances of the deleted drafts stay; nothing lists them once the rows are gone, clean Flowable too if they ever show.
 BEGIN;
+-- ponytail: Flowable instances of the deleted drafts stay; nothing lists them once the rows are gone, clean Flowable too if they ever show.
 
 DELETE FROM api.trial_runs WHERE ref LIKE 'e2e-%';
 DELETE FROM api.drafts WHERE ref LIKE 'e2e-%';

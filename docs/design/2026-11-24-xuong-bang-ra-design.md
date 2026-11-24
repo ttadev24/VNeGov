@@ -154,7 +154,7 @@ Những quyết định sau do người viết đề xuất và người dùng c
 - Khi Lãnh đạo trả về, lý do hiện ở đầu bảng.
 
 **Đề xuất AI lưu trong bản nháp.**
-- Kết quả phác chưa rà được lưu phía máy chủ trong bản nháp và đánh dấu «chưa rà». Gồm trường tờ khai, đề xuất quy tắc và bước quy trình chưa giữ.
+- Kết quả phác chưa rà được lưu phía máy chủ và đánh dấu «chưa rà»: trường tờ khai nằm ở `service_readings`, đề xuất quy tắc ở `rule_suggestions`, còn bước quy trình chưa giữ nằm trong bản nháp.
 - Tải lại trang thì đề xuất vẫn còn.
 - Gói chỉ nhận phần đã rà. Trình duyệt bị chặn khi còn đề xuất chưa xử lý.
 - Cách lưu: xem [ADR 0039](../adr/0039-luu-de-xuat-ai-chua-ra.md).
