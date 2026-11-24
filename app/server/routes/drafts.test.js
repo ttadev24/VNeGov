@@ -57,7 +57,7 @@ const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh t
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
 async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban' } = {}) {
-  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [] }
+  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [], resets: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
   const taskIds = new Map()
@@ -123,6 +123,14 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       if (path.startsWith('/data/chunks?')) {
         const wanted = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
         return CHUNKS.filter((c) => c.source_id.startsWith(wanted))
+      }
+      if (path === '/data/rpc/reset_service_draft') {
+        const refuse = (code) => { throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: `POST /data/rpc/reset_service_draft -> 400 {"code":"${code}"}` }) }
+        if (!state.services.includes(body.p_code)) refuse('P0404')
+        if (state.drafts.some((d) => d.ref === body.p_code && d.status === 'cho-duyet')) refuse('P0409')
+        state.drafts = state.drafts.filter((d) => d.ref !== body.p_code || !['nhap', 'tra-ve'].includes(d.status))
+        state.resets.push(body.p_code)
+        return null
       }
       if (path === '/data/rpc/approve_draft') {
         state.rpc.push(body.p)
@@ -555,15 +563,14 @@ test('a draft that belongs to a bundle cannot be submitted, approved or returned
 
 const RESET = '/api/designer/services/2.000635/reset'
 
-test('reset drops the open drafts and the procedure draft', async (t) => {
-  const { state, call } = await start(t, { services: ['2.000635'], serviceDraft: { identifier: 'dv.1' } })
+test('reset hands the procedure to the definer function in one call', async (t) => {
+  const open = { id: randomUUID(), kind: 'quy-tac', ref: '2.000635', body: RULES('x'), status: 'tra-ve', drafted_by: 'chuyenvien.an' }
+  const { state, call } = await start(t, { services: ['2.000635'], serviceDraft: { identifier: 'dv.1' }, drafts: [open] })
   const res = await call('POST', RESET)
   assert.equal(res.statusCode, 204, res.body)
-  const done = writes(state.calls)
-  assert.deepEqual(done.map((c) => [c.method, c.path, c.body]), [
-    ['PATCH', '/data/services?code=eq.2.000635', { draft: null }],
-    ['DELETE', '/data/drafts?ref=eq.2.000635&kind=in.(thu-tuc,quy-tac,quy-trinh)&status=in.(nhap,tra-ve)', undefined],
-  ])
+  assert.deepEqual(state.calls.map((c) => [c.method, c.path, c.body]), [['POST', '/data/rpc/reset_service_draft', { p_code: '2.000635' }]])
+  assert.deepEqual(state.resets, ['2.000635'])
+  assert.deepEqual(state.drafts, [])
 })
 
 test('reset refuses while a part waits for approval', async (t) => {
@@ -572,20 +579,18 @@ test('reset refuses while a part waits for approval', async (t) => {
   const res = await call('POST', RESET)
   assert.equal(res.statusCode, 409, res.body)
   assert.equal(res.json().message, 'Bản này đang chờ Lãnh đạo Sở duyệt, chưa làm lại được.')
-  assert.deepEqual(writes(state.calls), [])
-})
-
-test('reset of a never-published procedure removes its row', async (t) => {
-  const { state, call } = await start(t, { services: ['2.000635'], serviceStatus: 'nhap' })
-  assert.equal((await call('POST', RESET)).statusCode, 204)
-  const done = writes(state.calls).map((c) => [c.method, c.path.split('&')[0]])
-  assert.deepEqual(done, [['DELETE', '/data/services?code=eq.2.000635'], ['DELETE', '/data/drafts?ref=eq.2.000635']])
+  assert.deepEqual(state.resets, [])
+  assert.deepEqual(state.drafts, [row])
 })
 
 test('reset answers 404 for an unknown procedure and 403 for a lanh-dao-so', async (t) => {
   const { state, call } = await start(t, { services: [] })
-  assert.equal((await call('POST', RESET)).statusCode, 404)
-  assert.deepEqual(writes(state.calls), [])
+  const res = await call('POST', RESET)
+  assert.equal(res.statusCode, 404, res.body)
+  assert.equal(res.json().message, 'Không tìm thấy thủ tục')
+  assert.deepEqual(state.resets, [])
   state.user = LD
+  const before = state.calls.length
   assert.equal((await call('POST', RESET)).statusCode, 403)
+  assert.equal(state.calls.length, before, 'a lanh-dao-so never reaches the platform')
 })
