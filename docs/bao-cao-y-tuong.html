@@ -1,0 +1,585 @@
+<!doctype html>
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VNeGov: báo cáo ý tưởng từ Trung Quốc và Nhật Bản</title>
+<style>
+:root {
+  --bg: #faf8f5; --card: #ffffff; --ink: #1c1917; --muted: #5c554e; --line: #e4ded6;
+  --accent: #c81e1e; --accent-soft: #fbeaea;
+  --ok: #17663a; --ok-soft: #e4f3ea; --warn: #8a5a00; --warn-soft: #fbf0d9;
+  --info: #1d4f91; --info-soft: #e6eef9; --gray-soft: #efebe6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171412; --card: #211d1a; --ink: #f2ede7; --muted: #b3a99e; --line: #3a332d;
+    --accent: #ff7b72; --accent-soft: #3b1f1d;
+    --ok: #7fd6a0; --ok-soft: #1d3327; --warn: #f0c36a; --warn-soft: #3a2f17;
+    --info: #9cc3f5; --info-soft: #1c2a3d; --gray-soft: #2c2622;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 8px 0 8px; text-wrap: balance; }
+h2 { font-size: 1.35rem; margin: 48px 0 12px; padding-top: 12px; border-top: 2px solid var(--accent); }
+h3 { font-size: 1.08rem; margin: 0 0 6px; }
+h4 { font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
+p { margin: 6px 0; }
+a { color: var(--info); overflow-wrap: anywhere; }
+.lede { color: var(--muted); max-width: 70ch; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+nav.toc a { text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: .9rem; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.box, .idea { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.box ul, .idea ul, .idea ol { margin: 4px 0; padding-left: 20px; }
+.chip { display: inline-block; font-size: .78rem; padding: 2px 9px; border-radius: 999px; margin: 0 4px 4px 0; background: var(--gray-soft); color: var(--ink); white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.info { background: var(--info-soft); color: var(--info); }
+.chip.red { background: var(--accent-soft); color: var(--accent); }
+.idea { margin: 14px 0; }
+.idea .num { color: var(--accent); font-weight: 700; margin-right: 6px; }
+.idea.top { border-left: 5px solid var(--accent); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.filters button { font: inherit; font-size: .9rem; padding: 8px 14px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .filters button[aria-pressed="true"] { color: #171412; } }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.src { font-size: .88rem; }
+.src li { margin: 5px 0; }
+.note { background: var(--warn-soft); color: var(--ink); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); white-space: nowrap; }
+footer { margin-top: 48px; color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+<p class="chip red">Báo cáo nghiên cứu · 10/11/2026</p>
+<h1>Ý tưởng tạo điểm nhấn cho VNeGov, học từ Trung Quốc và Nhật Bản</h1>
+<p class="lede">Hai vòng nghiên cứu. Vòng 2 tìm <strong>cảnh diễn lớn</strong>: thứ khán phòng nhìn thấy, nghe thấy và kể lại được. Tám cảnh ở đầu mục 2, ba cảnh nên làm ở mục 3, kịch bản 5 phút ở mục 4. Mười lăm ý tưởng vòng 1 giữ lại bên dưới để tham khảo.</p>
+<nav class="toc" aria-label="Mục lục">
+  <a href="#hien-trang">1. Hiện trạng</a>
+  <a href="#y-tuong">2. Ý tưởng</a>
+  <a href="#top3">3. Top 3</a>
+  <a href="#kich-ban">4. Kịch bản 5 phút</a>
+  <a href="#nguon">5. Nguồn</a>
+  <a href="#phuong-phap">Cách làm và giới hạn</a>
+</nav>
+
+<h2 id="hien-trang">1. Hiện trạng dự án và khoảng trống</h2>
+<div class="grid">
+  <div class="box">
+    <h3>Đề yêu cầu gì</h3>
+    <ul>
+      <li>Tầng 1 chạy ngầm, không giao diện: định danh và SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ luồng công việc.</li>
+      <li>Ít nhất một ứng dụng minh họa ở Tầng 2, thuộc bốn không gian H, P, D, I.</li>
+      <li>Chung kết: 15 phút, gồm thiết kế và công nghệ, tính năng nền tảng và bài toán minh họa, demo, hướng phát triển. Đề khuyến khích chạy trên Internet để người dùng thử.</li>
+      <li><strong>Đề không có bảng tiêu chí chấm điểm.</strong> Tiêu chí định lượng duy nhất tôi thấy là 50 điểm PoF trong <code>CLAUDE.md</code>.</li>
+      <li>Tệp đề ghi hạn nộp 06/12/<strong>2025</strong>; ghi chú của đội dùng 06/12/2026.</li>
+    </ul>
+    <p class="src">Nguồn: bản PDF trong <code>docs/idea/</code>. Link Google Drive không mở được trong phiên này.</p>
+  </div>
+  <div class="box">
+    <h3>Sản phẩm đang làm gì</h3>
+    <ul>
+      <li>Luận đề: VNeGov là hệ điều hành, thủ tục là ứng dụng. Một tỉnh làm, cả nước cài.</li>
+      <li>Xưởng dịch vụ dựng thủ tục không cần lập trình, sinh BPMN cho Flowable.</li>
+      <li>Gói thủ tục ký số, Kho thủ tục, liên thông ba instance.</li>
+      <li>Chuỗi chứng thư bằng OpenBao, giấy kết quả ký PAdES có QR.</li>
+      <li>Ba vai ở phường, đồng hồ hạn, tiến độ hồ sơ.</li>
+      <li>Luật theo thời gian và trang Cập nhật luật.</li>
+      <li>Giọng nói, đọc to, nhân vật 3D, chế độ người cao tuổi, tài khoản khách.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>AI đang dùng ở đâu</h3>
+    <ul>
+      <li>Trợ lý hỏi đáp có trích dẫn, kiểm trích dẫn và con số.</li>
+      <li>Đọc PDF, Word thành bước luồng và trường tờ khai.</li>
+      <li>Ghép điều luật cũ sang điều luật mới, có máy kiểm nguyên văn.</li>
+      <li>Ghi chú hồ sơ cho công chức.</li>
+      <li>Nhận giọng nói và đọc to.</li>
+    </ul>
+    <p>Điểm chung: AI <em>đọc và viết văn bản</em>. Các đội khác cũng làm được phần lớn những việc này.</p>
+  </div>
+  <div class="box">
+    <h3>Khoảng trống</h3>
+    <ul>
+      <li><strong>Chưa có lúc máy tự hành động theo luật</strong> trước mắt người xem: mọi hồ sơ vẫn đi qua ba người, tốc độ không khác quầy giấy.</li>
+      <li><strong>Người dân vẫn tự tìm, tự khai.</strong> Chưa có luồng chủ động, chưa gộp theo sự kiện đời người.</li>
+      <li><strong>Không gian [D] yếu nhất:</strong> bảng điều hành mới ở mức kế hoạch.</li>
+      <li><strong>Khoảnh khắc mạnh nằm ở phía cán bộ và hạ tầng</strong> (gói, chữ ký, liên thông). Người xem cần nghe giải thích mới hiểu.</li>
+      <li>Thủ tục trước khi xuất bản chưa được thử với người dùng nào.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="y-tuong">2. Ý tưởng: tám cảnh diễn lớn và mười lăm ý tưởng vòng 1</h2>
+<p>Nhãn loại nguồn: <span class="chip ok">Đã triển khai</span> <span class="chip info">Nghiên cứu</span> <span class="chip info">Giải cuộc thi</span> <span class="chip warn">Thử nghiệm</span>. Phần «Cách ghép» và «Kịch bản demo» là <strong>suy luận của tôi</strong>, không có trong nguồn.</p>
+<div class="filters" role="group" aria-label="Lọc ý tưởng">
+  <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
+  <button type="button" data-f="top" aria-pressed="false">Top 3</button>
+  <button type="button" data-f="v2" aria-pressed="false">Cảnh diễn lớn (vòng 2)</button>
+  <button type="button" data-f="v1" aria-pressed="false">Vòng 1</button>
+  <button type="button" data-f="cn" aria-pressed="false">Trung Quốc</button>
+  <button type="button" data-f="jp" aria-pressed="false">Nhật Bản</button>
+  <button type="button" data-f="low" aria-pressed="false">Công sức thấp</button>
+  <button type="button" data-f="mid" aria-pressed="false">Công sức vừa</button>
+  <button type="button" data-f="high" aria-pressed="false">Công sức cao</button>
+</div>
+<div id="ideas"></div>
+<noscript><p class="note">Danh sách ý tưởng và nguồn được dựng bằng JavaScript nhúng trong tệp. Hãy bật JavaScript để xem.</p></noscript>
+
+<h2 id="top3">3. Top 3 nên làm ngay</h2>
+<p>Ba cảnh dùng chung một câu chuyện: <strong>bão vào trong đêm, sáng hôm sau cả nước đã có thủ tục mới, kể cả nơi mất mạng.</strong> Đây là luận đề «một nơi làm, cả nước cài» ở dạng mạnh nhất: lợi ích là kịp trong ngày, không chỉ là đỡ công.</p>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Thứ tự</th><th>Cảnh</th><th>Khoảnh khắc khán phòng nhớ</th><th>Vì sao chọn</th><th>Công sức</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td><a href="#iA">Bão đổ bộ</a>, kèm <a href="#iB">ảnh nhà thành giấy xác nhận</a></td>
+      <td>Rút dây mạng trước mặt ban giám khảo. Hệ thống vẫn cấp giấy có chữ ký. Cắm lại, bản đồ đầy lên.</td>
+      <td>Gần gũi với người Việt, không đội nào có. Dùng đúng những thứ đã làm: gói, Kho, liên thông, chữ ký, bản đồ. Nhật đã làm thật ở Noto và đang thử ở Nabari.</td>
+      <td>Vừa</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td><a href="#iC">Cuộc gọi</a></td>
+      <td>Một chiếc điện thoại đổ chuông trên sân khấu. Không màn hình, không ứng dụng. Người nghe nói «chân tôi đau», chữ «đau» đỏ lên trên bản đồ.</td>
+      <td>Phục vụ người không có điện thoại thông minh. Giọng nói và đọc to tiếng Việt đã chạy tại chỗ. Câu chuyện người nông dân Ấn Độ được kể lại suốt từ 2023 vì đúng cảnh này.</td>
+      <td>Vừa đến cao</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td><a href="#iD">Ban giám khảo chọn, chúng tôi dựng sống</a></td>
+      <td>Một giám khảo chọn thủ tục. Chín mươi giây sau cả khán phòng nộp hồ sơ bằng điện thoại, mỗi hồ sơ là một tia sáng trên bản đồ.</td>
+      <td>Gần như không thêm tính năng, chỉ cần làm chuỗi đã có thật chắc. Biến «demo đã tập» thành «thử thách».</td>
+      <td>Thấp đến vừa</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Thêm nếu còn sức:</strong> <a href="#iE">Sóng lan của luật</a>. Rẻ, đẹp, làm cho hồi «Tiến hóa» hiện có thành một cảnh nhìn là hiểu.</p>
+<p><strong>Đổi chỗ trong kế hoạch:</strong> lùi MCP (M09) và phần làm đẹp nhân vật 3D để lấy chỗ cho cảnh 1 và 2.</p>
+
+<h2 id="kich-ban">4. Kịch bản demo 5 phút kết hợp top 3</h2>
+<p>Tên màn: <strong>«Bão đổ bộ»</strong>. Chèn sau hồi «Lan tỏa» của mạch 15 phút. Dữ liệu người dân và bản tin bão là dữ liệu mô phỏng.</p>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Phút</th><th>Ai</th><th>Trên sân khấu</th><th>Câu nói</th></tr></thead>
+  <tbody>
+    <tr><td class="time">0:00</td><td>Người trình bày</td><td>Màn hình tối, một dòng: «02:00. Bão đổ bộ.» Rồi: «07:00. Người dân cần một thủ tục mà chưa tỉnh nào có.»</td><td>«Từ đầu buổi chúng tôi nói về tiết kiệm công. Giờ nói về một buổi sáng không có thời gian.»</td></tr>
+    <tr><td class="time">0:20</td><td>Bộ</td><td>Bấm «Phát hành khẩn» gói «Hỗ trợ nhà ở bị thiệt hại». Bản đồ: TP.HCM và Đồng Nai tự cài, bộ đếm phường nhận gói chạy tới 168.</td><td>«Một nơi soạn. Bốn mươi giây sau, mọi phường đã nhận hồ sơ.»</td></tr>
+    <tr><td class="time">1:00</td><td>Hệ thống, một giám khảo hoặc thành viên đội</td><td>Điện thoại đổ chuông. Giọng máy: «Bác có an toàn không ạ?» Người nghe: «Nhà tôi tốc mái, chân tôi đau.» Trên bản đồ, chữ «đau» đỏ lên ở đúng phường, một hồ sơ hỗ trợ tự mở.</td><td>«Bà cụ không có điện thoại thông minh. Bà không cần.»</td></tr>
+    <tr><td class="time">2:00</td><td>Người trình bày</td><td><strong>Rút dây mạng</strong> của máy ở «điểm sơ tán», giơ lên. Máy vẫn mở tờ khai, chụp ảnh căn nhà (ảnh mẫu), lưu hồ sơ.</td><td>«Sau bão thì mất mạng. Phần mềm chính quyền không được phép mất theo.»</td></tr>
+    <tr><td class="time">2:40</td><td>Cán bộ tại điểm sơ tán</td><td>Vẫn không có mạng: cấp giấy tiếp nhận có chữ ký. Một điện thoại khác, cũng không mạng, quét QR: HỢP LỆ, kiểm bằng chuỗi chứng thư.</td><td>«Niềm tin nằm ở chữ ký, không nằm ở đường truyền.»</td></tr>
+    <tr><td class="time">3:10</td><td>Người trình bày</td><td>Cắm dây lại. Hồ sơ chảy về, các chấm trên bản đồ sáng dần.</td><td>(im lặng, để khán phòng nhìn)</td></tr>
+    <tr><td class="time">3:30</td><td>Công chức Đồng Nai</td><td>Tỉnh bạn hỗ trợ từ xa: mở ảnh, AI khoanh vùng mái bị tốc và gợi ý mức thiệt hại, công chức chọn mức, lãnh đạo ký.</td><td>«AI gợi ý, người quyết, tỉnh không bị bão làm giúp tỉnh bị bão.»</td></tr>
+    <tr><td class="time">4:10</td><td>Điện thoại người dân</td><td>Giấy xác nhận thiệt hại ký số, có QR. Đồng hồ từ lúc chụp ảnh đến lúc có giấy.</td><td>«Nhật mất ba mươi phút cho mười hồ sơ khi làm từ xa, và họ coi đó là nhanh gấp năm đến mười lần.»</td></tr>
+    <tr><td class="time">4:40</td><td>Người trình bày</td><td>Bản đồ đầy chấm sáng.</td><td>«Hôm nay là bão. Ngày mai là một luật mới. Cùng một cơ chế: một nơi làm, cả nước cài.»</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Đường lui:</strong> cuộc gọi dùng bản ghi âm sẵn nếu nhận giọng nói trượt; video quay sẵn cảnh rút dây; mức thiệt hại chọn tay nếu mô hình chậm.</p>
+
+<h2 id="nguon">5. Danh mục nguồn tham khảo</h2>
+<p>Nhãn kiểm: <span class="chip ok">Đã mở lại</span> tôi tự mở và đọc lại sau khi tổng hợp. <span class="chip info">Đã mở</span> nhánh nghiên cứu đã mở trang và trích câu gốc; tôi chưa mở lại. <span class="chip warn">Chưa xác minh</span> không mở được hoặc trang không xác nhận điều cần dùng.</p>
+<ol class="src" id="sources"></ol>
+
+<h2 id="phuong-phap">Cách làm và giới hạn</h2>
+<div class="grid">
+  <div class="box">
+    <h3>Cách làm</h3>
+    <ul>
+      <li>Bốn nhánh tra cứu song song: Trung Quốc, Nhật Bản, bài báo và kho mã, cuộc thi. Tìm bằng tiếng Trung, tiếng Nhật, tiếng Anh.</li>
+      <li>Mỗi phát hiện phải có một trang đã mở được và một câu gốc xác nhận.</li>
+      <li>Vòng 2 thêm bốn nhánh: cảnh diễn lớn ở Trung Quốc, ở Nhật Bản, công nghệ mở 2024 đến 2026, và các khoảnh khắc nổi tiếng của chính quyền số thế giới.</li>
+      <li>Tôi mở lại 15 nguồn then chốt để kiểm chéo; cả 15 khớp.</li>
+      <li>Đã xem và bỏ: người số ngôn ngữ ký hiệu (chưa có bộ sinh ký hiệu tiếng Việt mở), tiền hỗ trợ lập trình được (không có tiền thật để diễn), drone, robot hình người, trụ sở trên metaverse.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Không tìm được</h3>
+    <ul>
+      <li>Danh sách giải của 数字中国创新大赛 hạng mục chính quyền số, 中国开源软件创新大赛, 开放原子, SODA: chỉ có tin báo lẻ.</li>
+      <li>Kho mã chính quyền số Trung Quốc trên Gitee, GitCode: không có gì dùng được.</li>
+      <li>CNKI và J-STAGE: không lấy được bài nào mở được toàn văn. Phần học thuật dựa vào arXiv và ACL Anthology.</li>
+      <li>Giải Civictech Challenge Cup U-22 các năm 2021 đến 2024, Urban Data Challenge về thủ tục: không tìm thấy.</li>
+      <li>Mọi trang <code>sz.gov.cn</code> đều lỗi kết nối; các mục Thâm Quyến dựa vào báo khác.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Số liệu lệch nhau giữa các nguồn</h3>
+    <ul>
+      <li>Chiba «For You»: 23, 26, 29 hoặc 34 chế độ tùy thời điểm; trang chính thức hiện ghi 34.</li>
+      <li>Hệ thống của Kitami: 36 (04/2024) hoặc 56 (03/2025) địa phương dùng lại.</li>
+      <li>贵人智办: 304 (09/2025) hoặc 350 thủ tục (01/2026).</li>
+      <li>源内 của Digital Agency: nguồn ghi bắt đầu 05/2025 hoặc 05/2026.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Ban giám khảo các cuộc thi tương tự thưởng điều gì</h3>
+    <ul>
+      <li>Presidential Hackathon Đài Loan 2023: sáng tạo 30%, khả thi 30%, tác động xã hội và sự tham gia của dân 40% <span data-s="tw-crit"></span>.</li>
+      <li>Hackathon luật của Digital Agency Nhật: không công bố thang điểm; lời nhận xét khen việc đã mở mã nguồn <span data-s="da-2024"></span>.</li>
+      <li>数字中国 2026: khen «dễ sao chép, nhân rộng» <span data-s="hlj"></span>. Điểm này khớp luận đề «một tỉnh làm, cả nước cài».</li>
+    </ul>
+  </div>
+</div>
+<footer>Lập ngày 10/11/2026. Các con số trong nguồn là của nguồn, tôi không đo lại. Tên điều luật, lệ phí và thẩm quyền của Việt Nam nêu trong phần «Cách ghép» đều cần người có chuyên môn pháp lý rà trước khi đưa lên sân khấu.</footer>
+</main>
+
+<script>
+const S = {
+  'sz-cqn': { v: 2, c: 'Trung Quốc', t: '中国质量报: Thâm Quyến «秒批» và «秒报», 212 và 196 thủ tục (10/2020)', u: 'https://m.cqn.com.cn/zgzlb/content/2020-10/16/content_8638118.htm' },
+  'sz-paper': { v: 1, c: 'Trung Quốc', t: '澎湃: «秒报», người dân chỉ kiểm lại và xác nhận', u: 'https://m.thepaper.cn/newsDetail_forward_4772766' },
+  'lhasa': { v: 1, c: 'Trung Quốc', t: 'NDRC: Lhasa «AI自动审批+人工复核», 40 phút còn 5 phút', u: 'https://www.ndrc.gov.cn/xwdt/ztzl/xhyshj/dfdt/202601/t20260122_1403407_ext.html' },
+  'hz': { v: 1, c: 'Trung Quốc', t: '杭州网: «亲清在线», tiền hỗ trợ về tài khoản sau vài giây (06/2020)', u: 'https://hznews.hangzhou.com.cn/jingji/content/2020-06/09/content_7751562.htm' },
+  'mianshen': { v: 1, c: 'Trung Quốc', t: '澎湃: «免申即享», không đơn, không giấy tờ, chỉ xác nhận', u: 'https://m.thepaper.cn/newsDetail_forward_31514927' },
+  'mianshen2': { v: 1, c: 'Trung Quốc', t: '新华网: doanh nghiệp nhận thưởng mà không nộp hồ sơ (08/2025)', u: 'https://www.news.cn/politics/20250819/bc9eac9dca57401a9a5cc30e6804a159/c.html' },
+  'calc': { v: 1, c: 'Trung Quốc', t: '北京日报: máy tính chính sách «昌慧达», Xương Bình (10/2025)', u: 'https://news.bjd.com.cn/2025/10/22/11365653.shtml' },
+  'guizhou': { v: 2, c: 'Trung Quốc', t: 'NDRC: Quý Châu «边聊边办», 350 thủ tục, 1.013 hồ sơ (01/2026)', u: 'https://www.ndrc.gov.cn/xwdt/ztzl/xhyshj/dfdt/202601/t20260122_1403405.html' },
+  'shenxiaozhu': { v: 1, c: 'Trung Quốc', t: 'NDRC: Thâm Quyến «深小注», ít nhất 3 lượt hội thoại là nộp xong', u: 'https://www.ndrc.gov.cn/xwdt/ztzl/xhyshj/dfdt/202601/t20260120_1403380.html' },
+  'birth': { v: 1, c: 'Trung Quốc', t: '人民日报 app: «出生一件事» vùng Trường Giang, 15 khâu còn 2, 18 ngày còn 5', u: 'https://www.peopleapp.com/column/30050901957-500007238293' },
+  'haochaping': { v: 1, c: 'Trung Quốc', t: 'China Daily: «好差评» Hà Bắc, đèn vàng sau 3 ngày, đèn đỏ sau 5 ngày', u: 'https://cn.chinadaily.com.cn/a/202207/12/WS62cd14f3a3101c3ee7aded00.html' },
+  'remote-cn': { v: 1, c: 'Trung Quốc', t: '人民日报 app: «远程虚拟窗口» vùng Trường Giang (06/2023)', u: 'https://www.peopleapp.com/column/30045919907-500005598722' },
+  'hotline': { v: 1, c: 'Trung Quốc', t: '北京日报: đường dây 12345 tự soạn phiếu và gợi ý đơn vị xử lý (10/2026)', u: 'https://news.bjd.com.cn/2026/10/12/11991267.shtml' },
+  'hlj': { v: 1, c: 'Trung Quốc', t: 'Chính quyền Hắc Long Giang: «龙政智数» giải nhất 数字中国创新大赛 2026', u: 'https://www.hlj.gov.cn/hlj/c107857/202605/c00_31937271.shtml' },
+  'kitami': { v: 1, c: 'Nhật Bản', t: 'Bộ Nội vụ Nhật (総務省): Kitami «書かないワンストップ窓口», 56 địa phương dùng lại', u: 'https://www.soumu.go.jp/denshijiti/digital_transformation_portal/case/pdf/r07_dx3_13.pdf' },
+  'kitami-digi': { v: 1, c: 'Nhật Bản', t: 'Văn phòng Nội các: kết quả Digi田甲子園 hè 2022 (Kitami)', u: 'https://www.cas.go.jp/jp/seisaku/digitaldenen/koshien/kekka/2022_summer/index.html' },
+  'dxsaas': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: 自治体窓口DXSaaS, bốn chức năng bắt buộc', u: 'https://www.digital.go.jp/policies/cs-dx/dxsaas' },
+  'yokohama': { v: 1, c: 'Nhật Bản', t: 'Yokohama: máy đọc thẻ My Number tự chép vào đơn (11/2024)', u: 'https://www.city.yokohama.lg.jp/city-info/koho-kocho/press/shimin/2024/1114sinseisyojidou.html' },
+  'chiba': { v: 2, c: 'Nhật Bản', t: 'Chiba: «あなたが使える制度お知らせサービス For You», 34 chế độ', u: 'https://www.city.chiba.jp/somu/joho/kaikaku/oshiraseservice_foryou.html' },
+  'oshu': { v: 1, c: 'Nhật Bản', t: 'Tỉnh Iwate: Oshu «オンライン面談窓口», điều khiển máy soi và máy in từ xa (01/2025)', u: 'https://www.pref.iwate.jp/_res/projects/default_project/_page_/001/079/814/20250120_oshu.pdf' },
+  'ucdisplay': { v: 1, c: 'Nhật Bản', t: 'Tokyo: thử màn hình trong suốt hiện phụ đề 12 thứ tiếng (02/2024)', u: 'https://www.metro.tokyo.lg.jp/tosei/hodohappyo/press/2024/02/28/02.html' },
+  'graffer': { v: 1, c: 'Nhật Bản', t: 'The Bridge: Graffer 手続きガイド, trả lời câu hỏi để ra danh sách việc cần làm', u: 'https://thebridge.jp/2019/03/graffer-online-procedure-guide-for-town' },
+  'tsutaeru': { v: 1, c: 'Nhật Bản', t: 'Văn phòng Nội các: «伝えるウェブ», tự đổi sang tiếng Nhật dễ hiểu, hơn 200 địa phương', u: 'https://www.cas.go.jp/jp/seisaku/digitaldenen/menubook/2024/0048.html' },
+  'analog': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: bảng theo dõi rà soát quy định «analog», khoảng 10.000 điều khoản', u: 'https://www.digital.go.jp/resources/govdashboard/administrative_research' },
+  'yadokari': { v: 2, c: 'Nhật Bản', t: 'Tokyo: 都知事杯オープンデータ・ハッカソン 2023, giải cao nhất «支援みつもりヤドカリくん»', u: 'https://odhackathon.metro.tokyo.lg.jp/hackathon2023/' },
+  'yadokari2': { v: 1, c: 'Nhật Bản', t: 'Code for Japan Scrapbox: cơ chế quy tắc của proj-inclusive', u: 'https://scrapbox.io/c4j/proj-inclusive_Social_Hack_Day_54_2023-9-23' },
+  'da-2023': { v: 2, c: 'Nhật Bản', t: 'Digital Agency: hackathon 法令API 2023, bSJ tự thẩm tra hồ sơ xin phép xây dựng', u: 'https://www.digital.go.jp/policies/legal-practice/hackathon' },
+  'da-2025': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: hackathon «法令»×«デジタル» 2025-26, 審査要件モデル協創プラットフォーム và 復興コンパス', u: 'https://www.digital.go.jp/policies/legal-practice/6acf8ad5-3668-4db4-b998-1c20eff10017' },
+  'da-2024': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: kết quả hackathon 2024-25', u: 'https://www.digital.go.jp/news/9fb5ef8e-c631-4974-96d9-0b145304c553' },
+  'civichat': { v: 1, c: 'Nhật Bản', t: 'ReseMom: Civichat, giải lớn Civictech Challenge Cup U-22 2020', u: 'https://resemom.jp/release/prtimes/20201027/66158.html' },
+  'proleg': { v: 2, c: 'Nhật Bản và quốc tế', t: 'Zin và cộng sự (2026): Can Legislation Be Made Machine-Readable in PROLEG? arXiv:2601.01477', u: 'https://arxiv.org/abs/2601.01477' },
+  'catala': { v: 1, c: 'Pháp', t: 'Catala: ngôn ngữ viết luật thành mã, Apache-2.0', u: 'https://github.com/CatalaLang/catala' },
+  'taxcode': { v: 1, c: 'Quốc tế', t: 'Translating Tax Law to Code with LLMs, NLLP 2025', u: 'https://aclanthology.org/2025.nllp-1.4/' },
+  'uxagent': { v: 2, c: 'Mỹ', t: 'Lu và cộng sự (2025): UXAgent, tác tử LLM đóng vai người dùng thử trang web. arXiv:2504.09407', u: 'https://arxiv.org/abs/2504.09407' },
+  'formfactory': { v: 1, c: 'Quốc tế', t: 'FormFactory (2025): mô hình đa phương thức điền biểu mẫu đúng dưới 5%. arXiv:2506.01520', u: 'https://arxiv.org/abs/2506.01520' },
+  'prosimos': { v: 2, c: 'Estonia', t: 'Prosimos: mô phỏng quy trình từ tệp BPMN và tham số JSON. Trang kho không hiện giấy phép', u: 'https://github.com/AutomatedProcessImprovement/Prosimos' },
+  'ppm': { v: 1, c: 'Quốc tế', t: 'Padella, de Leoni, Dumas (2026): LLM dự báo thời gian hồ sơ với nhật ký nhỏ. arXiv:2601.11468', u: 'https://arxiv.org/abs/2601.11468' },
+  'vn-simplify': { v: 1, c: 'Việt Nam', t: 'Van-Truong Le (2026): lỗi của LLM khi viết lại văn bản luật tiếng Việt. arXiv:2604.16270', u: 'https://arxiv.org/abs/2604.16270' },
+  'waltid': { v: 1, c: 'Châu Âu', t: 'walt.id identity: OpenID4VCI, OpenID4VP, SD-JWT, Apache-2.0', u: 'https://github.com/walt-id/waltid-identity' },
+  'paddle': { v: 1, c: 'Trung Quốc', t: 'PaddleOCR 3.x, Apache-2.0', u: 'https://github.com/PaddlePaddle/PaddleOCR' },
+  'tw-crit': { v: 1, c: 'Đài Loan', t: 'Presidential Hackathon 2023: thể lệ và tỉ trọng chấm', u: 'https://presidential-hackathon.taiwan.gov.tw/history/2023/upload/files/2023總統盃黑客松_活動須知0823.pdf' },
+  'jp-shelter': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: ứng dụng tiếp nhận người sơ tán bằng thẻ My Number, chạy khi không có sóng, thử ở Nabari (02/2026)', u: 'https://www.digital.go.jp/assets/contents/node/basic_page/field_ref_resources/7a1718f5-d5d1-483e-85db-76d2734bf9dd/f811c9e6/20260227_policies_disaster-prevention_disaster-prevention-mnc_26.pdf' },
+  'jp-shelter10': { v: 2, c: 'Nhật Bản', t: 'Bộ trưởng Digital Agency (02/2024): nhập nơi sơ tán bằng thẻ nhanh gấp 10 lần ghi tay', u: 'https://www.digital.go.jp/speech/minister-240222-01' },
+  'jp-suzu': { v: 2, c: 'Nhật Bản', t: 'ASCII: Suzu 2024, cán bộ Kumamoto giám định thiệt hại từ xa bằng ảnh drone và 360 độ, rồi cấp 罹災証明書', u: 'https://ascii.jp/elem/000/004/185/4185678/' },
+  'jp-kyoto': { v: 1, c: 'Nhật Bản', t: 'Kyoto, Seika (2025): dùng dữ liệu giám định của hãng bảo hiểm, 10 hồ sơ trong 30 phút, nhanh gấp 5 đến 10 lần', u: 'https://kyodonewsprwire.jp/release/202510167276' },
+  'jp-autocall': { v: 1, c: 'Nhật Bản', t: 'NTT East: «シン・オートコール» ở Rikuzentakata, máy gọi hỏi an toàn, trả lời có hoặc không, từ «đau» được tô đỏ (11/2023)', u: 'https://www.ntt-east.co.jp/iwate/information/detail/pdf/20231102_01.pdf' },
+  'jp-carecall': { v: 1, c: 'Nhật Bản', t: 'Izumo: AI gọi điện hỏi thăm người cao tuổi (Digi田甲子園 2024)', u: 'https://www.cas.go.jp/jp/seisaku/digitaldenen/koshien/honsen/2024/0025.html' },
+  'jp-age': { v: 2, c: 'Nhật Bản', t: 'Digital Agency: ứng dụng xác nhận trực tiếp chỉ hiện «đủ 20 tuổi hay chưa» ở lễ hội đại học (2026)', u: 'https://www.digital.go.jp/news/6a52d1e9-30cc-455a-9154-f32479d1731a' },
+  'jp-vc': { v: 1, c: 'Nhật Bản', t: 'Digital Agency: giấy xác nhận sinh viên dạng chứng thực số trong ví điện thoại (03/2026)', u: 'https://www.digital.go.jp/news/70379386-90df-43f0-8a06-9b6597e011c0' },
+  'jp-plateau': { v: 1, c: 'Nhật Bản', t: 'PLATEAU, Hasuda: nước ngập 3D theo thời gian cắt dần đường sơ tán (2022)', u: 'https://www.mlit.go.jp/plateau/use-case/uc22-041/' },
+  'jp-shizuoka': { v: 1, c: 'Nhật Bản', t: 'VIRTUAL SHIZUOKA: so hai đám mây điểm, tô màu chênh lệch để tìm nguyên nhân sạt lở Atami (2021)', u: 'https://www.moguravr.com/digital-twin-against-disaster/' },
+  'jp-anno': { v: 1, c: 'Nhật Bản', t: 'ITmedia: AI Anno 2024, cương lĩnh tranh cử sửa qua GitHub, 69 đề xuất sửa, 41 được nhận', u: 'https://www.itmedia.co.jp/aiplus/spv/2407/22/news033.html' },
+  'tokyo-covid': { v: 2, c: 'Nhật Bản', t: 'Chính quyền Tokyo: trang COVID-19 mã nguồn mở, 67 bản fork, hơn 2.400 đề xuất cải tiến', u: 'https://www.english.metro.tokyo.lg.jp/w/110-101-010315' },
+  'tw-mask': { v: 1, c: 'Đài Loan', t: 'Bản đồ khẩu trang 2020: một nguồn dữ liệu mở, 134 ứng dụng', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7199767' },
+  'in-farmer': { v: 2, c: 'Ấn Độ', t: 'Business Today: Nadella kể chuyện người nông dân «tôi không vào cổng, anh làm giúp tôi», và máy làm xong (01/2023)', u: 'https://businesstoday.in/technology/news/story/davos-2023-satya-nadella-explains-how-chatgpt-is-helping-indian-villagers-366893-2023-01-20' },
+  'in-jugalbandi': { v: 1, c: 'Ấn Độ', t: 'Microsoft: Jugalbandi, dân làng gửi tin thoại bằng tiếng địa phương để hỏi về chế độ', u: 'https://news.microsoft.com/source/asia/features/with-help-from-next-generation-ai-indian-villagers-gain-easier-access-to-government-services/' },
+  'ua-fop': { v: 1, c: 'Ukraine', t: 'UNN: đăng ký kinh doanh cá thể trong Diia, «2 giây», hơn 800.000 lượt', u: 'https://unn.ua/en/news/over-800000-sole-proprietors-registered-through-diia-in-ukraine-fedorov' },
+  'sg-formsg': { v: 1, c: 'Singapore', t: 'GovTech: FormSG, hơn 160 cơ quan, hơn 900.000 biểu mẫu', u: 'https://tech.gov.sg/products-and-services/for-government-agencies/productivity-and-marketing/formsg' },
+  'cn-telecom': { v: 1, c: 'Trung Quốc', t: '新华网: China Telecom, một mô hình giọng nói nhận 30 phương ngữ nói lẫn (05/2024)', u: 'http://www.news.cn/info/20240525/e7bbed4039ce462392efb98c718e76eb/c.html' },
+  'cn-sign': { v: 1, c: 'Trung Quốc', t: 'Hồ Nam: người số dịch ngôn ngữ ký hiệu ở sảnh hành chính (06/2026)', u: 'https://m.voc.com.cn/xhn/news/202606/32822065.html' },
+  'cn-ecny': { v: 1, c: 'Trung Quốc', t: '第一财经: Thành Đô trả lương bằng hợp đồng thông minh nhân dân tệ số, 104 công nhân (02/2026)', u: 'https://www.yicai.com/epaper/pc/202602/11/content_49826.html' },
+  'cn-drone': { v: 1, c: 'Trung Quốc', t: '新华网: Trường Xuân, drone và mô hình đa phương thức tự phát hiện, giao việc, bay lại kiểm tra (12/2025)', u: 'https://www.news.cn/politics/20251215/4a2c7d0558394e649d53f24b81068e76/c.html' },
+  'cn-harbin': { v: 1, c: 'Trung Quốc', t: 'Cáp Nhĩ Tân «智聊通办»: nói, giơ giấy tờ trước camera, máy soạn hồ sơ; nhanh nhất 60 giây (07/2026)', u: 'https://www.hljnews.cn/bcsy/content/2026-07/29/content_902064.html' },
+  'livekit-sip': { v: 2, c: 'Mã nguồn mở', t: 'LiveKit SIP: cầu nối điện thoại SIP sang WebRTC, Apache-2.0', u: 'https://github.com/livekit/sip' },
+  'pipecat': { v: 1, c: 'Mã nguồn mở', t: 'Pipecat: khung tác tử giọng nói thời gian thực, BSD-2-Clause, cắm được ASR, TTS và Ollama tại chỗ', u: 'https://github.com/pipecat-ai/pipecat' },
+  'tfjs': { v: 1, c: 'Mã nguồn mở', t: 'transformers.js: chạy mô hình trong trình duyệt bằng WebGPU, Apache-2.0', u: 'https://github.com/huggingface/transformers.js' },
+  'force3d': { v: 2, c: 'Mã nguồn mở', t: '3d-force-graph: đồ thị 3D trên three.js, MIT', u: 'https://github.com/vasturiano/3d-force-graph' },
+  'aitown': { v: 1, c: 'Mã nguồn mở', t: 'AI Town: thị trấn điểm ảnh của các tác tử LLM, MIT, mặc định chạy Ollama', u: 'https://github.com/a16z-infra/ai-town' },
+  'pglite': { v: 1, c: 'Mã nguồn mở', t: 'PGlite: PostgreSQL chạy trong trình duyệt, Apache-2.0 hoặc PostgreSQL', u: 'https://github.com/electric-sql/pglite' },
+  'automerge': { v: 1, c: 'Mã nguồn mở', t: 'Automerge: dữ liệu tự hợp nhất sau khi mất kết nối, MIT', u: 'https://github.com/automerge/automerge' },
+  'demo-tips': { v: 1, c: 'Mỹ', t: 'Mark Headd: lời khuyên trình diễn hackathon, luôn có bản quay sẵn', u: 'https://gist.github.com/mheadd/19b4bc7f2eab281cc99563db45f6bde8' },
+  'pingshan': { v: 0, c: 'Trung Quốc', t: 'Thâm Quyến Bình Sơn: quy trình ba bước «数据比对、意愿确认、拨付到账». Trang lỗi kết nối', u: 'https://www.sz.gov.cn/szzt2010/jjhlwzwfw/cgzs/content/post_10922191.html' },
+  'okuyami': { v: 0, c: 'Nhật Bản', t: 'おくやみコーナー設置自治体支援ナビ: khoảng 30 câu hỏi ra danh sách thủ tục sau khi có người mất. Trang trả 404', u: 'https://sp.m.jiji.com/english/show/6430' }
+};
+
+const IDEAS = [
+  { id: 'A', top: true, v2: true, tags: ['jp', 'mid'], effort: 'Vừa', kinds: [['red', 'Cảnh diễn lớn'], ['warn', 'Thử nghiệm'], ['ok', 'Đã triển khai']],
+    name: 'Bão đổ bộ: gói khẩn cấp, rút dây mạng vẫn cấp giấy',
+    desc: 'Bão vào trong đêm. Bộ phát hành một gói thủ tục hỗ trợ khẩn cấp, các tỉnh cài trong vài phút. Ở điểm sơ tán mất mạng, máy vẫn nhận hồ sơ và cấp giấy có chữ ký; có mạng lại thì tự đồng bộ.',
+    origin: 'Nhật Bản. Digital Agency làm ứng dụng tiếp nhận người sơ tán chạy được ở nơi không có sóng, địa phương chưa cài gì cũng dùng ngay, thử ở Nabari tháng 02/2026; đợt thử trước cho thấy nhanh gấp 10 lần ghi tay. Về «một nơi làm, nơi khác dùng ngay»: trang COVID-19 của Tokyo có 67 bản fork; bản đồ khẩu trang Đài Loan sinh ra 134 ứng dụng từ một nguồn dữ liệu.',
+    src: ['jp-shelter', 'jp-shelter10', 'tokyo-covid', 'tw-mask', 'pglite', 'automerge'],
+    wow: 'Người trình bày rút dây mạng và giơ lên. Hệ thống vẫn cấp giấy có chữ ký, điện thoại không mạng vẫn kiểm được. Cắm lại, bản đồ đầy lên.',
+    demo: ['Bộ bấm «Phát hành khẩn»; bản đồ các phường sáng, bộ đếm chạy.', 'Rút dây mạng máy ở điểm sơ tán.', 'Vẫn nhận hồ sơ, vẫn cấp giấy tiếp nhận có chữ ký; quét QR ngoại tuyến: HỢP LỆ.', 'Cắm dây: hồ sơ đồng bộ về, chấm trên bản đồ sáng dần.'],
+    fit: 'Gói, Kho, liên thông, chuỗi chứng thư, bản đồ đã có. Phần mới: trang tiếp nhận chạy ngoại tuyến (lưu trong trình duyệt), chứng thư ngắn hạn cấp sẵn cho máy ở điểm sơ tán, hàng đợi đồng bộ. Khớp nguyên lý «tự phục hồi khi có sự cố» ở mục 4 của đề.',
+    risk: 'Chứng thư trên máy ngoại tuyến nên chỉ sống 24 đến 72 giờ. Nội dung thủ tục hỗ trợ sau thiên tai phải chép từ văn bản thật.' },
+  { id: 'B', top: true, v2: true, tags: ['jp', 'mid'], effort: 'Vừa', kinds: [['red', 'Cảnh diễn lớn'], ['ok', 'Đã triển khai']],
+    name: 'Ảnh nhà hư hại thành giấy xác nhận, tỉnh bạn giám định từ xa',
+    desc: 'Người dân hoặc cán bộ chụp ảnh căn nhà. Công chức ở một tỉnh không bị bão mở ảnh, AI khoanh vùng hư hại và gợi ý mức, người chọn mức, lãnh đạo ký. Giấy xác nhận thiệt hại ký số về điện thoại.',
+    origin: 'Nhật Bản. Sau động đất Noto 2024, cán bộ thành phố Kumamoto ngồi tại Kumamoto giám định nhà ở Suzu bằng ảnh drone và ảnh 360 độ, rồi Suzu cấp giấy chứng nhận thiệt hại. Kyoto năm 2025 thử dùng dữ liệu của hãng bảo hiểm: 10 hồ sơ trong 30 phút, nhanh gấp 5 đến 10 lần.',
+    src: ['jp-suzu', 'jp-kyoto'],
+    wow: 'Một tấm ảnh mái nhà bị tốc biến thành tờ giấy có chữ ký và QR, đồng hồ chạy bên cạnh. Người giám định ngồi ở «tỉnh khác».',
+    demo: ['Chụp ảnh căn nhà (ảnh mẫu) trên điện thoại, nộp.', 'Màn hình Đồng Nai: ảnh hiện ra, vùng hư hại được khoanh, có mức gợi ý.', 'Công chức chọn mức, lãnh đạo ký.', 'Điện thoại người dân nhận giấy, quét QR.'],
+    fit: 'Lần đầu liên thông ba instance được dùng cho việc xử lý hồ sơ, không chỉ cho việc cài gói. Ba vai, giấy PAdES, QR đã có. Phần mới: giao việc sang instance khác và một mô hình nhìn ảnh chạy tại chỗ.',
+    risk: 'Mô hình nhỏ đánh giá ảnh không ổn định: chỉ để gợi ý, người chọn mức. Có sẵn nút chọn tay.' },
+  { id: 'C', top: true, v2: true, tags: ['jp', 'cn', 'high'], effort: 'Vừa đến cao', kinds: [['red', 'Cảnh diễn lớn'], ['ok', 'Đã triển khai']],
+    name: 'Cuộc gọi: điện thoại đổ chuông, mọi việc xong bằng lời nói',
+    desc: 'Hai chiều. Người dân gọi một số máy và làm xong thủ tục bằng lời, không cần màn hình. Hoặc hệ thống chủ động gọi: báo giấy đã xong, hoặc sau bão gọi hỏi thăm từng cụ.',
+    origin: 'Nhật Bản: Rikuzentakata dùng «シン・オートコール» từ 11/2023, máy gọi hàng loạt, người nghe chỉ cần nói có hoặc không, lời kể có chữ «đau» được tô đỏ trên màn hình điều hành; Izumo cho AI gọi hỏi thăm người cao tuổi. Ấn Độ: câu chuyện người nông dân nói «tôi không vào cổng, anh làm giúp tôi» và máy làm xong, Nadella kể ở Davos 2023. Trung Quốc: China Telecom có mô hình nhận 30 phương ngữ nói lẫn, dùng cho đường dây nóng.',
+    src: ['jp-autocall', 'jp-carecall', 'in-farmer', 'in-jugalbandi', 'cn-telecom', 'livekit-sip', 'pipecat'],
+    wow: 'Tiếng chuông điện thoại giữa khán phòng. Một người nhấc máy, nói hai câu, và bản đồ trên màn hình lớn đổi theo lời họ.',
+    demo: ['Điện thoại đổ chuông; mời một giám khảo nhấc máy.', 'Máy hỏi: «Bác có an toàn không ạ?»', 'Người nghe trả lời tự do; chữ hiện trên màn hình lớn, từ khẩn cấp đỏ lên.', 'Một hồ sơ tự mở ở đúng phường, hiện trong hàng việc của cán bộ.'],
+    fit: 'Nhận giọng nói và đọc to tiếng Việt đã chạy tại chỗ. Phần mới: cầu nối điện thoại (LiveKit SIP, Apache-2.0) hoặc khung Pipecat (BSD-2), và kịch bản hội thoại ngắn. Trên sân khấu dùng điện thoại SIP nội bộ, không cần nhà mạng.',
+    risk: 'Độ trễ và việc ngắt lời trong tiếng Việt. Giữ câu hỏi ngắn, câu trả lời có hoặc không cộng một câu tự do.' },
+  { id: 'D', top: true, v2: true, tags: ['low'], effort: 'Thấp đến vừa', kinds: [['red', 'Cảnh diễn lớn'], ['ok', 'Đã triển khai']],
+    name: 'Ban giám khảo chọn, chúng tôi dựng sống',
+    desc: 'Mời một giám khảo chọn một thủ tục bất kỳ trong danh mục, hoặc đưa một quyết định PDF. Chín mươi giây sau thủ tục chạy thật, cả khán phòng nộp hồ sơ bằng điện thoại.',
+    origin: 'Singapore: FormSG do nhóm ba người làm, nay hơn 160 cơ quan tạo hơn 900.000 biểu mẫu. Ukraine: Diia đăng ký kinh doanh «2 giây». Nhật Bản và Đài Loan: Audrey Tang sửa một chữ trên trang COVID của Tokyo bằng một pull request và được nhận; AI Anno 2024 nhận 69 đề xuất sửa cương lĩnh qua GitHub.',
+    src: ['sg-formsg', 'ua-fop', 'tokyo-covid', 'jp-anno', 'demo-tips'],
+    wow: 'Không ai biết trước thủ tục nào sẽ được chọn. Bộ đếm hồ sơ nhảy số, mỗi hồ sơ là một tia sáng bay về phường trên bản đồ.',
+    demo: ['Giám khảo đọc một mã thủ tục.', 'Tra mã, thả PDF, AI dựng luồng và tờ khai, cán bộ xác nhận, ký, xuất bản.', 'Mã QR hiện lên; khán giả nộp bằng tài khoản khách.', 'Màn hình lớn: bản đồ sống và bộ đếm.'],
+    fit: 'Tra mã, đọc từ tài liệu, xuất bản, tài khoản khách, bản đồ phường đều đã có. Việc cần làm: nạp sẵn nhiều thủ tục lớp quốc gia, làm chuỗi này nhanh và chắc, thêm màn hình lớn «bản đồ sống».',
+    risk: 'Thủ tục được chọn có thể nằm ngoài dữ liệu đã nạp: giới hạn trong một danh sách vài chục thủ tục in sẵn cho giám khảo chọn.' },
+  { id: 'E', v2: true, tags: ['jp', 'low'], effort: 'Thấp', kinds: [['red', 'Cảnh diễn lớn'], ['info', 'Kho mã']],
+    name: 'Sóng lan của luật: sửa một điều, thấy cả nước rung',
+    desc: 'Đồ thị 3D nối điều luật, thủ tục, tỉnh, phường. Sửa một điều luật thì một làn sóng chạy qua mọi nút bị ảnh hưởng; nút đỏ chuyển xanh khi bản cập nhật được cài.',
+    origin: 'Thư viện 3d-force-graph (MIT). Cách kể bằng hình học từ Nhật: VIRTUAL SHIZUOKA tô màu chênh lệch giữa hai lần quét để chỉ ra nguyên nhân sạt lở; PLATEAU cho nước ngập cắt dần đường sơ tán. Nhánh Trung Quốc không tìm thấy hệ thống nào đã triển khai việc tự rà văn bản địa phương theo luật cấp trên.',
+    src: ['force3d', 'jp-shizuoka', 'jp-plateau'],
+    wow: 'Một cú bấm, một làn sóng đỏ lan từ một điều luật ra hàng chục thủ tục và 168 phường, rồi xanh dần.',
+    demo: ['Mở đồ thị, chọn Luật Hộ tịch 2026.', 'Bấm «Có hiệu lực»: sóng lan, các thủ tục bị ảnh hưởng đỏ lên.', 'Bộ phát hành bản cập nhật; từng tỉnh cài, nút chuyển xanh.'],
+    fit: 'Bảng tác động, đồ thị JSON-LD và trang Đồ thị đã có. Chỉ là lớp hiển thị mới cho hồi «Tiến hóa».',
+    risk: 'Thêm một thư viện: ghi COPYRIGHT.md. Trên máy yếu cần bản 2D dự phòng.' },
+  { id: 'F', v2: true, tags: ['jp', 'mid'], effort: 'Vừa', kinds: [['red', 'Cảnh diễn lớn'], ['ok', 'Đã triển khai']],
+    name: 'Chỉ lộ một điều',
+    desc: 'Người dân chứng minh đúng một thuộc tính, ví dụ «đủ 60 tuổi» hay «cư trú ở phường này», mà không đưa ra tên, ngày sinh hay số giấy tờ.',
+    origin: 'Nhật Bản. Ứng dụng xác nhận trực tiếp của Digital Agency dùng ở các lễ hội đại học năm 2026: bên kiểm chỉ thấy «đủ 20 tuổi hay chưa». Digital Agency cũng thử giấy xác nhận sinh viên dạng chứng thực số trong ví điện thoại.',
+    src: ['jp-age', 'jp-vc', 'waltid'],
+    wow: 'Điện thoại chạm điện thoại. Màn hình bên kiểm chỉ có một dòng: «Đủ 60 tuổi: Đúng», kèm dấu chữ ký hợp lệ.',
+    demo: ['Người dân mở giấy đã cấp, chọn «Chỉ chứng minh tuổi».', 'Bên kiểm quét mã.', 'Màn hình bên kiểm: một dòng, không có gì khác.'],
+    fit: 'Ký từng thuộc tính bằng khóa trong OpenBao (kiểu SD-JWT), hiển thị trên một trang web; không cần ứng dụng ví riêng.',
+    risk: 'Cần giải thích ngắn cho khán giả vì sao bên kiểm tin được dòng đó.' },
+  { id: 'G', v2: true, tags: ['cn', 'high'], effort: 'Vừa đến cao', kinds: [['red', 'Cảnh diễn lớn'], ['info', 'Kho mã']],
+    name: 'Chế độ máy bay: điện thoại tự soi giấy tờ',
+    desc: 'Người dân đưa camera vào tờ đơn. Mô hình chạy ngay trong trình duyệt khoanh đỏ chỗ thiếu chữ ký, thiếu dấu. Không ảnh nào rời khỏi máy.',
+    origin: 'Kho mã transformers.js chạy mô hình bằng WebGPU trong trình duyệt; PaddleOCR-VL nhận dấu đỏ và bảng. Trung Quốc: Cáp Nhĩ Tân cho người dân giơ giấy tờ trước camera để máy soạn hồ sơ, nhanh nhất 60 giây.',
+    src: ['tfjs', 'paddle', 'cn-harbin'],
+    wow: 'Bật chế độ máy bay trước mặt khán giả, rồi camera vẫn chỉ ra «thiếu chữ ký ở đây».',
+    demo: ['Bật chế độ máy bay, giơ điện thoại cho khán giả thấy.', 'Đưa camera vào tờ đơn thiếu chữ ký: khung đỏ hiện đúng chỗ.', 'Ký vào, khung chuyển xanh.'],
+    fit: 'Một trang mới phía người dân; khớp câu chuyện chủ quyền dữ liệu.',
+    risk: 'Mô hình nhỏ đọc chữ Việt kém: chỉ giao việc nhìn bố cục (ô ký trống, có dấu hay không). Tải mô hình trước.' },
+  { id: 'H', v2: true, tags: ['high'], effort: 'Cao', kinds: [['red', 'Cảnh diễn lớn'], ['info', 'Kho mã']],
+    name: 'Phường ảo: thị trấn AI dùng thử thủ tục',
+    desc: 'Bản nhìn thấy được của ý tưởng 8. Một phường điểm ảnh với vài chục cư dân AI đi lại, đến trụ sở, thử làm thủ tục mới; bong bóng thoại hiện chỗ họ vướng.',
+    origin: 'Kho mã AI Town (MIT), mặc định chạy mô hình tại chỗ qua Ollama.',
+    src: ['aitown', 'uxagent'],
+    wow: 'Một thị trấn nhỏ sống trên màn hình; một cụ bà ảo đứng trước quầy và nói «tôi không hiểu ô này».',
+    demo: ['Xuất bản bản nháp vào «phường ảo».', 'Cư dân ảo lần lượt tới làm thủ tục.', 'Bấm vào một người đang vướng để xem lý do.'],
+    fit: 'Dùng luồng và tờ khai từ gói. Kéo theo một hệ nền mới (Convex) nên nặng.',
+    risk: 'Tốn công nhất trong tám cảnh; chỉ làm khi mọi thứ khác đã xong.' },
+  { id: 1, tags: ['jp', 'high'], effort: 'Vừa đến cao', kinds: [['info', 'Nghiên cứu'], ['info', 'Giải cuộc thi']],
+    name: 'Luật chạy được: điều luật thành quy tắc máy thi hành',
+    desc: 'AI đọc một điều luật và soạn các quy tắc nếu-thì. Máy kiểm từng quy tắc có đoạn trích nguyên văn. Người duyệt. Từ đó máy đối chiếu hồ sơ và giải thích kết quả theo từng khoản.',
+    origin: 'Nhật Bản. Bài báo PROLEG (nhóm Ken Satoh, Le-Minh Nguyen) dùng mô hình ngôn ngữ đổi một điều luật thành quy tắc và mã PROLEG, chuyên gia sửa, chương trình sinh lời giải thích. Đội bSJ được giải ở hackathon của Digital Agency năm 2023 với hệ thống tự thẩm tra hồ sơ theo luật, và giải ở kỳ 2025-26 với nền tảng đổi luật thành mô hình yêu cầu thẩm tra. Catala (Pháp) là ngôn ngữ đặt điều luật cạnh mã.',
+    src: ['proleg', 'da-2023', 'da-2025', 'catala', 'taxcode'],
+    wow: 'AI không còn là hộp thoại. Người xem thấy chữ của luật biến thành các dòng quy tắc, rồi các dòng đó bật xanh hoặc vàng trên một hồ sơ thật.',
+    demo: ['Trong Xưởng, chọn một điều luật, bấm «Soạn quy tắc».', 'Bảng hai cột: quy tắc bên trái, đoạn trích nguyên văn bên phải, chip «Đã kiểm nguyên văn».', 'Cán bộ sửa một dòng, duyệt.', 'Mở một hồ sơ: từng quy tắc bật xanh hoặc vàng, bấm vào dòng vàng thấy khoản luật.'],
+    fit: 'Dùng lại kho điều luật, <code>checkQuotes</code>, mẫu duyệt Chấp nhận / Sửa / Bác của trang Cập nhật luật. Quy tắc là một tệp mới trong gói (ví dụ <code>quy-tac.yaml</code>), đánh giá bằng một hàm thuần trong BFF, không cần Prolog. Rào chắn của Xưởng kiểm quy tắc trước khi xuất bản.',
+    risk: 'Mô hình 4B có thể soạn sai điều kiện lồng nhau: cần mô hình lớn hơn và bộ đo riêng. Bài PROLEG mới thử trên một điều luật. Bắt đầu với một thủ tục, quy tắc viết tay làm đường lui.' },
+  { id: 2, tags: ['cn', 'mid'], effort: 'Vừa', kinds: [['ok', 'Đã triển khai']],
+    name: 'Làn xanh: một phút có giấy',
+    desc: 'Hồ sơ mà mọi quy tắc đều đạt thì bỏ qua hàng chờ, đến thẳng bước ký kèm gói bằng chứng. Hồ sơ có điểm chưa đạt thì về làn thường cho công chức, kèm lý do.',
+    origin: 'Trung Quốc. Thâm Quyến gọi là «秒批»: duyệt tự động không người can thiệp, dựa trên đối chiếu dữ liệu, 212 thủ tục vào tháng 10/2020. Lhasa dùng hai làn: AI duyệt, bất thường thì chuyển người rà. Hàng Châu «亲清在线» chi tiền hỗ trợ trong vài giây.',
+    src: ['sz-cqn', 'lhasa', 'hz'],
+    wow: 'Một chiếc đồng hồ lớn chạy từ lúc nộp đến lúc có giấy ký số. Con số dưới một phút đứng cạnh hạn «ngay trong ngày» của quy định.',
+    demo: ['Nộp hồ sơ trên điện thoại, đồng hồ bắt đầu.', 'Màn hình cán bộ: các quy tắc bật xanh, hồ sơ nhảy vào làn xanh.', 'Lãnh đạo ký một chạm.', 'Điện thoại nhận giấy PAdES, đồng hồ dừng. Nộp hồ sơ thứ hai có lỗi để thấy làn thường.'],
+    fit: 'Thêm một nhánh trong luồng Flowable (cổng rẽ theo kết quả quy tắc). Giấy PAdES, QR, đồng hồ hạn, ba vai đã có. Khác Thâm Quyến ở một điểm có chủ ý: <strong>người có thẩm quyền vẫn ký</strong>, giữ đúng nguyên tắc «AI không duyệt hồ sơ» của dự án.',
+    risk: 'Phải nói rõ quy tắc là máy đối chiếu tất định, không phải LLM quyết. VNeGov không có cơ sở dữ liệu hộ tịch thật: dùng dữ liệu mô phỏng có nhãn. Việc bỏ bước thẩm định cho hồ sơ đạt quy tắc có đúng quy định không: cần người có chuyên môn pháp lý trả lời.' },
+  { id: 3, tags: ['cn', 'jp', 'low'], effort: 'Thấp đến vừa', kinds: [['ok', 'Đã triển khai']],
+    name: 'Không khai: tờ khai tự điền, người dân chỉ xác nhận',
+    desc: 'Người dân quét mã trên giấy tờ hoặc đồng ý cho hệ thống dùng dữ liệu đã có. Tờ khai tự điền. Việc còn lại là kiểm và bấm xác nhận.',
+    origin: 'Trung Quốc: Thâm Quyến «秒报», hệ thống tự đọc cơ sở dữ liệu và điền biểu mẫu sau khi người dân ủy quyền, 196 thủ tục. Nhật Bản: Kitami «書かない窓口» in sẵn mọi tờ đơn, người dân chỉ ký, 56 địa phương dùng lại; Yokohama đặt máy đọc thẻ ở cả 18 quận; Digital Agency đưa «đọc thẻ để điền đơn» thành chức năng bắt buộc của 窓口DXSaaS.',
+    src: ['sz-cqn', 'sz-paper', 'kitami', 'yokohama', 'dxsaas'],
+    wow: 'Tờ khai trống đầy lên trong một giây, không ai gõ phím.',
+    demo: ['Mở tờ khai trên điện thoại, bấm «Quét giấy tờ».', 'Đưa camera vào mã QR trên thẻ mẫu hoặc trên giấy VNeGov đã cấp.', 'Các ô lần lượt sáng và có chữ.', 'Bấm «Tôi xác nhận thông tin đúng».'],
+    fit: 'Giấy do VNeGov cấp đã có QR và dữ liệu trong hệ thống: thủ tục sau lấy lại dữ liệu của giấy trước là phần chắc chắn làm được. Đọc mã QR bằng API của trình duyệt hoặc một thư viện nhỏ (kiểm giấy phép). Chế độ người cao tuổi hưởng lợi nhiều nhất.',
+    risk: 'Mã QR trên thẻ căn cước chứa những trường nào và có được phép đọc không: tôi chưa kiểm, đây là giả định. Trên sân khấu dùng thẻ mẫu do đội tự in. Trùng một phần với «hồ sơ điền sẵn» do AI đang có; phần mới là nguồn dữ liệu và thao tác quét.' },
+  { id: 4, tags: ['cn', 'jp', 'high'], effort: 'Vừa đến cao', kinds: [['ok', 'Đã triển khai']],
+    name: 'Một việc đời người: một lần nộp, nhiều thủ tục cùng chạy',
+    desc: 'Người dân chọn một sự kiện (sinh con, kết hôn, người thân mất). Hệ thống hỏi vài câu, xác định các thủ tục liên quan, nhận một tờ khai chung rồi tách ra cho từng thủ tục chạy song song.',
+    origin: 'Trung Quốc: «出生一件事» ở vùng Trường Giang, một tờ khai tỏa ra năm việc, 15 khâu còn 2, 18 ngày còn 5. Nhật Bản: Kitami tự xác định thủ tục cần làm; Graffer cho trả lời có-không để ra danh sách việc; nhiều nơi có quầy «おくやみ» cho thủ tục sau khi có người mất.',
+    src: ['birth', 'kitami', 'graffer', 'okuyami'],
+    wow: 'Một nút nộp, năm thanh tiến độ của năm cơ quan cùng chạy trên một màn hình.',
+    demo: ['Chọn «Tôi vừa sinh con».', 'Trả lời ba câu hỏi; danh sách thủ tục co giãn theo từng câu.', 'Điền một tờ khai chung, nộp.', 'Màn hình tiến độ: nhiều thủ tục chạy song song, mỗi thủ tục một đồng hồ hạn.'],
+    fit: 'Khớp luận đề nhất: «gói sự kiện» là một gói dựa trên nhiều gói thủ tục, cài và chia sẻ qua Kho như mọi gói. Flowable có sẵn tiến trình con chạy song song. Dữ liệu khai sinh và kết hôn đã có trong kho.',
+    risk: 'Cần ít nhất ba thủ tục chạy trọn với dữ liệu pháp lý đã rà. Việt Nam hình như đã có quy định liên thông khai sinh, thường trú, thẻ bảo hiểm y tế: tôi chưa kiểm văn bản, đội cần tra trước khi dùng làm căn cứ. Trường tờ khai chung phải ánh xạ đúng sang từng thủ tục.' },
+  { id: 5, tags: ['cn', 'jp', 'mid'], effort: 'Vừa', kinds: [['ok', 'Đã triển khai']],
+    name: 'Chính sách tìm người: thông báo chủ động khi đủ điều kiện',
+    desc: 'Khi một hồ sơ hoàn tất, hệ thống đối chiếu dữ liệu vừa có với điều kiện của các thủ tục và chế độ khác, rồi báo cho người dân: «Bạn có thể đủ điều kiện làm việc này».',
+    origin: 'Trung Quốc: «免申即享», «政策找人», người được tìm thấy chỉ cần xác nhận, không đơn, không giấy tờ. Nhật Bản: Chiba «For You» từ 2021 dùng dữ liệu cư dân của thành phố, nhắn qua LINE hoặc email, 34 chế độ.',
+    src: ['mianshen', 'mianshen2', 'chiba', 'pingshan'],
+    wow: 'Lãnh đạo vừa ký giấy khai sinh, điện thoại người dân rung: hệ thống tự gợi ý việc kế tiếp mà không ai hỏi.',
+    demo: ['Lãnh đạo ký một hồ sơ khai sinh.', 'Điện thoại người dân nhận thông báo kèm điều luật làm căn cứ.', 'Bấm vào: tờ khai của thủ tục kế tiếp đã điền sẵn.'],
+    fit: 'Dùng chung bộ quy tắc của ý tưởng 1, chạy ngược: từ dữ liệu ra thủ tục. Trang Hồ sơ của tôi và kênh thông báo trong ứng dụng đã có.',
+    risk: 'Dữ liệu cá nhân: Chiba đòi sự đồng ý của từng thành viên hộ với chế độ xét theo thu nhập. Cần màn hình xin đồng ý và nút tắt. Chỉ nói «có thể đủ điều kiện», không khẳng định.' },
+  { id: 6, tags: ['cn', 'jp', 'low'], effort: 'Thấp', kinds: [['ok', 'Đã triển khai'], ['info', 'Giải cuộc thi']],
+    name: 'Máy tính lệ phí và giấy tờ',
+    desc: 'Người dân đổi vài lựa chọn về hoàn cảnh; lệ phí, danh sách giấy tờ và thời hạn tính lại ngay, mỗi dòng ghi điều luật làm căn cứ.',
+    origin: 'Trung Quốc: máy tính chính sách «昌慧达» ở Xương Bình, Bắc Kinh, nhập vài thuộc tính ra ước tính từng khoản. Nhật Bản: «支援みつもりヤドカリくん» giành giải cao nhất hackathon dữ liệu mở của Tokyo 2023, dùng động cơ quy tắc nên kết quả lặp lại được và minh bạch.',
+    src: ['calc', 'yadokari', 'yadokari2'],
+    wow: 'Gạt một công tắc «người cao tuổi», con số lệ phí đổi ngay và dòng căn cứ đổi theo.',
+    demo: ['Mở thủ tục, bảng «Trường hợp của tôi».', 'Bật, tắt ba lựa chọn.', 'Lệ phí, giấy tờ, thời hạn đổi tức thì; bấm vào con số thấy điều luật.'],
+    fit: 'Dữ liệu lệ phí và căn cứ đã có trong <code>thu-tuc.yaml</code>. Chỉ là giao diện trên bộ quy tắc của ý tưởng 1; bản đầu có thể viết quy tắc tay.',
+    risk: 'Mức miễn, giảm lệ phí phải chép từ văn bản thật và có người rà. Với bốn thủ tục hiện có, số trường hợp khác nhau có thể ít, hiệu ứng yếu.' },
+  { id: 7, tags: ['cn', 'low'], effort: 'Thấp đến vừa', kinds: [['ok', 'Đã triển khai']],
+    name: 'Vừa nói vừa làm: lời nói điền thẳng vào tờ khai thật',
+    desc: 'Màn hình chia đôi. Bên trái người dân nói hoặc gõ. Bên phải các ô tờ khai tự điền theo từng câu, rồi nộp.',
+    origin: 'Trung Quốc. Quý Châu «贵人智办»: trợ lý nối thẳng vào hệ thống nộp hồ sơ, 350 thủ tục «vừa trò chuyện vừa làm», 1.013 hồ sơ. Thâm Quyến «深小注»: ít nhất ba lượt hội thoại là nộp xong đăng ký kinh doanh.',
+    src: ['guizhou', 'shenxiaozhu'],
+    wow: 'Người xem thấy từng ô sáng lên đúng lúc người dân nói ra thông tin đó.',
+    demo: ['Bật chế độ người cao tuổi, chạm micro.', 'Nói ba câu về việc cần làm.', 'Ba ô tờ khai lần lượt có chữ; nhân vật 3D đọc lại để xác nhận.'],
+    fit: 'Giọng nói, đọc to và tạo hồ sơ điền sẵn đã có. Phần mới là màn hình chia đôi và việc điền từng trường theo lượt nói. Đây là nâng cấp, không phải tính năng hoàn toàn mới.',
+    risk: 'Trùng một phần với cái đã có. Nhận giọng nói sai trong hội trường ồn. Mô hình nhỏ rút trường có thể sai: luôn có bước đọc lại và xác nhận.' },
+  { id: 8, tags: ['mid'], effort: 'Vừa', kinds: [['info', 'Nghiên cứu']],
+    name: 'Công dân ảo chạy thử thủ tục trước khi xuất bản',
+    desc: 'Trước khi xuất bản, Xưởng sinh vài chục «công dân ảo» với hoàn cảnh khác nhau. Mỗi người thử điền tờ khai. Bảng kết quả chỉ ra trường nào làm nhiều người kẹt.',
+    origin: 'Nghiên cứu, không phải của Trung Quốc hay Nhật Bản. UXAgent (2025): tác tử LLM đóng nhiều người dùng, thao tác trên trang web thật để thử thiết kế trước khi tuyển người thật. FormFactory (2025) cảnh báo: mô hình nhìn ảnh điền biểu mẫu đúng dưới 5%, nên phải cho tác tử đọc cấu trúc trường, không cho nhìn ảnh.',
+    src: ['uxagent', 'formfactory'],
+    wow: 'Ba mươi khuôn mặt cùng điền một tờ khai, bốn người dừng lại ở cùng một ô. Chưa thấy sản phẩm chính quyền số nào trong đợt tra cứu này làm việc đó.',
+    demo: ['Trong Xưởng, bấm «Thử với 30 công dân ảo».', 'Lưới thẻ người chạy; thanh tổng kết: 26 nộp được, 4 kẹt.', 'Bấm một thẻ kẹt, xem lại từng bước và câu người ảo «nói».', 'Sửa nhãn trường, chạy lại: 30 trên 30.'],
+    fit: 'Mở rộng nút «Chạy thử» của Xưởng, vốn đã mô phỏng trong trình duyệt. Tác tử nhận danh sách trường dạng JSON từ <code>to-khai.yaml</code>, trả giá trị từng trường; không cần điều khiển trình duyệt. Mô hình chạy trên máy của đội.',
+    risk: 'Người ảo không thay được người thật: chỉ nói «phát hiện sớm», không nói «đã kiểm thử với dân». Ba mươi lượt gọi mô hình cần hàng đợi và thời gian; chuẩn bị kết quả chạy sẵn. Hồ sơ người ảo phải do đội tự viết, không dùng dữ liệu người thật.' },
+  { id: 9, tags: ['high'], effort: 'Vừa đến cao', kinds: [['info', 'Nghiên cứu'], ['info', 'Kho mã']],
+    name: 'Bản sao số của quầy một cửa: thử trước mọi thay đổi',
+    desc: 'Lấy luồng BPMN đang chạy và số liệu vận hành, mô phỏng hàng nghìn hồ sơ. Kéo thanh trượt «bớt một công chức» hay «rút hạn còn 4 giờ» để thấy hàng chờ và tỉ lệ trễ hạn thay đổi.',
+    origin: 'Nghiên cứu, Estonia và quốc tế. Prosimos mô phỏng quy trình từ một tệp BPMN và một tệp tham số (nhóm nhân lực, lịch làm việc, tốc độ hồ sơ đến). Một bài 2026 cho thấy LLM dự báo thời gian xử lý hồ sơ tốt chỉ với 100 hồ sơ mẫu.',
+    src: ['prosimos', 'ppm'],
+    wow: 'Kéo một thanh trượt, bản đồ 168 phường đổi màu: người xem thấy hậu quả của một quyết định trước khi quyết.',
+    demo: ['Mở bảng điều hành, chọn một phường.', 'Kéo «số công chức» từ 3 xuống 2.', 'Biểu đồ hàng chờ dài ra, tỉ lệ đúng hạn tụt.', 'Bấm «Đề xuất sửa luồng» để mở Xưởng.'],
+    fit: 'Luồng BPMN và số giờ từng bước đã có. Ghép vào bảng điều hành (M10) và câu chuyện «cùng gói, khác tỉnh».',
+    risk: 'Trang kho Prosimos không hiện giấy phép: <strong>không dùng được cho tới khi kiểm tệp LICENSE</strong>. Phương án an toàn là tự viết mô phỏng sự kiện rời rạc nhỏ bằng JavaScript. Số liệu vận hành là mô phỏng, nên đây là mô phỏng trên mô phỏng: phải ghi nhãn.' },
+  { id: 10, tags: ['cn', 'low'], effort: 'Thấp', kinds: [['ok', 'Đã triển khai']],
+    name: 'Đánh giá một chạm và đèn vàng, đèn đỏ',
+    desc: 'Mỗi hồ sơ xong, người dân chấm một đến năm sao. Điểm kém tự mở một việc khắc phục có hạn; quá hạn thì ô của phường trên bảng lãnh đạo chuyển vàng rồi đỏ.',
+    origin: 'Trung Quốc, chế độ «好差评» toàn quốc. Hà Bắc: hơn 160 triệu lượt đánh giá; ba ngày làm việc chưa khắc phục thì đèn vàng, năm ngày thì đèn đỏ.',
+    src: ['haochaping'],
+    wow: 'Khán giả chấm một sao trên điện thoại, một chấm trên bản đồ của lãnh đạo đổi màu ngay.',
+    demo: ['Người dân nhận giấy, chấm một sao kèm một dòng lý do.', 'Bản đồ 168 phường: chấm của phường đó chuyển vàng.', 'Tua nhanh đồng hồ: chấm chuyển đỏ, việc khắc phục hiện ở hàng việc lãnh đạo.'],
+    fit: 'Dùng lại bản đồ chấm, đồng hồ hạn và hàng việc ba vai. Cho bảng điều hành một nguồn dữ liệu thật do khán giả tạo ra ngay trong buổi demo.',
+    risk: 'Khán giả có thể chấm bừa: giới hạn mỗi hồ sơ một lượt. Cơ chế quen thuộc, điểm khác biệt thấp; giá trị nằm ở tương tác trực tiếp với khán giả.' },
+  { id: 11, tags: ['cn', 'jp', 'high'], effort: 'Cao', kinds: [['ok', 'Đã triển khai']],
+    name: 'Quầy từ xa: cán bộ cùng điền với người dân qua video',
+    desc: 'Người dân bấm «Gọi cán bộ». Cán bộ ở nơi khác hiện qua video, nhìn thấy tờ khai và điền giúp ngay trên màn hình người dân.',
+    origin: 'Trung Quốc: «远程虚拟窗口» vùng Trường Giang dùng gọi hình, chia sẻ màn hình và điều khiển thiết bị từ xa. Nhật Bản: Oshu đặt buồng ở chi nhánh, cán bộ trụ sở điều khiển máy soi tài liệu và máy in từ xa.',
+    src: ['remote-cn', 'oshu'],
+    wow: 'Con trỏ của cán bộ ở «tỉnh khác» chạy trên màn hình người dân và điền từng ô.',
+    demo: ['Ở chế độ người cao tuổi, bấm «Gọi cán bộ hỗ trợ».', 'Cửa sổ video mở; cán bộ thấy tờ khai.', 'Cán bộ điền hai ô, người dân bấm xác nhận.'],
+    fit: 'Nút «Gọi cán bộ hỗ trợ» đã có, hiện mới gửi tin nhắn. Đồng bộ tờ khai qua kênh thời gian thực; video qua WebRTC.',
+    risk: 'WebRTC qua mạng hội trường và đường hầm WireGuard dễ hỏng. Thêm máy chủ chuyển tiếp là thêm phụ thuộc, cần ADR và kiểm giấy phép. Nên làm bản «cùng điền, không video» trước.' },
+  { id: 12, tags: ['high'], effort: 'Vừa đến cao', kinds: [['info', 'Kho mã'], ['info', 'Chuẩn mở']],
+    name: 'Ví giấy tờ số: chỉ đưa ra điều cần đưa',
+    desc: 'Giấy kết quả được cấp thêm dạng chứng thực số nằm trong ví trên điện thoại. Khi nơi khác cần, người dân chỉ lộ một thuộc tính, ví dụ «đang độc thân», không lộ cả tờ giấy.',
+    origin: 'Chuẩn mở OpenID4VC và SD-JWT; kho mã walt.id (Apache-2.0, chạy bằng Docker Compose). Không phải của Trung Quốc hay Nhật Bản. Tôi không tìm được nguồn mở được về triển khai tương ứng ở hai nước này.',
+    src: ['waltid'],
+    wow: 'Khán giả cầm điện thoại, chọn đúng một dòng để chia sẻ; màn hình bên nhận chỉ hiện dòng đó kèm dấu «chữ ký hợp lệ».',
+    demo: ['Sau khi nhận giấy, bấm «Thêm vào ví».', 'Ở instance Đồng Nai, quét mã yêu cầu xuất trình.', 'Chọn một thuộc tính, gửi; bên nhận kiểm chữ ký của phường TP.HCM.'],
+    fit: 'Nối với chuỗi chứng thư OpenBao và liên thông ba instance. Kể tiếp hồi «Tin» của kịch bản.',
+    risk: 'Thêm một dịch vụ và một ứng dụng ví: nặng. Khóa ký của ví khác kiểu khóa PAdES hiện có. Giá trị pháp lý ở Việt Nam chưa rõ. Dễ thành phần trình diễn đứng riêng.' },
+  { id: 13, tags: ['jp', 'low'], effort: 'Thấp', kinds: [['ok', 'Đã triển khai'], ['info', 'Nghiên cứu']],
+    name: 'Chữ dễ hiểu, có kiểm trung thực',
+    desc: 'Một công tắc đổi câu trả lời hoặc thông báo sang tiếng Việt dễ hiểu. Máy kiểm bản dễ hiểu vẫn giữ đủ mọi con số, giấy tờ và điều luật của bản gốc; không đạt thì không hiện.',
+    origin: 'Nhật Bản: «伝えるウェブ» tự đổi trang web sang «やさしい日本語», hơn 200 địa phương ở 45 tỉnh dùng. Việt Nam: một bài 2026 phân loại lỗi của LLM khi viết lại luật tiếng Việt; lỗi hay gặp là ví dụ sai và hiểu sai.',
+    src: ['tsutaeru', 'vn-simplify'],
+    wow: 'Hai cột cạnh nhau: câu văn hành chính và câu nói thường. Các con số được tô cùng màu ở hai bên để thấy không mất gì.',
+    demo: ['Hỏi một câu, nhận câu trả lời có trích dẫn.', 'Bật «Nói dễ hiểu».', 'Hai bản đứng cạnh nhau, con số và tên giấy tờ sáng cùng màu.'],
+    fit: 'Máy kiểm con số và trích dẫn đã có trong BFF. Hợp chế độ người cao tuổi và đọc to.',
+    risk: 'Gần với «viết lại bằng LLM» mà đội nào cũng làm được; phần khác biệt chỉ là bước kiểm. Mô hình nhỏ dễ làm rơi điều kiện.' },
+  { id: 14, tags: ['jp', 'mid'], effort: 'Thấp đến vừa', kinds: [['ok', 'Đã triển khai']],
+    name: 'Quét «điểm nghẽn giấy» trong toàn kho thủ tục',
+    desc: 'Máy quét mọi thủ tục trong Kho, gắn nhãn những bước còn đòi đến trực tiếp, nộp bản giấy, xuất trình bản chính. Mỗi thủ tục có một điểm «sẵn sàng số»; cả kho có một bảng tổng.',
+    origin: 'Nhật Bản. Digital Agency rà khoảng 10.000 điều khoản, phân theo 7 loại yêu cầu «analog» (kiểm tra bằng mắt, có mặt tại chỗ, niêm yết giấy và các loại khác), theo dõi công khai trên một bảng.',
+    src: ['analog'],
+    wow: 'Một con số cho cả kho và một bảng xếp hạng: thủ tục nào còn bắt dân đi lại nhiều nhất.',
+    demo: ['Mở bảng «Sẵn sàng số» của Kho.', 'Bấm một thủ tục điểm thấp: các bước bị gắn nhãn sáng lên, kèm câu gốc trong quy trình.', 'So cùng thủ tục giữa hai tỉnh.'],
+    fit: 'Dữ liệu đã có: 55 quy trình nội bộ của TP.HCM và bảng so sánh các tỉnh cho 2.000635. Bổ sung không gian [D] và nối với nút «Đề xuất sửa luồng».',
+    risk: 'Gắn nhãn bằng LLM cần bộ đo. Kết luận «thủ tục này lạc hậu» là nhạy cảm: chỉ trình bày như dữ kiện có trích nguồn.' },
+  { id: 15, tags: ['jp', 'mid'], effort: 'Vừa', kinds: [['warn', 'Thử nghiệm']],
+    name: 'Phụ đề hai chiều tại quầy',
+    desc: 'Màn hình đặt giữa cán bộ và người dân hiện lời nói của hai bên thành chữ lớn theo thời gian thực, cho người khiếm thính và người nghe kém.',
+    origin: 'Nhật Bản. Chính quyền Tokyo thử màn hình trong suốt VoiceBiz UCDisplay từ 02/2024: lời nói được dịch và hiện thành chữ giữa hai người, 12 thứ tiếng trong đó có tiếng Việt.',
+    src: ['ucdisplay'],
+    wow: 'Chữ hiện ra giữa hai người đang nói chuyện, mỗi người một màu.',
+    demo: ['Mở trang «Quầy» trên máy tính bảng đặt giữa hai người.', 'Cán bộ nói, chữ hiện phía người dân.', 'Người dân nói, chữ hiện phía cán bộ.'],
+    fit: 'Dịch vụ nhận giọng nói tại chỗ đã có và đã hiện chữ ngay lúc nói. Bản đầu chỉ cần tiếng Việt, hai micro, không dịch.',
+    risk: 'Hai người nói chồng lên nhau. Thêm dịch sang tiếng khác là thêm mô hình, phải kiểm giấy phép. Hội trường ồn.' }
+];
+
+const VLABEL = [['warn', 'Chưa xác minh'], ['info', 'Đã mở'], ['ok', 'Đã mở lại']];
+const order = Object.keys(S);
+const refNum = (k) => order.indexOf(k) + 1;
+const ref = (k) => `<a href="#s-${k}" title="${S[k].t}">[${refNum(k)}]</a>`;
+
+document.getElementById('sources').innerHTML = order.map((k) => {
+  const s = S[k];
+  return `<li id="s-${k}"><span class="chip ${VLABEL[s.v][0]}">${VLABEL[s.v][1]}</span><span class="chip">${s.c}</span> ${s.t}<br><a href="${s.u}" rel="noopener noreferrer">${s.u}</a></li>`;
+}).join('');
+
+document.querySelectorAll('[data-s]').forEach((el) => { el.innerHTML = ref(el.dataset.s); });
+
+document.getElementById('ideas').innerHTML = IDEAS.map((i) => `
+<article class="idea${i.top ? ' top' : ''}" id="i${i.id}" data-tags="${i.tags.join(' ')}${i.top ? ' top' : ''} ${i.v2 ? 'v2' : 'v1'}">
+  <h3><span class="num">${i.id}.</span>${i.name}</h3>
+  <p>${i.top ? '<span class="chip red">Top 3</span>' : ''}${i.kinds.map((k) => `<span class="chip ${k[0]}">${k[1]}</span>`).join('')}<span class="chip">Công sức: ${i.effort}</span></p>
+  <p>${i.desc}</p>
+  <h4>Nguồn gốc</h4>
+  <p>${i.origin} ${i.src.map(ref).join(' ')}</p>
+  <h4>Vì sao gây ấn tượng</h4>
+  <p>${i.wow}</p>
+  <h4>Kịch bản demo 1 đến 2 phút (suy luận của tôi)</h4>
+  <ol>${i.demo.map((d) => `<li>${d}</li>`).join('')}</ol>
+  <h4>Cách ghép vào VNeGov (suy luận của tôi)</h4>
+  <p>${i.fit}</p>
+  <h4>Rủi ro</h4>
+  <p>${i.risk}</p>
+</article>`).join('');
+
+const buttons = document.querySelectorAll('.filters button');
+buttons.forEach((b) => b.addEventListener('click', () => {
+  buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  const f = b.dataset.f;
+  document.querySelectorAll('.idea').forEach((el) => {
+    el.hidden = f !== 'all' && !el.dataset.tags.split(' ').includes(f);
+  });
+}));
+</script>
+</body>
+</html>
