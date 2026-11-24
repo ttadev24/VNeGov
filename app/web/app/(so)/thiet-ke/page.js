@@ -21,7 +21,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, Check, Info, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
-import { fmtDate, moved } from '../../../lib/helpers.js'
+import { moved } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
@@ -33,13 +33,13 @@ import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, 
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import StartStep from './StartStep.js'
+import ServiceList, { sampleFiles } from './ServiceList.js'
 import StepReview from './StepReview.js'
 import StepBar from './StepBar.js'
 import ActionBar from './ActionBar.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
-import Skeleton from '../../../components/ui/Skeleton.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { citeLabel } from '../../../lib/checklistView.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
@@ -1058,34 +1058,16 @@ export default function DesignerPage() {
               <ActionBar prev={before && labelOf(before)} next={after && labelOf(after)} onPrev={() => goTo(before)} onNext={() => goTo(after)} status={status} question={question} primary={primary} busy={busy} />
             </form>
           ) : (
-            <>
-              {!readOnly && rows.length > 0 && <p><button type="button" className="btn btn-primary" onClick={() => edit(null)}>Thêm thủ tục mới</button></p>}
-              {busy && rows.length === 0 && <div aria-busy="true"><Skeleton lines={3} height={88} /></div>}
-              {!busy && !error && rows.length === 0 && (
-                <div className="empty-block">
-                  <p>{readOnly ? 'Chưa có thủ tục nào. Chuyên viên Sở thêm thủ tục đầu tiên.' : 'Chưa có thủ tục nào. Thêm thủ tục đầu tiên.'}</p>
-                  {!readOnly && <button type="button" className="btn btn-primary" onClick={() => edit(null)}>Thêm thủ tục mới</button>}
-                </div>
-              )}
-              <ul className="xw-list" aria-label="Các thủ tục">
-                {rows.map((r) => {
-                  const name = (r.draft ?? r.jsonld)?.name ?? r.name
-                  return (
-                    <li key={r.code} className="card xw-row">
-                      <div className="xw-row-body">
-                        <p className="doc-meta">{r.code} · sửa ngày {fmtDate(r.updated_at)}</p>
-                        <h2 className="xw-row-name">{name}</h2>
-                        <ul className="chips">
-                          <li className="chip" data-tone={r.status === 'xuat-ban' ? 'ok' : 'muted'}>{STATUS[r.status] ?? r.status}</li>
-                          {r.draft && r.status === 'xuat-ban' && <li className="chip" data-tone="warn">Có bản nháp chưa được duyệt</li>}
-                        </ul>
-                      </div>
-                      <button id={`d-row-${r.code}`} type="button" className="btn btn-sm" aria-label={`Mở ${name}`} disabled={!!busy} onClick={() => edit(r)}>Mở</button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </>
+            <ServiceList rows={rows} readOnly={readOnly} busy={busy} error={error} onOpen={edit} onNew={() => edit(null)}
+              // Until the sample flow of its own: open a new procedure, then put the sample code and files on the start screen.
+              onSample={async () => {
+                await edit(null)
+                await run('Đang tải tài liệu mẫu…', async () => {
+                  const files = await sampleFiles()
+                  set('identifier', '2.000635')
+                  setStartFiles(files)
+                })
+              }} />
           )}
         </>
       )}
