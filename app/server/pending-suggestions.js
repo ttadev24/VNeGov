@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const enc = encodeURIComponent
 
 // The labels are written out, not read from PART_LABEL, so this module does not import bundles.js (which imports it).
