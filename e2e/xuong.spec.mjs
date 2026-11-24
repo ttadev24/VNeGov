@@ -541,3 +541,27 @@ test('the step bar shows seven steps for a new procedure', async ({ page }) => {
   const labels = ['Bắt đầu', 'Thông tin', 'Giấy tờ và tờ khai', 'Quy tắc', 'Quy trình', 'Chạy thử', 'Rà và trình']
   for (const [i, label] of labels.entries()) await expect(steps.nth(i)).toHaveAccessibleName(new RegExp(`^${label} ?, bước ${i + 1} trên 7,`))
 })
+
+// The suggest route is mocked, so the server has no stored rows of its own: the three routes share one list that stands for them.
+test('rule suggestions survive a reload', async ({ page }) => {
+  const second = { ...SUGGESTION, id: 'de-xuat-2', then: [{ op: 'note', text: 'Nhắc mang theo giấy tờ tuỳ thân.' }] }
+  let stored = [SUGGESTION, second]
+  const puts = []
+  await page.route(/\/rules\/[^/]+\/suggest$/, (route) => route.fulfill({ json: { rules: stored } }))
+  await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [{ article: ARTICLE, rules: stored }] }))
+  await page.route(/\/rules\/[^/]+\/suggestions\/[^/]+$/, (route) => {
+    const sent = route.request().postDataJSON()
+    puts.push({ url: route.request().url(), rules: sent.rules })
+    stored = sent.rules
+    return route.fulfill({ json: { rules: sent.rules } })
+  })
+  const panel = await openRules(page)
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(2)
+  await openRules(page) // opens the page again, as a reload does
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(2)
+  await panel.getByRole('button', { name: 'Bỏ', exact: true }).first().click()
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(1)
+  await expect.poll(() => puts.length).toBe(1)
+  expect(puts[0].rules).toHaveLength(1)
+  expect(puts[0].url).toContain(encodeURIComponent(ARTICLE))
+})

@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Xưởng: đề xuất quy tắc của AI còn sau khi tải lại trang; mỗi đề xuất có thêm nút Bỏ.
 - Xưởng: không trình được khi còn trường tờ khai hay đề xuất quy tắc của AI mà chính bạn chưa rà; phép kiểm gói nói rõ còn gì.
 - Xưởng: kết quả AI đọc tờ khai chưa rà không còn mất khi tải lại trang; chuyên viên rà tiếp hoặc bỏ lần đọc đó. Lần đọc mới thay lần cũ chưa áp dụng.
 - Bước «Chạy thử» của Xưởng: chọn «Bộ hồ sơ mẫu» hoặc thả tệp của mình rồi bấm «Chạy», quy trình đang soạn chạy thật trên Flowable, ba việc AI chạy thật, dừng ở mỗi cổng để cán bộ chọn nhánh, rồi hiện bảng kết quả; bước «Rà và trình» báo «Chưa chạy thử bản quy trình này» khi chưa có lượt chạy khớp. Tệp thả vào chỉ đọc bằng mô hình cục bộ và không lưu. Biến `TRIAL_MAX_AGE_MINUTES` trong `.env` (mặc định `120`), migration `031_trial_runs.sql` ([ADR 0038](docs/adr/0038-chay-thu-tren-flowable.md)).
