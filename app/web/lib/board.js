@@ -74,10 +74,13 @@ export function cardState(id, ctx) {
   return RULES[id]({ ...ctx, blockers: ctx.blockers ?? [] })
 }
 
+// Work left is what the officer must still settle: a sketch running or failed, a reason the server gives, AI output not yet
+// reviewed. A part that only lacks something ("Chưa có quy tắc") is optional: the server takes the procedure without it.
+const WORK = ['busy', 'error', 'warn', 'review']
 const todoCards = (ctx) =>
   CARDS.filter((c) => c.id !== 'chay-thu')
     .map((c) => ({ ...c, state: cardState(c.id, ctx) }))
-    .filter((c) => c.state.tone !== 'done')
+    .filter((c) => WORK.includes(c.state.tone))
 
 export const todoCount = (ctx) => todoCards(ctx).length
 

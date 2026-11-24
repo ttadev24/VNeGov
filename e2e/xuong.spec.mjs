@@ -196,17 +196,15 @@ test('an existing procedure opens on the board', async ({ page }) => {
 
 // «Trình duyệt» on the board sends the parts that changed as one bundle; the Lãnh đạo sees one card and approves it as one. A
 // leftover waiting bundle of OTHER (from a run that stopped half-way) is sent back first, since a part already waiting refuses
-// the new submit. The button stays shut while a card has work left, and OTHER has no rules nor workflow of its own, so those
-// two parts are answered from mocks: the rules of SERVICE and a kept workflow, which nothing saves.
+// the new submit. OTHER has no rules nor workflow of its own: those cards say so, but a part that only lacks something is no
+// work left, so the button opens, as the server takes the procedure without them.
 
 test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as one card', async ({ page, browser }) => {
   const waiting = (await staffApi('cv', '/drafts')).filter((d) => d.ref === OTHER && d.status === 'cho-duyet')
   for (const d of waiting) await staffApi('ld', d.bundle ? `/bundles/${d.bundle}/return` : `/drafts/${d.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
-  const { ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
-  await page.route(new RegExp(`/api/rules/${OTHER.replace('.', '\\.')}$`), (r) => r.request().method() === 'GET' ? r.fulfill({ json: { code: OTHER, ruleSet: { ...ruleSet, service: OTHER }, draft: null } }) : r.continue())
-  await page.route(new RegExp(`/api/designer/services/${OTHER.replace('.', '\\.')}/workflow$`), (r) => r.request().method() === 'GET'
-    ? r.fulfill({ json: { draft: null, approved: { ...TRIAL_LUONG, sources: [] }, approvedAt: new Date().toISOString() } }) : r.continue())
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(cardState(page, 'Quy tắc')).toHaveText('Chưa có quy tắc')
+  await expect(cardState(page, 'Quy trình')).toHaveText('Chưa có quy trình')
   await openInfo(page)
   const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
   await expect(fee).not.toHaveValue('')
@@ -223,6 +221,7 @@ test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as
   await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
   await expect(page.getByRole('button', { name: 'Trình duyệt' })).toHaveAttribute('aria-disabled', 'true')
   await expect(page.getByRole('button', { name: 'Thêm tài liệu và phác tiếp' })).toHaveCount(0)
+  await expect(page.getByRole('spinbutton', { name: /^Lệ phí/ })).toBeDisabled()
 
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   await ld.goto('/so/duyet')
@@ -536,10 +535,9 @@ test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
   // Opens on the board: no run of this workflow yet.
   await expect(page.locator('.xb-warn').getByText('Chưa chạy thử bản quy trình này')).toBeVisible()
   await expect(cardState(page, 'Chạy thử')).toHaveText('Không bắt buộc, chưa chạy')
-  // Opened by its code: the notice says so on the board, and goes once another screen is opened.
-  await expect(page.getByRole('status').filter({ hasText: 'đã mở thủ tục đó thay vì tạo mới' })).toBeVisible()
-  await openPart(page, 'Chạy thử')
+  // Opened by its address, not by a code typed on the start screen: no notice says it was opened instead of created.
   await expect(page.getByRole('status').filter({ hasText: 'đã mở thủ tục đó thay vì tạo mới' })).toHaveCount(0)
+  await openPart(page, 'Chạy thử')
   await page.getByLabel('Bộ hồ sơ mẫu').selectOption({ label: 'Bộ mẫu: Căn cước, Giấy khai sinh' })
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await page.getByRole('group', { name: 'Tốc độ phát lại' }).getByRole('button', { name: '×5' }).click()
@@ -612,6 +610,7 @@ test('a reload on a part screen comes back to it, and Back returns to the board'
   await page.evaluate(() => navigation.back().committed)
   await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(page).not.toHaveURL(/[?&]phan=/)
+  await expect(card(page, 'Quy trình').getByRole('button', { name: 'Mở Quy trình' })).toBeFocused()
 })
 
 test('the sketch keeps running while the officer opens a part', async ({ page }) => {
@@ -697,7 +696,12 @@ test.describe('the sample', () => {
     await page.goto('/thiet-ke')
     await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
     const ask = page.getByRole('alertdialog', { name: `Đã có bản nháp mẫu ${SAMPLE}.` })
-    await expect(ask.getByRole('button', { name: 'Mở bản đang làm' })).toBeVisible()
+    await expect(ask.getByRole('button', { name: 'Mở bản đang làm' })).toBeFocused()
+    // Escape opens nothing and throws nothing away: back to the list, the draft still there.
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Thử với tài liệu mẫu' })).toBeVisible()
+    await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
+    await expect(ask.getByRole('button', { name: 'Làm lại từ đầu' })).toHaveClass(/btn-danger/)
     await ask.getByRole('button', { name: 'Làm lại từ đầu' }).click()
     await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
     await expect(cardState(page, 'Quy trình')).toHaveText('Đang phác…')

@@ -116,13 +116,25 @@ test('the trial run never counts as work left', () => {
   assert.deepEqual(todoLines(ctx()), [])
 })
 
-test('todoCount and todoLines list each unfinished card once', () => {
-  const c = ctx({ service: { ...full, name: '' }, rules: { has: false, count: 0, pending: 0 } })
-  assert.equal(todoCount(c), 2)
+test('todoCount and todoLines list each card that holds work, once', () => {
+  const c = ctx({ jobs: { 'quy-tac': { status: 'error', text: 'Hết hạn' } }, reading: 'form', workflow: { has: true, count: 4, review: 2 }, blockers: [{ kind: 'thu-tuc', message: 'Lệ phí chưa có căn cứ.' }] })
+  assert.equal(todoCount(c), 4)
   assert.deepEqual(todoLines(c), [
-    { id: 'thong-tin', text: 'Thông tin: Thiếu tên, thời hạn hoặc lệ phí' },
-    { id: 'quy-tac', text: 'Quy tắc: Chưa có quy tắc' },
+    { id: 'thong-tin', text: 'Thông tin: Lệ phí chưa có căn cứ.' },
+    { id: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà' },
+    { id: 'quy-tac', text: 'Quy tắc: Hết hạn' },
+    { id: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà' },
   ])
+  assert.equal(todoCount(ctx({ jobs: { 'quy-trinh': { status: 'busy' } } })), 1)
+})
+
+// The server takes a procedure without rules, a workflow or papers, as it did before the board: a card that only lacks
+// something says so, but does not shut «Trình duyệt»; the server's check still blocks what it refuses.
+test('a card that only lacks something is not work left', () => {
+  const c = ctx({ service: { ...full, name: '', documentsRequired: [] }, rules: { has: false, count: 0, pending: 0 }, workflow: { has: false, count: 0, review: 0 } })
+  assert.deepEqual(['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh'].map((id) => cardState(id, c).tone), ['todo', 'todo', 'todo', 'todo'])
+  assert.equal(todoCount(c), 0)
+  assert.deepEqual(todoLines(c), [])
 })
 
 test('search ignores marks and case', () => {

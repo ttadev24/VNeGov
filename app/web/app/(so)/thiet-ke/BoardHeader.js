@@ -35,14 +35,15 @@ export function SaveLine({ status }) {
 
 /**
  * A confirmation shown in place of the button that asked it, so it is answered before anything else is pressed; focus goes
- * to its safe button when it opens, and Escape keeps editing. question: { id, title, note, extra, keep, onKeep, action }.
+ * to its safe button when it opens, and Escape keeps editing (or does `onEscape` when the safe button would act).
+ * question: { id, title, note, extra, keep, onKeep, onEscape, action }.
  */
 export function Question({ question, busy }) {
   const safe = useRef(null)
   useEffect(() => { safe.current?.focus() }, [question.id])
   return (
     <div className="confirm xb-ask" role="alertdialog" aria-labelledby="h-confirm" aria-describedby={question.note ? 'd-confirm-note' : undefined}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); question.onKeep() } }}>
+      onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); (question.onEscape ?? question.onKeep)() } }}>
       <p id="h-confirm">{question.title}</p>
       {question.note && <small id="d-confirm-note">{question.note}</small>}
       {question.extra}

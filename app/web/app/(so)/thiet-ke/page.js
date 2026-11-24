@@ -238,7 +238,12 @@ export default function DesignerPage() {
   // the first edit after it, so «Hoàn tác» (which belongs to the start screen) is not cleared by a save of what the officer has not looked at.
   useEffect(() => { if (s && part !== 'bat-dau') setLeftStart(true) }, [part])
   const holdFill = part === 'bat-dau' && Boolean(looked?.undo) && JSON.stringify(s) === looked.filled
-  const auto = useAutosave({ value: s, ready: !readOnly && reading === null && autosaveReady(s) && (!fresh || leftStart) && !holdFill && !hold, dirty, save: (v) => save(v) })
+  // A bundle waiting for the Lãnh đạo Sở is read only, like the Bộ role: nothing saves, edits or sketches into it.
+  const listed = rows.find((r) => r.code === s?.identifier)
+  const waiting = !isNew && listed?.state === 'cho-duyet'
+  const locked = readOnly || waiting
+  const startOpen = !locked
+  const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && (!fresh || leftStart) && !holdFill && !hold, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
@@ -645,8 +650,12 @@ export default function DesignerPage() {
   useEffect(() => {
     const moved = () => {
       if (!latest.current.s) return
-      const at = screenFromUrl(location.search).part
-      setPart(at === 'bat-dau' && !latest.current.startOpen ? null : at)
+      const was = latest.current.part
+      const url = screenFromUrl(location.search).part
+      const at = url === 'bat-dau' && !latest.current.startOpen ? null : url
+      setPart(at)
+      // Focus follows the screen as a click would: back on the board, it goes to the button of the card just left.
+      setFocusNext(at ? `xs-h-${at}` : was && was !== 'bat-dau' ? `xb-open-${was}` : 'h-procedure')
     }
     addEventListener('popstate', moved)
     return () => removeEventListener('popstate', moved)
@@ -871,11 +880,8 @@ export default function DesignerPage() {
     // The person may have opened something while the list loaded.
     if (latest.current.s !== null) return
     const r = list.find((x) => x.code === code)
-    if (r) {
-      await edit(r, { part: at })
-      showOpened(code, r)
-      return
-    }
+    // Opened by its address, as a reload does: no notice, since nobody typed a code here.
+    if (r) return edit(r, { part: at })
     await edit(null)
     set('identifier', code)
     await lookUp(code)
@@ -972,18 +978,17 @@ export default function DesignerPage() {
       action: <button type="button" className="btn btn-primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button> }
       // A lookup question with no answer behind it is no question: the buttons stay.
       : asking && lookupAsk ? { id: asking, ...lookupAsk, keep: lookupAsk.keep ?? 'Tiếp tục sửa', onKeep: asking === 'sample-reset' ? sampleKeep : keepEditing,
-        action: <button type="button" className="btn btn-primary" {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
+        // Escape never opens or throws away the sample's draft: it leaves the question, back to the list.
+        ...(asking === 'sample-reset' ? { onEscape: close } : {}),
+        // «Làm lại từ đầu» throws the sample's drafts away, so it looks like the other button that loses work.
+        action: <button type="button" className={`btn ${asking === 'sample-reset' && !asked?.waiting ? 'btn-danger' : 'btn-primary'}`} {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
         : null
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the jobs of the sketch.
   const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, jobs }
   const todo = s ? todoCount(ctx) : 0
   // A card that a blocker holds is named in the list of blockers, with every reason the server gave.
   const lines = s ? todoLines(ctx).filter((l) => cardState(l.id, ctx).tone !== 'warn') : []
-  const listed = rows.find((r) => r.code === s?.identifier)
   const shownState = isNew ? 'Chưa lưu' : LIST_STATES[listed?.state] ?? LIST_STATES.nhap
-  // A bundle waiting for the Lãnh đạo Sở is read only: no submit and nothing that sketches into it.
-  const waiting = !isNew && listed?.state === 'cho-duyet'
-  const startOpen = !readOnly && !waiting
   // Why «Trình duyệt» is shut once nothing is left to do on the cards (waiting: whatever is left).
   const cannotSubmit = waiting ? 'Đang chờ Lãnh đạo Sở duyệt.'
     : running(jobs) ? 'Còn việc AI đang phác: chờ xong rồi mới trình duyệt.'
@@ -1036,7 +1041,7 @@ export default function DesignerPage() {
                     cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={goTo} onList={back} />
                   <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)}
                     onOpen={goTo} onRetry={retryJob} onMore={startOpen ? () => goTo('bat-dau') : null} readOnly={readOnly} busy={busy}>
-                    <Locked locked={readOnly}>
+                    <Locked locked={locked}>
                       <fieldset>
                         <legend>Thông tin chung</legend>
                         <div className="grid">
@@ -1134,9 +1139,9 @@ export default function DesignerPage() {
               {panel('giay-to', (
                 <>
                   <div className="workshop-col" hidden={reading !== null}>
-                    <Locked locked={readOnly}>
-                      <DocumentList s={s} docTypes={docTypes} locked={readOnly} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
-                      <FieldList s={s} locked={readOnly} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
+                    <Locked locked={locked}>
+                      <DocumentList s={s} docTypes={docTypes} locked={locked} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
+                      <FieldList s={s} locked={locked} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
                     </Locked>
                     {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
                     {!readOnly && (
@@ -1164,8 +1169,8 @@ export default function DesignerPage() {
                     <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')}
                       start={commands['quy-trinh']} onJob={reportJob('quy-trinh', commands['quy-trinh']?.id)} />
                   )}
-                  <Locked locked={readOnly}>
-                    <StepList s={s} locked={readOnly} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
+                  <Locked locked={locked}>
+                    <StepList s={s} locked={locked} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
                   </Locked>
                 </>
               ))}
