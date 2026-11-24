@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, Check, Info, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, moved } from '../../../lib/helpers.js'
-import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
+import { mergeApplied, openReading, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -31,7 +31,7 @@ import { canStart, JOB_STEPS, sketchArticles, withReview } from '../../../lib/sk
 import { autosaveReady, effectiveText, firstStep, nothingChanged, stepAfter, stepState, submitText, unsavedStep, visibleSteps } from '../../../lib/wizard.js'
 import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
-import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
+import { Applied, FIELDS_CHANGED, Provenance, ReadButton, ResumeReading, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import StartStep from './StartStep.js'
 import StepReview from './StepReview.js'
 import StepBar from './StepBar.js'
@@ -78,6 +78,7 @@ export default function DesignerPage() {
   // Until the article titles arrive, a chip still reads as a person names the law, never as its slug (DESIGN.md section 5).
   const basisLabel = (id) => articleLabels.get(id) ?? citeLabel(id, lawLabels)
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
+  const [resume, setResume] = useState(null) // id of the stored reading «Rà tiếp» reopened, else null
   const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [looked, setLooked] = useState(null) // { code, lookup, day, undo, filled }: the last fill from «Tra mã», made for `day` (null: today); undo is the draft before it
@@ -362,7 +363,10 @@ export default function DesignerPage() {
       setS(withCleanCode)
     }
     setApplied(null)
+    setResume(null)
     setReading(kind)
+    // The reading just left may now be applied or dropped, so the reminder is asked again.
+    if (!kind) loadReadings(latest.current.s?.identifier ?? null)
     // Closing the reader takes the reading away, so the sketch's form job is not running any more.
     if (!kind) ownReader.current = false
     if (!kind && ['busy', 'error', 'done'].includes(latest.current.jobs['to-khai']?.status)) endJob('to-khai', { status: 'empty', text: 'Đã đóng bộ đọc, chưa áp dụng thẻ nào' })
@@ -1018,12 +1022,16 @@ export default function DesignerPage() {
                     {!readOnly && (
                       <Slot title="Mẫu tờ khai">
                         <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
+                        {reading === null && openReading(readings.rows) && (
+                          <ResumeReading row={openReading(readings.rows)} onResume={(row) => { openReader('form'); setResume(row.id) }}
+                            onDismiss={async (row) => { await api(`/designer/services/${encodeURIComponent(s.identifier)}/readings/${row.id}/dismiss`, { method: 'POST' }); loadReadings(s.identifier) }} />
+                        )}
                         {applied && <Applied applied={applied} box={appliedBox} />}
                         <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
                       </Slot>
                     )}
                   </div>
-                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, { start: commands['to-khai'], onJob: formJob })}</div>}
+                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, { start: commands['to-khai'], resume, onJob: formJob })}</div>}
                 </>
               ), { className: 'xs-panel workshop', 'data-reading': reading ?? undefined })}
               {panel('quy-tac', isNew ? (

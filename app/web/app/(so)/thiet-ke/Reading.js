@@ -48,8 +48,8 @@ export function ReadButton({ kind, s, open, setOpen }) {
   )
 }
 
-export function readerFor(kind, s, onClose, onApply, { start, onJob } = {}) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} start={start} onJob={onJob} />
+export function readerFor(kind, s, onClose, onApply, { start, resume, onJob } = {}) {
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} start={start} resume={resume} onJob={onJob} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
@@ -62,6 +62,29 @@ export function Applied({ applied, box }) {
   return (
     <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby="form-applied-said">
       <p id="form-applied-said">{applied.said}</p>
+    </div>
+  )
+}
+
+// A form reading nobody applied or dropped: it survives a reload, so the officer is offered it again.
+export function ResumeReading({ row, onResume, onDismiss }) {
+  const [state, setState] = useState({ busy: false, error: '' })
+  async function drop() {
+    setState({ busy: true, error: '' })
+    try {
+      await onDismiss(row)
+    } catch (e) {
+      setState({ busy: false, error: readerHttpMessage(e) })
+    }
+  }
+  return (
+    <div className="reader-resume">
+      <p>Còn kết quả AI đọc từ «{row.file_name}» chưa rà.</p>
+      <p className="choices">
+        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={() => onResume(row)}>Rà tiếp</button>
+        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={drop}>Bỏ lần đọc này</button>
+      </p>
+      {state.error && <p className="comment" role="alert">{state.error}</p>}
     </div>
   )
 }
@@ -115,7 +138,7 @@ export function Provenance({ readings, onRetry }) {
         <ul>
           {readings.rows.map((row) => (
             <li key={row.id}>
-              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : 'chưa áp dụng'}
+              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
               <SourceFile row={row} />
             </li>
           ))}
