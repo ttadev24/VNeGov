@@ -48,6 +48,14 @@ const STAFF_ROUTES = [
   'POST /api/rules/:code/check',
   'GET /api/dashboard',
   'GET /api/dashboard/law-changes',
+  'GET /api/designer/trial-samples',
+  'POST /api/designer/trial-files',
+  'POST /api/designer/services/:code/trials',
+  'GET /api/designer/trials/:id',
+  'POST /api/designer/trials/:id/choose',
+  'DELETE /api/designer/trials/:id',
+  'GET /api/designer/services/:code/trials/latest',
+  'GET /api/designer/services/:code/trials/source',
 ]
 const CV_ROUTES = [
   'POST /api/questions/:id/classify',

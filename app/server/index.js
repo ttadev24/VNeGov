@@ -56,6 +56,8 @@ import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import readingRoutes from './routes/readings.js'
 import workflowRoutes from './routes/workflow.js'
+import trialRoutes from './routes/trial.js'
+import { sweepTrials, trialFiles } from './trialRun.js'
 import ruleRoutes from './routes/rules.js'
 import paperRoutes from './routes/papers.js'
 import dashboardRoutes from './routes/dashboard.js'
@@ -130,7 +132,10 @@ export async function buildApp(deps = {}) {
   const env = deps.env ?? process.env
   const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }
   app.decorate('mail', mail) // the question sweep sends with the same mailer and the same count of the day
-  const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  // One store of the papers officers drop into a trial run, for the routes and the sweep; they never leave this process's memory.
+  const trialStore = deps.trialFiles ?? trialFiles()
+  app.decorate('trialFiles', trialStore)
+  const ctx = { ...mail, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
@@ -144,6 +149,7 @@ export async function buildApp(deps = {}) {
   app.register(designerRoutes, ctx)
   app.register(readingRoutes, ctx)
   app.register(workflowRoutes, ctx)
+  app.register(trialRoutes, ctx)
   app.register(ruleRoutes, ctx)
   app.register(paperRoutes, ctx)
   app.register(dashboardRoutes, ctx)
@@ -207,6 +213,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (done.moved || done.skipped) app.log.info(done, 'open questions moved to the new process')
   }).catch((err) => app.log.error({ errName: err?.name, status: err?.status }, 'moving open questions failed'))
   warmSpeech(app)
+  const sweepStaleTrials = async () => {
+    const done = await sweepTrials({ gw: platform.gw, token: await platform.bffToken(), files: app.trialFiles, log: app.log })
+    if (done) app.log.info({ swept: done }, 'stale trial runs ended')
+  }
   const purge = async () => {
     try {
       await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays: checklistTtlDays() })
@@ -219,8 +229,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       // Not the error itself: a platform error may quote the rows it refused.
       app.log.error({ errName: err?.name, status: err?.status }, 'question message purge failed')
     }
+    try {
+      await sweepStaleTrials()
+    } catch (err) {
+      app.log.error({ errName: err?.name, status: err?.status }, 'trial sweep failed')
+    }
   }
   setInterval(purge, 3_600_000).unref()
+  // A closed tab leaves an instance in Flowable and dropped papers in memory; every 10 minutes keeps that short.
+  setInterval(oneAtATime(sweepStaleTrials, app.log), 600_000).unref()
   const sweep = oneAtATime(async () => {
     const done = await sweepQuestions({ gw: platform.gw, token: await platform.bffToken(), mailer: app.mail.mailer, budget: app.mail.budget, env: app.mail.env, log: app.log })
     if (Object.values(done).some(Boolean)) app.log.info(done, 'question sweep')

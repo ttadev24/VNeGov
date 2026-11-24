@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ba-giay",
+    "name": "Căn cước, Giấy khai sinh, Xác nhận cư trú",
+    "papers": ["can-cuoc.png", "giay-khai-sinh.png", "xac-nhan-cu-tru.png"],
+    "facts": {}
+  },
+  {
+    "id": "hai-giay",
+    "name": "Căn cước, Giấy khai sinh",
+    "papers": ["can-cuoc.png", "giay-khai-sinh.png"],
+    "facts": {}
+  },
+  {
+    "id": "chup-nghieng",
+    "name": "Giấy chụp nghiêng",
+    "papers": ["can-cuoc-nghieng.png", "giay-chung-nhan-ket-hon-nghieng.png", "giay-chung-tu-nghieng.png", "giay-khai-sinh-nghieng.png", "quyet-dinh-ly-hon-nghieng.png", "van-ban-uy-quyen-nghieng.png", "xac-nhan-cu-tru-nghieng.png", "xac-nhan-hon-nhan-cu-nghieng.png"],
+    "facts": {}
+  }
+]

@@ -174,7 +174,7 @@ test('an existing procedure opens on the review step', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   const panel = page.getByRole('region', { name: 'Rà và trình', exact: true })
   await expect(page.getByRole('heading', { name: 'Rà và trình', level: 3 })).toBeVisible()
-  await expect(panel.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(4)
+  await expect(panel.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(5)
   await expect(panel.getByLabel('Ngày hiệu lực của cả gói (để trống là ngày duyệt)')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Trình duyệt' })).toBeVisible()
 })
@@ -418,4 +418,126 @@ test('a name typed at step 2 is never overwritten without asking', async ({ page
   await stepState(page, 'Thông tin').click()
   await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).toHaveValue('Tên tôi tự gõ')
   expect(calls.readings).toBe(1)
+})
+
+// Step 6 «Chạy thử» against mocked trial routes: the server's run is played from fixed answers, so no Flowable instance or model is
+// needed here (scripts/e2e.sh runs a real one). The workflow has an AI step and a gate with two branches.
+const TRIAL_ID = '00000000-0000-4000-8000-00000000e2e6'
+const TRIAL_HASH = 'e'.repeat(64)
+const TRIAL_LUONG = {
+  lanes: [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'tro-ly-ai', name: 'Trợ lý AI', color: 6 }, { id: 'lanh-dao', name: 'Lãnh đạo phòng', color: 1 }],
+  steps: [
+    { id: 't1', kind: 'start', title: 'Tiếp nhận hồ sơ', lane: 'mot-cua', next: [{ to: 't2' }] },
+    { id: 't2', kind: 'task', title: 'Kiểm tra thành phần hồ sơ', lane: 'mot-cua', time: { text: null, hours: 2, days: null }, next: [{ to: 't3' }] },
+    { id: 't3', kind: 'ai', does: 'doc-giay', title: 'Đọc giấy tờ', lane: 'tro-ly-ai', next: [{ to: 't4' }] },
+    { id: 't4', kind: 'gate', title: 'Xác nhận kết quả đọc', lane: 'lanh-dao', time: { text: null, hours: 1, days: null }, next: [{ to: 't5', label: 'Đạt' }, { to: 't6', label: 'Chưa đạt: trả bổ sung' }] },
+    { id: 't5', kind: 'end', title: 'Trả kết quả', lane: 'mot-cua', next: [] },
+    { id: 't6', kind: 'end', title: 'Trả hồ sơ bổ sung', lane: 'mot-cua', next: [] },
+  ].map((s) => ({ time: NO_TIME, src: NO_SRC, status: 'kept', ...s })),
+}
+const TRIAL_LOG = [
+  { stepId: 't1', kind: 'start', hours: 0, text: 'Tiếp nhận hồ sơ thử', ok: true },
+  { stepId: 't2', kind: 'task', hours: 2, text: 'Kiểm tra thành phần hồ sơ', ok: true },
+  { stepId: 't3', kind: 'ai', hours: 2, text: 'Đọc được 2 giấy tờ\nCăn cước: đã nhận ra\nGiấy khai sinh: đã nhận ra', ok: true, minutes: 0.5 },
+]
+const TRIAL_END = [
+  { stepId: 't4', kind: 'gate', hours: 3, text: 'Chọn nhánh «Đạt»', ok: true, to: 't5' },
+  { stepId: 't5', kind: 'end', hours: 3, text: 'Trả kết quả', ok: true },
+]
+
+// The run waits at the gate until a branch is chosen, then ends on it. `calls` records what the page sent.
+async function mockTrial(page, { code, runBy }) {
+  const calls = { started: [], chosen: [], latest: [] }
+  let phase = 'none' // none, gate, done
+  const answer = () => ({
+    id: TRIAL_ID, ref: code, luongHash: TRIAL_HASH, runBy,
+    status: phase === 'done' ? 'xong' : 'dang-chay',
+    state: phase === 'done'
+      ? { busy: false, at: 't5', waiting: null, hours: 3, log: [...TRIAL_LOG, ...TRIAL_END] }
+      : { busy: false, at: 't4', waiting: { stepId: 't4', kind: 'gate', role: 'Lãnh đạo phòng', branches: [{ to: 't5', label: 'Đạt' }, { to: 't6', label: 'Chưa đạt: trả bổ sung' }] }, hours: 2, log: TRIAL_LOG },
+    result: phase === 'done' ? { hours: 3, aiSteps: 1, aiMinutes: 0.5, slowest: { stepId: 't2', hours: 2 }, overdueFrom: null, deadlineHours: 40, gates: 1 } : null,
+  })
+  const path = (p) => new RegExp(`/api/designer/${p}(\\?.*)?$`)
+  await page.route(path(`services/${code}/trials/source`), (r) => r.fulfill({ json: { luong: TRIAL_LUONG, luongHash: TRIAL_HASH, facts: [] } }))
+  await page.route(path(`services/${code}/trials/latest`), (r) => {
+    calls.latest.push(new URL(r.request().url()).searchParams.get('hash'))
+    return phase === 'done'
+      ? r.fulfill({ json: { run: { id: TRIAL_ID, runBy, finishedAt: new Date().toISOString(), result: answer().result }, matches: true } })
+      : r.fulfill({ status: 204 })
+  })
+  await page.route(path(`services/${code}/trials`), (r) => {
+    calls.started.push(r.request().postDataJSON())
+    phase = 'gate'
+    return r.fulfill({ status: 202, json: { id: TRIAL_ID } })
+  })
+  await page.route(path(`trials/${TRIAL_ID}`), (r) => r.fulfill({ json: answer() }))
+  await page.route(path(`trials/${TRIAL_ID}/choose`), (r) => {
+    calls.chosen.push(r.request().postDataJSON())
+    phase = 'done'
+    return r.fulfill({ json: { busy: true, at: 't4', waiting: null, hours: 3, log: [...TRIAL_LOG, TRIAL_END[0]] } })
+  })
+  return calls
+}
+
+test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
+  const calls = await mockTrial(page, { code: OTHER, runBy: 'chuyenvien.an' })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  // Opens on «Rà và trình»: no run of this workflow yet.
+  await expect(page.locator('.xs-warn').getByText('Chưa chạy thử bản quy trình này')).toBeVisible()
+  // Opened by its code: the notice says so on the step it opened on, and another step shows its own line.
+  await expect(page.getByRole('status').filter({ hasText: 'đã mở thủ tục đó thay vì tạo mới' })).toBeVisible()
+  await openStep(page, 'Chạy thử')
+  await expect(page.getByRole('status').filter({ hasText: 'Chạy thử không bắt buộc' })).toBeVisible()
+  await page.getByLabel('Bộ hồ sơ mẫu').selectOption({ label: 'Bộ mẫu: Căn cước, Giấy khai sinh' })
+  await page.getByRole('button', { name: 'Chạy', exact: true }).click()
+  await page.getByRole('group', { name: 'Tốc độ phát lại' }).getByRole('button', { name: '×5' }).click()
+  await expect(page.getByRole('group', { name: 'Tốc độ phát lại' }).getByRole('button', { name: '×5' })).toHaveAttribute('aria-pressed', 'true')
+
+  const gate = page.getByRole('region', { name: 'Xác nhận kết quả đọc' })
+  await expect(gate.getByText('Bạn đóng vai Lãnh đạo phòng. Chọn nhánh để hồ sơ đi tiếp.')).toBeVisible()
+  const now = page.locator('.trial g.wf-node[aria-current="step"]')
+  await expect(now).toHaveAccessibleName(/^Bước 4,.*, đang ở đây$/)
+  // The chart scrolls inside itself so the box the file waits at is in view.
+  const inView = () => now.evaluate((node) => {
+    const n = node.getBoundingClientRect()
+    const v = node.closest('.wf-chart').getBoundingClientRect()
+    return n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
+  })
+  await expect.poll(inView).toBe(true)
+  await expect(page.getByLabel('Nhật ký lượt chạy').getByRole('status')).toContainText('đang chờ')
+  await gate.getByRole('button', { name: 'Đạt', exact: true }).click()
+
+  const result = page.getByRole('region', { name: 'Kết quả chạy thử' })
+  await expect(result.locator('dt')).toHaveCount(5)
+  await expect(result).toContainText('3 giờ làm việc')
+  await expect(result.getByRole('button', { name: 'Chạy lại' })).toBeVisible()
+  expect(calls.started).toEqual([{ sample: 'hai-giay', facts: {} }])
+  expect(calls.chosen).toEqual([{ branch: 't5' }])
+
+  // The finished run is of the workflow now in the draft: step 6 is done and step 7 has no warning.
+  await expect(stepState(page, 'Chạy thử')).toContainText('đã xong')
+  await openStep(page, 'Rà và trình')
+  await expect(page.getByRole('heading', { name: 'Rà và trình', level: 3 })).toBeVisible()
+  await expect(page.getByText(/^Đã chạy .* bởi chuyenvien\.an$/)).toBeVisible()
+  await expect(page.getByText('Chưa chạy thử bản quy trình này')).toHaveCount(0)
+  expect(calls.latest.at(-1)).toBe(TRIAL_HASH)
+})
+
+test.describe('as a lanh-dao-so', () => {
+  test.use({ storageState: authFile('ld') })
+  test('a lanh-dao-so can run a trial', async ({ page }) => {
+    await mockTrial(page, { code: OTHER, runBy: 'lanhdao.so' })
+    await page.goto(`/thiet-ke?ma=${OTHER}`)
+    await openStep(page, 'Chạy thử')
+    await expect(page.getByRole('button', { name: 'Chạy', exact: true })).toBeEnabled()
+  })
+})
+
+test('the step bar shows seven steps for a new procedure', async ({ page }) => {
+  await page.goto('/thiet-ke')
+  await page.getByRole('button', { name: 'Thêm thủ tục mới' }).click()
+  const steps = page.getByRole('navigation', { name: 'Các bước của thủ tục' }).getByRole('button')
+  await expect(steps).toHaveCount(7)
+  const labels = ['Bắt đầu', 'Thông tin', 'Giấy tờ và tờ khai', 'Quy tắc', 'Quy trình', 'Chạy thử', 'Rà và trình']
+  for (const [i, label] of labels.entries()) await expect(steps.nth(i)).toHaveAccessibleName(new RegExp(`^${label} ?, bước ${i + 1} trên 7,`))
 })

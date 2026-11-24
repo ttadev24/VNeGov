@@ -38,6 +38,7 @@ import StepBar from './StepBar.js'
 import ActionBar from './ActionBar.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
+import TrialStep from './TrialStep.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { citeLabel } from '../../../lib/checklistView.js'
@@ -257,6 +258,24 @@ export default function DesignerPage() {
   useEffect(() => {
     if (s && !isNew && step === 'ra-trinh') loadCheck()
   }, [step, savedStamp, s?.identifier])
+  // The newest finished trial run, and whether it ran the workflow now in the draft: the mark of step 6 and a warning at step 7.
+  const [lastTrial, setLastTrial] = useState(null)
+  const trialNo = useRef(0)
+  const loadLatest = async () => {
+    const no = ++trialNo.current
+    try {
+      // The hash of the workflow a run would play now; no workflow is a 204, an empty body, and then no run can match.
+      const hash = (await api(`/designer/services/${s.identifier}/trials/source`))?.luongHash
+      const answer = await api(`/designer/services/${s.identifier}/trials/latest${hash ? `?hash=${hash}` : ''}`)
+      // No run yet is a 204, which comes back as an empty body.
+      if (no === trialNo.current) setLastTrial(answer?.run ? answer : null)
+    } catch {} // the last answer stays on screen: it is a hint, and opening step 7 asks again
+  }
+  const workflowSaved = kids['quy-trinh']?.savedAt?.getTime()
+  useEffect(() => {
+    if (s && !isNew) loadLatest()
+    else setLastTrial(null)
+  }, [s?.identifier, isNew, step === 'ra-trinh', workflowSaved])
   // The whole procedure goes to the Lãnh đạo Sở as one bundle; it reaches the citizens only when they approve it.
   // Flushes every autosave, then refuses (true) when an edit is still unsaved: that edit must not be left out of the bundle.
   const refuseUnsaved = async () => {
@@ -588,7 +607,12 @@ export default function DesignerPage() {
     }
   }, [asking])
 
-  const openedNotice = (code, r) => `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
+  // The notice of a procedure opened by its code is about the opening: it stays until the officer goes to another step.
+  const opened = useRef('')
+  const showOpened = (code, r) => {
+    opened.current = `Mã ${code} đã có trong danh sách (${STATUS[r.status] ?? r.status}), đã mở thủ tục đó thay vì tạo mới.`
+    setNotice(opened.current)
+  }
 
   // Never from the lookup's `service` or `current`: the row is opened as the list holds it, like a click on it.
   async function openRow(code, list) {
@@ -600,7 +624,7 @@ export default function DesignerPage() {
     }
     await edit(r)
     // After the open: its run clears the notice when it starts.
-    setNotice(openedNotice(code, r))
+    showOpened(code, r)
   }
 
   // `day` is the day the lookup was made for: its citation statuses are true for that day only.
@@ -735,7 +759,7 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (r) {
       await edit(r)
-      setNotice(openedNotice(code, r))
+      showOpened(code, r)
       return
     }
     await edit(null)
@@ -770,13 +794,17 @@ export default function DesignerPage() {
   // --- the steps ---
   const stepList = visibleSteps({ isNew: fresh })
   useEffect(() => { setSeen((cur) => (cur.includes(step) ? cur : [...cur, step])) }, [step])
-  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has, blockers: check.blockers })]))
+  const states = Object.fromEntries(stepList.map((st) => [st.id, stepState(st.id, { service: s, isNew: fresh, hasRules: kids['quy-tac']?.has, hasWorkflow: kids['quy-trinh']?.has, blockers: check.blockers, trial: lastTrial })]))
   Object.assign(states, withReview(states, filled, new Set(seen)))
   if (codeError) states['bat-dau'] = 'warn'
   const before = stepAfter(stepList, step, -1)
   const after = stepAfter(stepList, step, 1)
   const labelOf = (id) => stepList.find((x) => x.id === id)?.label
-  const goTo = (id) => { setStep(id); setFocusNext(`xs-h-${id}`) }
+  const toStep = (id) => {
+    setStep(id)
+    setNotice((n) => (n === opened.current ? '' : n))
+  }
+  const goTo = (id) => { toStep(id); setFocusNext(`xs-h-${id}`) }
   const off = busy ? { 'aria-disabled': true } : {}
   const idle = (action) => () => { if (!busy) action() }
 
@@ -805,6 +833,7 @@ export default function DesignerPage() {
   else if (step === 'ra-trinh' && !readOnly && running(jobs)) status = { text: 'Còn việc AI đang chạy ở bước Bắt đầu: chờ xong rồi mới trình duyệt.' }
   else if (step === 'ra-trinh' && !readOnly && check.blockers.length > 0) status = { text: `Còn ${check.blockers.length} điều cần sửa trước khi trình.` }
   else if (step === 'ra-trinh' && !readOnly && nothingChanged(check.parts)) status = { text: 'Chưa có thay đổi nào để trình.' }
+  else if (step === 'chay-thu') status = { text: 'Chạy thử không bắt buộc' }
   else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
 
   // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
@@ -868,7 +897,7 @@ export default function DesignerPage() {
                 <h2 id="h-procedure" tabIndex={-1}>{isNew || !s.name ? 'Thủ tục mới' : s.name}</h2>
                 <button id="xs-back" type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
               </div>
-              <StepBar steps={stepList} current={step} states={states} onPick={setStep} />
+              <StepBar steps={stepList} current={step} states={states} onPick={toStep} />
               {fresh && panel('bat-dau', (
                 <>
                 <Slot title={<label htmlFor="d-code">Mã thủ tục<Req /></label>} state={codeSlot.state}>
@@ -1016,9 +1045,15 @@ export default function DesignerPage() {
                   </Locked>
                 </>
               ))}
+              {panel('chay-thu', isNew ? (
+                <p className="rule-note" role="status">Chạy thử mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
+              ) : step === 'chay-thu' && (
+                // Mounted only while the step is on screen: leaving the step gives up a run still going.
+                <TrialStep key={s.identifier} code={s.identifier} readOnly={readOnly} onLatest={loadLatest} onGo={goTo} />
+              ))}
               {panel('ra-trinh', (
                 <StepReview service={s} labelOf={labelOf} states={states} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }}
-                  parts={check.parts} blockers={check.blockers} warnings={pendingWarnings} pending={kids['quy-tac']?.pending ?? 0} onGo={goTo} effective={effective} setEffective={setEffective} readOnly={readOnly} />
+                  parts={check.parts} blockers={check.blockers} warnings={pendingWarnings} pending={kids['quy-tac']?.pending ?? 0} trial={lastTrial} onGo={goTo} effective={effective} setEffective={setEffective} readOnly={readOnly} />
               ))}
               <ActionBar prev={before && labelOf(before)} next={after && labelOf(after)} onPrev={() => goTo(before)} onNext={() => goTo(after)} status={status} question={question} primary={primary} busy={busy} />
             </form>
