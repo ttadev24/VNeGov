@@ -543,6 +543,34 @@ test('the step bar shows seven steps for a new procedure', async ({ page }) => {
 })
 
 // The suggest route is mocked, so the server has no stored rows of its own: the three routes share one list that stands for them.
+test('a failed save of a suggestion shows why and the next save clears it', async ({ page }) => {
+  const rule = (n) => ({ ...SUGGESTION, id: `de-xuat-${n}`, then: [{ op: 'note', text: `Nhắc ${n}.` }] })
+  const stored = [rule(1), rule(2), rule(3)]
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  let puts = 0
+  await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [{ article: ARTICLE, rules: stored }] }))
+  await page.route(/\/rules\/[^/]+\/suggestions\/[^/]+$/, async (route) => {
+    puts += 1
+    if (puts === 1) return route.fulfill({ status: 500, json: { error: 'Máy chủ bận.' } })
+    await held
+    return route.fulfill({ json: { rules: route.request().postDataJSON().rules } })
+  })
+  const panel = await openRules(page)
+  const use = panel.getByRole('button', { name: 'Dùng đề xuất' })
+  const drop = panel.getByRole('button', { name: 'Bỏ', exact: true })
+  await drop.first().click()
+  await expect(panel.getByText('Chưa lưu được thay đổi của đề xuất.')).toBeVisible()
+  await expect(use).toHaveCount(3)
+  await drop.first().click()
+  await expect(use).toHaveCount(2)
+  await expect(use.first()).toBeDisabled()
+  await expect(panel.getByText('Chưa lưu được thay đổi của đề xuất.')).toHaveCount(0)
+  release()
+  await expect(use.first()).toBeEnabled()
+  expect(puts).toBe(2)
+})
+
 test('rule suggestions survive a reload', async ({ page }) => {
   const second = { ...SUGGESTION, id: 'de-xuat-2', then: [{ op: 'note', text: 'Nhắc mang theo giấy tờ tuỳ thân.' }] }
   let stored = [SUGGESTION, second]

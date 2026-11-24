@@ -107,8 +107,8 @@ function Suggest({ ruleSet, docs, labels, remember, groups, savedError, onAsk, o
                       <p><span className="rule-kw">Nếu</span> {words.when}</p>
                       <p><span className="rule-kw">Thì</span> {words.then}</p>
                       <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                      <button type="button" className="btn btn-sm" onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
-                      <button type="button" className="btn btn-sm" onClick={() => onDrop(group.article, rule)}>Bỏ</button>
+                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
+                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group.article, rule)}>Bỏ</button>
                     </li>
                   )
                 })}
@@ -285,12 +285,16 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   // so a reload shows the same box; if that fails the group comes back as it was, with the reason.
   const leaveGroup = async (article, proposal) => {
     const before = groups.find((g) => g.article === article)
+    if (!before || before.saving) return
     const rules = before.rules.filter((r) => r !== proposal)
-    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules: g.rules.filter((r) => r !== proposal) } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
+    // `saving` disables the group's buttons until the server has answered, so saves of one article never overlap.
+    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules, message: '', saving: true } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
     try {
       await api(`/rules/${encodeURIComponent(code)}/suggestions/${encodeURIComponent(article)}`, { method: 'PUT', body: { rules } })
+      setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, saving: false } : g)))
     } catch (e) {
-      setGroups((gs) => upsert(gs, { ...before, message: readerHttpMessage(e) }))
+      // A newer answer for this article (a new ask) is not overwritten by the group as it was.
+      setGroups((gs) => (gs.some((g) => g.article === article && !g.saving) ? gs : upsert(gs, { ...before, message: readerHttpMessage(e), saving: false })))
     }
   }
   const useProposal = (article, proposal) => {
