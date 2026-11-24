@@ -495,6 +495,16 @@ test('trialSources reads the open drafts before the ones in force', async () => 
   await assert.rejects(trialSources({ gw: platform({ services: [] }).gw, token: 'svc', code: CODE }), rejectsWith(404, 'Không tìm thấy thủ tục'))
 })
 
+test('trialSources reads the workflow waiting for approval when no draft is open', async () => {
+  const waiting = { ...LUONG, steps: LUONG.steps.map((s) => (s.id === 'b1' ? { ...s, title: 'Đang chờ duyệt' } : s)) }
+  const p = platform({
+    services: [{ code: CODE, jsonld: SERVICE, draft: null }],
+    drafts: [{ id: 'd3', kind: 'quy-trinh', ref: CODE, status: 'cho-duyet', body: waiting }],
+  })
+  const got = await trialSources({ gw: p.gw, token: 'svc', code: CODE })
+  assert.deepEqual(got.luong, waiting)
+})
+
 test('the file store hands files to their owner once and forgets them after the max age', () => {
   let t = NOW
   const files = trialFiles({ now: () => t, maxAgeMinutes: 120 })

@@ -90,16 +90,19 @@ export function trialFiles({ maxAgeMinutes = TRIAL_MAX_AGE_MINUTES, now = Date.n
   }
 }
 
-/** What a trial runs on: the draft procedure, rule set and workflow when open (nhap, tra-ve), else the ones in force. */
+/**
+ * What a trial runs on: the draft procedure, rule set and workflow when open (nhap, tra-ve), else the one waiting for
+ * approval (cho-duyet), else the ones in force.
+ */
 export async function trialSources({ gw, token, code }) {
   const [[service], [rules], [workflow], open] = await Promise.all([
     gw(token, `/data/services?code=eq.${enc(code)}&select=jsonld,draft`),
     gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`),
     gw(token, `/data/service_workflows?service_code=eq.${enc(code)}&select=body`),
-    gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(quy-tac,quy-trinh)&status=in.(nhap,tra-ve)&select=kind,body`),
+    gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(quy-tac,quy-trinh)&status=in.(nhap,tra-ve,cho-duyet)&select=kind,status,body`),
   ])
   if (!service) throw new HttpError(404, 'Không tìm thấy thủ tục')
-  const draftOf = (kind) => open.find((r) => r.kind === kind)?.body
+  const draftOf = (kind) => (open.find((r) => r.kind === kind && r.status !== 'cho-duyet') ?? open.find((r) => r.kind === kind))?.body
   const procedure = service.draft ?? service.jsonld
   const ruleSet = draftOf('quy-tac') ?? rules?.body ?? null
   const luong = draftOf('quy-trinh') ?? workflow?.body ?? null

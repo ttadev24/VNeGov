@@ -160,11 +160,12 @@ test('the source of a run is the workflow and rule questions it would run, with 
   tables.service_rules = [{ service_code: CODE, body: { service: CODE, facts: [FACT], rules: [] } }]
   const approved = (await call('GET', url)).json()
   assert.deepEqual(approved, { luong: LUONG, luongHash: contentHash(LUONG), facts: [FACT] })
-  // A submitted draft is not what a run plays; an open one is.
+  // A submitted draft is what a run plays when nothing is open (the leader runs what waits for them); an open one wins over it.
+  const waiting = { ...LUONG, prompt: 'đang chờ duyệt' }
   const open = { ...LUONG, prompt: 'đang soạn' }
-  tables.drafts = [{ ref: CODE, kind: 'quy-trinh', status: 'cho-duyet', body: open }]
-  assert.equal((await call('GET', url)).json().luongHash, contentHash(LUONG))
-  tables.drafts[0].status = 'nhap'
+  tables.drafts = [{ ref: CODE, kind: 'quy-trinh', status: 'cho-duyet', body: waiting }]
+  assert.equal((await call('GET', url)).json().luongHash, contentHash(waiting))
+  tables.drafts = [{ ref: CODE, kind: 'quy-trinh', status: 'cho-duyet', body: waiting }, { ref: CODE, kind: 'quy-trinh', status: 'nhap', body: open }]
   const drafted = (await call('GET', url, { user: 'lanhdao' })).json()
   assert.deepEqual(drafted.luong, open)
   assert.equal(drafted.luongHash, contentHash(open))
