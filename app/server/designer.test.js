@@ -155,7 +155,7 @@ test('a field cannot take the name or title printed as the approver', () => {
 /**
  * Stateful stand-in for PostgREST: services rows and the calls made.
  */
-function fakePlatform(rows = [], { articles = ARTICLE_ROWS, laws = LAW_ROWS } = {}) {
+function fakePlatform(rows = [], { articles = ARTICLE_ROWS, laws = LAW_ROWS, drafts = [] } = {}) {
   const calls = []
   const services = new Map(rows.map((r) => [r.code, r]))
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
@@ -166,6 +166,7 @@ function fakePlatform(rows = [], { articles = ARTICLE_ROWS, laws = LAW_ROWS } = 
     calls.push(`${method} ${base}`)
     if (base === '/data/law_articles') return articles
     if (base === '/data/laws') return laws
+    if (base === '/data/drafts' && method === 'GET') return drafts
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
     if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
     if (base === '/data/services' && method === 'PATCH') { services.set(eq(params), { ...services.get(eq(params)), ...opts.body }); return null }
@@ -227,11 +228,11 @@ test('publish of an invalid service writes nothing and lists the errors', async 
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = [], { snapshots, articles, laws, now, putFile } = {}) {
+async function app(t, roles, rows = [], { snapshots, articles, laws, drafts, now, putFile } = {}) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
   process.env = { ...env, INSTANCE_ID: 'hcm' }
-  const fake = fakePlatform(rows, { articles, laws })
+  const fake = fakePlatform(rows, { articles, laws, drafts })
   const instance = await buildApp({ logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
@@ -275,6 +276,15 @@ test('saving a draft keeps the published version live', async (t) => {
   const listed = (await call('GET', '/api/designer/services')).json()
   assert.deepEqual(listed[0].draft, edit)
   assert.deepEqual(listed[0].jsonld, live)
+})
+
+test('the list carries each code\'s state', async (t) => {
+  const live = service()
+  const row = { code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }
+  const { call } = await app(t, ['chuyen-vien-so'], [row], { drafts: [{ ref: '9.000001', status: 'tra-ve' }] })
+  const listed = (await call('GET', '/api/designer/services')).json()
+  assert.equal(listed[0].state, 'tra-ve')
+  assert.equal(listed[0].code, '9.000001')
 })
 
 test('there is no direct publish: a draft only goes live through approval', async (t) => {

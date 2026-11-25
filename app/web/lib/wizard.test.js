@@ -19,63 +19,8 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STEPS, visibleSteps, firstStep, stepState, stepAfter, autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged, unsavedStep } from './wizard.js'
+import { autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
-const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
-const st = (id, o = {}) => stepState(id, { service: full, isNew: false, hasRules: false, hasWorkflow: false, blockers: [], ...o })
-
-test('visibleSteps drops bat-dau for an existing service', () => {
-  assert.equal(visibleSteps({ isNew: true }).length, STEPS.length)
-  assert.equal(visibleSteps({ isNew: false })[0].id, 'thong-tin')
-})
-test('firstStep', () => {
-  assert.equal(firstStep({ isNew: true }), 'bat-dau')
-  assert.equal(firstStep({ isNew: false }), 'ra-trinh')
-})
-test('stepState bat-dau', () => {
-  assert.equal(st('bat-dau', { isNew: true }), 'todo')
-  assert.equal(st('bat-dau'), 'done')
-})
-test('stepState thong-tin', () => {
-  assert.equal(st('thong-tin'), 'done')
-  assert.equal(st('thong-tin', { service: { ...full, name: '' } }), 'todo')
-  assert.equal(st('thong-tin', { service: { ...full, offers: {} } }), 'todo')
-  assert.equal(st('thong-tin', { blockers: [{ kind: 'thu-tuc' }] }), 'warn')
-})
-test('stepState giay-to', () => {
-  assert.equal(st('giay-to'), 'done')
-  assert.equal(st('giay-to', { service: { ...full, documentsRequired: [] } }), 'todo')
-  assert.equal(st('giay-to', { service: { ...full, 'x:fields': [] } }), 'todo')
-})
-test('stepState quy-tac and quy-trinh', () => {
-  assert.equal(st('quy-tac'), 'todo')
-  assert.equal(st('quy-tac', { hasRules: true }), 'done')
-  assert.equal(st('quy-tac', { hasRules: true, blockers: [{ kind: 'quy-tac' }] }), 'warn')
-  assert.equal(st('quy-trinh'), 'todo')
-  assert.equal(st('quy-trinh', { hasWorkflow: true }), 'done')
-  assert.equal(st('quy-trinh', { blockers: [{ kind: 'quy-trinh' }] }), 'warn')
-})
-test('stepState ra-trinh is always todo', () => {
-  assert.equal(st('ra-trinh', { hasRules: true, hasWorkflow: true }), 'todo')
-})
-test('visibleSteps has the trial step sixth of seven', () => {
-  const s = visibleSteps({ isNew: true })
-  assert.equal(s.length, 7)
-  assert.equal(s[5].id, 'chay-thu')
-  assert.equal(s[5].label, 'Chạy thử')
-})
-test('stepState chay-thu follows the latest trial, never warns', () => {
-  assert.equal(st('chay-thu', {}), 'todo')
-  assert.equal(st('chay-thu', { trial: { matches: false } }), 'todo')
-  assert.equal(st('chay-thu', { trial: { matches: true } }), 'done')
-})
-test('stepAfter', () => {
-  const s = visibleSteps({ isNew: true })
-  assert.equal(stepAfter(s, 'bat-dau', 1), 'thong-tin')
-  assert.equal(stepAfter(s, 'bat-dau', -1), null)
-  assert.equal(stepAfter(s, 'ra-trinh', 1), null)
-  assert.equal(stepAfter(s, 'ra-trinh', -1), 'chay-thu')
-})
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
   assert.equal(autosaveReady(ok), true)

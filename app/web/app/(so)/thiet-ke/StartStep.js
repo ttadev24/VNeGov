@@ -45,8 +45,8 @@ function Line({ job, disabled, onRetry, onGo }) {
 }
 
 /**
- * Step 1 below the code box: a drop zone for up to five PDF or Word files, each labelled by what it is, and one progress
- * line per job of the sketch. `files` is [{ file, name, label }]. The sketch itself starts from the action bar's primary button.
+ * The start screen below the code box: a drop zone for up to five PDF or Word files, each labelled by what it is, and one progress
+ * line per job of the sketch. `files` is [{ file, name, label }]. The sketch itself starts from «Phác thủ tục» under it.
  */
 export default function StartStep({ files, setFiles, jobs, onRetry, onGo, onMore, canMore, disabled }) {
   const picker = useRef(null)

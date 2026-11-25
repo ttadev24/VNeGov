@@ -67,10 +67,3 @@ export function canStart(jobs, id) {
   const s = jobs[id]?.status
   return s !== 'busy' && s !== 'wait'
 }
-
-// A step the AI filled and the officer has not opened yet shows as "review"; warn wins.
-export function withReview(states, filled, seen) {
-  const out = { ...states }
-  for (const id of filled) if (!seen.has(id) && out[id] !== 'warn') out[id] = 'review'
-  return out
-}

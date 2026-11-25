@@ -53,8 +53,8 @@ function CitizenSteps({ luong, onUse }) {
 
 /**
  * The step "Quy trình": documents and one sentence in, a swimlane chart streamed out, the officer keeps, edits or drops each
- * step. It saves itself into a draft of kind quy-trinh; the submit is the step "Rà và trình". `onUseSteps` fills x:steps of
- * the procedure. `onStatus` tells the page's action bar how the autosave stands (null when this unmounts).
+ * step. It saves itself into a draft of kind quy-trinh; the submit is «Trình duyệt» on the board. `onUseSteps` fills x:steps of
+ * the procedure. `onStatus` tells the page's board how the autosave stands and how many steps wait for review (null when this unmounts).
  * `start` ({ id, files, prompt }) hands files in to sketch from; each id runs once, once the tab has loaded, and `onJob` hears
  * { status: 'busy' | 'done' | 'error', text }. Nothing is kept for the officer: the steps wait for «Giữ».
  */
@@ -88,6 +88,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   const luong = useMemo(() => ({ lanes: state.lanes, steps: state.steps, sources: state.sources }), [state.lanes, state.steps, state.sources])
   const step = state.steps.find((s) => s.id === state.selected) ?? null
   const finished = state.steps.length > 0 && state.steps.every(kept)
+  const review = state.steps.filter((s) => s.status === 'ai' || s.status === 'unsourced').length
   const files = [...(state.sources ?? []).map((s) => ({ sha256: s.sha256, name: s.name, locked: true })), ...extra.filter((f) => !state.sources?.some((s) => s.sha256 === f.sha256))]
   const streaming = state.status === 'streaming'
   // Not while a stream or a save is about to replace the steps: an action then would be overwritten without a word.
@@ -95,8 +96,8 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
 
   const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !streaming && !busy, dirty, save: persist })
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: dirty && !locked && (streaming || Boolean(busy)), has: finished, count: state.steps.length })
-  }, [auto.status, auto.savedAt, finished, state.steps.length, dirty, locked, streaming, busy])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: dirty && !locked && (streaming || Boolean(busy)), has: finished, count: state.steps.length, review })
+  }, [auto.status, auto.savedAt, finished, state.steps.length, review, dirty, locked, streaming, busy])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {

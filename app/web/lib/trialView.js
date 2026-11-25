@@ -72,7 +72,7 @@ export function scrollToBox(box, view) {
   return { left: left ?? view.left, top: top ?? view.top }
 }
 
-/** The warning on «Rà và trình» when the newest finished run is not of the workflow being submitted. */
+/** The warning on the board when the newest finished run is not of the workflow being submitted. */
 export const trialWarning = (latest) => (latest?.matches ? null : 'Chưa chạy thử bản quy trình này')
 
 /**

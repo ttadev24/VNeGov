@@ -126,6 +126,13 @@ test('checkBundle of a published procedure whose draft equals it still reports n
   assert.deepEqual(parts, [{ kind: 'thu-tuc', changed: false }])
 })
 
+test('check carries the reason of a returned part', async () => {
+  const returned = start({ draft: SERVICE, status: 'xuat-ban', drafts: [row('thu-tuc', SERVICE, { status: 'tra-ve', return_reason: 'Lệ phí chưa có căn cứ.' })] })
+  assert.equal((await checkBundle(returned.args)).returnReason, 'Lệ phí chưa có căn cứ.')
+  const open = start({ draft: SERVICE, status: 'xuat-ban', drafts: [row('quy-tac', RULES('to-khai'))] })
+  assert.equal((await checkBundle(open.args)).returnReason, null)
+})
+
 test('submitBundle submits only the changed parts, in KIND_ORDER, under one bundle id and one effective day', async () => {
   const rules = row('quy-tac', RULES('giay-moi'))
   const same = row('quy-trinh', { steps: [], lanes: [] })

@@ -22,13 +22,23 @@ import { staffAny, cvOnly } from '../roles.js'
 import { CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
+import { KIND_ORDER } from '../bundles.js'
+import { withStates } from '../serviceList.js'
 
 const enc = encodeURIComponent
 
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
 export default async function designerRoutes(app, { gw, bffToken, snapshots, now = () => new Date() }) {
-  app.get('/api/designer/services', { preHandler: staffAny }, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
+  // Each row also carries the one state the list shows: a returned or waiting part outranks the version in use.
+  app.get('/api/designer/services', { preHandler: staffAny }, async () => {
+    const svc = await bffToken()
+    const [rows, open] = await Promise.all([
+      gw(svc, '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'),
+      gw(svc, `/data/drafts?status=in.(cho-duyet,tra-ve)&kind=in.(${KIND_ORDER.join(',')})&select=ref,status`),
+    ])
+    return withStates(rows, open)
+  })
 
   // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
   // A law that takes effect later is not offered: a service may not cite it yet.

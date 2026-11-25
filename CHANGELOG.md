@@ -26,6 +26,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Xưởng: ô tìm, bộ lọc trạng thái và nút "Thử với tài liệu mẫu" ở trang danh sách.
+- Xưởng: "Làm lại từ đầu" bỏ bản đang soạn của một thủ tục (migration `033_xuong_reset.sql`).
 - e2e trình duyệt dọn các thủ tục `e2e-…` và câu hỏi «(kiểm thử)» sau khi chạy; đặt `E2E_KEEP=1` để giữ lại.
 - Xưởng: đề xuất quy tắc của AI còn sau khi tải lại trang; mỗi đề xuất có thêm nút Bỏ.
 - Xưởng: không trình được khi còn trường tờ khai hay đề xuất quy tắc của AI mà chính bạn chưa rà; phép kiểm gói nói rõ còn gì.
@@ -84,6 +86,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Xưởng: bảng rà một cột thay thanh 7 bước; nút Trình duyệt ở đầu bảng; mỗi phần có trạng thái bằng chữ và việc kế tiếp.
+- Xưởng: mã đã có giữ các tệp vừa thả và hỏi trước khi phác thêm; mã ngoài danh mục hỏi tên và nơi nộp ngay ở màn Bắt đầu; tài liệu mẫu hỏi trước khi làm lại. Bấm «Phác thủ tục» là vào bảng rà; bản đang chờ duyệt chỉ đọc; thủ tục mới lưu lần đầu có địa chỉ riêng (`?ma=`), tải lại trang mở lại đúng thủ tục.
 - Hỏi đáp là một khung cao bằng cửa sổ, chỉ cuộc hỏi cuộn, khung chat rộng hơn, cột phiên thu gọn được, câu vừa gửi lên đầu khung và câu trả lời đến không làm trang nhảy.
 - «Hỏi cán bộ» mở một hộp thoại: một ô email duy nhất, câu hỏi do AI tóm tắt từ các câu vừa hỏi (`POST /public/questions/draft`) để người dân đọc và sửa, kèm nguyên văn cho cán bộ; ảnh giấy tờ không gửi cho Sở. Ở chế độ Chữ lớn hộp thoại phủ kín màn hình và nút Quay lại đóng nó. Cán bộ thấy các câu đó ở khối «Nguyên văn người dân hỏi» trên màn phân loại, làm rõ và soạn; câu gợi ý do người dân bấm không được tính là chữ của họ.
 - Claude (Anthropic) là nhà cung cấp mặc định cho trợ lý và đọc giấy tờ khi có `ANTHROPIC_API_KEY`; đặt `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local` để chạy nội bộ ([ADR 0034](docs/adr/0034-claude-mac-dinh.md)). `scripts/init-env.sh` ghi hai biến này là `anthropic` cho `.env` mới. Tệp `.env` đã tạo từ trước giữ nguyên `ollama` / `local` đang có; sửa hai dòng đó thành `anthropic` để dùng Claude.

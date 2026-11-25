@@ -34,6 +34,22 @@ const openDrafts = (gw, token, code, statuses) =>
   gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(${KIND_ORDER.join(',')})&status=in.(${statuses})&select=${COLUMNS}`)
 
 /**
+ * Throws away what an officer was drafting so the procedure can be started over: the procedure draft and the open
+ * (nhap or tra-ve) drafts. A procedure never published has no body in force, so its row goes too unless an approved
+ * version already points at it. Readings and rule suggestions stay; the next reading replaces the old one. The BFF holds
+ * no DELETE on drafts or services, so api.reset_service_draft (033_xuong_reset.sql) does the work in one transaction.
+ */
+export async function resetDraft({ gw, token, code }) {
+  try {
+    await gw(token, '/data/rpc/reset_service_draft', { method: 'POST', body: { p_code: code } })
+  } catch (err) {
+    if (/P0404/.test(err.detail ?? '')) throw new HttpError(404, 'Không tìm thấy thủ tục')
+    if (/P0409/.test(err.detail ?? '')) throw new HttpError(409, 'Bản này đang chờ Lãnh đạo Sở duyệt, chưa làm lại được.')
+    throw err
+  }
+}
+
+/**
  * The parts a procedure could send: its draft (api.services.draft, shown as a row of kind thu-tuc), and the open
  * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force; a procedure
  * never published (status nhap) has nothing in force, even though its row was created with jsonld equal to the draft.
@@ -63,12 +79,24 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
   return found.flat()
 }
 
-/** Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. */
+/**
+ * Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. `blockers` lists
+ * first what `user` still has open from the AI, then the failed checks. `returnReason` is the Lãnh đạo's reason when a
+ * part was sent back, else null: the procedure part comes from services.draft, which has none.
+ */
 export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom, user }) {
-  const [parts, pending] = await Promise.all([bundleParts({ gw, token, code }), pendingSuggestions({ gw, token, code, user })])
+  const [parts, pending, returned] = await Promise.all([
+    bundleParts({ gw, token, code }),
+    pendingSuggestions({ gw, token, code, user }),
+    openDrafts(gw, token, code, 'tra-ve'),
+  ])
   const procedure = parts.find((p) => p.kind === 'thu-tuc')
   if (procedure && effectiveFrom) procedure.row = { ...procedure.row, effective_from: effectiveFrom }
-  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })] }
+  return {
+    parts: parts.map(({ kind, changed }) => ({ kind, changed })),
+    blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })],
+    returnReason: returned.map((r) => r.return_reason).find(Boolean) ?? null,
+  }
 }
 
 /**

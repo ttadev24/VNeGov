@@ -393,6 +393,18 @@ test('lookupQuestion names the source of a fill and what opening an existing row
   assert.equal(lookupQuestion('fill', null), null)
 })
 
+test('lookupQuestion asks to sketch into an existing code', () => {
+  assert.deepEqual(lookupQuestion('sketch-existing', { code: '1.004873', lookup: lookupOf({ existing: true }) }),
+    { title: 'Mã 1.004873 đã có. Mở thủ tục đó và phác thêm từ các tệp này?', note: 'Các tệp đã thả vẫn giữ.', keep: 'Hủy', go: 'Mở và phác thêm' })
+})
+
+test('lookupQuestion offers the sample reset, or only opening while it waits', () => {
+  assert.deepEqual(lookupQuestion('sample-reset', { code: '2.000635', waiting: false }),
+    { title: 'Đã có bản nháp mẫu 2.000635.', note: '', keep: 'Mở bản đang làm', go: 'Làm lại từ đầu' })
+  assert.deepEqual(lookupQuestion('sample-reset', { code: '2.000635', waiting: true }),
+    { title: 'Bản mẫu đang chờ Lãnh đạo Sở duyệt.', keep: 'Hủy', go: 'Mở bản đang làm' })
+})
+
 test('lookupFailure says the server took too long when the lookup timed out', () => {
   assert.equal(lookupFailure(new DOMException('signal timed out', 'TimeoutError')), 'Máy chủ trả lời quá lâu, thử lại.')
 })
@@ -400,6 +412,8 @@ test('lookupFailure says the server took too long when the lookup timed out', ()
 test('withoutLookupQuestion closes a lookup question and leaves the other questions open', () => {
   assert.equal(withoutLookupQuestion('fill'), null)
   assert.equal(withoutLookupQuestion('open-existing'), null)
+  assert.equal(withoutLookupQuestion('sketch-existing'), null)
+  assert.equal(withoutLookupQuestion('sample-reset'), null)
   assert.equal(withoutLookupQuestion('publish'), 'publish')
   assert.equal(withoutLookupQuestion('discard'), 'discard')
   assert.equal(withoutLookupQuestion(null), null)

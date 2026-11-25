@@ -138,9 +138,9 @@ function RulesSkeleton() {
 
 /**
  * The step "Quy tắc": the rule set of one procedure as NẾU and THÌ blocks, with a trial box. It saves itself into a draft
- * of kind quy-tac (the submit is the step "Rà và trình"); nothing here writes the table the citizens read.
+ * of kind quy-tac (the submit is «Trình duyệt» on the board); nothing here writes the table the citizens read.
  * `service` is the procedure on screen, so a document just added is already offered to the rules. `onStatus` tells the
- * page's action bar how the autosave stands: { status, savedAt, retry, flush, blocked } (null when this unmounts).
+ * page how the autosave stands: { status, savedAt, retry, flush, blocked, has, count, pending } (null when this unmounts).
  * `start` ({ id, articles }) asks for suggestions for those articles, one after the other; each id runs once, once the tab has
  * loaded, and `onJob` hears { status, text }. The suggestions wait in the box for «Dùng đề xuất»; the rule set is not changed.
  */
