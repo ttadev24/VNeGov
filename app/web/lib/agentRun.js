@@ -137,7 +137,9 @@ function apply(state, { seq, at, type, data }) {
     }
     case 'step.error': {
       const { step, ...error } = data
-      return patchStep(state, step, { state: 'loi', endAt: at, error })
+      // A retry closes the steps of a lost run long after they stopped: the end they already have stands, or the trace would
+      // stretch their bars over the downtime.
+      return patchStep(state, step, { state: 'loi', endAt: state.steps[step]?.endAt ?? at, error })
     }
     case 'ask':
       return addItem({ ...state, status: 'cho' }, { kind: 'ask', id: data.id, question: data.question, choices: data.choices })

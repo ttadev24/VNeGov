@@ -203,6 +203,15 @@ test('a run lost with the server leaves its running steps failed as interrupted'
   assert.deepEqual(state.items.at(-1).error, { code: 'bff-restart' })
 })
 
+test('a retry closing a step lost with the server leaves the end it already had', () => {
+  const lost = fold([...RUN_25_11.slice(0, 8), ev(9, 'run.error', { code: 'bff-restart' })])
+  const state = fold([
+    ev(10, 'step.error', { step: 'doc_to_khai', code: 'interrupted', message: 'Bị dừng.', hint: 'Thử lại.' }, '2026-11-25T16:00:00.000Z'),
+  ], lost)
+  assert.equal(state.steps.doc_to_khai.endAt, lost.steps.doc_to_khai.endAt)
+  assert.equal(state.steps.doc_to_khai.error.message, 'Bị dừng.')
+})
+
 test('every step of the two passes has a title and a place in the parts', () => {
   const steps = [...RUN_25_11, ...REVISE_25_11].map((e) => e.data.step).filter(Boolean)
   for (const step of steps) assert.ok(STEP_TITLES[step] && PART_OF_STEP[step], step)
