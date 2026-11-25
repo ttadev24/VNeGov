@@ -26,6 +26,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Xưởng: «Trợ lý dựng thủ tục» chạy phía máy chủ, ghi từng việc và lý do; tự sửa các lỗi cấu trúc quy trình thường gặp (như thiếu bước kết thúc) bằng luật cố định; lưu dấu vết `AGENT_RUN_RETENTION_DAYS` ngày (mặc định `90`), trừ lượt đã gắn gói trình; tệp thả cho trợ lý giữ trong bộ nhớ `AGENT_FILE_TTL_MINUTES` phút (mặc định `120`) (migration `034_agent_runs.sql`, [ADR 0040](docs/adr/0040-agent-theo-kich-ban.md)). Trong một lượt, các việc gọi mô hình (đọc tờ khai, phác và sửa quy trình, đề xuất quy tắc) chạy lần lượt từng việc theo thứ tự kịch bản, để mô hình cục bộ không báo «Hệ thống đang bận»; các việc khác vẫn chạy song song. Mã chưa có trong danh mục quốc gia và chưa có trong hệ thống thì phải nhập tên thủ tục và nơi nộp mới tạo được lượt (thiếu thì báo 400, không ghi gì). Hiện mới có đường máy chủ; giao diện mới ở đợt sau.
+- Xưởng: mỗi dòng chặn của phép kiểm gói (`/api/designer/services/:code/check`) có thêm `part` (`thong-tin`, `giay-to`, `quy-tac` hoặc `quy-trinh`) cho biết lỗi thuộc phần nào của thủ tục. Trình gói thành công thì lượt trợ lý mới nhất mà người trình đã chạy cho thủ tục đó được gắn mã gói nếu lượt đó chưa gắn gói nào (mã đã gắn không bị thay), nên lượt đó không bị xoá theo thời hạn giữ.
 - Xưởng: ô tìm, bộ lọc trạng thái và nút "Thử với tài liệu mẫu" ở trang danh sách.
 - Xưởng: "Làm lại từ đầu" bỏ bản đang soạn của một thủ tục, kể cả đề xuất AI chưa rà (migration `033_xuong_reset.sql`).
 - e2e trình duyệt dọn các thủ tục `e2e-…` và câu hỏi «(kiểm thử)» sau khi chạy; đặt `E2E_KEEP=1` để giữ lại.
@@ -86,6 +88,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Xưởng: tra mã chưa có trong danh mục quốc gia giờ báo «Mã … chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.» thay cho câu «không có trong ảnh chụp đi kèm».
 - Xưởng: bảng rà một cột thay thanh 7 bước; nút Trình duyệt ở đầu bảng; mỗi phần có trạng thái bằng chữ và việc kế tiếp.
 - Xưởng: mã đã có giữ các tệp vừa thả và hỏi trước khi phác thêm; mã ngoài danh mục hỏi tên và nơi nộp ngay ở màn Bắt đầu; tài liệu mẫu hỏi trước khi làm lại. Bấm «Phác thủ tục» là vào bảng rà; bản đang chờ duyệt chỉ đọc; thủ tục mới lưu lần đầu có địa chỉ riêng (`?ma=`), tải lại trang mở lại đúng thủ tục.
 - Hỏi đáp là một khung cao bằng cửa sổ, chỉ cuộc hỏi cuộn, khung chat rộng hơn, cột phiên thu gọn được, câu vừa gửi lên đầu khung và câu trả lời đến không làm trang nhảy.

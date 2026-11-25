@@ -34,7 +34,7 @@ const DRAFT_COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approve
 const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc'
 const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
-const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
+export const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
 
 // Every sent rule must be one stored rule, and a stored rule matches only once.
 export function isSubsetOf(stored, sent) {
@@ -59,13 +59,13 @@ function ruleSetOf(value) {
   return value
 }
 
-async function serviceRow(gw, svc, code) {
+export async function serviceRow(gw, svc, code) {
   const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=jsonld,draft`)
   if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
   return row
 }
 
-async function storedRules(gw, svc, code) {
+export async function storedRules(gw, svc, code) {
   return (await gw(svc, `/data/service_rules?service_code=eq.${enc(code)}&select=body`))[0]?.body ?? null
 }
 
@@ -73,6 +73,22 @@ async function articlesFor(gw, svc, ruleSet) {
   const ids = safeIds((ruleSet.rules ?? []).map((r) => r?.basis?.article))
   const found = ids.length ? await gw(svc, `/data/law_articles?id=in.${enc(`(${ids.join(',')})`)}&select=id,text`) : []
   return Object.fromEntries(found.map((a) => [a.id, a]))
+}
+
+/**
+ * One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used. An empty
+ * answer removes the row.
+ */
+export async function storeSuggestions({ gw, token, code, user, article, rules }) {
+  if (rules.length) {
+    await gw(token, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { service_code: code, created_by: user.username, article, rules },
+    })
+  } else {
+    await gw(token, `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&article=eq.${enc(article)}`, { method: 'DELETE', prefer: 'return=minimal' })
+  }
 }
 
 export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
@@ -139,17 +155,7 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
     const current = req.body?.ruleSet === undefined ? await storedRules(gw, svc, code) : ruleSetOf(req.body.ruleSet)
     // The local model, like law mapping, so every stored suggestion has the same known origin.
     const rules = await suggestRules({ chat: localChat, article, facts: current?.facts ?? [], service: row.jsonld })
-    // One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used.
-    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}`
-    if (rules.length) {
-      await gw(svc, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
-        method: 'POST',
-        prefer: 'resolution=merge-duplicates,return=minimal',
-        body: { service_code: code, created_by: req.user.username, article: id, rules },
-      })
-    } else {
-      await gw(svc, `/data/rule_suggestions?${where}`, { method: 'DELETE', prefer: 'return=minimal' })
-    }
+    await storeSuggestions({ gw, token: svc, code, user: req.user, article: id, rules })
     return { rules }
   })
 

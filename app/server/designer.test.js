@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateService, publish, RESERVED, hoursOf, citationStatus } from './designer.js'
+import { validateService, publish, RESERVED, hoursOf, citationStatus, SERVICE_ERROR_PART } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
 import { buildApp } from './index.js'
 import { promoteDueVersions } from './versions.js'
@@ -121,6 +121,35 @@ test('x:steps is a list of 1 to 10 steps, each with a title of 1 to 120 characte
   }
   assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'Đầu', note: 5 }] }), [], ARTICLES), ['Bước giải quyết thứ 1: ghi chú tối đa 300 ký tự'])
   assert.deepEqual(validateService(service({ 'x:steps': [null] }), [], ARTICLES), ['Bước giải quyết thứ 1: tiêu đề cần từ 1 đến 120 ký tự'])
+})
+
+test('every sentence of validateService belongs to exactly one part of the procedure', () => {
+  const field = (over) => ({ id: 'ok_id', label: 'Nhãn', type: 'text', ...over })
+  // Between them these drafts reach every refusal of validateService.
+  const errors = [
+    validateService({}, [], ARTICLES),
+    validateService(service({
+      legislation: ['khong-co/dieu-1'],
+      'x:fields': [field({ id: '1bad' }), field(), field(), field({ id: 'decision' }), field({ id: 'no_label', label: '' }), field({ id: 'odd', type: 'image' }), field({ id: 'pick', type: 'choice' })],
+      'x:steps': [null, { title: 'Đầu', note: 5 }],
+      'x:verificationTime': 'P5',
+      'x:certificateValidityMonths': 0,
+    }), ['9.000001'], ARTICLES),
+  ].flat()
+  const partsOf = (message) => SERVICE_ERROR_PART.filter(([pattern]) => pattern.test(message)).map(([, part]) => part)
+  for (const message of errors) assert.equal(partsOf(message).length, 1, message)
+  const expected = {
+    'Cần ít nhất một giấy tờ bắt buộc': 'giay-to',
+    'Danh sách trường thông tin không hợp lệ': 'giay-to',
+    'Trường thứ 5 (no_label): thiếu nhãn (tối đa 200 ký tự)': 'giay-to',
+    'Các bước giải quyết cần từ 1 đến 10 bước': 'quy-trinh',
+    'Bước giải quyết thứ 2: ghi chú tối đa 300 ký tự': 'quy-trinh',
+    'Thời hạn của giấy phải từ 1 đến 120 tháng': 'thong-tin',
+  }
+  for (const [message, part] of Object.entries(expected)) {
+    assert.ok(errors.includes(message), message)
+    assert.deepEqual(partsOf(message), [part], message)
+  }
 })
 
 test('rejects prototype keys as field types', () => {
@@ -455,7 +484,10 @@ test('lookup of a code found nowhere answers 404, a malformed code 400', async (
   const { call } = await app(t, ['chuyen-vien-so'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], { snapshots: new Map() })
   const missing = await lookupOf(call, '9.000009')
   assert.equal(missing.statusCode, 404)
-  assert.equal(missing.json().message, 'Mã 9.000009 không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.')
+  assert.equal(missing.json().message, 'Mã 9.000009 chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.')
+  const outside = await lookupOf(call, '9.000001')
+  assert.equal(outside.statusCode, 404)
+  assert.equal(outside.json().message, 'Mã 9.000001 chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.')
   const bad = await lookupOf(call, 'ABC')
   assert.equal(bad.statusCode, 400)
   assert.equal(bad.json().message, 'Mã thủ tục không hợp lệ')

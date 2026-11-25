@@ -29,6 +29,45 @@ const enc = encodeURIComponent
 
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
+/**
+ * What «Tra mã» answers: the bundled snapshot of a code, else the row the province already has, with the status of every
+ * article it cites on `asOf`. null when there is neither.
+ */
+export async function lookupService({ gw, token, snapshots, code, asOf }) {
+  const [articles, laws, [row]] = await Promise.all([
+    gw(token, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
+    gw(token, '/data/laws?select=slug,number,effective_from,effective_to'),
+    gw(token, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
+  ])
+  const current = row && (row.draft ?? row.jsonld)
+  const snapshot = snapshots.get(code)
+  if (!snapshot && !row) return null
+  const found = snapshot
+    ? { source: 'snapshot', locked: false, ref: null, reviewed: false, service: Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])])) }
+    : { source: 'row', locked: false, ref: null, reviewed: false, service: current }
+  // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
+  // The articles of a code that has a row are the row's own (its draft), not the snapshot's: the officer may have changed them.
+  const legislation = (row ? current : found.service)?.legislation
+  const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
+  return {
+    // A snapshot holds the national values: the page fills exactly the keys it carries. A row has none to fill from.
+    code, ...found, nationalFields: found.source === 'snapshot' ? Object.keys(found.service).filter((k) => k !== '@type') : [],
+    citations: citationStatus(ids, articles, laws, asOf),
+    existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
+  }
+}
+
+/**
+ * Writes `service` into the procedure's `draft`; a code that has no row yet (`exists` false) gets one with status
+ * 'nhap'. The caller has checked the code, the name and the place of submission.
+ */
+export async function storeDraft({ gw, token, code, service, user, exists }) {
+  const edit = { draft: service, updated_by: user.username, updated_at: new Date().toISOString() }
+  if (exists) await gw(token, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
+  // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
+  else await gw(token, '/data/services', { method: 'POST', body: [{ code, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'], status: 'nhap', ...edit }] })
+}
+
 export default async function designerRoutes(app, { gw, bffToken, snapshots, now = () => new Date() }) {
   // Each row also carries the one state the list shows: a returned or waiting part outranks the version in use.
   app.get('/api/designer/services', { preHandler: staffAny }, async () => {
@@ -62,28 +101,9 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     const { code } = req.params
     if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const asOf = parseAsOf(req.query.asOf, now())
-    const svc = await bffToken()
-    const [articles, laws, [row]] = await Promise.all([
-      gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
-      gw(svc, '/data/laws?select=slug,number,effective_from,effective_to'),
-      gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
-    ])
-    const current = row && (row.draft ?? row.jsonld)
-    const snapshot = snapshots.get(code)
-    if (!snapshot && !row) throw new HttpError(404, `Mã ${code} không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.`)
-    const found = snapshot
-      ? { source: 'snapshot', locked: false, ref: null, reviewed: false, service: Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])])) }
-      : { source: 'row', locked: false, ref: null, reviewed: false, service: current }
-    // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
-    // The articles of a code that has a row are the row's own (its draft), not the snapshot's: the officer may have changed them.
-    const legislation = (row ? current : found.service)?.legislation
-    const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
-    return {
-      // A snapshot holds the national values: the page fills exactly the keys it carries. A row has none to fill from.
-      code, ...found, nationalFields: found.source === 'snapshot' ? Object.keys(found.service).filter((k) => k !== '@type') : [],
-      citations: citationStatus(ids, articles, laws, asOf),
-      existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
-    }
+    const found = await lookupService({ gw, token: await bffToken(), snapshots, code, asOf })
+    if (!found) throw new HttpError(404, `Mã ${code} chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.`)
+    return found
   })
 
   // Saves a draft into `draft`; a published version stays live in `jsonld` until a submitted draft is approved.
@@ -99,10 +119,7 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     const exists = !errors.length && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length > 0
     if (exists && req.query.new) errors.push(`Mã thủ tục ${code} đã tồn tại`)
     if (errors.length) throw refuse(errors, 'Bản nháp chưa hợp lệ')
-    const edit = { draft: s, updated_by: req.user.username, updated_at: new Date().toISOString() }
-    if (exists) await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
-    // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
-    else await gw(svc, '/data/services', { method: 'POST', body: [{ code, name: s.name, jsonld: s, jurisdiction: s['x:jurisdiction'], status: 'nhap', ...edit }] })
+    await storeDraft({ gw, token: svc, code, service: s, user: req.user, exists })
     return { code, saved: true }
   })
 }

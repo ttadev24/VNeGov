@@ -37,7 +37,7 @@ const BODY_LIMIT = 262144
 const rate = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
 
 const checkCode = (code) => { if (!CODE.test(code)) throw new HttpError(404, 'Không tìm thấy thủ tục') }
-const checkPrompt = (prompt) => {
+export const checkPrompt = (prompt) => {
   const text = typeof prompt === 'string' ? prompt.trim() : ''
   if (!text || text.length > PROMPT_MAX) throw new HttpError(400, `Yêu cầu cần từ 1 đến ${PROMPT_MAX} ký tự`)
   return text
@@ -48,7 +48,23 @@ const checkHashes = (list, { min = 0 } = {}) => {
   }
   return [...new Set(list)]
 }
-const charsOf = (sources) => sources.reduce((n, s) => n + s.lines.map((l) => l.text).join('\n').length, 0)
+export const charsOf = (sources) => sources.reduce((n, s) => n + s.lines.map((l) => l.text).join('\n').length, 0)
+
+/** Keeps the lines of a source file under its hash, so a step can be shown its sentence later; a file stored once stays as it was. */
+export async function storeSource({ gw, token, name, doc, user }) {
+  await gw(token, '/data/workflow_sources', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=minimal',
+    body: { sha256: doc.sha256, name, lines: doc.lines, created_by: user.username },
+  })
+}
+
+/** Rows of workflow_sources by hash, in the order asked; an unknown hash is a 400. */
+export async function loadSources({ gw, token, hashes }) {
+  const rows = await Promise.all(hashes.map(async (h) => (await gw(token, `/data/workflow_sources?sha256=eq.${h}&select=sha256,name,lines`))[0]))
+  if (rows.some((r) => !r)) throw new HttpError(400, 'Có tệp nguồn chưa được tải lên')
+  return rows
+}
 
 export default async function workflowRoutes(app, { gw, bffToken, env, sketchChat, readerConfig: config, providerInfo }) {
   // Registered here, as readings does, so the citizen upload route never takes Word files.
@@ -56,14 +72,6 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
 
   // shortcut: in memory, so a second BFF process would allow a second sketch; move to the database if the BFF is ever scaled out.
   const sketching = new Set()
-
-  // Rows of workflow_sources by hash, in the order asked; an unknown hash is a 400.
-  const loadSources = async (hashes) => {
-    const svc = await bffToken()
-    const rows = await Promise.all(hashes.map(async (h) => (await gw(svc, `/data/workflow_sources?sha256=eq.${h}&select=sha256,name,lines`))[0]))
-    if (rows.some((r) => !r)) throw new HttpError(400, 'Có tệp nguồn chưa được tải lên')
-    return rows
-  }
 
   app.post('/api/designer/services/:code/workflow/sources', {
     bodyLimit: MAX_DOC_BYTES,
@@ -83,11 +91,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       throw err
     }
     const name = fileName(req.headers['x-file-name'])
-    await gw(await bffToken(), '/data/workflow_sources', {
-      method: 'POST',
-      prefer: 'resolution=ignore-duplicates,return=minimal',
-      body: { sha256: doc.sha256, name, lines: doc.lines, created_by: req.user.username },
-    })
+    await storeSource({ gw, token: await bffToken(), name, doc, user: req.user })
     return { sha256: doc.sha256, name, pages: doc.pages, chars: doc.chars, lines: doc.lines.length }
   })
 
@@ -155,7 +159,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     const body = isRecord(req.body) ? req.body : {}
     const prompt = checkPrompt(body.prompt)
     const hashes = checkHashes(body.sources, { min: 1 })
-    const rows = await loadSources(hashes)
+    const rows = await loadSources({ gw, token: await bffToken(), hashes })
     const sources = rows.map((r, i) => ({ id: `s${i + 1}`, name: r.name, sha256: r.sha256, lines: r.lines }))
     return stream(req, reply, async (line, signal, fail) => {
       const { maxChars } = sketchConfig(env)
@@ -181,7 +185,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
     const added = checkHashes(body.sources ?? []).filter((h) => !known.includes(h))
     const hashes = [...new Set([...checkHashes(known), ...added])]
     if (hashes.length > MAX_FILES) throw new HttpError(400, `Tối đa ${MAX_FILES} tệp nguồn cho một quy trình`)
-    const rows = await loadSources(hashes)
+    const rows = await loadSources({ gw, token: await bffToken(), hashes })
     // A source keeps the id the workflow gave it; a new one takes the next free sN.
     const taken = new Set((luong.sources ?? []).map((s) => s.id))
     let n = 0
