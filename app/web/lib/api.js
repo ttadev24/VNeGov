@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Keycloak from 'keycloak-js'
+import { splitFrames } from './agentEvents.js'
 import { splitLines } from './ndjson.js'
 import { guarded, startCall } from './viewDay.js'
 
@@ -97,6 +98,26 @@ export async function apiStream(path, { body, headers = {}, signal } = {}, onLin
   }
   // A last line without a newline still counts.
   if (buffer.trim()) splitLines(`${buffer}\n`).lines.forEach(onLine)
+}
+
+/** Signed-in GET of an event stream under /api, from after the event `after`; onFrame sees each frame as it arrives. A non-2xx answer throws like api(). Aborting signal stops the request and the reading. */
+export async function apiEvents(path, { after = 0, signal } = {}, onFrame) {
+  const token = await signedIn()
+  const headers = { Authorization: `Bearer ${token}`, ...(after > 0 && { 'Last-Event-ID': String(after) }) }
+  const res = await fetch(`/api${path}`, { headers, signal })
+  if (!res.ok) throw await failure(res)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const { frames, rest } = splitFrames(buffer)
+    buffer = rest
+    frames.forEach(onFrame)
+    // A frame cut off by the end is dropped: the stream opened again sends it whole.
+    if (done) break
+  }
 }
 
 /** Call to /public: no token, works for visitors. Carries the viewed day, and is cancelled by a change of it, like api(). */

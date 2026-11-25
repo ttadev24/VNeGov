@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { api, apiStream, kc, publicApi } from './api.js'
+import { api, apiEvents, apiStream, kc, publicApi } from './api.js'
 import { chooseDay } from './viewDay.js'
 
 test('apiStream hands the caller signal to fetch, so closing the screen stops the request', async (t) => {
@@ -117,4 +117,43 @@ test('publicApi sends PATCH with a JSON body', async (t) => {
   chooseDay(null, memory())
   await publicApi('/checklists/PCB-AAAA-BB', { method: 'PATCH', body: { seen: true } })
   assert.deepEqual(seen[0], { url: '/public/checklists/PCB-AAAA-BB', method: 'PATCH', body: '{"seen":true}' })
+})
+
+test('apiEvents sends Last-Event-ID and the Bearer token', async (t) => {
+  const seen = []
+  const bytes = new TextEncoder().encode('id: 8\nevent: say\ndata: {"text":"Đã xong"}\n\n: ping\n\nid: 9\ndata: {"se')
+  // Cut inside a Vietnamese letter, as a network chunk may be.
+  const cut = bytes.indexOf(0xc4) + 1
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    seen.push({ url, headers: options.headers, signal: options.signal })
+    return new Response(new ReadableStream({
+      start(stream) {
+        stream.enqueue(bytes.slice(0, cut))
+        stream.enqueue(bytes.slice(cut))
+        stream.close()
+      },
+    }))
+  })
+  kc.authenticated = true
+  kc.token = 'tok'
+  t.mock.method(kc, 'updateToken', async () => true)
+  t.after(() => { kc.authenticated = false; kc.token = undefined })
+  const controller = new AbortController()
+  const frames = []
+  await apiEvents('/designer/agent/runs/r1/events', { after: 7, signal: controller.signal }, (f) => frames.push(f))
+  await apiEvents('/designer/agent/runs/r1/events', {}, () => {})
+  assert.equal(seen[0].url, '/api/designer/agent/runs/r1/events')
+  assert.deepEqual(seen[0].headers, { Authorization: 'Bearer tok', 'Last-Event-ID': '7' })
+  assert.equal(seen[0].signal, controller.signal)
+  assert.deepEqual(seen[1].headers, { Authorization: 'Bearer tok' })
+  // The half frame at the end is dropped: the reopened stream sends it whole.
+  assert.deepEqual(frames, [{ id: '8', event: 'say', data: '{"text":"Đã xong"}' }])
+})
+
+test('apiEvents throws the server answer of a refused stream, as api() does', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => json({ message: 'Không tìm thấy lượt chạy' }, 404))
+  kc.authenticated = true
+  t.mock.method(kc, 'updateToken', async () => true)
+  t.after(() => { kc.authenticated = false })
+  await assert.rejects(apiEvents('/x', {}, () => {}), (e) => e.status === 404 && e.message === 'Không tìm thấy lượt chạy')
 })
