@@ -53,6 +53,19 @@ test('a key the step did not write keeps what the officer typed since the last s
   assert.deepEqual(withServerParts(here, base, ['thong-tin', 'giay-to'], base), here)
 })
 
+test('a new procedure that turns out to exist takes from the server every key nobody typed', () => {
+  const base = { ...blank(), identifier: '1.004873' }
+  // The row the page meets: published, with citizen steps of its own, which no step of the assistant writes.
+  const server = { ...base, name: 'Tên đang dùng', 'x:steps': [{ title: 'Nộp hồ sơ' }] }
+  assert.deepEqual(withServerParts(base, server, ['thong-tin', 'giay-to'], base, true), server)
+  // The first step to land may have written one part only: the other is no less the server's.
+  assert.deepEqual(withServerParts(base, server, ['thong-tin'], base, true), server)
+  const { 'x:steps': _, ...bare } = server
+  assert.deepEqual(withServerParts(base, bare, ['thong-tin'], base, true), bare)
+  const typed = { ...base, 'x:steps': [{ title: 'Đang gõ' }] }
+  assert.deepEqual(withServerParts(typed, server, ['thong-tin'], base, true)['x:steps'], typed['x:steps'])
+})
+
 test('only the cited articles that are not in force are warned about', () => {
   const citations = [{ id: 'a', status: 'pending' }, { id: 'b', status: 'expired' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'expired' }]
   assert.deepEqual(pendingCitations(citations, ['a', 'b', 'c']).map((c) => c.id), ['a', 'b'])

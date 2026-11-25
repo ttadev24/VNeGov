@@ -338,7 +338,7 @@ export default function DesignerPage() {
     // No draft on the server yet: nothing was written there for a save to overwrite.
     if (!row) return
     const server = row.draft ?? row.jsonld
-    setS(withServerParts(latest.current.s, server, written, savedNow.current ? JSON.parse(savedNow.current) : null))
+    setS(withServerParts(latest.current.s, server, written, savedNow.current ? JSON.parse(savedNow.current) : null, latest.current.isNew))
     markSaved(JSON.stringify(server))
     // The assistant saved a new procedure: from here it is saved like any other.
     latest.current.isNew = false

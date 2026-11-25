@@ -26,13 +26,16 @@ const OWN_KEYS = ['x:steps']
 /**
  * The draft once the assistant may have written `parts` ('thong-tin', 'giay-to') of it on the server, merged three ways against
  * `base`, the draft as last saved: a key of those parts comes from `server` when the step changed it, or when the screen
- * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. The
- * server's values are copied.
+ * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. With
+ * `unsaved` (the page never saved this procedure, and it turns out the server has it) every key still as in `base` comes
+ * from `server`, whatever its part: the next save would otherwise write the blank values over the procedure. The server's
+ * values are copied.
  */
-export function withServerParts(current, server, parts, base) {
+export function withServerParts(current, server, parts, base, unsaved = false) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   const written = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
-  const fromServer = (key) => written(key) && (!same(server[key], base?.[key]) || same(current[key], base?.[key]))
+  const untouched = (key) => same(current[key], base?.[key])
+  const fromServer = (key) => (unsaved && untouched(key)) || (written(key) && (!same(server[key], base?.[key]) || untouched(key)))
   // The server's order first, so a draft that took every key from it reads as unchanged.
   const keys = new Set([...Object.keys(server), ...Object.keys(current)])
   const out = {}
