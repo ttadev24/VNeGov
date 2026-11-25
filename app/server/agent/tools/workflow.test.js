@@ -224,6 +224,7 @@ test('sua_quy_trinh sends a reopened step as locked, applies the rest and saves 
   assert.equal(r.data.steps[0].wasEdited, true)
   assert.equal(r.data.draftId, old.id)
   assert.equal(r.data.refused.length, 1)
+  assert.equal(r.data.changed, true)
   assert.deepEqual(r.sources, [{ sha256: SHA, line: r.data.steps[2].src.from }])
   assert.equal(r.summary, 'Đã sửa quy trình, hiện có 3 bước.')
 })
@@ -234,7 +235,7 @@ test('sua_quy_trinh writes nothing when no step changes, so the drafter stays', 
   state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
   const r = await change(ctx)
   assert.deepEqual(writes, [])
-  assert.deepEqual([r.data.steps, r.data.refused.length, r.sources], [old.body.steps, 1, []])
+  assert.deepEqual([r.data.steps, r.data.refused.length, r.sources, r.data.changed], [old.body.steps, 1, [], false])
   assert.equal(r.summary, 'Không có thay đổi nào cho quy trình.')
 })
 

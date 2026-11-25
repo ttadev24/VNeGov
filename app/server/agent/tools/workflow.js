@@ -127,14 +127,14 @@ async function change({ prompt }, ctx) {
   const token = await guard(ctx)
   const row = await unchanged(ctx, token, before)
   const { steps, lanes } = revised.luong
-  const answer = (summary, saved, changed) => ({
-    summary, data: { draftId: row.id, steps: saved, refused: revised.refused }, sources: lineRefs(changed, sources),
+  const answer = (summary, saved, changed, edited) => ({
+    summary, data: { draftId: row.id, steps: saved, refused: revised.refused, changed: edited }, sources: lineRefs(changed, sources),
   })
   // Saving makes the saver the drafter, who may then not approve: an answer that changes nothing saves nothing.
-  if (isDeepStrictEqual([steps, lanes], [luong.steps, luong.lanes])) return answer('Không có thay đổi nào cho quy trình.', luong.steps, [])
+  if (isDeepStrictEqual([steps, lanes], [luong.steps, luong.lanes])) return answer('Không có thay đổi nào cho quy trình.', luong.steps, [], false)
   const saved = await updateDraft({ gw: ctx.gw, token, row, body: revised.luong, effectiveFrom: row.effective_from, user: ctx.user, now: ctx.now?.() })
   const changed = saved.body.steps.filter((s) => !luong.steps.some((old) => isDeepStrictEqual(old, s)))
-  return answer(`Đã sửa quy trình, hiện có ${saved.body.steps.length} bước.`, saved.body.steps, changed)
+  return answer(`Đã sửa quy trình, hiện có ${saved.body.steps.length} bước.`, saved.body.steps, changed, true)
 }
 
 const prompt = { type: 'string', minLength: 1, maxLength: 500 }

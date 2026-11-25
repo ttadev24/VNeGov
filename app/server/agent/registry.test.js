@@ -48,7 +48,8 @@ const SAY_KEYS = {
   'bat-dau': [], 'ma-trong-danh-muc': [], 'ma-ngoai-danh-muc': [], 'to-khai-xong': ['so_o', 'ten_tep'], 'khong-co-to-khai': [],
   'can-cu-xong': ['so_dieu'], 'khong-tim-thay-can-cu': [], 'phac-xong': ['so_buoc'], 'tep-qua-dai': ['so_ky_tu', 'gioi_han'],
   'tu-sua': ['cau'], 'cau-truc-con-loi': ['so_loi'], 'quy-tac-xong': ['so_quy_tac', 'so_dieu'], 'con-viec': ['so_viec'], 'het-viec': [],
-  'hoi-chay-lai': ['giu'],
+  'hoi-chay-lai': ['giu'], 'thu-tuc-da-co': [], 'tep-qua-dai-claude': ['so_ky_tu', 'gioi_han'], 'qua-suc-doc': [], 'qua-suc-doc-claude': [],
+  'khong-co-quy-tac': [], 'sua-xong': ['so_buoc'], 'chi-sua-quy-trinh': [],
 }
 const FIX_KEYS = ['mui-ten-hong', 'thieu-bat-dau', 'thieu-ket-thuc-mot', 'thieu-ket-thuc-nhieu']
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])

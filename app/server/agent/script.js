@@ -1,0 +1,427 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { createHash } from 'node:crypto'
+import { HttpError } from '../forms.js'
+import { ReadError } from '../readErrors.js'
+import { storedRules } from '../routes/rules.js'
+import { getTool } from './registry.js'
+import { say, sayFix } from './say.js'
+import { ToolError } from './tools/errors.js'
+import { findWorkflow } from './tools/structure.js'
+
+const enc = encodeURIComponent
+const MAX_RULE_ARTICLES = 3
+const GENERIC = 'Có lỗi ngoài dự kiến khi làm việc này.'
+const RETRY = 'Bấm «Thử lại» để làm lại việc này.'
+const ENDED = new Set(['xong', 'loi'])
+const LABELS = {
+  'to-khai': 'to-khai', 'Mẫu tờ khai': 'to-khai',
+  'quy-trinh': 'quy-trinh', 'Quy trình nội bộ': 'quy-trinh',
+  'quyet-dinh': 'quyet-dinh', 'Quyết định công bố': 'quyet-dinh',
+}
+const FILE_FIX = 'Sửa tệp theo hướng dẫn trên rồi thả lại tệp.'
+const HINTS = {
+  'file-expired': 'Tệp đã hết hạn giữ, hãy thả lại tệp',
+  'in-review': 'Chờ Lãnh đạo duyệt xong phần đang chờ, rồi chạy lại.',
+  'no-workflow': 'Phác quy trình trước, rồi nhờ trợ lý sửa.',
+  'draft-changed': 'Bấm «Thử lại» để làm lại việc này trên bản mới nhất.',
+  'ai-no-model': 'Báo quản trị viên cài mô hình cho máy AI.',
+  'no-text': FILE_FIX, encrypted: FILE_FIX, 'bad-file': FILE_FIX, 'too-many-pages': FILE_FIX, 'too-heavy': FILE_FIX, 'sketch-too-long': FILE_FIX,
+}
+// Why a step was left out on purpose. A skip for one of these is no failure, so the steps after it still run.
+const REASONS = new Set(['khong-co-tep', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
+const ASK_MODE = [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }]
+
+/** The steps of a chat sentence after the run, made of the steps of the script so their skills stay the same. */
+function reviseScript(agent) {
+  const of = (id) => agent.script.find((s) => s.step === id)
+  const steps = [
+    { step: 'sua_quy_trinh', tool: 'sua_quy_trinh', skills: ['phac-quy-trinh-qd3424'], after: [] },
+    { ...of('kiem_cau_truc'), after: ['sua_quy_trinh'] },
+    of('tu_sua_cau_truc'),
+    of('kiem_lai_cau_truc'),
+  ]
+  return [...steps, { ...of('kiem_goi'), after: steps.map((s) => s.step) }]
+}
+
+/**
+ * What a run is, read back from its events alone, so a restart of the server loses nothing a retry needs: the input and
+ * files of run.start, the mode answered, the last outcome of every step and whether the run ended or waits.
+ */
+function replay(events) {
+  const state = { start: null, mode: null, ask: null, revise: null, outcomes: new Map(), status: 'chay' }
+  for (const { type, data } of events) {
+    if (type === 'run.start') {
+      state.start = data
+      state.mode = data.mode ?? null
+    } else if (type === 'ask') {
+      state.ask = data
+      state.status = 'cho'
+    } else if (type === 'answer' && data.id === 'message') {
+      state.revise = data.prompt
+      state.status = 'chay'
+    } else if (type === 'answer' && data.id === state.ask?.id) {
+      state.mode = data.choice
+      state.ask = null
+      state.status = 'chay'
+    } else if (type === 'step.done') state.outcomes.set(data.step, { kind: 'done', data: data.data })
+    else if (type === 'step.error') state.outcomes.set(data.step, { kind: 'error', code: data.code })
+    else if (type === 'step.skip') state.outcomes.set(data.step, { kind: 'skip', because: data.because })
+    else if (type === 'run.done') state.status = 'xong'
+    else if (type === 'run.error') state.status = 'loi'
+    else if (type === 'run.cancel') state.status = 'huy'
+  }
+  return state
+}
+
+const isClaude = (state) => state.start?.provider === 'anthropic'
+
+/** The sentence for a document over the limit, true also when the model overflowed below it or Claude is in use. */
+function tooLongSay(err, state) {
+  const { chars, limit } = err.params ?? {}
+  const claude = isClaude(state) ? '-claude' : ''
+  return Number.isFinite(chars) && Number.isFinite(limit) && chars > limit
+    ? [`tep-qua-dai${claude}`, { so_ky_tu: chars, gioi_han: limit }]
+    : [`qua-suc-doc${claude}`, {}]
+}
+
+/** A failure as the trace shows it: never the text of an error that was not written for the officer. */
+function failure(err, state) {
+  if (err instanceof ToolError || err instanceof ReadError) {
+    const hint = err.code === 'too-long'
+      ? (isClaude(state) ? 'Chọn tệp ngắn hơn, chỉ giữ phần quy trình.' : 'Chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.')
+      : HINTS[err.code] ?? RETRY
+    return { code: err.code, message: err.message, hint }
+  }
+  // HttpError texts are written for users (index.js sends them as they are); its detail is not and stays out.
+  if (err instanceof HttpError) return { code: `http-${err.status}`, message: err.message, hint: RETRY }
+  return { code: 'internal', message: GENERIC, hint: RETRY }
+}
+
+const fileSha = (body) => (body instanceof Uint8Array ? createHash('sha256').update(body).digest('hex') : undefined)
+const labelled = (state, label) => (state.start.input.files ?? []).filter((f) => LABELS[f.label] === label).map((f) => f.id)
+const nameOf = (state, id) => state.start.files.find((f) => f.id === id)?.name ?? ''
+const dataOf = (outcomes, step) => (outcomes.get(step)?.kind === 'done' ? outcomes.get(step).data ?? {} : {})
+
+async function hasForm(ctx, token) {
+  const [reading] = await ctx.gw(token, `/data/service_readings?service_code=eq.${enc(ctx.code)}&kind=eq.form&dismissed_at=is.null&select=id&limit=1`)
+  if (reading) return true
+  const [row] = await ctx.gw(token, `/data/services?code=eq.${enc(ctx.code)}&select=jsonld,draft`)
+  const fields = (row?.draft ?? row?.jsonld)?.['x:fields']
+  return Array.isArray(fields) && fields.length > 0
+}
+
+async function hasRules(ctx, token) {
+  const [mine] = await ctx.gw(token, `/data/rule_suggestions?service_code=eq.${enc(ctx.code)}&created_by=eq.${enc(ctx.user.username)}&select=article&limit=1`)
+  if (mine) return true
+  const [draft] = await ctx.gw(token, `/data/drafts?kind=eq.quy-tac&ref=eq.${enc(ctx.code)}&status=neq.da-duyet&select=id&limit=1`)
+  if (draft) return true
+  const rules = (await storedRules(ctx.gw, token, ctx.code))?.rules
+  return Array.isArray(rules) && rules.length > 0
+}
+
+/**
+ * The input of a step from the run's input and the stored results of the steps before it, or the reason it is skipped.
+ * A skip of the chat is followed by its sentence.
+ */
+async function prepare(def, state, outcomes, ctx) {
+  const { input } = state.start
+  const missing = state.mode === 'missing'
+  const token = () => ctx.bffToken()
+  switch (def.step) {
+    case 'tra_ma_thu_tuc':
+      return { input: Object.fromEntries(['name', 'jurisdiction'].filter((k) => input[k] !== undefined).map((k) => [k, input[k]])) }
+    case 'doc_to_khai': {
+      const [fileId] = labelled(state, 'to-khai')
+      if (!fileId) return { skip: 'khong-co-tep', say: ['khong-co-to-khai', {}] }
+      if (missing && await hasForm(ctx, await token())) return { skip: 'da-co' }
+      return { input: { fileId } }
+    }
+    case 'trich_can_cu': {
+      const fileIds = labelled(state, 'quyet-dinh')
+      return fileIds.length ? { input: { fileIds } } : { skip: 'khong-co-tep' }
+    }
+    case 'tra_dieu_luat': {
+      const ids = [...(dataOf(outcomes, 'tra_ma_thu_tuc').legislation ?? []), ...(dataOf(outcomes, 'trich_can_cu').articles ?? [])]
+      return { input: { ids: [...new Set(ids)] } }
+    }
+    case 'phac_quy_trinh': {
+      if (missing) return { skip: 'da-co' }
+      const fileIds = labelled(state, 'quy-trinh')
+      return fileIds.length ? { input: { fileIds, prompt: input.prompt } } : { skip: 'khong-co-tep' }
+    }
+    case 'de_xuat_quy_tac': {
+      const articles = (dataOf(outcomes, 'tra_dieu_luat').articles ?? []).slice(0, MAX_RULE_ARTICLES).map((a) => a.id)
+      if (!articles.length) return { skip: 'khong-co-can-cu' }
+      if (missing && await hasRules(ctx, await token())) return { skip: 'da-co' }
+      return { input: { articles } }
+    }
+    case 'sua_quy_trinh':
+      return { input: { prompt: state.revise } }
+    default:
+      if (def.tool === 'kiem_cau_truc' || def.tool === 'tu_sua_cau_truc') {
+        return await findWorkflow(ctx, await token()) ? { input: {} } : { skip: 'khong-co-quy-trinh' }
+      }
+      return { input: {} }
+  }
+}
+
+/** What the assistant says after a step that went through, from its result only. */
+function saysAfter(def, result, state) {
+  const data = result.data ?? {}
+  switch (def.step) {
+    case 'tra_ma_thu_tuc':
+      return [[{ snapshot: 'ma-trong-danh-muc', row: 'thu-tuc-da-co' }[data.source] ?? 'ma-ngoai-danh-muc', {}]]
+    case 'doc_to_khai':
+      return [['to-khai-xong', { so_o: data.count ?? 0, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }]]
+    case 'tra_dieu_luat':
+      return [data.articles?.length ? ['can-cu-xong', { so_dieu: data.articles.length }] : ['khong-tim-thay-can-cu', {}]]
+    case 'phac_quy_trinh':
+      return [['phac-xong', { so_buoc: data.steps?.length ?? 0 }]]
+    case 'tu_sua_cau_truc':
+      return (data.fixes ?? []).map((f) => ['tu-sua', { cau: sayFix(f.rule, { buoc: f.after?.title ?? '' }) }])
+    case 'kiem_lai_cau_truc':
+      return data.errors?.length ? [['cau-truc-con-loi', { so_loi: data.errors.length }]] : []
+    case 'de_xuat_quy_tac': {
+      const byArticle = data.byArticle ?? {}
+      const count = Object.values(byArticle).flat().length
+      return [count ? ['quy-tac-xong', { so_quy_tac: count, so_dieu: Object.keys(byArticle).length }] : ['khong-co-quy-tac', {}]]
+    }
+    case 'sua_quy_trinh':
+      return [data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}]]
+    case 'kiem_goi':
+      return [data.blockers?.length ? ['con-viec', { so_viec: data.blockers.length }] : ['het-viec', {}]]
+    default:
+      return []
+  }
+}
+
+function saysAfterError(def, err) {
+  if (err instanceof ReadError && err.code === 'too-long') return 'too-long'
+  // A sentence the revise could not take, as the prompt check refuses it.
+  if (def.step === 'sua_quy_trinh' && err instanceof HttpError && err.status === 400) return 'cannot-revise'
+  return null
+}
+
+/**
+ * Runs `steps` side by side as their `after` allows, writing each one's events, then sums the pass up with run.done
+ * (or run.cancel once the signal is aborted). `outcomes` holds the stored results of the steps outside this pass.
+ */
+async function runPass(env, steps) {
+  const { store, run, ctx, state } = env
+  const { outcomes } = state
+  const signal = ctx.signal
+  const waiting = [...steps]
+  const active = new Map()
+  const ids = new Set(steps.map((s) => s.step))
+  let fatal = null
+  const settled = (id) => !ids.has(id) || (!active.has(id) && !waiting.some((s) => s.step === id))
+  const append = (type, data) => store.append(run.id, type, data)
+  const sayEvents = (list) => list.map(([key, vars]) => append('say', { key, text: say(key, vars) }))
+
+  async function execute(def) {
+    const root = def.always ? null : def.after.map((id) => outcomes.get(id)).reduce((found, o, i) => found
+      ?? (o?.kind === 'error' ? def.after[i] : o?.kind === 'skip' && !REASONS.has(o.because) ? o.because : null), null)
+    if (root) {
+      outcomes.set(def.step, { kind: 'skip', because: root })
+      return append('step.skip', { step: def.step, because: root })
+    }
+    let plan
+    try {
+      plan = await prepare(def, state, outcomes, ctx)
+    } catch (err) {
+      plan = { error: err }
+    }
+    if (signal?.aborted) return
+    if (plan.skip) {
+      outcomes.set(def.step, { kind: 'skip', because: plan.skip })
+      return Promise.all([append('step.skip', { step: def.step, because: plan.skip }), ...sayEvents(plan.say ? [plan.say] : [])])
+    }
+    const tool = env.tools[def.tool] ?? getTool(def.tool)
+    const skills = def.skills.map((name) => ({ name, sha256: env.agent.skills.find((s) => s.name === name)?.sha256 ?? null }))
+    await append('step.start', { step: def.step, tool: def.tool, skills })
+    const begun = Date.now()
+    const stepCtx = {
+      ...ctx,
+      files: env.files,
+      // Tools call this without waiting, so a line that cannot be written is logged and never left unhandled.
+      progress: (text) => {
+        if (typeof text !== 'string' || !text) return
+        append('step.progress', { step: def.step, text }).catch((err) => env.log.error({ runId: run.id, step: def.step, err }, 'agent progress not written'))
+      },
+    }
+    let result
+    try {
+      if (plan.error) throw plan.error
+      state.inputs.set(def.step, plan.input)
+      result = await tool.run(plan.input, stepCtx)
+    } catch (err) {
+      // A cancelled tool throws as it stops: the run ends with run.cancel, and nothing failed.
+      if (signal?.aborted) return
+      const shown = failure(err, state)
+      if (shown.code === 'internal' || shown.code.startsWith('http-5')) env.log.error({ runId: run.id, step: def.step, err }, 'agent step failed')
+      outcomes.set(def.step, { kind: 'error', code: shown.code })
+      const after = saysAfterError(def, err)
+      const lines = after === 'too-long' ? [tooLongSay(err, state)] : after === 'cannot-revise' ? [['chi-sua-quy-trinh', {}]] : []
+      return Promise.all([append('step.error', { step: def.step, ...shown }), ...sayEvents(lines)])
+    }
+    const data = result?.data ?? {}
+    outcomes.set(def.step, { kind: 'done', data })
+    const lines = saysAfter(def, result ?? {}, state)
+    // The sentences go into the queue right behind the result, so no event of a step beside it comes between.
+    return Promise.all([
+      append('step.done', { step: def.step, summary: result?.summary ?? '', data, sources: result?.sources ?? [], ...(result?.fix && { fix: result.fix }), ms: Date.now() - begun }),
+      ...sayEvents(lines),
+    ])
+  }
+
+  while (waiting.length || active.size) {
+    if (!signal?.aborted && !fatal) {
+      for (const def of [...waiting]) {
+        const ready = def.always ? waiting.length === 1 && !active.size : def.after.every(settled)
+        if (!ready) continue
+        waiting.splice(waiting.indexOf(def), 1)
+        active.set(def.step, execute(def).catch((err) => { fatal ??= err }).finally(() => active.delete(def.step)))
+      }
+    }
+    if (!active.size) break
+    await Promise.race(active.values())
+  }
+  if (fatal) throw fatal
+  if (signal?.aborted) {
+    await append('run.cancel', {})
+    await store.setStatus(run.id, 'huy')
+    return
+  }
+  const check = outcomes.get('kiem_goi')
+  await append('run.done', { todo: check?.kind === 'done' ? check.data.blockers ?? [] : null })
+  await store.setStatus(run.id, 'xong')
+}
+
+
+/** A failure of the runner itself ends the run in error; nothing here ever rejects to the caller. */
+async function guarded(env, work) {
+  try {
+    await work()
+  } catch (err) {
+    env.log.error({ runId: env.run.id, err }, 'agent run failed')
+    try {
+      await env.store.append(env.run.id, 'run.error', { code: 'internal', message: GENERIC })
+      await env.store.setStatus(env.run.id, 'loi')
+    } catch (again) {
+      env.log.error({ runId: env.run.id, err: again }, 'agent run error not written')
+    }
+  }
+}
+
+const envOf = ({ store, files, ctx, agent, run, tools = {}, log = console }, state) => ({ store, files, ctx, agent, run, tools, log, state: { inputs: new Map(), ...state } })
+
+async function stored(args) {
+  const state = replay(await args.store.events(args.run.id))
+  if (!state.start) throw new HttpError(409, 'Lượt chạy chưa bắt đầu')
+  return state
+}
+
+// The kept or edited steps of a workflow being drafted: the run asks before it may sketch over them.
+async function draftToAsk(ctx) {
+  const [row] = await ctx.gw(await ctx.bffToken(), `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(ctx.code)}&status=in.(nhap,tra-ve)&select=body&order=updated_at.desc&limit=1`)
+  const steps = Array.isArray(row?.body?.steps) ? row.body.steps : []
+  return steps.length ? steps.filter((s) => s?.status === 'kept' || s?.status === 'edited').length : null
+}
+
+/**
+ * Runs the script of `agent` for `input` { code, name?, jurisdiction?, prompt, files: [{ id, label }] }, writing every step
+ * into the trace of `run`. `mode` is 'full' or 'missing'; without one, a procedure whose workflow is being drafted gets an
+ * ask and the run waits. Never rejects: a failure of the runner ends the run with run.error.
+ */
+export async function startRun(args) {
+  const { store, files, ctx, agent, run, input, mode } = args
+  const env = envOf(args, { start: null, mode: mode ?? null, outcomes: new Map() })
+  await guarded(env, async () => {
+    const start = {
+      agent: agent.name, script: agent.script, model: run.model ?? null, provider: run.provider ?? null,
+      files: (input.files ?? []).map(({ id, label }) => {
+        const held = files.get(id, ctx.user.username)
+        const sha256 = fileSha(held?.body)
+        return { id, name: held?.name ?? '', label, ...(sha256 && { sha256 }) }
+      }),
+      input,
+      ...(mode && { mode }),
+    }
+    env.state.start = start
+    await store.append(run.id, 'run.start', start)
+    await store.append(run.id, 'say', { key: 'bat-dau', text: say('bat-dau') })
+    if (!mode) {
+      const giu = await draftToAsk(ctx)
+      if (giu !== null) {
+        await store.append(run.id, 'ask', { id: 'mode', question: say('hoi-chay-lai', { giu }), choices: ASK_MODE })
+        await store.setStatus(run.id, 'cho')
+        return
+      }
+    }
+    await runPass(env, agent.script)
+  })
+}
+
+/** Answers the ask of a waiting run with `choice` and runs the script on. Rejects only, before writing, a run that waits for no such answer. */
+export async function answerRun(args) {
+  const state = await stored(args)
+  if (state.status !== 'cho' || !state.ask) throw new HttpError(409, 'Lượt chạy không chờ câu trả lời')
+  if (!state.ask.choices.some((c) => c.id === args.choice)) throw new HttpError(400, 'Lựa chọn không hợp lệ')
+  const env = envOf(args, { ...state, mode: args.choice })
+  await guarded(env, async () => {
+    await args.store.append(args.run.id, 'answer', { id: state.ask.id, choice: args.choice })
+    await args.store.setStatus(args.run.id, 'chay')
+    await runPass(env, args.agent.script)
+  })
+}
+
+/**
+ * Runs a failed step again in the same run, then the steps it made skip and the bundle check. Rejects only, before
+ * writing, a run that has not ended or a step whose last outcome is not an error.
+ */
+export async function retryStep(args) {
+  const state = await stored(args)
+  if (!ENDED.has(state.status)) throw new HttpError(409, 'Chỉ thử lại được khi lượt chạy đã dừng')
+  if (state.outcomes.get(args.step)?.kind !== 'error') throw new HttpError(409, 'Việc này không lỗi, không cần thử lại')
+  const script = state.revise !== null && reviseScript(args.agent).some((s) => s.step === args.step) ? reviseScript(args.agent) : args.agent.script
+  const again = script.filter((s) => s.step === args.step || s.always || state.outcomes.get(s.step)?.kind === 'skip' && state.outcomes.get(s.step).because === args.step)
+  const env = envOf(args, state)
+  await guarded(env, async () => {
+    await args.store.setStatus(args.run.id, 'chay')
+    await runPass(env, again)
+  })
+}
+
+/**
+ * A chat sentence after the run: recorded as an answer, then the workflow is revised by it and checked again in the same
+ * run. Rejects only, before writing, a run that has not ended or a sentence that is not text.
+ */
+export async function reviseRun(args) {
+  const state = await stored(args)
+  if (!ENDED.has(state.status)) throw new HttpError(409, 'Lượt chạy chưa xong')
+  if (typeof args.prompt !== 'string' || !args.prompt.trim()) throw new HttpError(400, 'Hãy viết yêu cầu sửa quy trình')
+  const env = envOf(args, { ...state, revise: args.prompt })
+  await guarded(env, async () => {
+    await args.store.append(args.run.id, 'answer', { id: 'message', prompt: args.prompt })
+    await args.store.setStatus(args.run.id, 'chay')
+    await runPass(env, reviseScript(args.agent))
+  })
+}

@@ -123,3 +123,5 @@ const AGENTS = new Map([dungThuTuc].map((d) => [d.name, defineAgent(d)]))
 export const getAgent = (name) => structuredClone(AGENTS.get(name) ?? null)
 export const listAgents = () => [...AGENTS.keys()].map(getAgent)
 export const getSkill = (name) => SKILLS.get(name) ?? null
+/** The tool itself, with its `run`, for the script runner; null for an unknown name. */
+export const getTool = (name) => TOOLS.get(name) ?? null
