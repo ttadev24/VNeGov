@@ -172,7 +172,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã sửa
 - Xưởng: nhiều việc của trợ lý xong cùng lúc (như khi mở lại một lượt đang chạy) không còn khiến trang đọc lại thủ tục và phép kiểm gói một lần cho mỗi việc, dễ chạm giới hạn số yêu cầu của cổng dữ liệu: mỗi loạt chỉ tốn một lần đọc đang chạy và một lần đọc sau đó. Việc của trợ lý chỉ đọc (tra điều luật, trích căn cứ, kiểm cấu trúc, kiểm gói) không làm trang đọc lại gì.
-- Xưởng: một lượt chạy dài của trợ lý không còn kéo trang dài thêm một khoảng trống bên dưới; sơ đồ quy trình cao cũng vậy.
+- Xưởng: một lượt chạy dài của trợ lý không còn kéo trang dài thêm một khoảng trống bên dưới.
 - Lần cài đầu đôi khi hỏng: OpenBao ghi bí mật khi kho `kv` mới còn đang nâng cấp nền, báo `invalid request`, rồi không mở két được nữa. Khối ghi bí mật trong `platform/openbao/init.hcl` nay chạy sau khối AppRole. Máy đã cài thành công không bị ảnh hưởng; máy đã dính lỗi phải xoá volume của OpenBao, xem [README](README.md#cài-đặt-và-chạy).
 - «Phác quy trình» và việc «Quy trình» của «Phác thủ tục» không còn luôn báo «lỗi của hệ thống»: máy chủ chạy thật đã không truyền hàm gọi mô hình vào đường phác. Khi máy AI tắt, bước Quy trình giờ báo «Máy AI đang không chạy…» như bước Tờ khai.
 - Trình gói một thủ tục mới (chưa từng xuất bản) nay gửi cả phần thông tin thủ tục; trước đây hộp xác nhận chỉ ghi «Gồm: quy trình» và Lãnh đạo Sở không thấy tên, lệ phí đã nhập.
