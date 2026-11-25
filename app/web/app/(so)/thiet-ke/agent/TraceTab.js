@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useState } from 'react'
-import { STEP_TITLES, fixSentences, fmtMs } from '../../../../lib/agentRun.js'
+import { fixSentences, fmtMs, stepTitle, toolName } from '../../../../lib/agentRun.js'
 import { traceWait, waterfall } from '../../../../lib/waterfall.js'
 import { useAgentInfo } from './AgentInfo.js'
 import StepDetail from './StepDetail.js'
@@ -97,7 +97,10 @@ export default function TraceTab({ view, live, retried, wait, selected, onSelect
                 type="button" className="ag-row" data-state={state} data-seq={row.itemSeq} aria-current={row.itemSeq === item?.seq || undefined}
                 tabIndex={row.itemSeq === stop ? 0 : -1} title={row.label} onClick={() => onSelect(row.itemSeq)}
               >
-                <span className="ag-row-name mono"><span className="sr-only">{row.label}: </span>{row.tool}</span>
+                {/* A skipped step that ran no tool reads by its title alone. */}
+                {toolName({ id: row.step, tool: row.tool }, agent?.tools)
+                  ? <span className="ag-row-name mono"><span className="sr-only">{row.label}: </span>{toolName({ id: row.step, tool: row.tool }, agent?.tools)}</span>
+                  : <span className="ag-row-name">{row.label}</span>}
                 <span className="ag-row-track" aria-hidden="true">
                   {row.state === 'bo-qua'
                     ? <span className="ag-row-dot" style={{ left: `${from}%` }} />
@@ -113,7 +116,7 @@ export default function TraceTab({ view, live, retried, wait, selected, onSelect
       {item
         ? (
           <section className="ag-detail" aria-label="Chi tiết việc đang chọn">
-            <h3>{STEP_TITLES[item.step] ?? item.step}</h3>
+            <h3>{stepTitle(item.run, agent?.tools)}</h3>
             {/* Keyed so that a skill opened for one step is shut for the next. */}
             <StepDetail
               key={`${view.startedAt}-${item.seq}`} step={item.run} agent={agent}

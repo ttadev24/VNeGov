@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PART_OF_STEP, REREAD_MS, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs,
-  canShowEarlier, errorHint, newsLine, reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
+  canShowEarlier, errorHint, newsLine, stepTitle, toolName, reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 import { fmtDateTime } from './helpers.js'
@@ -431,4 +431,27 @@ test('a hint that sends the officer to «Thử lại» shows only beside that bu
   assert.equal(errorHint(model, false), model.hint)
   assert.equal(errorHint({ code: 'x', message: 'y' }, true), null)
   assert.equal(errorHint(null, true), null)
+})
+
+const TOOLS = [
+  { name: 'kiem_cau_truc', title: 'Kiểm cấu trúc quy trình' },
+  { name: 'trich_can_cu', title: 'Trích căn cứ (tên trong registry)' },
+]
+
+test('a card takes its title from the declared tool of its step, else from the titles of the page', () => {
+  assert.equal(stepTitle({ id: 'trich_can_cu', tool: 'trich_can_cu' }, TOOLS), 'Trích căn cứ (tên trong registry)')
+  // A skipped step never started, but its id is the name of its tool.
+  assert.equal(stepTitle({ id: 'trich_can_cu', tool: null }, TOOLS), 'Trích căn cứ (tên trong registry)')
+  // The second check runs the tool of the first: the tool's title would drop «lại».
+  assert.equal(stepTitle({ id: 'kiem_lai_cau_truc', tool: 'kiem_cau_truc' }, TOOLS), 'Kiểm lại cấu trúc quy trình')
+  assert.equal(stepTitle({ id: 'doc_to_khai', tool: 'doc_to_khai' }, null), 'Đọc mẫu tờ khai')
+  assert.equal(stepTitle({ id: 'khong_co', tool: null }, TOOLS), 'khong_co')
+})
+
+test('the tool a card names is the one its step ran, or none for a skipped step whose id names no tool', () => {
+  assert.equal(toolName({ id: 'kiem_lai_cau_truc', tool: 'kiem_cau_truc' }, TOOLS), 'kiem_cau_truc')
+  assert.equal(toolName({ id: 'trich_can_cu', tool: null }, TOOLS), 'trich_can_cu')
+  assert.equal(toolName({ id: 'kiem_lai_cau_truc', tool: null }, TOOLS), null)
+  // Before the declaration is read, a skipped step names no tool rather than a wrong one.
+  assert.equal(toolName({ id: 'trich_can_cu', tool: null }, null), null)
 })

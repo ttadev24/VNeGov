@@ -20,7 +20,7 @@
 'use client'
 import { useState } from 'react'
 import { ArrowRight, ArrowClockwise, CheckCircle, CircleDashed, CircleNotch, MinusCircle, StopCircle, Wrench, XCircle } from '@phosphor-icons/react'
-import { STEP_TITLES, errorHint, fmtMs, reviewPart, skipText } from '../../../../lib/agentRun.js'
+import { errorHint, fmtMs, reviewPart, skipText, stepTitle, toolName } from '../../../../lib/agentRun.js'
 import { CARDS } from '../../../../lib/board.js'
 import StepDetail from './StepDetail.js'
 
@@ -82,9 +82,9 @@ export default function ToolCard({ run, live, inline, said, changes, compared, a
     <div className="ag-tool" data-state={state}>
       <button type="button" className="ag-tool-row" aria-expanded={here ? open : undefined} onClick={() => (here ? setOpen(!open) : onSelect(run.id))}>
         <Wrench aria-hidden="true" />
-        <span className="ag-tool-title">{STEP_TITLES[run.id] ?? run.id}</span>
+        <span className="ag-tool-title">{stepTitle(run, agent?.tools)}</span>
         {/* A skipped step never started, so no event names its tool. */}
-        <span className="ag-tool-name mono">{run.tool ?? run.id}</span>
+        {toolName(run, agent?.tools) && <span className="ag-tool-name mono">{toolName(run, agent?.tools)}</span>}
         {run.skills.map((skill) => <span key={skill.name} className="ag-tool-skill">{skill.name}</span>)}
         <span className="ag-tool-state"><Icon aria-hidden="true" />{text}</span>
         {Number.isFinite(run.ms) && <span className="ag-tool-time">{fmtMs(run.ms)}</span>}

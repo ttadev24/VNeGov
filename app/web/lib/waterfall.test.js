@@ -31,7 +31,8 @@ test('the run of 25/11 gives a row to each step, a skipped one as a point', () =
   const trace = waterfall(fold(RUN_25_11))
   assert.equal(trace.rows.length, 10)
   const skipped = rowOf(trace, 'trich_can_cu')
-  assert.deepEqual([skipped.state, skipped.from, skipped.to, skipped.tool], ['bo-qua', at(RUN_25_11[5]), skipped.from, 'trich_can_cu'])
+  // A skipped step never started, so no event names its tool.
+  assert.deepEqual([skipped.state, skipped.from, skipped.to, skipped.tool], ['bo-qua', at(RUN_25_11[5]), skipped.from, null])
   assert.ok(rowOf(trace, 'doc_to_khai').from < rowOf(trace, 'tra_dieu_luat').to, 'the two steps ran side by side')
   assert.deepEqual(trace.rules, [])
   assert.equal(trace.start, Date.parse(RUN_25_11[0].at))

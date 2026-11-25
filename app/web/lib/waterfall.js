@@ -53,7 +53,7 @@ export function waterfall(view, retried = null) {
   const start = Date.parse(view.startedAt)
   const since = (at) => Date.parse(at) - start
   const rows = view.items.filter((item) => item.kind === 'step').map(({ seq, step, run }) => ({
-    itemSeq: seq, step, tool: run.tool ?? step, state: run.state,
+    itemSeq: seq, step, tool: run.tool, state: run.state,
     from: since(run.startAt), to: run.state === 'chay' ? null : since(run.endAt), ms: run.ms, label: titleOf(step),
   }))
   const resent = retried && view.passes.find((pass) => pass.label === 'retry' && pass.seq > retried.after)

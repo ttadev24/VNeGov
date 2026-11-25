@@ -50,6 +50,18 @@ export const STEP_TITLES = {
   kiem_goi: 'Kiểm gói trước khi trình',
 }
 
+/**
+ * The title of the card of `run`: the title of its tool in the declaration of the assistant (`tools`, null until read) when
+ * the step is named after the tool it runs, else STEP_TITLES. A step that runs another's tool keeps its own words.
+ */
+export function stepTitle(run, tools) {
+  const tool = tools?.find((t) => t.name === run.id)
+  return (tool && (run.tool ?? run.id) === tool.name ? tool.title : null) ?? STEP_TITLES[run.id] ?? run.id
+}
+
+/** The tool the card of `run` names: the one its start named, or for a skipped step its id when a tool of `tools` has it. */
+export const toolName = (run, tools) => run.tool ?? (tools?.some((t) => t.name === run.id) ? run.id : null)
+
 const REVIEW_PARTS = {
   doc_to_khai: 'giay-to',
   phac_quy_trinh: 'quy-trinh',
