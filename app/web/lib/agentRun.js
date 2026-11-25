@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 /** The parts of the procedure each step works on, which stay locked while it runs. */
 export const PART_OF_STEP = {
   tra_ma_thu_tuc: ['thong-tin', 'giay-to'],
@@ -87,6 +88,13 @@ const addStep = (state, seq, run) => ({
   items: [...state.items, { kind: 'step', seq, step: run.id, run }],
 })
 
+// The server marks no retry, but only a retry begins or skips a step on an ended run without a message or an answer
+// first. A step.error is no such sign: a message has the server close the interrupted steps before its answer.
+const resume = (state, seq, at) => ({
+  ...(['xong', 'loi'].includes(state.status) ? addPass(state, seq, at, 'retry', '') : state),
+  status: 'chay',
+})
+
 // An event of a step belongs to its latest run: the cards of the earlier passes keep what they showed.
 function patchStep(state, id, patch) {
   const old = state.steps[id]
@@ -117,14 +125,10 @@ function apply(state, { seq, at, type, data }) {
     }
     case 'say':
       return addItem(state, { kind: 'say', key: data.key, text: data.text })
-    case 'step.start': {
-      // The server marks no retry, but only a retry starts a step on an ended run without a message or an answer first.
-      const base = ['xong', 'loi'].includes(state.status) ? addPass(state, seq, at, 'retry', '') : state
-      const run = newRun(data.step, { tool: data.tool, skills: data.skills ?? [], startAt: at })
-      return addStep({ ...base, status: 'chay' }, seq, run)
-    }
+    case 'step.start':
+      return addStep(resume(state, seq, at), seq, newRun(data.step, { tool: data.tool, skills: data.skills ?? [], startAt: at }))
     case 'step.skip':
-      return addStep(state, seq, newRun(data.step, { state: 'bo-qua', because: data.because, startAt: at, endAt: at }))
+      return addStep(resume(state, seq, at), seq, newRun(data.step, { state: 'bo-qua', because: data.because, startAt: at, endAt: at }))
     case 'step.progress':
       return patchStep(state, data.step, { progress: data.text })
     case 'step.done': {

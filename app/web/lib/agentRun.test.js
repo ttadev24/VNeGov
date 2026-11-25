@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, fmtMs, reviewPart, runReducer, skipText } from './agentRun.js'
@@ -127,6 +128,16 @@ test('a retry pass has no marker', () => {
   assert.equal(state.status, 'chay')
   assert.deepEqual(state.items.slice(-2).map((i) => i.kind), ['pass', 'step'])
   assert.deepEqual(runsOf(state, 'doc_to_khai').map((r) => r.state), ['xong', 'chay'])
+})
+
+test('a retry that begins with a skip is marked once', () => {
+  const state = fold([
+    ev(47, 'step.skip', { step: 'doc_to_khai', because: 'da-co' }),
+    ev(48, 'step.start', { step: 'kiem_goi', tool: 'kiem_goi', skills: [] }),
+  ], fold(RUN_25_11))
+  assert.equal(state.status, 'chay')
+  assert.deepEqual(state.passes, [{ seq: 47, label: 'retry', text: '' }])
+  assert.deepEqual(state.items.slice(-3).map((i) => [i.kind, i.seq]), [['pass', 47], ['step', 47], ['step', 48]])
 })
 
 test('a retry that first closes an interrupted step is still marked', () => {
