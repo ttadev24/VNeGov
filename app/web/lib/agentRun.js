@@ -181,18 +181,23 @@ export const busyParts = (state) => new Set(
 const DRAFT_PARTS = ['thong-tin', 'giay-to']
 const TAB_PARTS = ['quy-tac', 'quy-trinh']
 // The steps that may write the legislation of the draft, whose articles then have a status to read again.
-const CITING = ['tra_ma_thu_tuc', 'trich_can_cu', 'tra_dieu_luat']
+const CITING = ['tra_ma_thu_tuc']
+// The steps whose tools only read (access 'read' in the server's declaration of the tools): they leave nothing to read again.
+const READS_ONLY = ['trich_can_cu', 'tra_dieu_luat', 'kiem_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi']
+const NOTHING = { draft: [], tabs: [], citations: false, check: false }
 
 // Whether a step that ended wrote the chart of the workflow: a check only reads it, and an auto-fix writes it only when it fixed something.
 const drewChart = (step, data) => DRAWS_STEPS.has(step) && (step !== 'tu_sua_cau_truc' || data?.fixes?.length > 0)
 
 /**
  * What the page reads again once `step` ends with the result `data`: the parts of the draft it wrote, the parts that read
- * their own drafts, and whether the status of the cited articles may have changed.
+ * their own drafts, whether the status of the cited articles may have changed, and whether the check of the procedure may
+ * have (`check`). A step that wrote nothing has nothing to read again.
  */
 export function reloadsFor(step, data = null) {
+  if (READS_ONLY.includes(step) || (step === 'tu_sua_cau_truc' && !drewChart(step, data))) return NOTHING
   const parts = (PART_OF_STEP[step] ?? []).filter((id) => id !== 'quy-trinh' || drewChart(step, data))
-  return { draft: parts.filter((id) => DRAFT_PARTS.includes(id)), tabs: parts.filter((id) => TAB_PARTS.includes(id)), citations: CITING.includes(step) }
+  return { draft: parts.filter((id) => DRAFT_PARTS.includes(id)), tabs: parts.filter((id) => TAB_PARTS.includes(id)), citations: CITING.includes(step), check: true }
 }
 
 /**

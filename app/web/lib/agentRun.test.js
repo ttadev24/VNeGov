@@ -104,13 +104,17 @@ test('failed parts are those of the steps whose latest try failed', () => {
 })
 
 test('a step that ends says what the page reads again', () => {
-  assert.deepEqual(reloadsFor('tra_ma_thu_tuc'), { draft: ['thong-tin', 'giay-to'], tabs: [], citations: true })
-  assert.deepEqual(reloadsFor('tra_dieu_luat'), { draft: ['thong-tin'], tabs: [], citations: true })
-  assert.deepEqual(reloadsFor('doc_to_khai'), { draft: ['giay-to'], tabs: [], citations: false })
-  assert.deepEqual(reloadsFor('sua_quy_trinh'), { draft: [], tabs: ['quy-trinh'], citations: false })
-  assert.deepEqual(reloadsFor('de_xuat_quy_tac'), { draft: [], tabs: ['quy-tac'], citations: false })
-  assert.deepEqual(reloadsFor('kiem_goi'), { draft: [], tabs: [], citations: false })
-  assert.deepEqual(reloadsFor('khong_co'), { draft: [], tabs: [], citations: false })
+  const nothing = { draft: [], tabs: [], citations: false, check: false }
+  assert.deepEqual(reloadsFor('tra_ma_thu_tuc'), { draft: ['thong-tin', 'giay-to'], tabs: [], citations: true, check: true })
+  assert.deepEqual(reloadsFor('doc_to_khai'), { draft: ['giay-to'], tabs: [], citations: false, check: true })
+  assert.deepEqual(reloadsFor('sua_quy_trinh', { steps: [] }), { draft: [], tabs: ['quy-trinh'], citations: false, check: true })
+  assert.deepEqual(reloadsFor('de_xuat_quy_tac'), { draft: [], tabs: ['quy-tac'], citations: false, check: true })
+  // The tools of these steps only read (access 'read' on the server), so nothing they did is read again, the check neither.
+  for (const step of ['trich_can_cu', 'tra_dieu_luat', 'kiem_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi']) assert.deepEqual(reloadsFor(step, {}), nothing, step)
+  assert.deepEqual(reloadsFor('tu_sua_cau_truc', { fixes: [] }), nothing)
+  assert.deepEqual(reloadsFor('tu_sua_cau_truc', { fixes: [{ rule: 'ket-thuc' }] }), { draft: [], tabs: ['quy-trinh'], citations: false, check: true })
+  // A step this page does not know may have written anything the check reads.
+  assert.deepEqual(reloadsFor('khong_co'), { draft: [], tabs: [], citations: false, check: true })
 })
 
 // A check of the structure only reads the chart: reading it again would tell an officer with an edit not saved that the

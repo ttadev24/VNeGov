@@ -650,6 +650,25 @@ test('a part reloads only when its own step ends', async ({ page }) => {
   expect(reads).toEqual(afterRules)
 })
 
+// A run still going brings all its finished steps at once when it is opened: the page reads the procedure and its check
+// again for that burst a few times, not once for each step.
+test('the steps a running run replays at once cost a few reads, not one each', async ({ page }) => {
+  const reads = { list: 0, check: 0 }
+  page.on('request', (r) => {
+    if (r.method() !== 'GET') return
+    const { pathname } = new URL(r.url())
+    if (pathname === '/api/designer/services') reads.list += 1
+    if (pathname === `/api/designer/services/${SERVICE}/check`) reads.check += 1
+  })
+  await mockAgent(page, { code: SERVICE, runs: [runRow('chay')], events: FULL_RUN.slice(0, -1) })
+  await page.goto(`/thiet-ke?ma=${SERVICE}`)
+  await expect(toolState(page, 'Kiểm gói trước khi trình')).toHaveText('Xong')
+  await page.waitForTimeout(3000)
+  // One list on opening, then at most one read in flight and one after it; the check likewise, beside the one on opening.
+  expect(reads.list).toBeLessThanOrEqual(3)
+  expect(reads.check).toBeLessThanOrEqual(4)
+})
+
 // A run that drew the chart and then failed at the rules: its own officer would be offered «Thử lại».
 const FAILED_RUN = [
   began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'), start(4, 'de_xuat_quy_tac'),

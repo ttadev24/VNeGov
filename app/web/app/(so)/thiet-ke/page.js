@@ -28,6 +28,7 @@ import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { HELD_LINE, autosaveReady, effectiveText, nothingChanged, saveStatus, submitText, unsavedStep } from '../../../lib/wizard.js'
 import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
+import { coalesce } from '../../../lib/coalesce.js'
 import { busyParts, draftHeld, failedParts, reloadsFor, runHolds, submitShut } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
 import { adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
@@ -93,8 +94,10 @@ export default function DesignerPage() {
   const [failures, setFailures] = useState(0)
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
   const readingsAsk = useRef(0)
-  const draftAsk = useRef(0) // the reload of the draft after a step of the assistant; an older one never lands
-  const draftParts = useRef(new Set()) // the parts the reloads not landed yet are for, so the one that lands takes them all
+  // The reads the steps of the assistant ask (lib/coalesce.js): the draft for the parts they wrote, the check of the procedure
+  // and the status of its citations. A burst of steps costs one read of each in flight and one after it.
+  const reads = useRef(null)
+  const readers = useRef(null)
   const foundStored = useRef(false) // the assistant's lookup found the procedure of this code already stored
   const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
   const [reloadError, setReloadError] = useState('') // why reading back what the assistant wrote failed
@@ -173,7 +176,7 @@ export default function DesignerPage() {
   // what its box is filled with (`fill`).
   const edit = (row, { part: at = null, code = null, fill = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
-    draftParts.current = new Set()
+    reads.current.draft.drop()
     foundStored.current = false
     setStale(false)
     setEffective('')
@@ -272,16 +275,20 @@ export default function DesignerPage() {
   // board, after each autosave and after each step of the assistant.
   const [check, setCheck] = useState(NO_CHECK)
   const checkNo = useRef(0)
-  const loadCheck = async () => {
+  const checkNow = async () => {
     // Read when asked: a step of the assistant may have saved the procedure since this render.
     const code = latest.current.isNew ? null : latest.current.s?.identifier
     if (!code) return
     const no = ++checkNo.current
     try {
       const result = await api(`/designer/services/${code}/check`)
-      if (no === checkNo.current) setCheck(result)
+      // Another procedure may be on screen now: its own check is the read after this one.
+      if (no === checkNo.current && latest.current.s?.identifier === code) setCheck(result)
     } catch {} // the last check stays on screen; submitting asks the server again
   }
+  readers.current = { draft: readDraft, check: checkNow, citations: citationsNow }
+  reads.current ??= Object.fromEntries(['draft', 'check', 'citations'].map((name) => [name, coalesce((parts) => readers.current[name](parts))]))
+  const loadCheck = () => reads.current.check()
   const savedStamp = [auto.savedAt, kids['quy-tac']?.savedAt, kids['quy-trinh']?.savedAt].map((d) => d?.getTime() ?? 0).join()
   useEffect(() => {
     if (s && !isNew) loadCheck()
@@ -311,34 +318,36 @@ export default function DesignerPage() {
    */
   function stepDone(step, event) {
     if (step === 'tra_ma_thu_tuc' && event.data.data?.source === 'row') foundStored.current = true
-    const { draft, tabs, citations: cited } = reloadsFor(step, event.data.data)
+    const { draft, tabs, citations: cited, check } = reloadsFor(step, event.data.data)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
     ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(() => {
-      loadCheck()
+      if (check) loadCheck()
       if (cited) loadCitations()
     })
   }
   // The draft as the server holds it now, for the parts the assistant wrote; what the officer typed elsewhere stays.
-  async function reloadDraft(parts) {
-    const code = lookupCode(latest.current.s?.identifier)
-    if (!code) return
-    for (const id of parts) draftParts.current.add(id)
-    // Until the reload lands the page writes nothing into the draft; a failed one keeps it so, and «Thử lại» in the save
+  function reloadDraft(parts) {
+    if (!lookupCode(latest.current.s?.identifier)) return Promise.resolve()
+    // Until the reloads land the page writes nothing into the draft; a failed one keeps it so, and «Thử lại» in the save
     // status reads again. It runs beside the officer's own actions, so it never clears their errors or notices.
     setStale(true)
     setReloadError('')
-    const ask = ++draftAsk.current
+    return reads.current.draft(parts)
+  }
+  // One read of the draft, for `written`: the parts the steps before it was sent wrote.
+  async function readDraft(written) {
+    const code = lookupCode(latest.current.s?.identifier)
+    if (!code) return
     let list
     try {
       list = await api('/designer/services')
     } catch (e) {
-      if (ask === draftAsk.current) setReloadError(e.message)
+      if (latest.current.s?.identifier === code) setReloadError(e.message)
       return
     }
-    if (ask !== draftAsk.current) return
-    const written = [...draftParts.current]
-    draftParts.current = new Set()
-    setStale(false)
+    setReloadError('')
+    // The writes stay held while another read waits: it is for parts written after this one was sent.
+    if (!reads.current.draft.queued()) setStale(false)
     // Another procedure is on screen now, opened with nothing pending.
     if (latest.current.s?.identifier !== code) return
     setRows(list)
@@ -363,19 +372,23 @@ export default function DesignerPage() {
   }
   // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
   // that write the legislation: a step copies the articles without their status, and the officer is warned before submitting.
-  async function loadCitations() {
+  function loadCitations() {
+    return reads.current.citations()
+  }
+  async function citationsNow() {
     const code = lookupCode(latest.current.s?.identifier)
     const ask = ++citeAsk.current
     if (!code) return setCitations([])
     try {
       const lookup = await api(`/designer/lookup/${encodeURIComponent(code)}`)
-      if (ask !== citeAsk.current) return
+      // Another procedure may be on screen now: its own status is the read after this one.
+      if (ask !== citeAsk.current || lookupCode(latest.current.s?.identifier) !== code) return
       setCitations(Array.isArray(lookup.citations) ? lookup.citations : [])
       rememberCitations(lookup)
     } catch (e) {
       // A code with neither a row nor a snapshot cites nothing to warn about. On any other failure the last warning stays:
       // it is a hint, and the next opening or step asks again.
-      if (ask === citeAsk.current && e?.status === 404) setCitations([])
+      if (ask === citeAsk.current && e?.status === 404 && lookupCode(latest.current.s?.identifier) === code) setCitations([])
     }
   }
   // The chat started a run for the code of a new procedure: the page takes it, and its address already says it.
@@ -475,7 +488,7 @@ export default function DesignerPage() {
   const heading = useRef(null)
   const listFocus = useRef(null)
   function close() {
-    draftParts.current = new Set()
+    reads.current.draft.drop()
     foundStored.current = false
     setStale(false)
     setReveal(null)
