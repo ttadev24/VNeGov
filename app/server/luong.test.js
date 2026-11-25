@@ -279,3 +279,10 @@ test('applyOps: an edit that turns an ai step into a task does not keep it in th
   assert.equal(out.kind, 'task')
   assert.notEqual(out.lane, AI_LANE.id)
 })
+
+test('applyOps: a rewritten step loses the note that the officer had edited it', () => {
+  const marked = { id: 'a', kind: 'task', title: 'A', lane: 'l', next: [], status: 'ai', wasEdited: true }
+  const luong = { lanes: [{ id: 'l', name: 'Công chức', color: 0 }], steps: [marked, { ...marked, id: 'b' }] }
+  const { luong: out } = applyOps(luong, [{ op: 'edit', id: 'a', patch: { title: 'A mới' } }])
+  assert.deepEqual(out.steps.map((s) => s.wasEdited), [undefined, true])
+})

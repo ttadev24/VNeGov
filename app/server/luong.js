@@ -236,8 +236,10 @@ export function applyOps(luong, ops, { sources = [] } = {}) {
         // Leaving kind «ai» must not keep the AI lane: no human lane is known, so the step stays unplaced and structureErrors names it.
         if (base.kind !== 'ai' && (base.lane === AI_LANE.id || base.lane === AI_LANE.name)) base.lane = null
         const checked = recheck(s.id, base)
-        if (checked) Object.assign(s, checked)
-        else refused.push(`Bước ${label(s)} không sửa được: thiếu tên.`)
+        if (checked) {
+          Object.assign(s, checked)
+          delete s.wasEdited // the officer's text is gone, so «Giữ» must check the new one
+        } else refused.push(`Bước ${label(s)} không sửa được: thiếu tên.`)
       }
     } else if (o?.op === 'link') {
       if (!s || !find(o.to)) refused.push(`Không nối được «${o.from}» tới «${o.to}».`)

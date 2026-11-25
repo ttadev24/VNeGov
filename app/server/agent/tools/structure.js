@@ -23,10 +23,14 @@ import { ToolError, refuseInReview } from './errors.js'
 
 const END_TITLE = 'Kết thúc'
 
+const reopened = (s) => ({ status: s.status === 'unsourced' ? 'unsourced' : 'ai', ...(s.status === 'edited' && { wasEdited: true }) })
+
 /**
  * Applies the four rules of the skill «tu-sua-cau-truc», in its order, each one only where structureErrors reports the
  * matching problem. The input is not changed. A changed step must be reviewed again (`ai`); an `unsourced` one stays so,
- * because a repaired arrow gives it no source. A rule that would only trade one error for another does nothing.
+ * because a repaired arrow gives it no source. One that was `edited` is marked `wasEdited`, so «Giữ» makes it `edited`
+ * again: its time was typed by the officer and must not be compared with the source line. A rule that would trade one
+ * error for another does nothing.
  * @param {object} luong
  * @returns {{ luong: object, fixes: { rule: string, stepId: string, before: object|null, after: object }[] }}
  */
@@ -36,7 +40,7 @@ export function autoFix(luong) {
   const fixes = []
   const change = (rule, step, patch) => {
     const before = structuredClone(step)
-    Object.assign(step, patch, { status: step.status === 'unsourced' ? 'unsourced' : 'ai' })
+    Object.assign(step, patch, reopened(step))
     fixes.push({ rule, stepId: step.id, before, after: structuredClone(step) })
   }
 
@@ -50,14 +54,18 @@ export function autoFix(luong) {
   if (!steps.some((s) => s.kind === 'start')) {
     const targets = new Set(steps.flatMap((s) => edgesOf(s.next).map((e) => e.to)))
     const first = steps.find((s) => !targets.has(s.id))
-    if (first) change('thieu-bat-dau', first, { kind: 'start' })
+    // As the start, an AI step, an end or a gate would break the rules about its own kind.
+    if (first && !['ai', 'end', 'gate'].includes(first.kind)) change('thieu-bat-dau', first, { kind: 'start' })
   }
 
   if (steps.some((s) => s.kind === 'end')) return { luong: out, fixes }
   const open = steps.filter((s) => !edgesOf(s.next).length)
   if (open.length === 1) {
-    // Turning the start or an AI step into the end would break the rule about the start or about the AI lane.
-    if (open[0].kind !== 'start' && open[0].kind !== 'ai') change('thieu-ket-thuc-mot', open[0], { kind: 'end' })
+    // As the end, the start or an AI step would break the rule about the start or about the AI lane, and the gate after
+    // an AI step would leave that AI work without its human gate.
+    const [only] = open
+    const gatesAi = only.kind === 'gate' && steps.some((s) => s.kind === 'ai' && edgesOf(s.next).some((e) => e.to === only.id))
+    if (only.kind !== 'start' && only.kind !== 'ai' && !gatesAi) change('thieu-ket-thuc-mot', only, { kind: 'end' })
   } else if (open.length > 1 && steps.length < MAX_STEPS) {
     const last = Math.max(0, ...steps.map((s) => Number(/^b(\d+)$/.exec(s.id)?.[1] ?? 0)))
     const end = {
@@ -66,7 +74,7 @@ export function autoFix(luong) {
       time: { text: null, hours: null, days: null }, next: [],
       src: { source: null, from: null, to: null, quote: '' }, status: 'ai',
     }
-    for (const s of open) Object.assign(s, { next: [{ to: end.id }], status: s.status === 'unsourced' ? 'unsourced' : 'ai' })
+    for (const s of open) Object.assign(s, { next: [{ to: end.id }] }, reopened(s))
     out.steps.push(end)
     fixes.push({ rule: 'thieu-ket-thuc-nhieu', stepId: end.id, before: null, after: structuredClone(end) })
   }

@@ -21,11 +21,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { structureErrors, MAX_STEPS, AI_LANE } from '../../luong.js'
+import { draftErrors } from '../../drafts.js'
 import { autoFix, tools } from './structure.js'
 
 const cases = JSON.parse(readFileSync(new URL('../../../test-fixtures/luong-cases.json', import.meta.url), 'utf8'))
 const tool = (name) => tools.find((t) => t.name === name)
 const NO_END = cases[0].luong
+const SOUND = cases.find((c) => c.name === 'quy trình đã đúng').luong
 const lanes = [{ id: 'mot-cua', name: 'Bộ phận Một cửa', color: 0 }]
 const step = (id, kind, to = [], more = {}) => ({ id, kind, title: id, lane: 'mot-cua', next: to.map((t) => ({ to: t })), status: 'ai', ...more })
 
@@ -74,6 +76,42 @@ test('a changed step has to be reviewed again; one without a source stays withou
   assert.deepEqual(kept.luong.steps.map((s) => s.status), ['ai', 'unsourced'])
   const joined = autoFix({ lanes, steps: [step('b1', 'start', ['b2', 'b3'], { status: 'kept' }), step('b2', 'task', [], { status: 'edited' }), step('b3', 'task', [], { status: 'kept' })] })
   assert.deepEqual(joined.luong.steps.map((s) => s.status), ['kept', 'ai', 'ai', 'ai'])
+})
+
+test('a gate with no AI work before it may become the end', () => {
+  const { fixes } = autoFix({ lanes, steps: [step('b1', 'start', ['b2']), step('b2', 'gate')] })
+  assert.deepEqual(fixes.map((f) => [f.rule, f.stepId]), [['thieu-ket-thuc-mot', 'b2']])
+})
+
+test('a step the officer had edited is marked, so that keeping it restores that', () => {
+  const one = autoFix({ lanes, steps: [step('b1', 'task', ['b2'], { status: 'edited' }), step('b2', 'task', [], { status: 'kept' })] })
+  assert.deepEqual(one.luong.steps.map((s) => [s.status, s.wasEdited]), [['ai', true], ['ai', undefined]])
+  const many = autoFix({ lanes, steps: [step('b1', 'start', ['b2', 'b3']), step('b2', 'task', [], { status: 'edited' }), step('b3', 'task')] })
+  assert.deepEqual(many.luong.steps.map((s) => s.wasEdited), [undefined, true, undefined, undefined])
+  // Two rules on one step: the second must not lose what the first noted.
+  const twice = autoFix({ lanes, steps: [step('b1', 'task', ['b9'], { status: 'edited' })] })
+  assert.deepEqual([twice.fixes.length, twice.luong.steps[0].wasEdited], [2, true])
+})
+
+test('an officer\'s typed time survives the auto-fix, the save and «Giữ» and passes the submit check', async () => {
+  const lines = [{ n: 1, text: '1 | Trả kết quả | Bộ phận Một cửa | 01 giờ' }]
+  const sha256 = 'a'.repeat(64)
+  const typed = { text: '2 ngày', hours: null, days: 2 }
+  const body = {
+    lanes, sources: [{ id: 's1', sha256 }],
+    steps: [step('b1', 'start', ['b2']), step('b2', 'task', [], { status: 'edited', time: typed, src: { source: 's1', from: 1, to: 1, quote: lines[0].text } })],
+  }
+  const { ctx, calls } = fakeCtx({ draft: row(body) })
+  await tool('tu_sua_cau_truc').run({}, ctx)
+  const saved = writes(calls)[0].body.body
+  assert.deepEqual([saved.steps[1].status, saved.steps[1].wasEdited, saved.steps[1].time], ['ai', true, typed])
+  const gw = async () => [{ sha256, lines }]
+  const submitCheck = (second) => draftErrors({ gw, token: 'svc', row: row({ ...saved, steps: [{ ...saved.steps[0], status: 'kept' }, second] }) })
+  // What «Giữ» makes of a marked step (web/lib/luongView.js, tested there: web and server do not import each other).
+  const { wasEdited, ...rest } = saved.steps[1]
+  assert.equal(wasEdited, true)
+  assert.deepEqual(await submitCheck({ ...rest, status: 'edited' }), [])
+  assert.deepEqual(await submitCheck({ ...rest, status: 'kept' }), ['Bước «b2»: thời gian không khớp dòng gốc trong tài liệu'])
 })
 
 test('autoFix leaves what its rules cannot repair', () => {
@@ -143,11 +181,10 @@ test('tu_sua_cau_truc saves the fixed draft, keeps its day and returns the whole
 })
 
 test('tu_sua_cau_truc writes nothing when there is nothing to fix', async () => {
-  const good = cases.at(-1).luong
-  const { ctx, calls } = fakeCtx({ draft: row(good) })
+  const { ctx, calls } = fakeCtx({ draft: row(SOUND) })
   const r = await tool('tu_sua_cau_truc').run({}, ctx)
   assert.equal(writes(calls).length, 0)
-  assert.deepEqual(r.data, { fixes: [], steps: good.steps })
+  assert.deepEqual(r.data, { fixes: [], steps: SOUND.steps })
   assert.equal('fix' in r, false)
 })
 
