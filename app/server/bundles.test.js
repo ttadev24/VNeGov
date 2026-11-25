@@ -47,8 +47,8 @@ const row = (kind, body, extra = {}) => ({ id: randomUUID(), kind, ref: 'dv.1', 
 const param = (path, name) => new RegExp(`[?&]${name}=(?:eq\\.|in\\.\\()([^&)]+)`).exec(path)?.[1]
 
 // A stand-in for the platform: the procedure's live and draft bodies, the rule set in force, the drafts and the Flowable tasks.
-function start({ draft = null, rules = null, workflow = null, drafts = [], status } = {}) {
-  const state = { workflow, drafts: structuredClone(drafts), service: { code: 'dv.1', jsonld: SERVICE, draft, status }, rules, rpc: [], publishes: [], tasks: {}, completed: [] }
+function start({ draft = null, rules = null, workflow = null, drafts = [], runs = [], status } = {}) {
+  const state = { workflow, drafts: structuredClone(drafts), service: { code: 'dv.1', jsonld: SERVICE, draft, status }, rules, runs, runCalls: [], rpc: [], publishes: [], tasks: {}, completed: [] }
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     const byId = (id) => state.drafts.find((d) => d.id === id)
     if (path === '/data/drafts' && method === 'POST') { const r = row(body.kind, body.body, structuredClone(body)); state.drafts.push(r); return [structuredClone(r)] }
@@ -67,6 +67,12 @@ function start({ draft = null, rules = null, workflow = null, drafts = [], statu
     if (path === '/data/services?select=code') return [{ code: 'dv.1' }]
     if (path === '/data/services' && method === 'POST') { state.publishes.push(body[0]); state.service.jsonld = body[0].jsonld; return null }
     if (path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) return []
+    if (path.startsWith('/data/agent_runs?')) {
+      state.runCalls.push({ method, path, body })
+      if (method === 'PATCH') return null
+      const [code, by] = ['service_code', 'created_by'].map((n) => param(path, n))
+      return state.runs.filter((r) => r.service_code === code && r.created_by === by).sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, Number(/[?&]limit=(\d+)/.exec(path)?.[1] ?? 99))
+    }
     if (path.startsWith('/data/service_rules?')) return state.rules ? [{ body: structuredClone(state.rules) }] : []
     if (path.startsWith('/data/service_workflows?')) return state.workflow ? [{ body: structuredClone(state.workflow) }] : []
     if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
@@ -167,6 +173,7 @@ test('checkBundle passes a rule that needs a document added in the same bundle a
   const { blockers } = await checkBundle(removed.args)
   assert.equal(blockers.length, 1)
   assert.equal(blockers[0].kind, 'quy-tac')
+  assert.equal(blockers[0].part, 'quy-tac')
   assert.match(blockers[0].message, /^«Quy tắc»: .*to-khai/)
 })
 
@@ -241,4 +248,74 @@ test('approveBundle approves nothing while a waiting part has no recorded proces
   state.drafts[1].process_instance_id = null
   await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: LD, now: NOW }), 409, 'Gói chưa sẵn sàng để duyệt, thử lại sau ít giây')
   assert.deepEqual(state.rpc, [])
+})
+
+const RUN = (id, started_at, extra = {}) => ({ id, service_code: 'dv.1', created_by: CV.username, status: 'xong', started_at, ...extra })
+const patches = (state) => state.runCalls.filter((c) => c.method === 'PATCH').map(({ path, body }) => ({ path, body }))
+
+test('submitBundle ties the newest run of the submitter for that procedure to the bundle', async () => {
+  const runs = [
+    RUN('run-old', '2026-11-18T00:00:00Z'),
+    RUN('run-new', '2026-11-19T00:00:00Z'),
+    RUN('run-of-another', '2026-11-20T00:00:00Z', { created_by: LD.username }),
+    RUN('run-elsewhere', '2026-11-20T00:00:00Z', { service_code: 'dv.2' }),
+  ]
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), runs })
+  const { bundle } = await submitBundle({ ...args, user: CV })
+  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-new', body: { bundle } }])
+})
+
+test('submitBundle patches no run when the submitter has none', async () => {
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), runs: [RUN('run-of-another', '2026-11-20T00:00:00Z', { created_by: LD.username })] })
+  await submitBundle({ ...args, user: CV })
+  assert.equal(state.runCalls.length, 1, 'the run is looked up')
+  assert.deepEqual(patches(state), [])
+})
+
+test('submitBundle ties the run when it finishes a bundle that stopped half way', async () => {
+  const B = randomUUID()
+  const parts = [row('thu-tuc', withDocs('to-khai', 'giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B }), row('quy-tac', RULES('giay-moi'), { bundle: B })]
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: parts, runs: [RUN('run-1', '2026-11-19T00:00:00Z')] })
+  await submitBundle({ ...args, user: CV })
+  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-1', body: { bundle: B } }])
+})
+
+test('submitBundle ties no run when the submit fails', async () => {
+  const { args, state } = start({ draft: withDocs(), runs: [RUN('run-1', '2026-11-19T00:00:00Z')] })
+  await rejects(submitBundle({ ...args, user: CV }), 422)
+  assert.deepEqual(state.runCalls, [])
+})
+
+for (const failing of ['GET', 'PATCH']) {
+  test(`submitBundle still sends the bundle when the ${failing} of the run fails, and logs it`, async () => {
+    const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), runs: [RUN('run-1', '2026-11-19T00:00:00Z')] })
+    const gw = (t, path, opts) => {
+      if (path.startsWith('/data/agent_runs?') && (opts?.method ?? 'GET') === failing) return Promise.reject(Object.assign(new HttpError(502, 'Nền tảng lỗi'), { detail: 'nội dung hồ sơ' }))
+      return args.gw(t, path, opts)
+    }
+    const logged = []
+    const res = await submitBundle({ ...args, gw, user: CV, log: { error: (...a) => logged.push(a) } })
+    assert.deepEqual(res.submitted, ['thu-tuc'])
+    assert.deepEqual(state.drafts.map((d) => d.status), ['cho-duyet'])
+    assert.equal(logged.length, 1)
+    assert.deepEqual(logged[0][0], { code: 'dv.1', bundle: res.bundle, errName: 'Error', status: 502 })
+  })
+}
+
+test('checkBundle says which part of the procedure each blocker belongs to', async () => {
+  const parts = async (opts, user) => {
+    const { args } = start(opts)
+    const gw = (t, path, o) => path.startsWith('/data/service_readings?') && user ? [{ file_name: 'tk.docx', items: [{}] }]
+      : path.startsWith('/data/rule_suggestions?') && user ? [{ rules: [{}] }] : args.gw(t, path, o)
+    return (await checkBundle({ ...args, gw, user })).blockers.map((b) => [b.kind, b.part])
+  }
+  assert.deepEqual(await parts({ draft: withDocs() }), [['thu-tuc', 'giay-to']])
+  assert.deepEqual(await parts({ draft: { ...SERVICE, 'x:steps': [] } }), [['thu-tuc', 'quy-trinh']])
+  assert.deepEqual(await parts({ draft: { ...SERVICE, processingTime: 'ba ngày' } }), [['thu-tuc', 'thong-tin']])
+  // A sentence the checks add on top of validateService stays with the procedure's own facts.
+  assert.deepEqual(await parts({ draft: { ...SERVICE, identifier: 'dv.2' } }), [['thu-tuc', 'thong-tin']])
+  const workflow = await parts({ drafts: [row('quy-trinh', { steps: [], lanes: [] })] })
+  assert.ok(workflow.length > 0)
+  assert.deepEqual([...new Set(workflow.map(String))], ['quy-trinh,quy-trinh'])
+  assert.deepEqual(await parts({}, CV), [['thu-tuc', 'giay-to'], ['quy-tac', 'quy-tac']])
 })

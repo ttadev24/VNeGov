@@ -33,10 +33,11 @@ export async function pendingSuggestions({ gw, token, code, user }) {
   ])
   const blockers = readings.map(({ file_name, items }) => ({
     kind: 'thu-tuc',
+    part: 'giay-to',
     message: `«Tờ khai»: Còn ${items.length} trường AI đọc từ «${file_name}» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.`,
     pending: true,
   }))
   const rules = suggestions.reduce((sum, row) => sum + row.rules.length, 0)
-  if (rules > 0) blockers.push({ kind: 'quy-tac', message: `«Quy tắc»: Còn ${rules} đề xuất của AI chưa dùng hoặc bỏ.`, pending: true })
+  if (rules > 0) blockers.push({ kind: 'quy-tac', part: 'quy-tac', message: `«Quy tắc»: Còn ${rules} đề xuất của AI chưa dùng hoặc bỏ.`, pending: true })
   return blockers
 }
