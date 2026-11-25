@@ -337,7 +337,8 @@ export default async function agentRunRoutes(app, {
       const [now] = await gw(await bffToken(), `/data/agent_runs?id=eq.${enc(run.id)}&select=status`)
       if (!now || QUIET.has(now.status)) finish()
     }).catch((err) => {
-      req.log.error({ runId: run.id, ...errorOf(err) }, 'agent run stream failed')
+      // A reader who left mid-replay makes the next send throw: that is the end of the stream, not a fault.
+      if (!closed) req.log.error({ runId: run.id, ...errorOf(err) }, 'agent run stream failed')
       finish()
     })
     return reply
