@@ -61,6 +61,7 @@ import { sweepTrials, trialFiles } from './trialRun.js'
 import ruleRoutes from './routes/rules.js'
 import paperRoutes from './routes/papers.js'
 import dashboardRoutes from './routes/dashboard.js'
+import agentRunRoutes from './routes/agentRuns.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
 import { createStatus, defaultProbes, offFromEnv } from './status.js'
@@ -153,6 +154,7 @@ export async function buildApp(deps = {}) {
   app.register(ruleRoutes, ctx)
   app.register(paperRoutes, ctx)
   app.register(dashboardRoutes, ctx)
+  app.register(agentRunRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.

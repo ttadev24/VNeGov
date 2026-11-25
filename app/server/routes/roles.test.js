@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { staffAny, cvOnly, ldOnly } from '../roles.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
-const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/bundles', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger']
+const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/bundles', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger', '/api/agents']
 
 // Reads (and the rule trials, which change nothing): both department roles. Writes and AI suggestions: chuyên viên.
 // Approving, returning, the approvals queue, the ledger check and MCP access: lãnh đạo.
@@ -58,6 +58,8 @@ const STAFF_ROUTES = [
   'DELETE /api/designer/trials/:id',
   'GET /api/designer/services/:code/trials/latest',
   'GET /api/designer/services/:code/trials/source',
+  'GET /api/agents',
+  'GET /api/agents/skills/:name',
 ]
 const CV_ROUTES = [
   'POST /api/questions/:id/classify',
