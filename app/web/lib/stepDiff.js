@@ -26,7 +26,7 @@ const FIELDS = [
   ['bước kế', (s) => JSON.stringify((s.next ?? []).map((e) => [e.to, e.label ?? null]))],
 ]
 
-const DRAWS_STEPS = new Set(['phac_quy_trinh', 'sua_quy_trinh', 'tu_sua_cau_truc'])
+export const DRAWS_STEPS = new Set(['phac_quy_trinh', 'sua_quy_trinh', 'tu_sua_cau_truc'])
 
 /** What an edit did to the steps of a workflow, matched by id. */
 export function diffSteps(before, after) {

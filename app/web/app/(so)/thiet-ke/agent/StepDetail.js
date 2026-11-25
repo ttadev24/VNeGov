@@ -23,10 +23,10 @@ import { ruleRows } from '../../../../lib/approvals.js'
 import { CARDS } from '../../../../lib/board.js'
 import { citeLabel } from '../../../../lib/checklistView.js'
 import { FIELD_TYPES, fmtDateTime } from '../../../../lib/helpers.js'
+import { DRAWS_STEPS } from '../../../../lib/stepDiff.js'
 import { useLawLabels } from '../../../../lib/useLawLabels.js'
 import { ACCESS, Skill } from './AgentInfo.js'
 
-const WRITES_STEPS = ['phac_quy_trinh', 'sua_quy_trinh', 'tu_sua_cau_truc']
 const STEP_KINDS = { start: 'Bắt đầu', task: 'Bước', decision: 'Rẽ nhánh', end: 'Kết thúc', ai: 'Bước AI', gate: 'Cổng người chốt' }
 
 const sourceText = (source, lawLabels) => (
@@ -38,7 +38,7 @@ const Quote = ({ text }) => text && <span className="ag-quote">«{text}»</span>
 // What a step found or wrote, as its tool shapes it; a tool without a view of its own shows the data folded.
 function Result({ tool, data, lawLabels }) {
   if (!data) return null
-  if (WRITES_STEPS.includes(tool) && data.steps) {
+  if (DRAWS_STEPS.has(tool) && data.steps) {
     return (
       <ol className="ag-result" aria-label="Các bước quy trình">
         {data.steps.map((step) => <li key={step.id}>{step.title}<Quote text={step.src?.quote} /></li>)}
