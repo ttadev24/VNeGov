@@ -299,7 +299,7 @@ const FULL_RUN = [
   began([{ name: 'to-khai-mau.docx', label: 'to-khai' }, { name: 'qt-cap-ban-sao.docx', label: 'quy-trinh' }]),
   say(2, 'bat-dau', 'Tôi bắt đầu dựng thủ tục. Bạn có thể xem từng việc tôi làm.'),
   start(3, 'tra_ma_thu_tuc'),
-  done(4, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống, giữ nguyên nội dung đang có.'),
+  done(4, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống, giữ nguyên nội dung đang có.', { source: 'row' }),
   ev(6, 'step.skip', { step: 'trich_can_cu', because: 'khong-co-tep' }),
   start(7, 'doc_to_khai'),
   start(8, 'tra_dieu_luat'),
@@ -432,6 +432,43 @@ test('a new procedure starts from the chat with a code and two files', async ({ 
 
   // The page took the procedure it found; once the run is over it saves nothing of its own over it (the autosave waits 1.5 s).
   await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
+  await page.waitForTimeout(3000)
+  expect(agent.writes).toEqual([])
+  // Nothing was typed here, so there is nothing to say was left out.
+  await expect(page.getByText('đã có thủ tục trong hệ thống', { exact: false })).toHaveCount(0)
+})
+
+// A new procedure may be typed into before the chat gets its code. A code the system already has shows what is stored, whole:
+// nothing typed is saved over it, and the page says which boxes were left out.
+test('what was typed into a new procedure gives way to the stored one, and the page names it', async ({ page }) => {
+  const events = [
+    began(), start(2, 'tra_ma_thu_tuc'),
+    done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống, giữ nguyên nội dung đang có.', { source: 'row' }),
+    ev(4, 'run.done', { todo: [] }),
+  ]
+  const agent = await mockAgent(page, { code: SERVICE, events })
+  await page.goto('/thiet-ke')
+  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
+  await openInfo(page)
+  const name = page.getByRole('textbox', { name: /^Tên thủ tục/ })
+  await name.fill('Tên tôi tự gõ')
+  await openPart(page, 'Quy trình')
+  const steps = page.getByRole('group', { name: 'Các bước người dân thấy' })
+  await steps.getByRole('button', { name: 'Thêm bước' }).click()
+  await steps.getByRole('textbox', { name: 'Tiêu đề bước 1' }).fill('Bước tôi tự gõ')
+  await toBoard(page)
+  await send(page, SERVICE)
+
+  await expect(page.getByRole('status').filter({ hasText: 'đã có thủ tục trong hệ thống' })).toHaveText(
+    `Mã ${SERVICE} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục», «Các bước người dân thấy».`)
+  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
+  await expect(name).toHaveValue('Cấp Giấy xác nhận tình trạng hôn nhân')
+  const row = (await staffApi('cv', '/designer/services')).find((r) => r.code === SERVICE)
+  const stored = (row.draft ?? row.jsonld)['x:steps'] ?? []
+  await openPart(page, 'Quy trình')
+  await expect(steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })).toHaveCount(stored.length)
+  expect(await steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ }).evaluateAll((boxes) => boxes.map((box) => box.value))).toEqual(stored.map((s) => s.title))
+  // The autosave waits 1.5 s after a change: nothing of what was typed goes to the server.
   await page.waitForTimeout(3000)
   expect(agent.writes).toEqual([])
 })

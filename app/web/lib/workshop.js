@@ -22,20 +22,26 @@ import { papersOf } from './paperProcedures.js'
 // The keys of the draft the part «Giấy tờ và tờ khai» edits; «Các bước người dân thấy» sits in «Quy trình» and stays as typed.
 const PAPER_KEYS = ['documentsRequired', 'x:fields']
 const OWN_KEYS = ['x:steps']
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// Every box of a draft the officer fills, by the label the screen gives it.
+const BOXES = [
+  ['Lĩnh vực', (s) => s.serviceType], ['Tên thủ tục', (s) => s.name], ['Thời hạn giải quyết', (s) => s.processingTime],
+  ['Thời hạn khi có xác minh', (s) => s['x:verificationTime']], ['Lệ phí', (s) => s.offers?.price],
+  ['Mô tả lệ phí', (s) => s.offers?.description], ['Ghi chú thời hạn', (s) => s['x:processingTimeNote']],
+  ['Nơi nộp hồ sơ', (s) => s['x:jurisdiction']], ['Căn cứ pháp lý', (s) => s.legislation],
+  ['Giấy tờ phải nộp', (s) => s.documentsRequired], ['Thông tin người dân khai', (s) => s['x:fields']],
+  ['Các bước người dân thấy', (s) => s['x:steps']],
+]
 
 /**
  * The draft once the assistant may have written `parts` ('thong-tin', 'giay-to') of it on the server, merged three ways against
  * `base`, the draft as last saved: a key of those parts comes from `server` when the step changed it, or when the screen
- * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. With
- * `unsaved` (the page never saved this procedure, and it turns out the server has it) every key still as in `base` comes
- * from `server`, whatever its part: the next save would otherwise write the blank values over the procedure. The server's
- * values are copied.
+ * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. The
+ * server's values are copied.
  */
-export function withServerParts(current, server, parts, base, unsaved = false) {
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+export function withServerParts(current, server, parts, base) {
   const written = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
-  const untouched = (key) => same(current[key], base?.[key])
-  const fromServer = (key) => (unsaved && untouched(key)) || (written(key) && (!same(server[key], base?.[key]) || untouched(key)))
+  const fromServer = (key) => written(key) && (!same(server[key], base?.[key]) || same(current[key], base?.[key]))
   // The server's order first, so a draft that took every key from it reads as unchanged.
   const keys = new Set([...Object.keys(server), ...Object.keys(current)])
   const out = {}
@@ -44,6 +50,17 @@ export function withServerParts(current, server, parts, base, unsaved = false) {
     if (value !== undefined) out[key] = structuredClone(value)
   }
   return out
+}
+
+/**
+ * A new procedure the page never saved turns out to be one the system already has: `draft` is a copy of the stored one,
+ * whole, so no blank or half-typed form is ever saved over it. `notice` names the boxes the officer had changed from
+ * `base` to something the stored draft does not hold, and is empty when there is none.
+ */
+export function adoptStored(current, server, base) {
+  const lost = BOXES.filter(([, read]) => !same(read(current), read(base)) && !same(read(current), read(server))).map(([label]) => `«${label}»`)
+  const notice = lost.length ? `Mã ${server.identifier} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. Chưa áp dụng những mục bạn vừa nhập: ${lost.join(', ')}.` : ''
+  return { draft: structuredClone(server), notice }
 }
 
 export const blank = () => ({

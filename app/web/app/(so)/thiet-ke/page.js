@@ -30,7 +30,7 @@ import { HELD_LINE, autosaveReady, effectiveText, nothingChanged, saveStatus, su
 import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
 import { busyParts, draftHeld, failedParts, reloadsFor } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
-import { blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
+import { adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ResumeReading, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
@@ -94,6 +94,7 @@ export default function DesignerPage() {
   const readingsAsk = useRef(0)
   const draftAsk = useRef(0) // the reload of the draft after a step of the assistant; an older one never lands
   const draftParts = useRef(new Set()) // the parts the reloads not landed yet are for, so the one that lands takes them all
+  const foundStored = useRef(false) // the assistant's lookup found the procedure of this code already stored
   const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
   const [reloadError, setReloadError] = useState('') // why reading back what the assistant wrote failed
   const [citations, setCitations] = useState([]) // the status of each article the procedure cites, on the day viewed
@@ -169,6 +170,7 @@ export default function DesignerPage() {
   const edit = (row, { part: at = null, code = null, fill = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     draftParts.current = new Set()
+    foundStored.current = false
     setStale(false)
     setEffective('')
     // A reveal left over would pick its step and focus.
@@ -302,7 +304,8 @@ export default function DesignerPage() {
    * A step of the assistant ended: the parts it wrote read themselves again, and only those, then the check. It may come
    * before the procedure is drawn and in bursts, so each reload works from the page as it is when its answer lands.
    */
-  function stepDone(step) {
+  function stepDone(step, event) {
+    if (step === 'tra_ma_thu_tuc' && event.data.data?.source === 'row') foundStored.current = true
     const { draft, tabs, citations: cited } = reloadsFor(step)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
     ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(() => {
@@ -338,7 +341,14 @@ export default function DesignerPage() {
     // No draft on the server yet: nothing was written there for a save to overwrite.
     if (!row) return
     const server = row.draft ?? row.jsonld
-    setS(withServerParts(latest.current.s, server, written, savedNow.current ? JSON.parse(savedNow.current) : null, latest.current.isNew))
+    const base = savedNow.current ? JSON.parse(savedNow.current) : null
+    // A procedure never saved here may be one the system had before this run: the list of the page holds it, or the lookup
+    // found it (stored since the list was read). One the assistant has just created is merged like any other.
+    if (latest.current.isNew && (foundStored.current || rows.some((r) => r.code === code))) {
+      const stored = adoptStored(latest.current.s, server, base)
+      setS(stored.draft)
+      if (stored.notice) setNotice(stored.notice)
+    } else setS(withServerParts(latest.current.s, server, written, base))
     markSaved(JSON.stringify(server))
     // The assistant saved a new procedure: from here it is saved like any other.
     latest.current.isNew = false
@@ -461,6 +471,7 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     draftParts.current = new Set()
+    foundStored.current = false
     setStale(false)
     setReveal(null)
     listFocus.current = s?.identifier ?? ''
