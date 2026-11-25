@@ -47,7 +47,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-skill p { margin: 0; color: var(--ink-2); }
   /* Plain text of a SKILL.md: its lines wrap, in the type of the page. */
   .ag-skill-body { justify-self: stretch; margin: 0; padding: 12px; border-radius: var(--r); background: var(--surface-2); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .ag-log { display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
+  /* Positioned: a visually hidden span inside would else be placed against the page, out of the scroll, and stretch it. */
+  .ag-log { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
   /* A ring drawn outside a box that scrolls would be clipped. */
   .ag-log:focus-visible, .ag-log :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .ag-item { min-width: 0; }

@@ -542,6 +542,20 @@ test('a reload in the middle of a run shows the same cards', async ({ page }) =>
   await expect(states).toHaveText(['Xong', 'Đang chạy…'])
 })
 
+// Each message holds visually hidden words. A long talk scrolls inside the chat: none of it may make the page taller than the shell.
+test('a long run keeps the page as tall as the shell', async ({ page }) => {
+  const sentence = 'Tôi đã đọc xong phần này của thủ tục và ghi lại những gì cần rà, bạn xem từng thẻ ở dưới rồi mở phần tương ứng để sửa.'
+  const long = [began(), ...Array.from({ length: 30 }, (_, i) => say(i + 2, 'bat-dau', `${i + 1}. ${sentence}`)), ev(32, 'run.done', { todo: [] })]
+  await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: long })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(chatOf(page).locator('.ag-msg')).toHaveCount(30)
+  const { doc, shell } = await page.evaluate(() => ({
+    doc: document.documentElement.scrollHeight,
+    shell: Math.ceil(document.querySelector('.so-shell-main').getBoundingClientRect().bottom + window.scrollY),
+  }))
+  expect(doc).toBeLessThanOrEqual(shell + 1)
+})
+
 test('opening a part folds the chat into the strip and the strip opens it again', async ({ page }) => {
   const sketched = [began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'), ev(4, 'run.done', { todo: [] })]
   await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: sketched })
