@@ -651,7 +651,7 @@ test('older runs stand above as fold lines', async ({ page }) => {
   await expect(fold.locator('.ag-tool-state')).toHaveText(['Xong', 'Lỗi'])
   await expect(fold.getByText(TODO[0].message)).toBeVisible()
   // The two rows of the cards are its only buttons.
-  await expect(fold.getByRole('button')).toHaveCount(2)
+  await expect(fold.locator('button')).toHaveCount(2)
   // A card of an earlier run opens in place: the trace is that of the run on show.
   const row = fold.locator('.ag-tool-row').first()
   await row.click()
