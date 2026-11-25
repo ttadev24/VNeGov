@@ -498,7 +498,9 @@ test('a retry of the sketch over a workflow that now has steps is refused and wr
 test('a run lost with the server is retried: the step it was in is closed as interrupted, then the rest runs', async () => {
   const s = await setup({ over: { phac_quy_trinh: () => new Promise(() => {}) } })
   void startRun(s.args)
-  while (!stepEvents(s.w, 'step.done', 'de_xuat_quy_tac').length || !stepEvents(s.w, 'step.start', 'phac_quy_trinh').length) await new Promise((r) => setImmediate(r))
+  // The rules step waits behind the sketch for the model, so the lost run never reached it.
+  while (!stepEvents(s.w, 'step.done', 'tra_dieu_luat').length || !stepEvents(s.w, 'step.start', 'phac_quy_trinh').length) await new Promise((r) => setImmediate(r))
+  assert.equal(stepEvents(s.w, 'step.start', 'de_xuat_quy_tac').length, 0)
   const restarted = createRunStore({ gw: s.w.gw, bffToken: async () => 'svc', log: { error: () => {} } })
   assert.equal(await restarted.recoverOnBoot(), 1)
   assert.equal(status(s), 'loi')
@@ -511,7 +513,9 @@ test('a run lost with the server is retried: the step it was in is closed as int
   const again = s.w.events.slice(before)
   assert.deepEqual([again[0].type, again[0].data.step, again[0].data.code], ['step.error', 'phac_quy_trinh', 'interrupted'])
   assert.equal(typeof again[0].data.hint, 'string')
-  assert.deepEqual(again.filter((e) => e.type === 'step.start').map((e) => e.data.step), ['phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi'])
+  const started = again.filter((e) => e.type === 'step.start').map((e) => e.data.step)
+  assert.deepEqual([started[0], started.at(-1)], ['phac_quy_trinh', 'kiem_goi'])
+  assert.deepEqual(started.sort(), ['de_xuat_quy_tac', 'kiem_cau_truc', 'kiem_goi', 'kiem_lai_cau_truc', 'phac_quy_trinh', 'tu_sua_cau_truc'])
   assert.equal(again.at(-1).type, 'run.done')
   assert.equal(status(s), 'xong')
   oneOutcomeEach(s.w)
@@ -646,4 +650,83 @@ test('a sketch that met a changed draft tells the officer to start a new run; a 
   await startRun(r.args)
   await reviseRun({ ...r.args, prompt: 'Thêm bước' })
   assert.match(stepEvents(r.w, 'step.error', 'sua_quy_trinh')[0].data.hint, /Thử lại/)
+})
+
+const MODEL_STEPS = new Set(['doc_to_khai', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac'])
+const nextTurn = () => new Promise((r) => setImmediate(r))
+
+/** No two steps that call the model are between their start and their outcome at the same time. */
+function oneModelStepAtATime(events) {
+  const open = new Set()
+  for (const { type, data } of events) {
+    if (!MODEL_STEPS.has(data.step)) continue
+    if (type === 'step.start') {
+      assert.deepEqual([...open], [], `${data.step} bắt đầu khi ${[...open]} chưa xong`)
+      open.add(data.step)
+    } else if (type === 'step.done' || type === 'step.error') open.delete(data.step)
+  }
+}
+
+test('the steps that call the model run one at a time, in the order of the script, while the other steps go on', async () => {
+  let release
+  const s = await setup({ over: { doc_to_khai: () => new Promise((resolve) => { release = () => resolve(done('Đã đọc 2 ô.', { readingId: 'r1', count: 2, items: [] })) }) } })
+  const run = startRun(s.args)
+  while (!release || !stepEvents(s.w, 'step.done', 'tra_dieu_luat').length) await nextTurn()
+  for (let i = 0; i < 20; i++) await nextTurn()
+  assert.deepEqual(['phac_quy_trinh', 'de_xuat_quy_tac'].map((step) => stepEvents(s.w, 'step.start', step).length), [0, 0])
+  assert.equal(stepEvents(s.w, 'step.done', 'trich_can_cu').length, 1)
+  release()
+  await run
+  oneModelStepAtATime(s.w.events)
+  assert.ok(at(s.w, 'step.start', 'phac_quy_trinh') < at(s.w, 'step.start', 'de_xuat_quy_tac'))
+  assert.equal(types(s.w).at(-1), 'run.done')
+  oneOutcomeEach(s.w)
+})
+
+test('a cancel while a step waits for the model ends the run without starting that step', async () => {
+  const held = (_input, ctx) => new Promise((_, reject) => ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason)))
+  const s = await setup({ over: { doc_to_khai: held } })
+  const run = startRun(s.args)
+  while (!stepEvents(s.w, 'step.start', 'doc_to_khai').length || !stepEvents(s.w, 'step.done', 'tra_dieu_luat').length) await nextTurn()
+  s.controller.abort()
+  await run
+  assert.deepEqual(['phac_quy_trinh', 'de_xuat_quy_tac'].map((step) => stepEvents(s.w, 'step.start', step).length), [0, 0])
+  assert.equal(ofType(s.w, 'step.error').length, 0)
+  assert.equal(types(s.w).at(-1), 'run.cancel')
+  assert.equal(status(s), 'huy')
+})
+
+test('a model step that fails lets the next one have the model', async () => {
+  const s = await setup({ over: { doc_to_khai: () => { throw new Error('down') } } })
+  await startRun(s.args)
+  assert.equal(stepEvents(s.w, 'step.error', 'doc_to_khai').length, 1)
+  assert.deepEqual(['phac_quy_trinh', 'de_xuat_quy_tac'].map((step) => stepEvents(s.w, 'step.done', step).length), [1, 1])
+  oneModelStepAtATime(s.w.events)
+  assert.equal(types(s.w).at(-1), 'run.done')
+})
+
+test('the model steps of one run never wait for those of another run', async () => {
+  let release
+  const a = await setup({ over: { doc_to_khai: () => new Promise((resolve) => { release = () => resolve(done('Đã đọc 0 ô.', { readingId: 'r1', count: 0, items: [] })) }) } })
+  const first = startRun(a.args)
+  while (!release) await nextTurn()
+  const b = await setup()
+  await startRun(b.args)
+  assert.equal(types(b.w).at(-1), 'run.done')
+  release()
+  await first
+  assert.equal(types(a.w).at(-1), 'run.done')
+})
+
+test('a retry runs its model steps one at a time too', async () => {
+  let fail = true
+  const found = () => done('Mã này có trong danh mục.', { source: 'snapshot', legislation: ['luat-ho-tich/dieu-1'], nationalFields: [] })
+  const s = await setup({ over: { tra_ma_thu_tuc: () => { if (fail) throw new Error('down'); return found() } } })
+  await startRun(s.args)
+  fail = false
+  const before = s.w.events.length
+  await retryStep({ ...s.args, step: 'tra_ma_thu_tuc' })
+  const again = { events: s.w.events.slice(before) }
+  assert.deepEqual(['doc_to_khai', 'phac_quy_trinh', 'de_xuat_quy_tac'].map((step) => stepEvents(again, 'step.done', step).length), [1, 1, 1])
+  oneModelStepAtATime(again.events)
 })

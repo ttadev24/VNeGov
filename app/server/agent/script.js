@@ -236,7 +236,40 @@ function saysAfter(def, result, state) {
 const saysAfterError = (def, err, state) => (err instanceof ReadError && err.code === 'too-long' ? [tooLongSay(err, def, state)] : [])
 
 /**
- * Runs `steps` side by side as their `after` allows, writing each one's events, then sums the pass up with run.done
+ * The model turns of one pass, so of one run (a run never has two passes at once): one step that calls the model at a
+ * time, because the local model serves one call at a time and a call queued behind another gives up after a while
+ * («Hệ thống đang bận»). Waiting steps get the model in the order of `steps`. A turn resolves to its release, or to null
+ * when the signal aborts while it waits; a release frees only a turn that holds the model.
+ */
+function modelTurns(steps, signal) {
+  let holder = null
+  const queue = []
+  const handOn = () => {
+    holder = null
+    queue.sort((a, b) => a.order - b.order)
+    queue.shift()?.take()
+  }
+  return (def) => new Promise((resolve) => {
+    if (signal?.aborted) return resolve(null)
+    const turn = { order: steps.indexOf(def) }
+    const release = () => { if (holder === turn) handOn() }
+    const leave = () => {
+      queue.splice(queue.indexOf(turn), 1)
+      resolve(null)
+    }
+    turn.take = () => {
+      signal?.removeEventListener('abort', leave)
+      holder = turn
+      resolve(release)
+    }
+    if (!holder) return turn.take()
+    queue.push(turn)
+    signal?.addEventListener('abort', leave, { once: true })
+  })
+}
+
+/**
+ * Runs `steps` side by side as their `after` allows, the ones that call the model one at a time, writing each one's events, then sums the pass up with run.done
  * (or run.cancel once the signal is aborted). `outcomes` holds the stored results of the steps outside this pass.
  */
 async function runPass(env, steps) {
@@ -248,6 +281,7 @@ async function runPass(env, steps) {
   const ids = new Set(steps.map((s) => s.step))
   let fatal = null
   const settled = (id) => !ids.has(id) || (!active.has(id) && !waiting.some((s) => s.step === id))
+  const modelTurn = modelTurns(steps, signal)
   const append = (type, data) => store.append(run.id, type, data)
   // Built before anything is appended: a template that throws must leave no half-written result behind.
   const sentences = (list) => list.map(([key, vars]) => ({ key, text: say(key, vars) }))
@@ -278,6 +312,18 @@ async function runPass(env, steps) {
       outcomes.set(def.step, { kind: 'skip', because: plan.skip })
       return Promise.all([append('step.skip', { step: def.step, because: plan.skip }), ...sayEvents(built)])
     }
+    // Which tools call the model is read from their declaration, so a tool given in place of one takes the same turns.
+    const release = getTool(def.tool)?.usesModel ? await modelTurn(def) : () => {}
+    // A cancel while the step waited for the model leaves it unstarted.
+    if (!release) return
+    try {
+      return await perform(def, plan)
+    } finally {
+      release()
+    }
+  }
+
+  async function perform(def, plan) {
     const tool = env.tools[def.tool] ?? getTool(def.tool)
     const skills = def.skills.map((name) => ({ name, sha256: env.agent.skills.find((s) => s.name === name)?.sha256 ?? null }))
     await append('step.start', { step: def.step, tool: def.tool, skills })
