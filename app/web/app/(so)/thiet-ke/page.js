@@ -311,7 +311,7 @@ export default function DesignerPage() {
    */
   function stepDone(step, event) {
     if (step === 'tra_ma_thu_tuc' && event.data.data?.source === 'row') foundStored.current = true
-    const { draft, tabs, citations: cited } = reloadsFor(step)
+    const { draft, tabs, citations: cited } = reloadsFor(step, event.data.data)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
     ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(() => {
       loadCheck()

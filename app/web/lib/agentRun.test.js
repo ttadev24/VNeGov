@@ -113,6 +113,18 @@ test('a step that ends says what the page reads again', () => {
   assert.deepEqual(reloadsFor('khong_co'), { draft: [], tabs: [], citations: false })
 })
 
+// A check of the structure only reads the chart: reading it again would tell an officer with an edit not saved that the
+// assistant wrote a new one.
+test('the workflow part reads its chart again only after a step that drew it', () => {
+  assert.deepEqual(reloadsFor('phac_quy_trinh', { steps: [] }).tabs, ['quy-trinh'])
+  assert.deepEqual(reloadsFor('sua_quy_trinh', { steps: [] }).tabs, ['quy-trinh'])
+  assert.deepEqual(reloadsFor('tu_sua_cau_truc', { fixes: [{ rule: 'ket-thuc' }] }).tabs, ['quy-trinh'])
+  assert.deepEqual(reloadsFor('tu_sua_cau_truc', { fixes: [] }).tabs, [])
+  assert.deepEqual(reloadsFor('tu_sua_cau_truc', null).tabs, [])
+  assert.deepEqual(reloadsFor('kiem_cau_truc', { errors: ['x'] }).tabs, [])
+  assert.deepEqual(reloadsFor('kiem_lai_cau_truc', { errors: [] }).tabs, [])
+})
+
 test('the page keeps its own writes of the draft back while the assistant may be writing it', () => {
   const none = new Set()
   assert.equal(draftHeld({ busy: none, stale: false, fresh: false, going: false }), false)

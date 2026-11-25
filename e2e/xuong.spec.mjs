@@ -642,6 +642,12 @@ test('a part reloads only when its own step ends', async ({ page }) => {
   await expect.poll(() => reads).toEqual(afterRules)
   await page.waitForTimeout(1000)
   expect(reads).toEqual(afterRules)
+  // A check of the structure only reads the chart, so the chart is not read again after it.
+  agent.add([start(7, 'kiem_cau_truc'), done(8, 'kiem_cau_truc', 'Quy trình còn 1 lỗi cấu trúc.', { errors: ['Chưa có bước kết thúc'] })])
+  agent.serve(8)
+  await expect(toolState(page, 'Kiểm cấu trúc quy trình')).toHaveText('Xong')
+  await page.waitForTimeout(1000)
+  expect(reads).toEqual(afterRules)
 })
 
 // A run that drew the chart and then failed at the rules: its own officer would be offered «Thử lại».
