@@ -143,6 +143,33 @@ test('without wake, an old quiet event ends the follow at the first close', asyn
   assert.equal(calls.length, 1)
 })
 
+test('an error from onEvent is thrown at once, so no event is handed over twice', async () => {
+  const { open, calls } = server({ events: RUN_25_11.slice(0, 3) })
+  const bug = new TypeError('page bug')
+  const seen = []
+  const onEvent = (event) => {
+    seen.push(event.seq)
+    if (event.seq === 2) throw bug
+  }
+  await assert.rejects(followed({ open, onEvent }), (e) => e === bug)
+  assert.deepEqual(seen, [1, 2])
+  assert.equal(calls.length, 1)
+})
+
+test('a frame that is not an event is thrown at once, even when open does not pass the error on', async () => {
+  let calls = 0
+  const open = async (after, onFrame) => {
+    calls += 1
+    try {
+      onFrame({ id: '1', event: 'say', data: 'not json' })
+    } catch {
+      // This reader keeps the error to itself.
+    }
+  }
+  await assert.rejects(followed({ open }), (e) => e.name === 'SyntaxError')
+  assert.equal(calls, 1)
+})
+
 test('aborting while it waits to reopen rejects like an aborted fetch and opens no more', async () => {
   const controller = new AbortController()
   const { open, calls } = server({ error: offline() })

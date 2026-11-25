@@ -64,19 +64,27 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * again when it drops. `open(after, onFrame)` reads one stream; `onEvent` sees every newer event once, in order.
  * `lastType` is the type of the event at `after`. `wake` says a command was just accepted, so that event is an old one and
  * a stream that brings nothing newer is opened again a few times. Resolves { last, end }; rejects with code 'lost' when
- * the delays are used up, at once on a refusal, and with the signal's reason once it is aborted.
+ * the delays are used up, at once on a refusal or on an error from reading an event or from `onEvent`, and with the
+ * signal's reason once it is aborted.
  */
 export async function followRun({ open, after = 0, lastType = null, wake = false, onEvent, signal, delays = DELAYS }) {
   let last = after
   let type = lastType
   let fails = 0
   let wakes = 0
+  // A bad frame or a fault in onEvent would only happen again on a stream opened again, so it is kept apart from a drop.
+  let broken = null
   const take = (frame) => {
-    const event = JSON.parse(frame.data)
-    if (event.seq <= last) return
-    onEvent(event)
-    last = event.seq
-    type = event.type
+    try {
+      const event = JSON.parse(frame.data)
+      if (event.seq <= last) return
+      onEvent(event)
+      last = event.seq
+      type = event.type
+    } catch (err) {
+      broken = err
+      throw err
+    }
   }
   for (;;) {
     signal?.throwIfAborted()
@@ -85,9 +93,10 @@ export async function followRun({ open, after = 0, lastType = null, wake = false
     try {
       await open(last, take)
     } catch (err) {
-      if (signal?.aborted || refused(err)) throw err
       failure = err
     }
+    if (broken) throw broken
+    if (failure && (signal?.aborted || refused(failure))) throw failure
     signal?.throwIfAborted()
     const fresh = last > before
     if (fresh) fails = 0

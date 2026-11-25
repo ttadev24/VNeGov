@@ -157,3 +157,49 @@ test('apiEvents throws the server answer of a refused stream, as api() does', as
   t.after(() => { kc.authenticated = false })
   await assert.rejects(apiEvents('/x', {}, () => {}), (e) => e.status === 404 && e.message === 'Không tìm thấy lượt chạy')
 })
+
+// A stream that sends the text and then stays open, as a live run does; cancelled says whether the reader let go of it.
+function openStream(t, text) {
+  const state = { cancelled: false }
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+    start(stream) { stream.enqueue(new TextEncoder().encode(text)) },
+    cancel() { state.cancelled = true },
+  })))
+  kc.authenticated = true
+  t.mock.method(kc, 'updateToken', async () => true)
+  t.after(() => { kc.authenticated = false })
+  return state
+}
+
+test('apiEvents closes the stream when onFrame throws', async (t) => {
+  const state = openStream(t, 'data: {}\n\n')
+  const bug = new Error('page bug')
+  await assert.rejects(apiEvents('/x', {}, () => { throw bug }), (e) => e === bug)
+  assert.equal(state.cancelled, true)
+})
+
+test('apiStream closes the stream when onLine throws', async (t) => {
+  const state = openStream(t, '{}\n')
+  const bug = new Error('page bug')
+  await assert.rejects(apiStream('/x', {}, () => { throw bug }), (e) => e === bug)
+  assert.equal(state.cancelled, true)
+})
+
+test('a stream that breaks is reported with its own error', async (t) => {
+  const drop = new TypeError('network')
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ pull(stream) { stream.error(drop) } })))
+  kc.authenticated = true
+  t.mock.method(kc, 'updateToken', async () => true)
+  t.after(() => { kc.authenticated = false })
+  await assert.rejects(apiEvents('/x', {}, () => {}), (e) => e === drop)
+})
+
+test('apiStream still reads a last line that has no newline', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('{"n":1}\n{"n":2}'))
+  kc.authenticated = true
+  t.mock.method(kc, 'updateToken', async () => true)
+  t.after(() => { kc.authenticated = false })
+  const lines = []
+  await apiStream('/x', {}, (line) => lines.push(line))
+  assert.deepEqual(lines, [{ n: 1 }, { n: 2 }])
+})
