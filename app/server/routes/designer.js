@@ -102,7 +102,7 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const asOf = parseAsOf(req.query.asOf, now())
     const found = await lookupService({ gw, token: await bffToken(), snapshots, code, asOf })
-    if (!found) throw new HttpError(404, `Mã ${code} không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.`)
+    if (!found) throw new HttpError(404, `Mã ${code} chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.`)
     return found
   })
 

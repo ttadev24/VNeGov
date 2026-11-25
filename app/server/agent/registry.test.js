@@ -27,12 +27,20 @@ import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { MAX_STEPS } from '../luong.js'
 import { PROMPT_C } from '../docReader.js'
-import { PROMPT_SKETCH } from '../workflowSketch.js'
+import { PROMPT_REVISE, PROMPT_SKETCH } from '../workflowSketch.js'
+import { PROMPT_RULES, SUGGEST_TOOL } from '../ruleSuggest.js'
+import { tools as bundle } from './tools/bundle.js'
+import { tools as form } from './tools/form.js'
+import { tools as legal } from './tools/legal.js'
+import { tools as lookup } from './tools/lookup.js'
+import { tools as rules } from './tools/rules.js'
+import { tools as structure } from './tools/structure.js'
+import { tools as workflow } from './tools/workflow.js'
 import { SKILLS_DIR, defineAgent, getAgent, listAgents, loadSkills } from './registry.js'
 
 const SKILL_NAMES = ['dat-quy-tac-neu-thi', 'doc-mau-to-khai', 'noi-cho-nguoi-lon-tuoi', 'phac-quy-trinh-qd3424', 'trich-can-cu', 'tu-sua-cau-truc']
 const TOOL_ACCESS = {
-  kiem_cau_truc: 'read', tu_sua_cau_truc: 'draft', tra_dieu_luat: 'read', trich_can_cu: 'read', tra_ma_thu_tuc: 'read',
+  kiem_cau_truc: 'read', tu_sua_cau_truc: 'draft', tra_dieu_luat: 'read', trich_can_cu: 'read', tra_ma_thu_tuc: 'draft',
   doc_to_khai: 'suggest', phac_quy_trinh: 'draft', sua_quy_trinh: 'draft', de_xuat_quy_tac: 'suggest', kiem_goi: 'read',
 }
 const MODEL_TOOLS = ['doc_to_khai', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac']
@@ -89,6 +97,26 @@ test('the sketch skill carries the instructions and the example of workflowSketc
   const { body } = loadSkills().get('phac-quy-trinh-qd3424')
   assert.ok(body.includes(PROMPT_SKETCH))
   assert.ok(PROMPT_SKETCH.includes(`Tối đa ${MAX_STEPS} bước.`))
+})
+
+test('the sketch skill carries the instructions a revision sends', () => {
+  assert.ok(loadSkills().get('phac-quy-trinh-qd3424').body.includes(PROMPT_REVISE))
+})
+
+// Every sentence ruleSuggest sends: its system prompt and the descriptions inside the tool it offers.
+const descriptions = (node) => (node && typeof node === 'object' ? Object.entries(node).flatMap(([k, v]) => (k === 'description' && typeof v === 'string' ? [v] : descriptions(v))) : [])
+
+test('the rule skill carries everything ruleSuggest sends to the model', () => {
+  const { body } = loadSkills().get('dat-quy-tac-neu-thi')
+  const sent = [PROMPT_RULES, ...descriptions(SUGGEST_TOOL)]
+  assert.equal(sent.length, 5)
+  for (const text of sent) assert.ok(body.includes(text), text)
+})
+
+test('every tool of the agent can be run', () => {
+  const all = [bundle, form, legal, lookup, rules, structure, workflow].flat()
+  assert.deepEqual(all.map((t) => t.name).sort(), Object.keys(TOOL_ACCESS).sort())
+  for (const t of all) assert.equal(typeof t.run, 'function', t.name)
 })
 
 test('the form reading skill carries the instructions of docReader', () => {

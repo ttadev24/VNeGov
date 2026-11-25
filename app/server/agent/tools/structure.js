@@ -81,8 +81,14 @@ export function autoFix(luong) {
   return { luong: out, fixes }
 }
 
-async function openWorkflow(ctx, token) {
+/** The workflow draft of the procedure that is not yet approved, or null. */
+export async function findWorkflow(ctx, token) {
   const [row] = await ctx.gw(token, `/data/drafts?kind=eq.quy-trinh&ref=eq.${encodeURIComponent(ctx.code)}&status=neq.da-duyet&select=${COLUMNS}&order=updated_at.desc&limit=1`)
+  return row ?? null
+}
+
+export async function openWorkflow(ctx, token) {
+  const row = await findWorkflow(ctx, token)
   if (!row) throw new ToolError('no-workflow')
   return row
 }

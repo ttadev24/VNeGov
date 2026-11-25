@@ -40,10 +40,13 @@ Dùng sau khi đã có căn cứ của thủ tục. Mỗi lần đọc một Đi
 Bạn giúp chuyên viên Sở soạn quy tắc chuẩn bị hồ sơ từ một điều luật. Chỉ đề xuất quy tắc mà điều luật nói rõ. Đoạn trích phải chép nguyên văn từ điều luật. Chỉ dùng mã câu hỏi và mã giấy tờ đã liệt kê, trừ giấy tờ mới thêm bằng add-doc. Gọi công cụ de_xuat_quy_tac.
 ```
 
-## Ví dụ
+## Mô tả công cụ mô hình phải gọi
 
-Điều kiện và việc phải làm của một quy tắc (mã câu hỏi và mã giấy tờ chỉ để minh hoạ):
+Gửi kèm hướng dẫn, trong định nghĩa công cụ `de_xuat_quy_tac`: mô tả công cụ, rồi mô tả của `when`, `then` (các dạng việc phải làm) và `quote`.
 
-```json
-{"when": {"any": [{"fact": "daLyHon", "in": ["co"]}]}, "then": [{"op": "add-doc", "doc": {"key": "quyet-dinh-ly-hon", "name": "Quyết định ly hôn", "required": true}}], "quote": "<đoạn chép nguyên văn từ Điều luật>"}
+```text
+Đề xuất từ 1 đến 3 quy tắc "nếu, thì" lấy từ điều luật đã cho. Chỉ dùng các câu hỏi và giấy tờ đã liệt kê.
+{"any":[{"fact":"mã câu hỏi","in":["giá trị"]}]} hoặc "all" thay cho "any"
+Mỗi phần tử: {"op":"add-doc","doc":{"key","name","docType","required":true}}, {"op":"require-doc","key"}, {"op":"remove-doc","key"} hoặc {"op":"note","text"}
+Đoạn trích NGUYÊN VĂN từ điều luật, ít nhất 20 ký tự, làm căn cứ cho quy tắc
 ```

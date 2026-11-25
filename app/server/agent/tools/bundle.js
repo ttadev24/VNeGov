@@ -17,6 +17,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { checkBundle } from '../../bundles.js'
+
+async function check(_input, ctx) {
+  const { parts, blockers } = await checkBundle({ gw: ctx.gw, token: await ctx.bffToken(), code: ctx.code, now: ctx.now?.(), user: ctx.user })
+  // A procedure with nothing to send has no failed check either, which must not read as ready.
+  const summary = blockers.length ? `Còn ${blockers.length} việc trước khi trình.`
+    : parts.some((p) => p.changed) ? 'Không còn việc nào trước khi trình.' : 'Chưa có thay đổi nào để trình.'
+  return { summary, data: { blockers }, sources: [] }
+}
+
 export const tools = [
-  { name: 'kiem_goi', title: 'Kiểm gói trước khi trình', access: 'read', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'kiem_goi', title: 'Kiểm gói trước khi trình', access: 'read', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false }, run: check },
 ]

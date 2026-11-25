@@ -22,6 +22,7 @@ import { readerConfig } from '../../readerLlm.js'
 import { normText } from '../../readerChecks.js'
 import { lawInForce, todayVN } from '../../lawTime.js'
 import { safeIds } from '../../drafts.js'
+import { storeSource } from '../../routes/workflow.js'
 import { ToolError } from './errors.js'
 
 const KEYWORD = 'Luật|Nghị định|Thông tư'
@@ -97,6 +98,7 @@ async function catalogueArticles(ctx, token, ids) {
 export async function citeFiles({ fileIds }, ctx, extract = extractText) {
   const { extractTimeoutMs: timeoutMs, maxPages } = readerConfig()
   const cited = []
+  const read = new Map()
   for (const id of fileIds) {
     ctx.signal?.throwIfAborted()
     const file = ctx.files.get(id, ctx.user.username)
@@ -104,6 +106,7 @@ export async function citeFiles({ fileIds }, ctx, extract = extractText) {
     ctx.progress(`Đang đọc tệp «${file.name}»`)
     const doc = await extract(file.body, file.docKind, { timeoutMs, maxPages })
     cited.push(...findCitations(doc.lines).map((c) => ({ ...c, sha256: doc.sha256 })))
+    read.set(doc.sha256, { name: file.name, doc })
   }
   let found = []
   if (cited.length) {
@@ -116,6 +119,11 @@ export async function citeFiles({ fileIds }, ctx, extract = extractText) {
     })
     const known = new Set((await catalogueArticles(ctx, token, candidates.map((c) => c.id))).map((a) => a.id))
     found = candidates.filter((c) => known.has(c.id))
+    // A reference is a file hash and a line: the page reads the sentence there from the stored lines.
+    for (const sha256 of new Set(found.map((c) => c.sha256))) {
+      ctx.signal?.throwIfAborted()
+      await storeSource({ gw: ctx.gw, token, ...read.get(sha256), user: ctx.user })
+    }
   }
   const articles = [...new Set(found.map((c) => c.id))]
   const sources = [...new Map(found.map(({ sha256, line }) => [`${sha256}:${line}`, { sha256, line }])).values()]

@@ -77,7 +77,10 @@ const ARTICLES = [
 function fakeCtx({ files = {}, now = '2026-11-25T00:00:00Z' } = {}) {
   const calls = []
   const progress = []
+  const kept = []
   const gw = async (_token, path, opts = {}) => {
+    // The one thing the tool writes: the lines of a file it cites from, so the sentence can be shown later.
+    if (path === '/data/workflow_sources') { kept.push(opts.body); return null }
     assert.equal(opts.method, undefined, 'công cụ chỉ đọc')
     calls.push(path)
     if (path.startsWith('/data/laws?')) return LAWS
@@ -85,7 +88,7 @@ function fakeCtx({ files = {}, now = '2026-11-25T00:00:00Z' } = {}) {
     return ARTICLES.filter((a) => wanted.includes(a.id))
   }
   const get = (id, username) => (username === 'cv1' ? files[id] ?? null : null)
-  return { calls, progress, ctx: { gw, bffToken: async () => 'svc', user: { username: 'cv1' }, files: { get }, now: () => new Date(now), progress: (t) => progress.push(t) } }
+  return { calls, progress, kept, ctx: { gw, bffToken: async () => 'svc', user: { username: 'cv1' }, files: { get }, now: () => new Date(now), progress: (t) => progress.push(t) } }
 }
 const FILE = { name: 'quyet-dinh.pdf', label: 'Quyết định công bố', body: Buffer.from('x'), docKind: 'pdf' }
 const reader = (...texts) => async () => ({ sha256: 'a'.repeat(64), lines: lines(...texts) })
@@ -107,6 +110,15 @@ test('a law named without a year is the one in force; a year or a number picks i
   assert.deepEqual(await cite('Điều 16 Luật Hộ tịch năm 2014', '2027-04-01T00:00:00Z'), ['luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(await cite('Điều 16 Luật Hộ tịch số 03/2026/QH16'), ['luat-ho-tich-2026/dieu-16'])
   assert.deepEqual(await cite('Điều 16 Luật Hộ tịch năm 2000'), [])
+})
+
+test('trich_can_cu keeps the lines of each file it cites from, and of no other', async () => {
+  const files = { f1: FILE, f2: { ...FILE, name: 'khong-can-cu.pdf' }, f3: { ...FILE, name: 'ngoai-kho.pdf' } }
+  const { ctx, kept } = fakeCtx({ files })
+  const read = ['Điều 16 Luật Hộ tịch', 'không có căn cứ', 'Điều 99 Luật Hộ tịch']
+  let n = 0
+  await citeFiles({ fileIds: ['f1', 'f2', 'f3'] }, ctx, async () => ({ sha256: String(n).repeat(64), lines: lines(read[n++]) }))
+  assert.deepEqual(kept, [{ sha256: '0'.repeat(64), name: 'quyet-dinh.pdf', lines: lines(read[0]), created_by: 'cv1' }])
 })
 
 test('trich_can_cu reads the file with the extractor of the upload route', async () => {

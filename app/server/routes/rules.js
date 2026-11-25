@@ -34,7 +34,7 @@ const DRAFT_COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approve
 const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc'
 const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
-const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
+export const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
 
 // Every sent rule must be one stored rule, and a stored rule matches only once.
 export function isSubsetOf(stored, sent) {
@@ -59,13 +59,13 @@ function ruleSetOf(value) {
   return value
 }
 
-async function serviceRow(gw, svc, code) {
+export async function serviceRow(gw, svc, code) {
   const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=jsonld,draft`)
   if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
   return row
 }
 
-async function storedRules(gw, svc, code) {
+export async function storedRules(gw, svc, code) {
   return (await gw(svc, `/data/service_rules?service_code=eq.${enc(code)}&select=body`))[0]?.body ?? null
 }
 

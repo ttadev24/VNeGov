@@ -53,6 +53,8 @@ export const SUGGEST_TOOL = {
   },
 }
 
+export const PROMPT_RULES = 'Bạn giúp chuyên viên Sở soạn quy tắc chuẩn bị hồ sơ từ một điều luật. Chỉ đề xuất quy tắc mà điều luật nói rõ. Đoạn trích phải chép nguyên văn từ điều luật. Chỉ dùng mã câu hỏi và mã giấy tờ đã liệt kê, trừ giấy tờ mới thêm bằng add-doc. Gọi công cụ de_xuat_quy_tac.'
+
 const conditions = (list) => {
   if (!Array.isArray(list) || list.length === 0) return null
   const clean = list.map((c) => (isRecord(c) && text(c.fact) && Array.isArray(c.in) && c.in.length > 0 && c.in.every(text) ? { fact: c.fact, in: [...c.in] } : null))
@@ -90,7 +92,7 @@ export async function suggestRules({ chat, article, facts, service }) {
   const known = facts.map((f) => `- ${f.id}: ${f.question} (${f.options.map((o) => o.value).join(', ')})`).join('\n') || '(chưa có câu hỏi nào)'
   const docs = (service?.documentsRequired ?? []).filter((d) => !isNote(d)).map((d) => `- ${d.key}: ${d.name}`).join('\n') || '(chưa có giấy tờ nào)'
   const messages = [
-    { role: 'system', content: 'Bạn giúp chuyên viên Sở soạn quy tắc chuẩn bị hồ sơ từ một điều luật. Chỉ đề xuất quy tắc mà điều luật nói rõ. Đoạn trích phải chép nguyên văn từ điều luật. Chỉ dùng mã câu hỏi và mã giấy tờ đã liệt kê, trừ giấy tờ mới thêm bằng add-doc. Gọi công cụ de_xuat_quy_tac.' },
+    { role: 'system', content: PROMPT_RULES },
     { role: 'user', content: `Thủ tục: ${service?.name ?? ''}\n\nCâu hỏi (mã: nội dung (các giá trị)):\n${known}\n\nGiấy tờ hiện có (mã: tên):\n${docs}\n\nĐiều luật ${article.id}:\n${article.text}` },
   ]
   let proposed

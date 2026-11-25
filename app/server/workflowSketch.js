@@ -23,7 +23,7 @@ import { createItemScanner } from './jsonItems.js'
 import { sketchChat } from './agent.js'
 import { redact } from './redact.js'
 import { ReadError } from './readErrors.js'
-import { AI_TASKS, MAX_STEPS, applyOps, checkStep, mergeLanes } from './luong.js'
+import { AI_TASKS, MAX_STEPS, applyOps, checkStep, isLocked, mergeLanes } from './luong.js'
 
 // The first three steps of one process of the HCM 3424 decision, as the table rows `docText` makes of a Word table.
 const EXAMPLE = (() => {
@@ -109,7 +109,7 @@ const userRevise = (luong, prompt, sources) => {
   const steps = luong.steps.map((s) => ({
     id: s.id, title: s.title, lane: luong.lanes.find((l) => l.id === s.lane)?.name ?? s.lane, kind: s.kind, next: s.next,
     ...(s.kind === 'ai' ? { does: s.does } : {}),
-    locked: s.status === 'kept' || s.status === 'edited',
+    locked: isLocked(s),
   }))
   return `${DATA}\n\nQUY TRÌNH HIỆN CÓ: ${JSON.stringify(steps)}\n\n${docsText(sources)}\n\nYÊU CẦU MỚI CỦA CÁN BỘ: ${prompt}`
 }
@@ -194,7 +194,7 @@ export async function sketch({ prompt, sources, signal, chat = sketchChat, onSte
 }
 
 /**
- * Asks for edits to `luong` (steps `kept` or `edited` are marked locked) and applies them with applyOps, which refuses any
+ * Asks for edits to `luong` (steps isLocked names are marked locked) and applies them with applyOps, which refuses any
  * op that touches a locked step. `sources` is required: the lines of every source in luong.sources plus any new ones (a missing
  * or non-array value throws TypeError); ones luong does not know yet are added to its sources.
  * @returns {Promise<{ luong: object, refused: string[], model: string, provider: string, seconds: number }>}
