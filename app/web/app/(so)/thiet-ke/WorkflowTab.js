@@ -50,9 +50,11 @@ function CitizenSteps({ luong, onUse }) {
  * The step "Quy trình": the swimlane chart the assistant sketched, where the officer keeps, edits or drops each step. It saves
  * itself into a draft of kind quy-trinh; the submit is «Trình duyệt» on the board. `onUseSteps` fills x:steps of the procedure.
  * `onStatus` tells the page's board how the autosave stands and how many steps wait for review (null when this unmounts).
- * The assistant is the one way to sketch or revise the chart, so this part has no box of its own to ask the model.
+ * The assistant is the one way to sketch or revise the chart, so this part has no box of its own to ask the model. While its
+ * run goes (`hold`) nothing is saved, so no save lands over a step that writes the chart; each change of `reload` (a step
+ * of the assistant ended) reads the chart again, unless the officer has an edit not saved, which then stays on screen.
  */
-export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus }) {
+export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus, reload = 0, hold = false }) {
   const [load, setLoad] = useState({ status: 'loading' }) // loading | ready | error { message }
   const [state, dispatch] = useReducer(luongReducer, LUONG_IDLE)
   const [draft, setDraft] = useState(null)
@@ -63,6 +65,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   const [editing, setEditing] = useState(false)
   const [again, setAgain] = useState(0)
   const [conflict, setConflict] = useState(false) // another draft of this procedure is open: the chart on screen is kept until the officer asks for it
+  const [behind, setBehind] = useState(false) // the assistant wrote a newer chart while the officer had an edit not saved
   const box = useRef(null)
   const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
 
@@ -77,16 +80,18 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   // Not while a save is about to replace the steps: an action then would be overwritten without a word.
   const frozen = locked || Boolean(busy)
 
-  const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !busy, dirty, save: persist })
+  const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !busy && !hold && !behind, dirty, save: persist })
+  const held = dirty && !locked && (hold || behind)
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: dirty && !locked && Boolean(busy), has: finished, count: state.steps.length, review })
-  }, [auto.status, auto.savedAt, finished, state.steps.length, review, dirty, locked, busy])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: dirty && !locked && (Boolean(busy) || held), held, has: finished, count: state.steps.length, review })
+  }, [auto.status, auto.savedAt, finished, state.steps.length, review, dirty, locked, busy, held])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {
     let live = true
     setLoad({ status: 'loading' })
     setConflict(false)
+    setBehind(false)
     api(`/designer/services/${enc(code)}/workflow`).then((answer) => {
       if (!live) return
       const from = answer.draft?.body ?? answer.approved
@@ -101,6 +106,13 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     }, (e) => { if (live) setLoad({ status: 'error', message: readerHttpMessage(e) }) })
     return () => { live = false }
   }, [code, again])
+  const shownReload = useRef(reload)
+  useEffect(() => {
+    if (shownReload.current === reload) return
+    shownReload.current = reload
+    if (dirty) setBehind(true)
+    else setAgain((n) => n + 1)
+  }, [reload])
 
   async function run(label, job) {
     setBusy(label)
@@ -174,7 +186,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
       </p>
       {draft?.status === 'tra-ve' && draft.returnReason && <p className="rule-error" role="status">Lãnh đạo Sở trả về: {draft.returnReason}</p>}
       {draft?.status === 'cho-duyet' && <p className="rule-note" role="status">Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.</p>}
-      {conflict && (
+      {(conflict || behind) && (
         <div className="error" role="alert">
           <p>Thủ tục đã có một bản phác đang mở. Bản đang soạn trên màn hình chưa bị thay.</p>
           <button type="button" className="btn btn-sm" onClick={() => setAgain((n) => n + 1)}>Mở bản đang mở</button>
