@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_PROMPT, extractCode, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from './agentIntake.js'
+import { DEFAULT_PROMPT, errorText, extractCode, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from './agentIntake.js'
 
 const NO_CODE = 'Chào bạn. Bạn muốn dựng thủ tục nào? Gõ mã thủ tục (ví dụ 1.004873), rồi thả các tài liệu bạn có vào đây.'
 const MISSING = 'Bạn cho mình mã thủ tục nhé (ví dụ 1.004873).'
@@ -202,4 +202,12 @@ test('isBusyRun is the 409 of a run already going, not another refusal', () => {
   assert.equal(isBusyRun({ status: 409, message: 'Đang có một lượt chạy cho thủ tục này' }), true)
   assert.equal(isBusyRun({ status: 409, message: 'Thủ tục có phần đang chờ duyệt' }), false)
   assert.equal(isBusyRun({ status: 400, message: 'Đang có một lượt chạy cho thủ tục này' }), false)
+})
+
+test('a request the browser could not send at all is said in Vietnamese, and every other error keeps its words', () => {
+  // fetch() rejects with a TypeError, whose English words («Failed to fetch») mean nothing to the officer.
+  assert.equal(errorText(new TypeError('Failed to fetch')), 'Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.')
+  assert.equal(errorText(Object.assign(new Error('Đang có một lượt chạy cho thủ tục này'), { status: 409 })), 'Đang có một lượt chạy cho thủ tục này')
+  // A sentence of the page itself has no status either.
+  assert.equal(errorText(new Error('Không còn thấy lượt đang chạy. Bạn gửi lại tin nhắn nhé.')), 'Không còn thấy lượt đang chạy. Bạn gửi lại tin nhắn nhé.')
 })

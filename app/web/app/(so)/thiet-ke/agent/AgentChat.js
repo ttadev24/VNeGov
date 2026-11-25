@@ -21,7 +21,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CaretDown, CaretRight, Plus, Robot, Stop } from '@phosphor-icons/react'
 import { canAnswer, canRetry, canShowEarlier, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
-import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
+import { PLACES, errorText, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { api } from '../../../../lib/api.js'
 import { urlFor } from '../../../../lib/board.js'
@@ -203,9 +203,9 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   }
 
   function takeBack(state, err) {
-    setTalk(intakeReducer(state, { type: 'failed', message: err.message }))
+    setTalk(intakeReducer(state, { type: 'failed', message: errorText(err) }))
     const back = unsent(state)
-    const files = back.files.map((f) => (err.upload && f.file === err.upload ? { ...f, error: err.message } : f))
+    const files = back.files.map((f) => (err.upload && f.file === err.upload ? { ...f, error: errorText(err) } : f))
     // Files picked while the message was on its way come after its own, under the same rules.
     const merged = mergeFiles(files, held.current.files)
     edit((now) => ({ text: [back.text, now.text].filter(Boolean).join('\n'), files: merged.files }))
@@ -252,7 +252,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       await work()
       return true
     } catch (err) {
-      if (turn.current === here) setProblem(err.message)
+      if (turn.current === here) setProblem(errorText(err))
       return false
     } finally {
       if (turn.current === here) free()

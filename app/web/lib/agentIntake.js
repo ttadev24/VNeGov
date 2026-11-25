@@ -138,6 +138,9 @@ export function transcript(state) {
 }
 
 /** Whether a start was refused because a run of the officer is going for the procedure, which the chat can then open. */
+/** The words the chat shows for `err`: a request the browser could not send at all gets a Vietnamese sentence. */
+export const errorText = (err) => (err instanceof TypeError ? 'Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.' : err.message)
+
 export const isBusyRun = (err) => err.status === 409 && err.message.startsWith('Đang có một lượt chạy')
 
 /** What the page uploads and starts. Name and place go only for a code outside the catalogue, where both were asked. */
