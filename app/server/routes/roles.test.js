@@ -60,6 +60,8 @@ const STAFF_ROUTES = [
   'GET /api/designer/services/:code/trials/source',
   'GET /api/agents',
   'GET /api/agents/skills/:name',
+  'GET /api/designer/agent/runs/:id/events',
+  'GET /api/designer/services/:code/agent/runs',
 ]
 const CV_ROUTES = [
   'POST /api/questions/:id/classify',
@@ -87,6 +89,12 @@ const CV_ROUTES = [
   'POST /api/designer/services/:code/workflow/revise',
   'POST /api/rules/:code/suggest',
   'PUT /api/rules/:code/suggestions/:article',
+  'POST /api/designer/agent/files',
+  'POST /api/designer/services/:code/agent/runs',
+  'POST /api/designer/agent/runs/:id/answer',
+  'POST /api/designer/agent/runs/:id/retry',
+  'POST /api/designer/agent/runs/:id/messages',
+  'POST /api/designer/agent/runs/:id/cancel',
 ]
 const LD_ROUTES = [
   'POST /api/questions/:id/approve',

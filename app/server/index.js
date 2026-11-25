@@ -61,7 +61,9 @@ import { sweepTrials, trialFiles } from './trialRun.js'
 import ruleRoutes from './routes/rules.js'
 import paperRoutes from './routes/papers.js'
 import dashboardRoutes from './routes/dashboard.js'
-import agentRunRoutes from './routes/agentRuns.js'
+import agentRunRoutes, { pruneRuns, retentionDays } from './routes/agentRuns.js'
+import { createRunStore } from './agent/runStore.js'
+import { createRunFiles } from './agent/files.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
 import { createStatus, defaultProbes, offFromEnv } from './status.js'
@@ -136,7 +138,10 @@ export async function buildApp(deps = {}) {
   // One store of the papers officers drop into a trial run, for the routes and the sweep; they never leave this process's memory.
   const trialStore = deps.trialFiles ?? trialFiles()
   app.decorate('trialFiles', trialStore)
-  const ctx = { ...mail, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat ?? agent.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  // The agent's runs and the files dropped for them. `ready` turns true once the runs lost with the last process are ended.
+  const agentRuns = { store: deps.runStore ?? createRunStore({ gw, bffToken, log: app.log, now: deps.now }), files: deps.runFiles ?? createRunFiles(), ready: deps.agentRunsReady ?? false }
+  app.decorate('agentRuns', agentRuns)
+  const ctx = { ...mail, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat ?? agent.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled, agentRuns, agentRunner: deps.agentRunner, agentTools: deps.agentTools, agentPingMs: deps.agentPingMs }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
@@ -186,6 +191,21 @@ async function waitForPlatform(app) {
   }
 }
 
+// Every run left running or waiting by the last process is ended as lost, once; tried again every 30 seconds until it is.
+async function recoverAgentRuns(app) {
+  for (;;) {
+    try {
+      const recovered = await app.agentRuns.store.recoverOnBoot()
+      if (recovered) app.log.info({ recovered }, 'agent runs lost with the last process ended')
+      app.agentRuns.ready = true
+      return
+    } catch (err) {
+      app.log.warn({ errName: err?.name, status: err?.status }, 'agent runs not recovered yet, retrying')
+    }
+    await new Promise((r) => setTimeout(r, 30_000).unref())
+  }
+}
+
 // The two sentences most often heard (no basis to answer, system busy) are made once and kept, so they cost nothing at the counter.
 // Tried again every 30 seconds until both services are up and have said them.
 async function warmSpeech(app) {
@@ -215,6 +235,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (done.moved || done.skipped) app.log.info(done, 'open questions moved to the new process')
   }).catch((err) => app.log.error({ errName: err?.name, status: err?.status }, 'moving open questions failed'))
   warmSpeech(app)
+  // Not awaited, as the platform may still be starting: runs are taken only once those lost with the last process are ended.
+  recoverAgentRuns(app)
+  const keepDays = retentionDays(process.env, app.log)
+  const pruneAgentRuns = async () => {
+    try {
+      const pruned = await pruneRuns({ gw: platform.gw, token: await platform.bffToken(), days: keepDays })
+      if (pruned) app.log.info({ pruned }, 'old agent runs removed')
+    } catch (err) {
+      app.log.error({ errName: err?.name, status: err?.status }, 'agent run prune failed')
+    }
+  }
+  pruneAgentRuns()
+  setInterval(pruneAgentRuns, 86_400_000).unref()
+  // A file is let go once its time is up, also when no new file comes to make room.
+  setInterval(() => app.agentRuns.files.sweep(), 600_000).unref()
   const sweepStaleTrials = async () => {
     const done = await sweepTrials({ gw: platform.gw, token: await platform.bffToken(), files: app.trialFiles, log: app.log })
     if (done) app.log.info({ swept: done }, 'stale trial runs ended')
