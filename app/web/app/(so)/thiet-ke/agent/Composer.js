@@ -27,7 +27,7 @@ import { LABELS } from '../../../../lib/docLabels.js'
  * unsent message can be put back. Without `attach` the box takes words only. `busy` holds the send back while the box
  * stays open to type in; `disabled` closes it, and `note` says why.
  */
-export default function Composer({ boxRef, draft, attach, busy, disabled, note, placeholder, said, onText, onFiles, onLabel, onRemove, onSend }) {
+export default function Composer({ boxRef, draft, attach, busy, disabled, note, placeholder, onText, onFiles, onLabel, onRemove, onSend }) {
   const picker = useRef(null)
   const files = attach ? draft.files : []
   const blocked = disabled || busy || (!draft.text.trim() && !files.length)
@@ -43,7 +43,6 @@ export default function Composer({ boxRef, draft, attach, busy, disabled, note, 
   return (
     <div className="ag-composer">
       {note && <p className="ag-note">{note}</p>}
-      <ul className="ag-said" role="status">{said.map((sentence, i) => <li key={`${i}-${sentence}`}>{sentence}</li>)}</ul>
       {files.length > 0 && (
         <ul className="ag-files" aria-label="Tệp đính kèm">
           {files.map((f, i) => (

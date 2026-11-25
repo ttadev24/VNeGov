@@ -30,7 +30,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-head h2 { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
   .ag-log { display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
   /* A ring drawn outside a box that scrolls would be clipped. */
-  .ag-log:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-log:focus-visible, .ag-log :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .ag-item { min-width: 0; }
   .ag-item p, .ag-note { margin: 0; }
   .ag-msg { display: flex; align-items: flex-start; gap: 8px; }

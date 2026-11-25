@@ -79,7 +79,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('') // why a command was refused
   const [going, setGoing] = useState(null) // the code whose going run refused a start
-  const [told, setTold] = useState('')
+  const [told, setTold] = useState(null) // { text, seq }: the step that ended last
   const [over, setOver] = useState(false)
   const held = useRef(NO_DRAFT) // the draft as it is now: two drops in a row must each add to what the other left
   const turn = useRef(0) // renewed when the talk is left, so a late answer for it is dropped
@@ -141,7 +141,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
 
   useEffect(() => {
     if (!lastDone) return undefined
-    const timer = setTimeout(() => setTold(`Xong: ${STEP_TITLES[lastDone.step] ?? lastDone.step}`), TELL_MS)
+    const timer = setTimeout(() => setTold({ text: `Xong: ${STEP_TITLES[lastDone.step] ?? lastDone.step}`, seq: lastDone.seq }), TELL_MS)
     return () => clearTimeout(timer)
   }, [lastDone])
 
@@ -293,7 +293,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   }
 
   const composer = {
-    boxRef: box, draft, said, busy,
+    boxRef: box, draft, busy,
     onText: (text) => edit((now) => ({ ...now, text })),
     onFiles: addPicked,
     onLabel: (i, label) => {
@@ -446,15 +446,23 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           </div>
         )}
       </div>
-      <p className="sr-only" role="status">{told}</p>
+      {/* A new node each time: the check of the package ends every pass, and the same words again would not be told. */}
+      <p className="sr-only" role="status">{told && <span key={told.seq}>{told.text}</span>}</p>
       {agent.lost && (
         <div className="error-block" role="alert">
           <p>Mất kết nối với trợ lý.</p>
           <button type="button" className="btn" onClick={agent.reconnect}>Thử kết nối lại</button>
         </div>
       )}
-      {agent.error && <div className="error-block" role="alert"><p>{agent.error}</p></div>}
+      {agent.error && (
+        <div className="error-block" role="alert">
+          <p>{agent.error}</p>
+          <button type="button" className="btn" onClick={agent.reconnect}>Thử lại</button>
+        </div>
+      )}
       {problem && <div className="error-block" role="alert"><p>{problem}</p></div>}
+      {/* Outside the box: a file dropped on a chat without one still gets its answer. */}
+      <ul className="ag-said" role="status">{said.map((sentence, i) => <li key={`${i}-${sentence}`}>{sentence}</li>)}</ul>
       {foot()}
     </section>
   )
