@@ -227,6 +227,13 @@ test('only the steps that leave something to review name a part', () => {
   assert.equal(reviewPart('x'), null)
 })
 
+test('the second structure check has something to review only while it finds errors', () => {
+  assert.equal(reviewPart('kiem_lai_cau_truc', { errors: ['Cần ít nhất một bước kết thúc.'] }), 'quy-trinh')
+  assert.equal(reviewPart('kiem_lai_cau_truc', { errors: [] }), null)
+  assert.equal(reviewPart('kiem_lai_cau_truc', null), null)
+  assert.equal(reviewPart('kiem_cau_truc', { errors: ['Cần ít nhất một bước kết thúc.'] }), null)
+})
+
 test('skip reasons', () => {
   assert.equal(skipText('trich_can_cu', 'khong-co-tep'), 'Không có tệp quyết định công bố')
   assert.equal(skipText('doc_to_khai', 'khong-co-tep'), 'Không có tệp mẫu tờ khai')

@@ -23,9 +23,10 @@ import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
 import { RUN_IDLE, runReducer } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
+import { latestRevision } from '../../../../lib/stepDiff.js'
 
 const enc = encodeURIComponent
-const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null, retried: null }
+const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null, retried: null, sent: [], reviewed: [] }
 const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
@@ -41,7 +42,9 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * `live` and `lastDone` ({ step, seq }, the latest such step) say the same to the chat: the view of a run read again
  * passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
  * `error` the sentence of a read the server refused. `retried` ({ step, after }) is the retry this page last sent for the
- * run on show, `after` the seq its events had reached then.
+ * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
+ * right before each message this page sent for that run (steps null when there was none). `highlight` is the Set of the
+ * steps its latest revise added or changed, less those handed to review(stepId).
  * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
  * file that cannot be uploaded rejects it with that File as `upload` on the error.
  * openActive(target) shows the run of the officer that is going for `target` and resolves with its id, or null.
@@ -104,7 +107,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   function show(runs, row) {
     // The stream does not say where the old events end. A running run counts as live from its first event: a step that
     // ended while the page was loading must not be missed, and reading a part once more does no harm.
-    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null, retried: null })
+    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null, retried: null, sent: [], reviewed: [] })
     follow()
   }
 
@@ -160,14 +163,29 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     return runId
   }
 
-  async function command(name, payload, noted) {
+  async function command(name, payload, noted, id = box.current.id) {
     const here = session.current
-    const { id } = box.current
     await api(`/designer/agent/runs/${enc(id)}/${name}`, { method: 'POST', body: payload })
     if (session.current !== here || box.current.id !== id) return
     // What the command writes is new to the page, and a run waiting for an answer has no stream open to bring it.
     put({ live: true, ...noted })
     follow(true)
+  }
+
+  // The draft is read right before the message: what the officer changed by hand since the run drew the chart must not
+  // show as the assistant's. A message that cannot have it read is not sent.
+  async function message(prompt) {
+    // The words are for the run on show now, whatever the page shows once the draft has been read.
+    const { code: target, id, view } = box.current
+    const { draft } = await api(`/designer/services/${enc(target)}/workflow`)
+    const read = { after: view.lastSeq, steps: draft?.body.steps ?? null }
+    await command('messages', { prompt }, { sent: [...box.current.sent, read] }, id)
+  }
+
+  // The officer has looked at a step of the chart: its mark goes, until a later revise changes it again.
+  function review(stepId) {
+    const marked = latestRevision(box.current.view, box.current.sent)
+    if (marked?.ids.includes(stepId)) put({ reviewed: [...box.current.reviewed, `${marked.seq}:${stepId}`] })
   }
 
   // Reads the list again and shows the row `choose` takes from it, unless a newer choice was made meanwhile.
@@ -186,6 +204,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   // Before the page has the code of a run it just started, its own code is null and the run is still the one to show.
   const shown = code === null || state.code === code ? state : EMPTY
   const run = shown.runs.find((r) => r.id === shown.id) ?? null
+  const marked = latestRevision(shown.view, shown.sent)
 
   return {
     run,
@@ -195,13 +214,16 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     live: shown.live,
     lastDone: shown.lastDone,
     retried: shown.retried,
+    sent: shown.sent,
+    highlight: new Set(marked?.ids.filter((stepId) => !shown.reviewed.includes(`${marked.seq}:${stepId}`))),
+    review,
     mine: run !== null && run.created_by === viewer,
     lost: shown.lost,
     error: shown.error,
     start,
     answer: (choice) => command('answer', { choice }),
     retry: (step) => command('retry', { step }, { retried: { step, after: box.current.view.lastSeq } }),
-    message: (prompt) => command('messages', { prompt }),
+    message,
     cancel: () => command('cancel'),
     reconnect: () => {
       if (box.current.id) follow()

@@ -80,6 +80,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-tool-body { display: grid; gap: 4px; padding: 0 12px; font-size: 14px; }
   .ag-tool-body > :last-child { margin-bottom: 12px; }
   .ag-tool-error { color: var(--accent-ink); font-weight: 600; }
+  .ag-changes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
   .ag-tool-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
 
   .ag-ask { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); }

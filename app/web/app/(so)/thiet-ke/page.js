@@ -886,7 +886,7 @@ export default function DesignerPage() {
                 {panel('quy-trinh', (
                   <>
                     {isNew ? notSaved('Quy trình') : (
-                      <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly || agentBusy.has('quy-trinh')} reload={loads['quy-trinh']} hold={runGoing} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
+                      <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly || agentBusy.has('quy-trinh')} reload={loads['quy-trinh']} hold={runGoing} highlight={agent.highlight} onReview={agent.review} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
                     )}
                     <Locked locked={shut('quy-trinh')}>
                       <StepList s={s} locked={shut('quy-trinh')} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />

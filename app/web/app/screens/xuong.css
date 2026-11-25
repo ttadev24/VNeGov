@@ -332,6 +332,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Step 6, Chạy thử (DESIGN.md, Xưởng steps and Workflow chart run state): the chart, the side column, the setup under the chart. */
   .wf-node[data-run='todo'] { opacity: 0.45; }
   .wf-run-breath { transform-box: fill-box; transform-origin: center; opacity: 0; }
+  /* DESIGN.md, Revised steps: the still outline stays; the flash around it runs once, and not at all without motion. */
+  .wf-glow-flash { transform-box: fill-box; transform-origin: center; opacity: 0; }
   .trial { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .trial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .trial-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
@@ -391,7 +393,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: no-preference) {
     .wf-node[data-run='now'] .wf-run-breath { animation: trial-breath 1.6s var(--ease) infinite; }
     .trial-panel { animation: trial-in var(--reveal) var(--ease) both; }
+    .wf-glow-flash { animation: wf-glow 1.6s var(--ease); }
   }
+  @keyframes wf-glow { 0% { transform: scale(1); opacity: 0; } 30% { opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-breath { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-in { from { opacity: 0; transform: translateY(8px); } }
 }

@@ -32,6 +32,8 @@ const enc = encodeURIComponent
 const kept = (s) => s.status === 'kept' || s.status === 'edited'
 // What a draft stores: no coordinates, no screen state.
 const bodyOf = (s) => ({ prompt: s.prompt ?? '', sources: s.sources ?? [], lanes: s.lanes, steps: s.steps })
+// What the officer does to a step they have looked at; opening its editor sends no patch yet.
+const reviews = (a) => ['keep', 'drop', 'toAi'].includes(a.t) || (a.t === 'edit' && Boolean(a.patch))
 
 function CitizenSteps({ luong, onUse }) {
   const list = citizenSteps(luong)
@@ -53,8 +55,9 @@ function CitizenSteps({ luong, onUse }) {
  * The assistant is the one way to sketch or revise the chart, so this part has no box of its own to ask the model. While its
  * run goes (`hold`) nothing is saved, so no save lands over a step that writes the chart; each change of `reload` (a step
  * of the assistant ended) reads the chart again, unless the officer has an edit not saved, which then stays on screen.
+ * The steps of `highlight` are marked on the chart; onReview(stepId) hears each one the officer keeps, edits or drops.
  */
-export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus, reload = 0, hold = false }) {
+export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus, reload = 0, hold = false, highlight, onReview }) {
   const [load, setLoad] = useState({ status: 'loading' }) // loading | ready | error { message }
   const [state, dispatch] = useReducer(luongReducer, LUONG_IDLE)
   const [draft, setDraft] = useState(null)
@@ -157,13 +160,17 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     setSaved(JSON.stringify(bodyOf(row.body)))
   })
 
+  const apply = (action) => {
+    if (reviews(action)) onReview?.(action.id)
+    dispatch(action)
+  }
   const key = (event, _id, e) => {
     if (frozen) return
     const act = luongKey({ ...event, editing }, state)
     if (!act) return
     e.preventDefault()
     if (act.t === 'edit') setEditing(true)
-    else dispatch(act)
+    else apply(act)
   }
   const download = (how) => () => how(box.current.querySelector('svg'), `quy-trinh-${code}`)
   const caption = viewing ? `${name ?? code} · Nguồn: ${(state.sources ?? []).map((s) => s.name).join(', ')} · Duyệt ngày ${fmtDate(approved.at)}` : ''
@@ -218,7 +225,8 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
         <div className="wf-layout">
           <div>
             <div ref={box} className="wf-chart" role="region" aria-label="Biểu đồ quy trình" tabIndex={0}>
-              <WorkflowChart luong={luong} selected={state.selected} readOnly={frozen} caption={caption}
+              {/* A chart older than the one the assistant wrote does not show what the marks are about. */}
+              <WorkflowChart luong={luong} selected={state.selected} readOnly={frozen} caption={caption} highlight={behind ? undefined : highlight}
                 onSelect={(id) => { setEditing(false); dispatch({ t: 'select', id }) }} onKey={key} />
             </div>
             <ul className="wf-legend" aria-label="Ý nghĩa các dấu">
@@ -229,7 +237,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
             </ul>
             {viewing && !readOnly && <CitizenSteps luong={luong} onUse={(list) => onUseSteps(list)} />}
           </div>
-          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={dispatch} />
+          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={apply} />
         </div>
       )}
     </div>

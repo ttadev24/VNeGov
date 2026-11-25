@@ -26,6 +26,7 @@ import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../.
 import { api } from '../../../../lib/api.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
+import { revisionLines } from '../../../../lib/stepDiff.js'
 import AgentInfo, { useAgentInfo } from './AgentInfo.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
@@ -356,6 +357,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           <ToolCard
             run={item.run} live={agent.live} inline={inline} agent={info.agent} busy={busy}
             said={item.step === 'tu_sua_cau_truc' ? fixSentences(view.items, item) : []}
+            changes={item.step === 'sua_quy_trinh' ? revisionLines(view, item, agent.sent) : null}
             onSelect={onSelectStep && (() => onSelectStep(item.seq))} onOpenPart={onOpenPart}
             onRetry={canRetry(view, item, mine) ? (step) => press(() => agent.retry(step)) : null}
           />

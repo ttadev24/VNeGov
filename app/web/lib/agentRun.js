@@ -200,8 +200,11 @@ export const failedParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'loi').flatMap((run) => PART_OF_STEP[run.id] ?? []),
 )
 
-/** The part a finished step leaves something to review in, or null. */
-export const reviewPart = (stepId) => REVIEW_PARTS[stepId] ?? null
+/** The part a finished step leaves something to review in, or null. `data` is the result of the step. */
+export const reviewPart = (stepId, data) => (
+  // The second check writes nothing, so only what it still finds wrong is left to look at.
+  stepId === 'kiem_lai_cau_truc' && data?.errors?.length ? 'quy-trinh' : REVIEW_PARTS[stepId] ?? null
+)
 
 /** Why a step was left out: `because` is a reason of the server, or the step before it that did not go through. */
 export function skipText(step, because, titleOf = (id) => STEP_TITLES[id]) {

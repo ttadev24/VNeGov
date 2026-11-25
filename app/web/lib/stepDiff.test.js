@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, S7, S7end, S8 } from './agentFixtures.js'
-import { baselineFor, diffLines, diffSteps } from './stepDiff.js'
+import { baselineFor, diffLines, diffSteps, latestRevision, revisionLines } from './stepDiff.js'
 
 const patch = (steps, id, fields) => steps.map((s) => (s.id === id ? { ...s, ...fields } : s))
 
@@ -74,4 +74,80 @@ test('baselineFor the revise of 25/11 is the auto-fixed steps', () => {
   const stepItem = (id) => state.items.find((item) => item.kind === 'step' && item.step === id)
   assert.deepEqual(baselineFor(state, stepItem('sua_quy_trinh')), S7end)
   assert.equal(baselineFor(state, stepItem('phac_quy_trinh')), null)
+})
+
+const KEPT = 'Bước «Trả kết quả» đã được giữ, không sửa hoặc bỏ được.'
+// The officer renamed a step by hand after the run, and the revise kept that name.
+const HAND = { title: 'Thẩm định hồ sơ' }
+const handBefore = patch(S7end, 'b3', HAND)
+const handAfter = patch(S8, 'b3', HAND)
+const revisedWith = (data) => REVISE_25_11.map((e) => (e.type === 'step.done' && e.data.step === 'sua_quy_trinh' ? { ...e, data: { ...e.data, data: { ...e.data.data, ...data } } } : e))
+const folded = (...passes) => passes.flat().reduce(runReducer, RUN_IDLE)
+const cards = (view) => view.items.filter((item) => item.kind === 'step' && item.step === 'sua_quy_trinh')
+const said = (view, sent) => cards(view).map((card) => revisionLines(view, card, sent))
+// A pass the page did not hold a draft for: a second message, or a retry that begins on an ended run.
+const again = (head, steps) => [
+  ...head,
+  { seq: 64, at: '', type: 'step.start', data: { step: 'sua_quy_trinh', tool: 'sua_quy_trinh' } },
+  { seq: 65, at: '', type: 'step.done', data: { step: 'sua_quy_trinh', summary: '', data: { steps, refused: [], changed: true }, ms: 1 } },
+]
+const SECOND = { seq: 63, at: '', type: 'answer', data: { id: 'message', prompt: 'Bỏ bước phát hành' } }
+const S8cut = S8.filter((s) => s.id !== 'b6')
+
+test('a card of a message sent from this page is compared with the draft read before it', () => {
+  const view = folded(RUN_25_11, revisedWith({ steps: handAfter }))
+  assert.deepEqual(said(view, [{ after: 46, steps: handBefore }]), [['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước']])
+  assert.deepEqual(said(view, []), [['Thêm: Lãnh đạo ký duyệt', 'Sửa: Thẩm định hồ sơ (tên)', 'Không đổi: 6 bước']])
+})
+
+test('each message sent from this page keeps its own draft', () => {
+  const view = folded(RUN_25_11, revisedWith({ steps: handAfter }), again([SECOND], S8cut))
+  const sent = [{ after: 46, steps: handBefore }, { after: 62, steps: S8 }]
+  assert.deepEqual(said(view, sent), [
+    ['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước'],
+    ['Bỏ: Phát hành', 'Không đổi: 7 bước'],
+  ])
+})
+
+test('a draft read for one message does not serve a later pass', () => {
+  const sent = [{ after: 46, steps: handBefore }]
+  for (const view of [folded(RUN_25_11, REVISE_25_11, again([SECOND], S8cut)), folded(RUN_25_11, REVISE_25_11, again([], S8cut))]) {
+    assert.deepEqual(said(view, sent)[1], ['Bỏ: Phát hành', 'Không đổi: 7 bước'])
+  }
+})
+
+test('a card with nothing to compare with lists no change', () => {
+  assert.deepEqual(said(folded(REVISE_25_11), []), [null])
+  assert.deepEqual(said(folded(RUN_25_11, REVISE_25_11), [{ after: 46, steps: null }]), [null])
+  const running = folded(RUN_25_11, REVISE_25_11.filter((e) => e.seq < 50))
+  assert.deepEqual(said(running, []), [null])
+})
+
+test('a revise that changed nothing says so, with what was refused', () => {
+  // The officer's own edit is no change of the assistant, even if the draft was read before it was saved.
+  const view = folded(RUN_25_11, revisedWith({ steps: handBefore, changed: false, refused: [KEPT] }))
+  assert.deepEqual(said(view, [{ after: 46, steps: S7end }]), [['Quy trình không đổi', `Không làm được: ${KEPT}`]])
+})
+
+test('what a revise refused follows its changes', () => {
+  const view = folded(RUN_25_11, revisedWith({ refused: [KEPT] }))
+  assert.deepEqual(said(view, []), [['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước', `Không làm được: ${KEPT}`]])
+})
+
+test('the steps to light are those the latest revise sent from this page added or changed', () => {
+  const view = folded(RUN_25_11, revisedWith({ steps: patch(handAfter, 'b4', { title: 'Trình ký' }) }))
+  assert.deepEqual(latestRevision(view, [{ after: 46, steps: handBefore }]), { seq: 48, ids: ['b8', 'b4'] })
+})
+
+test('nothing is lit for a run read again, a revise that changed nothing or one this page did not send', () => {
+  const sent = [{ after: 46, steps: S7end }]
+  assert.equal(latestRevision(folded(RUN_25_11, REVISE_25_11), []), null)
+  assert.equal(latestRevision(folded(RUN_25_11, revisedWith({ changed: false })), sent), null)
+  assert.equal(latestRevision(folded(RUN_25_11, REVISE_25_11), [{ after: 46, steps: null }]), null)
+  assert.equal(latestRevision(folded(RUN_25_11, REVISE_25_11, again([SECOND], S8cut)), sent), null)
+})
+
+test('the marks stay while the next revise has drawn nothing', () => {
+  const view = folded(RUN_25_11, REVISE_25_11, again([SECOND], S8cut).slice(0, 2))
+  assert.deepEqual(latestRevision(view, [{ after: 46, steps: S7end }, { after: 62, steps: S8 }]), { seq: 48, ids: ['b8'] })
 })

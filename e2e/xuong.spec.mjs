@@ -22,6 +22,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { expect, test } from '@playwright/test'
+import { REVISE_25_11, RUN_25_11, S7end, S8 } from '../app/web/lib/agentFixtures.js'
 import { SERVICE, authFile, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 8 and screen 12: the rules of a procedure as NẾU and THÌ blocks with a verbatim quote, a
@@ -637,6 +638,54 @@ test('the trace shows the waterfall and the details of a step', async ({ page })
   await trace.locator('.ag-row[aria-current]').press('ArrowDown')
   await expect(detail.getByRole('heading', { level: 3 })).toHaveText('Đề xuất quy tắc')
   await expect(trace.locator('.ag-row[aria-current]')).toBeFocused()
+})
+
+// The real run of 25/11 and the sentence that revised it. The workflow route gives the chart as it was until the message is
+// sent, then the revised one, with the status the chart draws and no card compares.
+const REVISE_ASK = REVISE_25_11[0].data.prompt
+const reviseWith = (data) => REVISE_25_11.map((e) => (e.type === 'step.done' && e.data.step === 'sua_quy_trinh' ? { ...e, data: { ...e.data, data: { ...e.data.data, ...data } } } : e))
+async function revise(page, events = REVISE_25_11) {
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: RUN_25_11 })
+  await page.route(`**/designer/services/${OTHER}/workflow`, (route) => {
+    const steps = (agent.calls.commands.length ? S8 : S7end).map((s) => ({ ...s, status: 'ai' }))
+    const draft = { id: '00000000-0000-4000-8000-00000000e2e8', status: 'nhap', body: { prompt: '', sources: [], lanes: [], steps } }
+    return route.fulfill({ json: { approved: null, approvedAt: null, draft } })
+  })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(chatOf(page).locator('.ag-end')).toBeVisible()
+  await send(page, REVISE_ASK)
+  await expect.poll(() => agent.calls.commands).toEqual([{ name: 'messages', body: { prompt: REVISE_ASK } }])
+  agent.add(events)
+  return toolCard(page, 'Sửa quy trình theo yêu cầu')
+}
+const chartOf = (page) => page.getByRole('region', { name: 'Biểu đồ quy trình' })
+
+test('a revise card lists what changed', async ({ page }) => {
+  const revised = await revise(page)
+  await expect(revised.getByRole('listitem')).toHaveText(['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước'])
+  await expect(revised.getByText('Thấy chưa đúng ý? Nhắn lại, mỗi lần một yêu cầu.')).toBeVisible()
+  // The second structure check still finds an error: its card says it and leads to the chart.
+  const checked = toolCard(page, 'Kiểm lại cấu trúc quy trình').last()
+  await expect(checked.getByRole('listitem')).toHaveText(['Bước «Lãnh đạo ký duyệt» không tới được từ bước bắt đầu.'])
+  await checked.getByRole('button', { name: 'Rà Quy trình' }).click()
+
+  const added = chartOf(page).locator('g.wf-node[data-id="b8"]')
+  await expect(added).toHaveClass(/wf-glow/)
+  await expect(chartOf(page).locator('g.wf-glow')).toHaveCount(1)
+  await added.click()
+  await page.getByRole('button', { name: 'Giữ', exact: true }).click()
+  await expect(added).not.toHaveClass(/wf-glow/)
+})
+
+test('a revise card says what could not be done, and a reload drops the marks', async ({ page }) => {
+  const refused = 'Bước «Trả kết quả» đã được giữ, không sửa hoặc bỏ được.'
+  const revised = await revise(page, reviseWith({ refused: [refused] }))
+  await expect(revised.getByRole('listitem')).toHaveText(['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước', `Không làm được: ${refused}`])
+  await revised.getByRole('button', { name: 'Rà Quy trình' }).click()
+  await expect(chartOf(page).locator('g.wf-glow')).toHaveCount(1)
+  await page.reload()
+  await expect(chartOf(page).locator('g.wf-node[data-id="b8"]')).toBeVisible()
+  await expect(chartOf(page).locator('g.wf-glow')).toHaveCount(0)
 })
 
 test('the tools fold lists the ten tools', async ({ page }) => {

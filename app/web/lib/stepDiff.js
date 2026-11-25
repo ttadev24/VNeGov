@@ -66,3 +66,39 @@ export function baselineFor(state, item) {
   ))
   return drawn?.run.data.steps ?? null
 }
+
+// The draft the page read before the message that began the pass of `item`, from `sent` ({ after, steps } for each message
+// the page sent: `after` is the last event it had then, so the message is the first one past it). Undefined for a pass of
+// another kind, or of a message this page did not send.
+function readFor(view, item, sent) {
+  // A retry pass has the seq of the step that began it.
+  const pass = view.passes.findLast((p) => p.seq <= item.seq)
+  if (pass?.label !== 'message') return undefined
+  return sent.find(({ after }) => view.passes.find((p) => p.label === 'message' && p.seq > after) === pass)
+}
+
+/**
+ * The lines of the card `item` of a revise: what it did to the steps drawn before its message, as this page read them
+ * (`sent`), or else as the run drew them. Null before it has ended and when there is nothing to compare with.
+ */
+export function revisionLines(view, item, sent) {
+  const read = readFor(view, item, sent)
+  const before = read ? read.steps : baselineFor(view, item)
+  const { data } = item.run
+  if (!before || !data?.steps) return null
+  // A step the officer saved between that read and the revise must not show as the assistant's.
+  if (data.changed === false) return ['Quy trình không đổi', ...diffLines(diffSteps([], []), data.refused)]
+  return diffLines(diffSteps(before, data.steps), data.refused)
+}
+
+/**
+ * The steps the latest revise added or changed, as { seq, ids } with the seq of its card, or null. Only a revise of a
+ * message this page sent counts, so a reload of the page leaves nothing marked.
+ */
+export function latestRevision(view, sent) {
+  const item = view.items.findLast((other) => other.kind === 'step' && other.step === 'sua_quy_trinh' && other.run.data?.steps)
+  const before = item && readFor(view, item, sent)?.steps
+  if (!before || item.run.data.changed === false) return null
+  const { added, changed } = diffSteps(before, item.run.data.steps)
+  return { seq: item.seq, ids: [...added, ...changed.map(({ step }) => step)].map((step) => step.id) }
+}
