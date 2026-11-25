@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const FIELDS = [
   ['tên', (s) => s.title],
   ['loại bước', (s) => s.kind],
