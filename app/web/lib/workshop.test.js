@@ -19,7 +19,23 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { blank, citationWarnings, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+
+test('a part the assistant wrote is taken from the server, the rest stays as typed', () => {
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên mới', documentsRequired: [{ name: 'Đơn', required: true }], 'x:fields': [{ id: 'ho-ten' }], 'x:steps': [{ title: 'S' }] }
+  const here = { ...blank(), identifier: '1.004873', name: 'Tên đang gõ', documentsRequired: [{ name: 'Giấy đang gõ', required: true }], 'x:steps': [{ title: 'Đang gõ' }] }
+  const papers = withServerParts(here, server, ['giay-to'])
+  assert.equal(papers.name, 'Tên đang gõ')
+  assert.deepEqual(papers.documentsRequired, server.documentsRequired)
+  assert.deepEqual(papers['x:fields'], server['x:fields'])
+  assert.deepEqual(papers['x:steps'], here['x:steps'])
+  const info = withServerParts(here, server, ['thong-tin'])
+  assert.equal(info.name, 'Tên mới')
+  assert.deepEqual(info.documentsRequired, here.documentsRequired)
+  assert.deepEqual(info['x:steps'], here['x:steps'])
+  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'giay-to']), { ...server, 'x:steps': here['x:steps'] })
+  assert.notEqual(withServerParts(here, server, ['giay-to']).documentsRequired, server.documentsRequired)
+})
 
 test('blank is a fresh draft each call', () => {
   const a = blank()

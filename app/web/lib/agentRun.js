@@ -173,6 +173,11 @@ export const busyParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'chay').flatMap((run) => PART_OF_STEP[run.id] ?? []),
 )
 
+/** The parts of the steps whose latest try failed. */
+export const failedParts = (state) => new Set(
+  Object.values(state.steps).filter((run) => run.state === 'loi').flatMap((run) => PART_OF_STEP[run.id] ?? []),
+)
+
 /** The part a finished step leaves something to review in, or null. */
 export const reviewPart = (stepId) => REVIEW_PARTS[stepId] ?? null
 

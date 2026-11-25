@@ -46,7 +46,7 @@ const blocker = (part, message, extra = {}) => ({ kind: part === 'quy-tac' || pa
 
 test('a busy part wins over every other state', () => {
   const o = { busy: new Set(['quy-trinh']), failed: new Set(['quy-trinh']), blockers: [blocker('quy-trinh', 'x')] }
-  assert.deepEqual(st('quy-trinh', o), { tone: 'busy', text: 'Đang phác…' })
+  assert.deepEqual(st('quy-trinh', o), { tone: 'busy', text: 'Đang phác…', lines: ['x'] })
 })
 
 test('a busy part says Đang phác', () => {
@@ -58,7 +58,7 @@ test('a busy part does not touch another card', () => {
 })
 
 test('a failed part says the assistant did not finish it', () => {
-  assert.deepEqual(st('quy-tac', { failed: new Set(['quy-tac']), blockers: [blocker('quy-tac', 'x')] }), { tone: 'error', text: 'Trợ lý chưa làm xong phần này' })
+  assert.deepEqual(st('quy-tac', { failed: new Set(['quy-tac']), blockers: [blocker('quy-tac', 'x')] }), { tone: 'error', text: 'Trợ lý chưa làm xong phần này', lines: ['x'] })
 })
 
 test('thong-tin: warn, todo, done', () => {
@@ -87,7 +87,7 @@ test('every line of a part is shown', () => {
 
 test('a warning lists the pending lines of its part too', () => {
   const o = { blockers: [blocker('quy-tac', 'Còn đề xuất', { pending: true }), blocker('quy-tac', 'Thiếu căn cứ')] }
-  assert.deepEqual(st('quy-tac', o), { tone: 'warn', text: 'Còn đề xuất', lines: ['Còn đề xuất', 'Thiếu căn cứ'] })
+  assert.deepEqual(st('quy-tac', o), { tone: 'warn', text: 'Thiếu căn cứ', lines: ['Còn đề xuất', 'Thiếu căn cứ'] })
 })
 
 test('giay-to: review, todo, done', () => {
@@ -179,9 +179,9 @@ test('each part left to review adds one item after the blockers', () => {
   assert.equal(todoCount(c), 4)
   assert.deepEqual(todoItems(c), [
     { part: 'thong-tin', text: 'Lệ phí chưa có căn cứ.' },
-    { part: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà' },
-    { part: 'quy-tac', text: 'Quy tắc: Còn 2 đề xuất cần rà' },
-    { part: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà' },
+    { part: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà', review: true },
+    { part: 'quy-tac', text: 'Quy tắc: Còn 2 đề xuất cần rà', review: true },
+    { part: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà', review: true },
   ])
 })
 
@@ -245,12 +245,32 @@ test('filterRows keeps one state', () => {
 
 test('screenFromUrl reads code, part and sample', () => {
   assert.deepEqual(screenFromUrl('?ma=2.000635&phan=quy-tac'), { code: '2.000635', part: 'quy-tac', sample: false })
-  assert.deepEqual(screenFromUrl('?phan=bat-dau&mau=1'), { code: null, part: 'bat-dau', sample: true })
+  assert.deepEqual(screenFromUrl('?phan=bang-ra&mau=1'), { code: null, part: 'bang-ra', sample: true })
   assert.deepEqual(screenFromUrl(''), { code: null, part: null, sample: false })
 })
 
 test('screenFromUrl drops an unknown part', () => {
   assert.deepEqual(screenFromUrl('?ma=2.000635&phan=xyz'), { code: '2.000635', part: null, sample: false })
+  // The start screen is gone: an old address with it opens the procedure's own screen.
+  assert.equal(screenFromUrl('?ma=2.000635&phan=bat-dau').part, null)
+})
+
+test('the board as its own screen has an address', () => {
+  assert.equal(urlFor({ code: '2.000635', part: 'bang-ra' }), '?ma=2.000635&phan=bang-ra')
+  assert.equal(screenFromUrl(urlFor({ code: '2.000635', part: 'bang-ra' })).part, 'bang-ra')
+  assert.ok(!PART_SCREENS.includes('bang-ra'))
+})
+
+test('a busy or failed card keeps every line the server gave its part', () => {
+  const blockers = [blocker('quy-trinh', 'a'), blocker('quy-trinh', 'b', { pending: true })]
+  assert.deepEqual(st('quy-trinh', { busy: new Set(['quy-trinh']), blockers }), { tone: 'busy', text: 'Đang phác…', lines: ['a', 'b'] })
+  assert.deepEqual(st('quy-trinh', { failed: new Set(['quy-trinh']), blockers }).lines, ['a', 'b'])
+  assert.equal(st('quy-trinh', { busy: new Set(['quy-trinh']) }).lines, undefined)
+})
+
+test('a warning reads the first line that is not left to review', () => {
+  const blockers = [blocker('quy-trinh', 'Còn 2 bước chưa giữ', { pending: true }), blocker('quy-trinh', 'Thiếu bước kết thúc')]
+  assert.deepEqual(st('quy-trinh', { blockers }), { tone: 'warn', text: 'Thiếu bước kết thúc', lines: ['Còn 2 bước chưa giữ', 'Thiếu bước kết thúc'] })
 })
 
 test('urlFor builds the query string and round-trips', () => {

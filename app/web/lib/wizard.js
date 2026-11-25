@@ -28,9 +28,6 @@ export const autosaveReady = (s) =>
 /** 'wait' until delay ms passed since the last change; then 'save', or 'queue' when a save is already running. */
 export const nextSave = ({ changedAt, now, delay, saving }) => (now - changedAt < delay ? 'wait' : saving ? 'queue' : 'save')
 
-export const BLOCKER_STEP = { 'thu-tuc': 'thong-tin', 'quy-tac': 'quy-tac', 'quy-trinh': 'quy-trinh' }
-export const blockerStep = (kind) => BLOCKER_STEP[kind]
-
 const PART_WORDS = { 'thu-tuc': 'thủ tục', 'quy-tac': 'quy tắc', 'quy-trinh': 'quy trình' }
 
 /** The one line a card of the board shows once its part is done. `count` is the rules or the workflow steps the part holds. */

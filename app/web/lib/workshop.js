@@ -19,6 +19,26 @@
 // ============================================================================
 import { papersOf } from './paperProcedures.js'
 
+// The keys of the draft the part «Giấy tờ và tờ khai» edits; «Các bước người dân thấy» sits in «Quy trình» and stays as typed.
+const PAPER_KEYS = ['documentsRequired', 'x:fields']
+const OWN_KEYS = ['x:steps']
+
+/**
+ * The draft once the assistant has written `parts` ('thong-tin', 'giay-to') of it on the server: those come from `server`, the
+ * rest stays as on screen, so what the officer typed in another part is not lost. The server's values are copied.
+ */
+export function withServerParts(current, server, parts) {
+  const fromServer = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
+  // The server's order first, so a draft that took every key from it reads as unchanged.
+  const keys = new Set([...Object.keys(server), ...Object.keys(current)])
+  const out = {}
+  for (const key of keys) {
+    const value = fromServer(key) ? server[key] : current[key]
+    if (value !== undefined) out[key] = structuredClone(value)
+  }
+  return out
+}
+
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },

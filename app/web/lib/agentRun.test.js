@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
+  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, failedParts, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 
@@ -92,6 +92,13 @@ test('a failed step keeps the code, the sentence and the way out', () => {
 test('busy parts while doc_to_khai runs', () => {
   assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 8))), new Set(['giay-to', 'thong-tin']))
   assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 10))), new Set(['giay-to']))
+})
+
+test('failed parts are those of the steps whose latest try failed', () => {
+  const state = fold([...RUN_25_11.slice(0, 8), ev(9, 'step.error', { step: 'doc_to_khai', message: 'Lỗi' })])
+  assert.deepEqual(failedParts(state), new Set(['giay-to']))
+  assert.deepEqual(failedParts(fold([ev(10, 'step.start', { step: 'doc_to_khai', tool: 'doc_to_khai' })], state)), new Set())
+  assert.deepEqual(failedParts(fold(RUN_25_11)), new Set())
 })
 
 test('a message starts a pass', () => {

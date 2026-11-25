@@ -63,8 +63,8 @@ function Details({ run, said }) {
 }
 
 /**
- * One step of a run: the row opens its details (in place when `inline`, else through onSelect), and the buttons under it
- * are drawn only when onRetry or onOpenPart can do something. `said` are the sentences about an auto-fix.
+ * One step of a run: the row opens its details (through onSelect when a trace shows them, else in place), and the buttons
+ * under it are drawn only when onRetry or onOpenPart can do something. `said` are the sentences about an auto-fix.
  */
 export default function ToolCard({ run, live, inline, said, lawLabels, busy, onSelect, onRetry, onOpenPart }) {
   const [open, setOpen] = useState(false)
@@ -72,9 +72,10 @@ export default function ToolCard({ run, live, inline, said, lawLabels, busy, onS
   const { Icon, text } = STATES[state]
   const part = onOpenPart && run.state === 'xong' ? reviewPart(run.id) : null
   const sources = [...new Set(run.sources.map((source) => sourceText(source, lawLabels)))]
+  const here = inline || !onSelect
   return (
     <div className="ag-tool" data-state={state}>
-      <button type="button" className="ag-tool-row" aria-expanded={inline ? open : undefined} onClick={() => (inline ? setOpen(!open) : onSelect(run.id))}>
+      <button type="button" className="ag-tool-row" aria-expanded={here ? open : undefined} onClick={() => (here ? setOpen(!open) : onSelect(run.id))}>
         <Wrench aria-hidden="true" />
         <span className="ag-tool-title">{STEP_TITLES[run.id] ?? run.id}</span>
         {/* A skipped step never started, so no event names its tool. */}
@@ -85,7 +86,7 @@ export default function ToolCard({ run, live, inline, said, lawLabels, busy, onS
       </button>
       <div className="ag-tool-body">
         <Details run={run} said={said} />
-        {inline && open && (sources.length > 0
+        {here && open && (sources.length > 0
           ? <ul className="ag-chips" aria-label="Nguồn">{sources.map((source) => <li key={source} className="chip">{source}</li>)}</ul>
           : <p>Việc này không ghi nguồn.</p>)}
       </div>

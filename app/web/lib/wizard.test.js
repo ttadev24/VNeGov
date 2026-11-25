@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged, unsavedStep } from './wizard.js'
+import { autosaveReady, nextSave, reviewLine, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
@@ -45,11 +45,6 @@ test('reviewLine summarises each step in one line', () => {
   assert.equal(reviewLine('quy-tac', { count: 0 }), 'Chưa có quy tắc')
   assert.equal(reviewLine('quy-trinh', { count: 5 }), '5 bước')
   assert.equal(reviewLine('quy-trinh', {}), 'Chưa có quy trình')
-})
-test('blockerStep maps a part to its step', () => {
-  assert.equal(blockerStep('thu-tuc'), 'thong-tin')
-  assert.equal(blockerStep('quy-tac'), 'quy-tac')
-  assert.equal(blockerStep('quy-trinh'), 'quy-trinh')
 })
 test('submitText names the changed parts and the effective day', () => {
   const parts = [{ kind: 'thu-tuc', changed: true }, { kind: 'quy-tac', changed: false }, { kind: 'quy-trinh', changed: true }]

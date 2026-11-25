@@ -23,6 +23,7 @@ import { CheckCircle, Hourglass, MagnifyingGlass, PencilSimple, ArrowUUpLeft } f
 import { fmtDate } from '../../../lib/helpers.js'
 import { filterRows, LIST_STATES } from '../../../lib/board.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
+import { Question } from './BoardHeader.js'
 
 const STATE_VIEW = {
   nhap: { Icon: PencilSimple, tone: 'muted' },
@@ -36,7 +37,7 @@ const SAMPLES = [
   { path: '/mau/xuong-qt-cap-ban-sao.docx', name: 'xuong-qt-cap-ban-sao.docx', label: 'quy-trinh' },
 ]
 
-// The two sample documents served from /mau, as the files the start screen holds: [{ file, name, label }].
+// The two sample documents served from /mau, labelled as the chat's file chips are: [{ file, name, label }].
 export async function sampleFiles() {
   return Promise.all(SAMPLES.map(async ({ path, name, label }) => {
     const res = await fetch(path)
@@ -45,7 +46,8 @@ export async function sampleFiles() {
   }))
 }
 
-export default function ServiceList({ rows, readOnly, busy, error, onOpen, onNew, onSample }) {
+/** `sampleAsk` is the question «Thử với tài liệu mẫu» asks about a sample already drafted, shown in place of the buttons. */
+export default function ServiceList({ rows, readOnly, busy, error, onOpen, onNew, onSample, sampleAsk }) {
   const [query, setQuery] = useState('')
   const [state, setState] = useState('all')
   const shown = filterRows(rows, { query, state })
@@ -58,10 +60,11 @@ export default function ServiceList({ rows, readOnly, busy, error, onOpen, onNew
         <p><strong>Xưởng thủ tục</strong> dựng một thủ tục hành chính từ tài liệu bạn có.</p>
         <p>Thả mẫu tờ khai và quy trình nội bộ, AI trên máy chủ phác thông tin, tờ khai, quy tắc và quy trình.</p>
         <p>Bạn rà từng phần rồi trình Lãnh đạo Sở duyệt. Chưa có tài liệu? Thử với bộ tài liệu mẫu.</p>
-        {!readOnly && (
+        {!readOnly && sampleAsk && <Question question={sampleAsk} busy={busy} />}
+        {!readOnly && !sampleAsk && (
           <div className="xw-intro-actions">
             <button type="button" className="btn btn-primary" disabled={!!busy} onClick={onNew}>Thêm thủ tục</button>
-            <button type="button" className="btn" disabled={!!busy} onClick={onSample}>Thử với tài liệu mẫu</button>
+            <button id="xw-sample" type="button" className="btn" disabled={!!busy} onClick={onSample}>Thử với tài liệu mẫu</button>
           </div>
         )}
       </div>

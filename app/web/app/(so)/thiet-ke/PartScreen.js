@@ -23,9 +23,10 @@ import { SaveLine } from './BoardHeader.js'
 
 /**
  * The screen of one part: a compact head with «← Bảng rà», the part's h2 and how many things are left before the submit,
- * then the part itself. It has no submit button; the save status stays in sight, so a failed save is never hidden.
+ * then the part itself. It has no submit button; the save status stays in sight, so a failed save is never hidden. A procedure
+ * still `empty` is not said to have nothing left.
  */
-export default function PartScreen({ id, label, todo, savedLine, onBack, children }) {
+export default function PartScreen({ id, label, todo, empty, savedLine, onBack, children }) {
   return (
     <>
       <div className="xb-part-head">
@@ -34,7 +35,7 @@ export default function PartScreen({ id, label, todo, savedLine, onBack, childre
           <SaveLine status={savedLine} />
         </div>
         <h2 id={`xs-h-${id}`} tabIndex={-1}>{label}</h2>
-        <p className="xb-todo">{todo > 0 ? `Còn ${todo} việc trước khi trình` : 'Không còn việc nào trước khi trình'}</p>
+        {(todo > 0 || !empty) && <p className="xb-todo">{todo > 0 ? `Còn ${todo} việc trước khi trình` : 'Không còn việc nào trước khi trình'}</p>}
       </div>
       {children}
     </>

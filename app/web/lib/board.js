@@ -26,6 +26,8 @@ export const CARDS = [
 ]
 
 export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
+// The five cards as a screen of their own, where the chat takes the whole width.
+export const BOARD_SCREEN = 'bang-ra'
 
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
@@ -34,7 +36,10 @@ const empty = (v) => !Array.isArray(v) || v.length === 0
 const withLines = (state, mine) => (mine.length > 0 ? { ...state, lines: mine.map((b) => b.message) } : state)
 const review = (text, mine) => withLines({ tone: 'review', text }, mine)
 // The server names the part of each line and flags `pending` what the AI left open; a part with only those is to review.
-const warning = (mine) => (mine.some((b) => !b.pending) ? withLines({ tone: 'warn', text: mine[0].message }, mine) : null)
+const warning = (mine) => {
+  const first = mine.find((b) => !b.pending)
+  return first ? withLines({ tone: 'warn', text: first.message }, mine) : null
+}
 
 // Each rule returns the first state that holds for its card. `mine` are the blockers of that part.
 const RULES = {
@@ -73,20 +78,22 @@ const RULES = {
 }
 
 export function cardState(id, ctx) {
-  if (ctx.busy?.has(id)) return { tone: 'busy', text: 'Đang phác…' }
-  if (ctx.failed?.has(id)) return { tone: 'error', text: 'Trợ lý chưa làm xong phần này' }
-  return RULES[id](ctx, (ctx.blockers ?? []).filter((b) => b.part === id))
+  const mine = (ctx.blockers ?? []).filter((b) => b.part === id)
+  if (ctx.busy?.has(id)) return withLines({ tone: 'busy', text: 'Đang phác…' }, mine)
+  if (ctx.failed?.has(id)) return withLines({ tone: 'error', text: 'Trợ lý chưa làm xong phần này' }, mine)
+  return RULES[id](ctx, mine)
 }
 
 // Work left is what the officer must still settle: each reason the server gives, and each part whose AI output is not yet
 // reviewed and that no pending reason already names. A part that only lacks something ("Chưa có quy tắc") is optional: the
-// server takes the procedure without it. The reasons come first, those of no part ahead of the rest.
+// server takes the procedure without it. The reasons come first, those of no part ahead of the rest; a part left to review
+// is marked `review`, since the head lists those apart from the reasons.
 export function todoItems(ctx) {
   const blockers = ctx.blockers ?? []
   const lines = blockers.map((b) => ({ part: b.part ?? null, text: b.message }))
   const reviews = CARDS.filter(({ id }) => !blockers.some((b) => b.part === id && b.pending)).flatMap(({ id, label }) => {
     const state = cardState(id, ctx)
-    return state.tone === 'review' ? [{ part: id, text: `${label}: ${state.text}` }] : []
+    return state.tone === 'review' ? [{ part: id, text: `${label}: ${state.text}`, review: true }] : []
   })
   return [...lines.filter((l) => l.part === null), ...lines.filter((l) => l.part !== null), ...reviews]
 }
@@ -115,7 +122,7 @@ export function screenFromUrl(search) {
   const part = p.get('phan')
   return {
     code: p.get('ma'),
-    part: part && (PART_SCREENS.includes(part) || part === 'bat-dau') ? part : null,
+    part: part && (PART_SCREENS.includes(part) || part === BOARD_SCREEN) ? part : null,
     sample: p.get('mau') === '1',
   }
 }

@@ -18,38 +18,24 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ArrowClockwise } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
-import { lookupCode } from '../../../lib/workshop.js'
 import DocReader from './DocReader.js'
 
-// The reading is filed under the procedure code, so it waits until the code is valid.
-export function ReadButton({ kind, s, open, setOpen }) {
-  const opener = useRef(null)
-  const wasOpen = useRef(false)
-  // The reader hides the column this button sits in, and closing it removes the focused "Đóng", so focus goes back to
-  // the button, or to the code field when the code was made invalid meanwhile and the button comes back disabled.
-  // The column is only hidden, never unmounted, so the ref still points at the button when the reader closes.
-  useEffect(() => {
-    if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
-    wasOpen.current = open === kind
-  }, [open, kind])
-  // The same cleaning as «Tra mã»: opening the reader then writes the cleaned code into the draft (withCleanCode).
-  const ready = lookupCode(s.identifier) !== null
+export function Slot({ title, children }) {
   return (
-    <p className="read-from">
-      <button ref={opener} type="button" className="btn" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
-        onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
-      {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
-    </p>
+    <div className="workshop-slot">
+      <h4>{title}</h4>
+      {children}
+    </div>
   )
 }
 
-export function readerFor(kind, s, onClose, onApply, { start, resume, onJob } = {}) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} start={start} resume={resume} onJob={onJob} />
+export function readerFor(kind, s, onClose, onApply, resume) {
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
