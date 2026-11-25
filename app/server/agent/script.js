@@ -92,6 +92,7 @@ function replay(events) {
       state.status = 'chay'
     } else if (type === 'answer' && data.id === state.ask?.id) {
       state.mode = data.choice
+      state.consent = data.choice === 'full' ? data.draft ?? null : null
       state.ask = null
       state.status = 'chay'
     } else if (type === 'step.done') state.outcomes.set(data.step, { kind: 'done', data: data.data })
@@ -249,6 +250,12 @@ async function runPass(env, steps) {
   // Built before anything is appended: a template that throws must leave no half-written result behind.
   const sentences = (list) => list.map(([key, vars]) => ({ key, text: say(key, vars) }))
   const sayEvents = (built) => built.map((line) => append('say', line))
+  // The step is closed once its result is written, whatever happens to the sentences after it; Promise.all reports
+  // a failed write, so the branch that only closes the step needs no error handling of its own.
+  const settle = (step, [result, ...sentencesWritten]) => {
+    result.then(() => env.open.delete(step), () => {})
+    return Promise.all([result, ...sentencesWritten])
+  }
 
   async function execute(def) {
     const root = def.always ? null : def.after.map((id) => outcomes.get(id)).reduce((found, o, i) => found
@@ -295,19 +302,16 @@ async function runPass(env, steps) {
       if (shown.code === 'internal' || shown.code.startsWith('http-5')) env.log.error({ runId: run.id, step: def.step, err }, 'agent step failed')
       const built = sentences(saysAfterError(def, err, state))
       outcomes.set(def.step, { kind: 'error', code: shown.code })
-      await Promise.all([append('step.error', { step: def.step, ...shown }), ...sayEvents(built)])
-      env.open.delete(def.step)
-      return
+      return settle(def.step, [append('step.error', { step: def.step, ...shown }), ...sayEvents(built)])
     }
     const data = result?.data ?? {}
     const built = sentences(saysAfter(def, result ?? {}, state))
     outcomes.set(def.step, { kind: 'done', data })
     // The sentences go into the queue right behind the result, so no event of a step beside it comes between.
-    await Promise.all([
+    return settle(def.step, [
       append('step.done', { step: def.step, summary: result?.summary ?? '', data, sources: result?.sources ?? [], ...(result?.fix && { fix: result.fix }), ms: Date.now() - begun }),
       ...sayEvents(built),
     ])
-    env.open.delete(def.step)
   }
 
   while (waiting.length || active.size) {
@@ -361,6 +365,18 @@ async function closeOpen(env) {
   }
 }
 
+/**
+ * Throws when `steps` would sketch over a workflow that has steps, unless the officer chose «Phác lại từ đầu» in this run
+ * for exactly that draft and nobody changed it since.
+ */
+async function refuseSketchOver(steps, state, ctx) {
+  const sketches = steps.some((s) => s.tool === 'phac_quy_trinh') && state.mode !== 'missing' && labelled(state, 'quy-trinh').length
+  if (!sketches) return
+  const row = await draftWithSteps(ctx)
+  if (!row || (state.consent?.id === row.id && state.consent?.updated_at === row.updated_at)) return
+  throw new HttpError(409, 'Thủ tục đã có quy trình đang soạn. Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.')
+}
+
 /** The steps that wait for `id` in `script`, directly or through others; `after` only names earlier steps. */
 function dependents(script, id) {
   const found = new Set()
@@ -374,11 +390,16 @@ async function stored(args) {
   return state
 }
 
+/** The workflow draft being worked on, when it has steps a sketch would replace; else null. */
+async function draftWithSteps(ctx) {
+  const [row] = await ctx.gw(await ctx.bffToken(), `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(ctx.code)}&status=in.(nhap,tra-ve)&select=id,body,updated_at&order=updated_at.desc&limit=1`)
+  return Array.isArray(row?.body?.steps) && row.body.steps.length ? row : null
+}
+
 // The kept or edited steps of a workflow being drafted: the run asks before it may sketch over them.
 async function draftToAsk(ctx) {
-  const [row] = await ctx.gw(await ctx.bffToken(), `/data/drafts?kind=eq.quy-trinh&ref=eq.${enc(ctx.code)}&status=in.(nhap,tra-ve)&select=body&order=updated_at.desc&limit=1`)
-  const steps = Array.isArray(row?.body?.steps) ? row.body.steps : []
-  return steps.length ? steps.filter((s) => s?.status === 'kept' || s?.status === 'edited').length : null
+  const row = await draftWithSteps(ctx)
+  return row ? row.body.steps.filter((s) => s?.status === 'kept' || s?.status === 'edited').length : null
 }
 
 /**
@@ -424,7 +445,9 @@ export async function answerRun(args) {
   if (!state.ask.choices.some((c) => c.id === args.choice)) throw new HttpError(400, 'Lựa chọn không hợp lệ')
   const env = envOf(args, { ...state, mode: args.choice })
   await guarded(env, async () => {
-    await args.store.append(args.run.id, 'answer', { id: state.ask.id, choice: args.choice })
+    // «Phác lại từ đầu» consents to replacing this very draft: a retry of a failed sketch may go on while it is unchanged.
+    const row = args.choice === 'full' ? await draftWithSteps(args.ctx) : null
+    await args.store.append(args.run.id, 'answer', { id: state.ask.id, choice: args.choice, ...(row && { draft: { id: row.id, updated_at: row.updated_at } }) })
     await args.store.setStatus(args.run.id, 'chay')
     await runPass(env, args.agent.script)
   })
@@ -444,14 +467,12 @@ export async function retryStep(args) {
   const script = inRevise ? revised : args.agent.script
   const def = script.find((s) => s.step === args.step)
   if (!def) throw new HttpError(409, 'Việc này không lỗi, không cần thử lại')
-  if (def.tool === 'phac_quy_trinh' && await draftToAsk(args.ctx) !== null) {
-    throw new HttpError(409, 'Thủ tục đã có quy trình đang soạn. Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.')
-  }
   const waits = dependents(script, args.step)
   // Only the part being run now can have steps it never reached: after a chat sentence, those of the script all ran.
   const ownPart = inRevise === (state.revise !== null)
   const unreached = (s) => ownPart && !state.segment.has(s.step) && !state.open.has(s.step)
   const again = script.filter((s) => s.step === args.step || waits.has(s.step) || s.always || unreached(s))
+  await refuseSketchOver(again, state, args.ctx)
   const env = envOf(args, state)
   await guarded(env, async () => {
     await args.store.setStatus(args.run.id, 'chay')

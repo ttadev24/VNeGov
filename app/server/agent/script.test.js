@@ -571,6 +571,57 @@ test('a sentence that cannot be built writes no result for its step and ends the
   oneOutcomeEach(s.w)
 })
 
+test('a retry that would sketch over a workflow with steps is refused, also when an earlier step is retried', async () => {
+  const s = await setup({ over: { tra_ma_thu_tuc: () => { throw new ToolError('file-expired') } } })
+  await startRun(s.args)
+  assert.equal(ofType(s.w, 'ask').length, 0)
+  s.w.draft = draftRow({ ...structuredClone(NO_END), steps: NO_END.steps.map((step) => ({ ...step, status: 'kept' })) })
+  const before = s.w.events.length
+  await assert.rejects(retryStep({ ...s.args, step: 'tra_ma_thu_tuc' }), (err) => err.status === 409 && /lượt mới/.test(err.message))
+  assert.equal(s.w.events.length, before)
+  assert.equal(s.called.some(([n]) => n === 'phac_quy_trinh'), false)
+})
+
+test('after «Phác lại từ đầu» a failed sketch stays retryable, until the draft changes', async () => {
+  for (const changed of [false, true]) {
+    let fail = true
+    const kept = NO_END.steps.map((step) => ({ ...step, status: 'kept' }))
+    const s = await setup({
+      w: world({ draft: draftRow({ ...structuredClone(NO_END), steps: kept }) }),
+      over: {
+        phac_quy_trinh: () => {
+          if (fail) throw new ToolError('file-expired')
+          return done('Đã phác 7 bước.', { draftId: s.w.draft.id, steps: s.w.draft.body.steps })
+        },
+      },
+    })
+    await startRun(s.args)
+    await answerRun({ ...s.args, choice: 'full' })
+    assert.equal(stepEvents(s.w, 'step.error', 'phac_quy_trinh').length, 1)
+    fail = false
+    if (changed) s.w.draft.updated_at = 'sua-tay'
+    const before = s.w.events.length
+    if (changed) {
+      await assert.rejects(retryStep({ ...s.args, step: 'phac_quy_trinh' }), { status: 409 })
+      assert.equal(s.w.events.length, before)
+    } else {
+      await retryStep({ ...s.args, step: 'phac_quy_trinh' })
+      assert.equal(stepEvents(s.w, 'step.done', 'phac_quy_trinh').length, 1)
+      assert.equal(types(s.w).at(-1), 'run.done')
+    }
+  }
+})
+
+test('a sentence that cannot be written after a result does not give the step a second outcome', async () => {
+  const s = await setup()
+  s.w.onPost = (body) => { if (body.type === 'say' && body.data.key === 'ma-trong-danh-muc') throw new Error('down') }
+  await startRun(s.args)
+  assert.equal(types(s.w).at(-1), 'run.error')
+  assert.equal(stepEvents(s.w, 'step.done', 'tra_ma_thu_tuc').length, 1)
+  assert.equal(stepEvents(s.w, 'step.error', 'tra_ma_thu_tuc').length, 0)
+  oneOutcomeEach(s.w)
+})
+
 test('say fills a template and throws on an unknown key or a missing value', () => {
   assert.equal(say('con-viec', { so_viec: 3 }), 'Còn 3 việc trước khi trình.')
   assert.throws(() => say('khong-co-khoa-nay'), /khong-co-khoa-nay/)
