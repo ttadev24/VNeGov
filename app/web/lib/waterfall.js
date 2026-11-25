@@ -33,6 +33,16 @@ function ruleLabel({ label, text, seq }, resent) {
 }
 
 /**
+ * What a trace with no row shows: 'trouble' when the run on show cannot be read, 'reading' while the runs of the procedure
+ * `code` or the events of `run` (`items` read so far) are not here yet, else 'empty'.
+ */
+export function traceWait({ code, listed, run, items, trouble }) {
+  if (trouble) return 'trouble'
+  if ((code !== null && !listed) || (run && !items)) return 'reading'
+  return 'empty'
+}
+
+/**
  * The time axis of one run, from the view of runReducer: { start, end, rows, rules }. `start` and `end` are clock times in
  * milliseconds; `from`, `to` and `at` count from the start of the run. A row is one step of one pass, `to` null while it
  * runs and equal to `from` when it was skipped. A rule marks where a later pass begins. `retried` ({ step, after }) is the

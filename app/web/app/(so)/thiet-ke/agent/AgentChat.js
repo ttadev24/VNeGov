@@ -23,6 +23,7 @@ import { CaretDown, CaretRight, Plus, Robot, Stop } from '@phosphor-icons/react'
 import { canAnswer, canRetry, canShowEarlier, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
 import { PLACES, errorText, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
+import { FAULT_LINE } from '../../../../lib/agentEvents.js'
 import { api } from '../../../../lib/api.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
@@ -33,7 +34,6 @@ import ToolCard from './ToolCard.js'
 import { useEarlierRun } from './useAgentRun.js'
 
 const NO_DRAFT = { text: '', files: [] }
-const FAULT = 'Trang gặp lỗi khi đọc lượt chạy.'
 
 const labelText = (id) => LABELS.find((label) => label.id === id)?.text ?? id
 
@@ -70,7 +70,7 @@ function EarlierEvents({ row, entry }) {
       {!trouble && !view.items.length && <span className="skeleton" aria-hidden="true" />}
       {trouble && (
         <div className="error-block" role="alert">
-          <p>{trouble.error ?? (trouble.fault ? FAULT : 'Mất kết nối với trợ lý.')}</p>
+          <p>{trouble.error ?? (trouble.fault ? FAULT_LINE : 'Mất kết nối với trợ lý.')}</p>
           <button type="button" className="btn" onClick={reconnect}>{trouble.lost ? 'Thử kết nối lại' : 'Thử lại'}</button>
         </div>
       )}
@@ -532,7 +532,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       )}
       {(agent.error || agent.fault) && (
         <div className="error-block" role="alert">
-          <p>{agent.error || FAULT}</p>
+          <p>{agent.error || FAULT_LINE}</p>
           <button type="button" className="btn" onClick={agent.reconnect}>Thử lại</button>
         </div>
       )}

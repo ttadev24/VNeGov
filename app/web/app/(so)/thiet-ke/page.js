@@ -45,6 +45,7 @@ import AgentScreen from './agent/AgentScreen.js'
 import AgentChat from './agent/AgentChat.js'
 import TraceTab from './agent/TraceTab.js'
 import { useAgentRun } from './agent/useAgentRun.js'
+import { FAULT_LINE } from '../../../lib/agentEvents.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { citeLabel } from '../../../lib/checklistView.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
@@ -739,6 +740,11 @@ export default function DesignerPage() {
       : check.blockers.length > 0 ? `Còn ${check.blockers.length} điều cần sửa trước khi trình.`
         : nothingChanged(check.parts) ? 'Chưa có thay đổi nào để trình.'
           : null
+  // What the trace says while it has no row; the chat beside it has the button that tries again.
+  const traceOf = {
+    code: chatCode, listed: agent.listed, run: agent.run, items: agent.view.items.length,
+    trouble: agent.lost ? 'Mất kết nối với trợ lý.' : agent.error || (agent.fault ? FAULT_LINE : null),
+  }
   const panel = (id, children, props = {}) => (
     <section id={`xs-panel-${id}`} className="xs-panel sheet" aria-labelledby={`xs-h-${id}`} hidden={part !== id} {...props}>
       <PartScreen id={id} label={labelOf(id)} todo={todo} empty={empty} savedLine={part === id ? status : null} onBack={toBoard}>
@@ -787,7 +793,7 @@ export default function DesignerPage() {
               <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} mine={agent.mine} news={agent.news} onLayout={(on) => { two.current = on }}
                 onBoard={(on) => { show(on ? BOARD_SCREEN : null); setFocusNext('h-procedure') }}
                 chat={<AgentChat code={chatCode} name={isNew ? null : s.name} agent={agent} role={role} locked={waiting} onOpenPart={openPart} prefill={prefill} onCode={takeCode} />}
-                right={{ dauVet: <TraceTab view={agent.view} live={agent.live} retried={agent.retried} />, thuTuc: (
+                right={{ dauVet: <TraceTab view={agent.view} live={agent.live} retried={agent.retried} wait={traceOf} />, thuTuc: (
                   <div className="xb">
                     <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} returned={Boolean(check.returnReason)}
                       infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)} onOpen={goTo}>

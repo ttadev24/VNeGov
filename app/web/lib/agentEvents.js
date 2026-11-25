@@ -47,6 +47,9 @@ export function splitFrames(text) {
 // A refusal stays a refusal however often it is asked again; only «too many requests» passes with time.
 export const isRefusal = (err) => err.status >= 400 && err.status < 500 && err.status !== 429
 
+/** What the page says of a fault of its own while it reads a run (troubleOf() gave `fault`). */
+export const FAULT_LINE = 'Trang gặp lỗi khi đọc lượt chạy.'
+
 /**
  * What a failed read of a run tells the page: `error`, the words of a refusal; `lost`, a connection that dropped for good;
  * or `fault`, a fault of the page itself (a bad event, a fault of the reducer), logged here so it is never silent.

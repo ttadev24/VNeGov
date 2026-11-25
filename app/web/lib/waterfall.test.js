@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
-import { waterfall } from './waterfall.js'
+import { traceWait, waterfall } from './waterfall.js'
 
 const fold = (events, from = RUN_IDLE) => events.reduce(runReducer, from)
 const rowOf = (trace, step) => trace.rows.find((row) => row.step === step)
@@ -89,4 +89,15 @@ test('a retry is «Thử lại», and names its step only when this page sent it
 
 test('a page with no run has an empty trace', () => {
   assert.deepEqual(waterfall(RUN_IDLE), { start: 0, end: 0, rows: [], rules: [] })
+})
+
+test('a trace with no row says why: the run cannot be read, it is being read, or it has no step yet', () => {
+  const run = { id: 'r' }
+  assert.equal(traceWait({ code: 'x', listed: true, run, items: 0, trouble: true }), 'trouble')
+  assert.equal(traceWait({ code: 'x', listed: false, run: null, items: 0, trouble: false }), 'reading')
+  assert.equal(traceWait({ code: 'x', listed: true, run, items: 0, trouble: false }), 'reading')
+  assert.equal(traceWait({ code: 'x', listed: true, run, items: 2, trouble: false }), 'empty')
+  assert.equal(traceWait({ code: 'x', listed: true, run: null, items: 0, trouble: false }), 'empty')
+  // A new procedure has no code yet, so no list to wait for.
+  assert.equal(traceWait({ code: null, listed: false, run: null, items: 0, trouble: false }), 'empty')
 })

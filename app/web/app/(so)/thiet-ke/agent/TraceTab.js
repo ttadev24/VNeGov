@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { STEP_TITLES, fixSentences, fmtMs } from '../../../../lib/agentRun.js'
-import { waterfall } from '../../../../lib/waterfall.js'
+import { traceWait, waterfall } from '../../../../lib/waterfall.js'
 import { useAgentInfo } from './AgentInfo.js'
 import StepDetail from './StepDetail.js'
 import { STATES } from './ToolCard.js'
@@ -56,9 +56,10 @@ function lines({ rows, rules }) {
 
 /**
  * The trace of the run on show: its steps on one time axis, then the details of the selected one. `selected` is the seq of
- * a step item of `view`; `live` and `retried` are those of useAgentRun().
+ * a step item of `view`; `live` and `retried` are those of useAgentRun(). `wait` is what traceWait() reads, with
+ * `trouble` the sentence of why the run cannot be read, or null.
  */
-export default function TraceTab({ view, live, retried, selected, onSelect }) {
+export default function TraceTab({ view, live, retried, wait, selected, onSelect }) {
   const { agent } = useAgentInfo()
   const trace = waterfall(view, retried)
   const since = useSince(live && view.status === 'chay' && trace.rows.some((row) => row.to === null), trace.end)
@@ -78,7 +79,11 @@ export default function TraceTab({ view, live, retried, selected, onSelect }) {
     onSelect(Number(next.dataset.seq))
   }
 
-  if (!trace.rows.length) return <div className="ag-trace"><p className="ag-note">Chưa có việc nào của trợ lý để xem.</p></div>
+  if (!trace.rows.length) {
+    const shows = traceWait({ ...wait, trouble: Boolean(wait.trouble) })
+    if (shows === 'reading') return <div className="ag-trace" aria-busy="true"><span className="skeleton" aria-hidden="true" /></div>
+    return <div className="ag-trace"><p className="ag-note">{shows === 'trouble' ? wait.trouble : 'Chưa có việc nào của trợ lý để xem.'}</p></div>
+  }
   return (
     <div className="ag-trace">
       <ol className="ag-rows" aria-label="Các việc theo thời gian" onKeyDown={move}>
