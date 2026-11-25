@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { mergeFiles } from './docLabels.js'
+
 export const DEFAULT_PROMPT = 'Dựng thủ tục từ các tệp này'
 
 const CATALOGUE_CODE = /\b\d{1,2}\.\d{6}\b/
@@ -25,6 +27,7 @@ const NAME_MAX = 300
 
 const ASK_CODE = 'Bạn cho mình mã thủ tục nhé (ví dụ 1.004873).'
 const ASK_PLACE = 'Hồ sơ nộp ở đâu?'
+const notForm = (name) => `«${name}» không còn là «Mẫu tờ khai»: bạn chỉ gửi được một mẫu tờ khai.`
 const askName = (code) => `Mã ${code} chưa có trong danh mục quốc gia. Bạn vẫn dựng được. Thủ tục tên là gì?`
 
 /** The first catalogue code in a sentence, and the sentence without it and without «mã», «thủ tục» right before it. */
@@ -54,7 +57,10 @@ export function intakeStart({ code = null, name = null } = {}) {
 const say = (state, sentence, changes) => ({ ...state, ...changes, says: [...state.says, sentence] })
 
 function onSend(state, { text, files }) {
-  const sent = { ...state, files: [...state.files, ...files] }
+  if (!['code', 'name', 'place'].includes(state.phase)) return state
+  const merged = mergeFiles(state.files, files)
+  // What happened to the files comes first, so the question to answer stays the last thing said.
+  const sent = { ...state, files: merged.files, says: [...state.says, ...merged.refused, ...merged.moved.map(notForm)] }
   if (state.phase === 'name') {
     const name = text.trim()
     if (!name) return say(sent, askName(state.code))
@@ -62,7 +68,6 @@ function onSend(state, { text, files }) {
     return say(sent, ASK_PLACE, { phase: 'place', name })
   }
   if (state.phase === 'place') return say(sent, ASK_PLACE)
-  if (state.phase !== 'code') return state
   const { code, rest } = extractCode(text)
   if (state.opened) {
     // Another code in the sentence is part of what is asked: the page stays on the procedure it opened.

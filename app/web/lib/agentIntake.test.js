@@ -75,6 +75,22 @@ test('files sent before the code go with the run', () => {
   const s = run(intakeStart({}), send('dựng giúp tôi', [FILES[0]]), send('1.004873', [FILES[1]]), { type: 'looked', found: true })
   assert.deepEqual(request(s).files, FILES)
 })
+test('a newer form from a later message wins and the assistant names the file that changed', () => {
+  const older = { name: 'quy-trinh-a.docx', label: 'to-khai' }
+  const newer = { name: 'mau-moi.docx', label: 'to-khai' }
+  const s = run(intakeStart({}), send('dựng giúp tôi', [older]), send('đây là bản đúng', [newer]))
+  assert.deepEqual(s.files, [{ ...older, label: 'quy-trinh' }, newer])
+  assert.deepEqual(s.says.slice(-2), ['«quy-trinh-a.docx» không còn là «Mẫu tờ khai»: bạn chỉ gửi được một mẫu tờ khai.', MISSING])
+})
+test('a sixth file from a later message is refused with its sentence', () => {
+  const six = ['1.docx', '2.pdf', '3.pdf', '4.pdf', '5.pdf', 'mau.docx']
+    .map((name) => ({ name, label: name.endsWith('.docx') ? 'to-khai' : 'quyet-dinh' }))
+  const s = run(intakeStart({}), send('dựng giúp tôi', six.slice(0, 3)), send('1.004873', six.slice(3)))
+  assert.equal(s.phase, 'lookup')
+  assert.deepEqual(s.files, six.slice(0, 5)) // a refused form takes the label from no file
+  assert.deepEqual(s.says.slice(-2), [MISSING, 'Tối đa 5 tệp.'])
+})
+
 test('an opened procedure skips the code', () => {
   const start = intakeStart({ code: '1.004873', name: 'Cấp giấy xác nhận…' })
   assert.equal(start.says.at(-1), 'Mình dựng tiếp thủ tục 1.004873 Cấp giấy xác nhận…. Bạn thả tài liệu vào đây, rồi nói mình cần làm gì.')

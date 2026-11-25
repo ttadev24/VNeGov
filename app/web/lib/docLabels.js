@@ -50,18 +50,31 @@ export function relabel(files, i, label) {
   return { files: next, moved }
 }
 
+/**
+ * The held files with the added { file, name, label } ones, under both file rules: at most five, and one form, where the
+ * newer one wins. `moved` names the files that stopped being the form.
+ */
+export function mergeFiles(held, added) {
+  let files = held
+  const moved = []
+  for (const f of added.slice(0, MAX_FILES - held.length)) {
+    const r = relabel([...files, f], files.length, f.label)
+    files = r.files
+    if (r.moved) moved.push(r.moved)
+  }
+  const refused = held.length + added.length > MAX_FILES ? [`Tối đa ${MAX_FILES} tệp.`] : []
+  return { files, refused, moved }
+}
+
 /** The chosen files with the picked ones added as { file, name, label }, and one sentence for each reason a file was left out. */
 export function addFiles(files, picked) {
-  let next = files
   const refused = []
-  let over = false
+  const good = []
   for (const file of picked) {
-    if (!docType(file)) { refused.push('Chỉ nhận tệp PDF hoặc Word (.docx).'); continue }
-    if (file.size > MAX_BYTES) { refused.push(readerHttpMessage({ status: 413 })); continue }
-    if (next.length >= MAX_FILES) { over = true; continue }
-    const label = guessLabel(file.name)
-    next = relabel([...next, { file, name: file.name, label }], next.length, label).files
+    if (!docType(file)) refused.push('Chỉ nhận tệp PDF hoặc Word (.docx).')
+    else if (file.size > MAX_BYTES) refused.push(readerHttpMessage({ status: 413 }))
+    else good.push({ file, name: file.name, label: guessLabel(file.name) })
   }
-  if (over) refused.push(`Tối đa ${MAX_FILES} tệp.`)
-  return { files: next, refused }
+  const merged = mergeFiles(files, good)
+  return { files: merged.files, refused: [...refused, ...merged.refused] }
 }
