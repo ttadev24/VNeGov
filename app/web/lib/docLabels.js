@@ -54,12 +54,14 @@ export function relabel(files, i, label) {
 export function addFiles(files, picked) {
   let next = files
   const refused = []
+  let over = false
   for (const file of picked) {
     if (!docType(file)) { refused.push('Chỉ nhận tệp PDF hoặc Word (.docx).'); continue }
     if (file.size > MAX_BYTES) { refused.push(readerHttpMessage({ status: 413 })); continue }
-    if (next.length >= MAX_FILES) { refused.push(`Tối đa ${MAX_FILES} tệp.`); break }
+    if (next.length >= MAX_FILES) { over = true; continue }
     const label = guessLabel(file.name)
     next = relabel([...next, { file, name: file.name, label }], next.length, label).files
   }
+  if (over) refused.push(`Tối đa ${MAX_FILES} tệp.`)
   return { files: next, refused }
 }
