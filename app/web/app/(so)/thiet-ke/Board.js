@@ -31,7 +31,7 @@ const NEXT = {
   review: (id) => ({ 'giay-to': 'Rà từng trường AI đọc được rồi áp dụng.', 'quy-tac': 'Dùng hoặc bỏ từng đề xuất của AI.', 'quy-trinh': 'Giữ, sửa hoặc bỏ từng bước AI phác.' })[id] ?? 'Rà phần AI đã điền.',
   // «rồi trình lại» only of a bundle the Lãnh đạo Sở sent back: one never submitted is submitted for the first time.
   warn: (_id, returned) => (returned ? 'Sửa các điều máy kiểm báo, rồi trình lại.' : 'Sửa các điều máy kiểm báo, rồi trình.'),
-  todo: (id) => ({ 'thong-tin': 'Điền tên, thời hạn và lệ phí.', 'giay-to': 'Thêm giấy tờ phải nộp và các trường tờ khai.', 'quy-tac': 'Thêm quy tắc, hoặc nhờ trợ lý đề xuất từ căn cứ pháp lý.', 'quy-trinh': 'Nhờ trợ lý phác quy trình từ tài liệu.' })[id],
+  todo: (id) => ({ 'thong-tin': 'Điền tên, thời hạn và lệ phí.', 'giay-to': 'Thêm giấy tờ phải nộp và các trường tờ khai.', 'quy-tac': 'Thêm quy tắc, hoặc bấm «Lượt mới» trong khung trợ lý để trợ lý đề xuất từ căn cứ pháp lý.', 'quy-trinh': 'Nhờ trợ lý phác quy trình từ tài liệu.' })[id],
 }
 // The line of the «Chạy thử» card: the newest finished run, whatever workflow it ran; the state tells if it is this one.
 const trialLine = (trial) => (trial?.run ? `Đã chạy ${fmtDateTime(trial.run.finishedAt)} bởi ${trial.run.runBy}` : 'Chạy một bộ hồ sơ mẫu qua quy trình để xem thời gian.')

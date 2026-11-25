@@ -80,7 +80,7 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop }) {
   return (
     <section className="rule-suggest" aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`}>AI đề xuất từ điều luật</h3>
-      <p className="rule-note">Nhờ trợ lý đề xuất quy tắc từ căn cứ pháp lý ở khung trợ lý. Bạn đọc và sửa từng đề xuất trước khi dùng.</p>
+      <p className="rule-note">Muốn trợ lý đề xuất quy tắc từ căn cứ pháp lý, bạn bấm «Lượt mới» trong khung trợ lý rồi gửi một tin nhắn: lượt mới chạy lại các việc, trong đó có đề xuất quy tắc. Nếu trợ lý hỏi, chọn «Phác lại từ đầu» khi thủ tục đã có quy tắc. Bạn đọc và sửa từng đề xuất trước khi dùng.</p>
       {savedError && <p className="rule-error" role="alert">Chưa tải được đề xuất AI đã lưu. {savedError}</p>}
       <div aria-live="polite">
         {groups.map((group) => (
@@ -326,7 +326,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
 
       <div className="rules-grid">
         <nav className="rules-nav" aria-label="Các quy tắc">
-          {work.rules.length === 0 && <p className="rule-note">Chưa có quy tắc nào. Thêm quy tắc đầu tiên, hoặc nhờ trợ lý đề xuất từ căn cứ pháp lý.</p>}
+          {work.rules.length === 0 && <p className="rule-note">Chưa có quy tắc nào. Thêm quy tắc đầu tiên, hoặc bấm «Lượt mới» trong khung trợ lý để trợ lý đề xuất từ căn cứ pháp lý.</p>}
           {work.rules.map((r, i) => (
             <button key={r.id} type="button" className="rules-nav-item" aria-current={r.id === pick ? 'true' : undefined} onClick={() => setPick(r.id)}>
               Quy tắc {i + 1}{r.then[0]?.op === 'add-doc' && r.then[0].doc.name ? `: ${r.then[0].doc.name}` : ''}
