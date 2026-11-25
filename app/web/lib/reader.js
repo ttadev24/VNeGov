@@ -40,6 +40,10 @@ export function readerReducer(state, event) {
     // Clears the previous reading at once, so a failure before any text never shows the old file.
     case 'start':
       return { ...READER_IDLE, name: event.name, status: 'reading' }
+    case 'restore': {
+      const { t, ...stored } = event
+      return { ...READER_IDLE, ...stored, status: 'done', done: { count: stored.items.length } }
+    }
     case 'text':
       return { ...READER_IDLE, id: event.id, name: event.name, pages: event.pages, lines: event.lines, status: 'reading' }
     case 'item': {
@@ -136,6 +140,9 @@ export function renumberErrors(errors, items) {
  * key as the person left it.
  */
 export const mergeApplied = (service, result) => ({ ...service, 'x:fields': result.fields })
+
+/** The newest form reading still waiting for the officer: not applied and not dropped. The list comes newest first. */
+export const openReading = (rows) => rows.find((r) => r.kind === 'form' && r.applied_at == null && r.dismissed_at == null) ?? null
 
 /** The reading of this kind applied last; the list comes newest read first, which is not always the one applied last. */
 export const provenanceOf = (readings, kind = 'form') => readings

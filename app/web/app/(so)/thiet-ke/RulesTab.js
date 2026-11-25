@@ -75,7 +75,7 @@ const shortQuote = (quote) => (quote.length > QUOTE_SHOWN ? `${quote.slice(0, QU
 const upsert = (groups, group) => (groups.some((g) => g.article === group.article) ? groups.map((g) => (g.article === group.article ? group : g)) : [...groups, group])
 
 // `groups` is one entry per article asked about: { article, status: busy | ready | error, rules, message }.
-function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
+function Suggest({ ruleSet, docs, labels, remember, groups, savedError, onAsk, onUse, onDrop }) {
   const uid = useId()
   const [article, setArticle] = useState('')
   const asking = groups.some((g) => g.article === article && g.status === 'busy')
@@ -86,6 +86,7 @@ function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
       <ArticlePicker idPrefix={uid} picked={article} labels={labels} remember={remember} onPick={setArticle} />
       {article && <p className="rule-cited"><ArticleCite labels={labels} id={article} /></p>}
       <button type="button" className="btn btn-sm" disabled={!article || asking} onClick={() => onAsk(article)}><Sparkle aria-hidden="true" />Nhờ AI đề xuất</button>
+      {savedError && <p className="rule-error" role="alert">Chưa tải được đề xuất AI đã lưu. {savedError}</p>}
       <div aria-live="polite">
         {groups.map((group) => (
           <div key={group.article}>
@@ -94,6 +95,7 @@ function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
             {group.status === 'error' && (
               <p className="rule-error" role="alert"><span className="chip" data-tone="warn">AI chưa dùng được</span> {group.message} Bạn vẫn soạn quy tắc bằng tay được.</p>
             )}
+            {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
             {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
             {group.status === 'ready' && group.rules.length > 0 && (
               <ul className="rule-found" aria-label="Các đề xuất">
@@ -105,7 +107,8 @@ function Suggest({ ruleSet, docs, labels, remember, groups, onAsk, onUse }) {
                       <p><span className="rule-kw">Nếu</span> {words.when}</p>
                       <p><span className="rule-kw">Thì</span> {words.then}</p>
                       <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                      <button type="button" className="btn btn-sm" onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
+                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
+                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group.article, rule)}>Bỏ</button>
                     </li>
                   )
                 })}
@@ -154,6 +157,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   const [problems, setProblems] = useState([])
   const [again, setAgain] = useState(0)
   const [groups, setGroups] = useState([])
+  const [savedError, setSavedError] = useState('') // why the suggestions kept on the server did not load
   // The suggestions still waiting for «Dùng đề xuất», told to the review step as a warning.
   const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length : 0), 0)
   const workRef = useRef(null)
@@ -180,7 +184,10 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   useEffect(() => {
     let live = true
     setLoaded({ status: 'loading' })
-    Promise.all([api(`/rules/${encodeURIComponent(code)}`), api('/doc-types'), api('/designer/articles', { undated: true })]).then(([answer, types, articles]) => {
+    Promise.all([api(`/rules/${encodeURIComponent(code)}`), api('/doc-types'), api('/designer/articles', { undated: true }),
+      // A failure here leaves the suggestion box empty with its own message; the rest of the tab still opens.
+      api(`/rules/${encodeURIComponent(code)}/suggestions`).then((list) => ({ list, message: '' }), (e) => ({ list: [], message: readerHttpMessage(e) })),
+    ]).then(([answer, types, articles, kept]) => {
       if (!live) return
       const start = normal(answer.draft?.body ?? answer.ruleSet ?? blankSet(code), code)
       setWork(start)
@@ -189,6 +196,8 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
       setDraft(answer.draft)
       setPick(start.rules[0]?.id ?? null)
       setDocTypes(types)
+      setGroups(kept.list.map((g) => ({ article: g.article, status: 'ready', rules: g.rules, message: '' })))
+      setSavedError(kept.message)
       remember(articles)
       setLoaded({ status: 'ready' })
     }, (e) => { if (live) setLoaded({ status: 'error', message: readerHttpMessage(e) }) })
@@ -272,13 +281,29 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
     })()
   }, [start?.id, loaded.status])
 
+  // The proposal leaves its article's group; a group with nothing left disappears. What is left is kept on the server,
+  // so a reload shows the same box; if that fails the group comes back as it was, with the reason.
+  const leaveGroup = async (article, proposal) => {
+    const before = groups.find((g) => g.article === article)
+    if (!before || before.saving) return
+    const rules = before.rules.filter((r) => r !== proposal)
+    // `saving` disables the group's buttons until the server has answered, so saves of one article never overlap.
+    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules, message: '', saving: true } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
+    try {
+      await api(`/rules/${encodeURIComponent(code)}/suggestions/${encodeURIComponent(article)}`, { method: 'PUT', body: { rules } })
+      setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, saving: false } : g)))
+    } catch (e) {
+      // A newer answer for this article (a new ask) is not overwritten by the group as it was.
+      setGroups((gs) => (gs.some((g) => g.article === article && !g.saving) ? gs : upsert(gs, { ...before, message: readerHttpMessage(e), saving: false })))
+    }
+  }
   const useProposal = (article, proposal) => {
-    // The proposal leaves its article's group; a group with nothing left disappears.
-    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules: g.rules.filter((r) => r !== proposal) } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
+    leaveGroup(article, proposal)
     const rule = { ...proposal, id: nextRuleId(work.rules) }
     setAiIds((ids) => [...ids, rule.id])
     addRule(rule)
   }
+  const dropProposal = (article, proposal) => { leaveGroup(article, proposal) }
   const replaceRule = (rule) => change({ ...work, rules: work.rules.map((r) => (r.id === rule.id ? rule : r)) })
   const removeRule = () => {
     const rules = work.rules.filter((r) => r.id !== pick)
@@ -357,7 +382,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
           ) : (
             <p className="rule-note">Chọn một quy tắc trong danh sách để sửa.</p>
           )}
-          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} remember={remember} groups={groups} onAsk={ask} onUse={useProposal} />}
+          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} remember={remember} groups={groups} savedError={savedError} onAsk={ask} onUse={useProposal} onDrop={dropProposal} />}
         </div>
         <TrySituation code={code} ruleSet={work} service={service} />
       </div>

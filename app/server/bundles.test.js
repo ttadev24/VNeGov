@@ -66,6 +66,7 @@ function start({ draft = null, rules = null, workflow = null, drafts = [], statu
     if (path.startsWith('/data/services?code=eq.')) return [structuredClone(state.service)]
     if (path === '/data/services?select=code') return [{ code: 'dv.1' }]
     if (path === '/data/services' && method === 'POST') { state.publishes.push(body[0]); state.service.jsonld = body[0].jsonld; return null }
+    if (path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) return []
     if (path.startsWith('/data/service_rules?')) return state.rules ? [{ body: structuredClone(state.rules) }] : []
     if (path.startsWith('/data/service_workflows?')) return state.workflow ? [{ body: structuredClone(state.workflow) }] : []
     if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
@@ -97,6 +98,13 @@ const rejects = (promise, status, message) => assert.rejects(promise, (err) => e
 test('submitBundle refuses with 409 naming the part when a rule set of the code already waits for approval', async () => {
   const { args } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: [row('quy-tac', RULES('to-khai'), { status: 'cho-duyet', process_instance_id: 'pi-9' })] })
   await rejects(submitBundle({ ...args, user: CV }), 409, 'Phần «Quy tắc» của thủ tục dv.1 đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.')
+})
+
+test('submit refuses while the submitter has open suggestions', async () => {
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi') })
+  const gw = (t, path, opts) => path.startsWith('/data/service_readings?') ? [{ file_name: 'to-khai.docx', items: [{}, {}, {}] }] : path.startsWith('/data/rule_suggestions?') ? [] : args.gw(t, path, opts)
+  await assert.rejects(submitBundle({ ...args, gw, user: CV }), (err) => err instanceof HttpError && err.status === 422 && err.errors.includes('«Tờ khai»: Còn 3 trường AI đọc từ «to-khai.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.'))
+  assert.deepEqual(state.drafts, [])
 })
 
 test('submitBundle refuses with 422 when nothing differs from what is in force', async () => {

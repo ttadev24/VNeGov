@@ -708,3 +708,81 @@ test.describe('the sample', () => {
     await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
   })
 })
+
+// The suggest route is mocked, so the server has no stored rows of its own: the three routes share one list that stands for them.
+test('a failed save of a suggestion shows why and the next save clears it', async ({ page }) => {
+  const rule = (n) => ({ ...SUGGESTION, id: `de-xuat-${n}`, then: [{ op: 'note', text: `Nhắc ${n}.` }] })
+  const stored = [rule(1), rule(2), rule(3)]
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  let puts = 0
+  await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [{ article: ARTICLE, rules: stored }] }))
+  await page.route(/\/rules\/[^/]+\/suggestions\/[^/]+$/, async (route) => {
+    puts += 1
+    if (puts === 1) return route.fulfill({ status: 500, json: { error: 'Máy chủ bận.' } })
+    await held
+    return route.fulfill({ json: { rules: route.request().postDataJSON().rules } })
+  })
+  const panel = await openRules(page)
+  const use = panel.getByRole('button', { name: 'Dùng đề xuất' })
+  const drop = panel.getByRole('button', { name: 'Bỏ', exact: true })
+  await drop.first().click()
+  await expect(panel.getByText('Chưa lưu được thay đổi của đề xuất.')).toBeVisible()
+  await expect(use).toHaveCount(3)
+  await drop.first().click()
+  await expect(use).toHaveCount(2)
+  await expect(use.first()).toBeDisabled()
+  await expect(panel.getByText('Chưa lưu được thay đổi của đề xuất.')).toHaveCount(0)
+  release()
+  await expect(use.first()).toBeEnabled()
+  expect(puts).toBe(2)
+})
+
+test('rule suggestions survive a reload', async ({ page }) => {
+  const second = { ...SUGGESTION, id: 'de-xuat-2', then: [{ op: 'note', text: 'Nhắc mang theo giấy tờ tuỳ thân.' }] }
+  let stored = [SUGGESTION, second]
+  const puts = []
+  await page.route(/\/rules\/[^/]+\/suggest$/, (route) => route.fulfill({ json: { rules: stored } }))
+  await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [{ article: ARTICLE, rules: stored }] }))
+  await page.route(/\/rules\/[^/]+\/suggestions\/[^/]+$/, (route) => {
+    const sent = route.request().postDataJSON()
+    puts.push({ url: route.request().url(), rules: sent.rules })
+    stored = sent.rules
+    return route.fulfill({ json: { rules: sent.rules } })
+  })
+  const panel = await openRules(page)
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(2)
+  await openRules(page) // opens the page again, as a reload does
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(2)
+  await panel.getByRole('button', { name: 'Bỏ', exact: true }).first().click()
+  await expect(panel.getByRole('button', { name: 'Dùng đề xuất' })).toHaveCount(1)
+  await expect.poll(() => puts.length).toBe(1)
+  expect(puts[0].rules).toHaveLength(1)
+  expect(puts[0].url).toContain(encodeURIComponent(ARTICLE))
+})
+
+// A form reading nobody applied or dropped is kept by the server: after a reload the Tờ khai step offers it again, with every card.
+test('an unreviewed form reading survives a reload', async ({ page }) => {
+  const id = '00000000-0000-4000-8000-00000000e2e7'
+  const stream = READING.map((e) => (e.t === 'text' ? { ...e, id, name: 'mau-don.docx' } : e))
+  const items = stream.filter((e) => e.t === 'item')
+  const lines = stream.find((e) => e.t === 'text').lines
+  const row = { id, kind: 'form', file_name: 'mau-don.docx', applied_at: null, dismissed_at: null }
+  const result = page.getByRole('region', { name: 'Kết quả AI đọc' })
+  let read = false
+  await page.route(/\/designer\/services\/[^/]+\/readings\?kind=form/, (route) => { read = true; return route.fulfill(ndjson(stream)) })
+  await page.route(/\/designer\/services\/[^/]+\/readings$/, (route) => route.fulfill({ json: read ? [row] : [] }))
+  await page.route(/\/designer\/services\/[^/]+\/readings\/[^/]+$/, (route) => route.fulfill({ json: { id, name: 'mau-don.docx', pages: 1, lines, items } }))
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openStep(page, 'Giấy tờ và tờ khai')
+  await page.getByRole('button', { name: 'Đọc từ tài liệu' }).click()
+  await page.getByRole('group', { name: 'Kéo tệp tờ khai vào đây' }).locator('input[type=file]').setInputFiles({ name: 'mau-don.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync(FORM) })
+  await page.getByRole('button', { name: 'Đọc tờ khai' }).click()
+  await expect(result.getByText('Đã đọc xong 2 trường')).toBeVisible()
+  await page.goto(`/thiet-ke?ma=${OTHER}`) // the page opens again from its address, as after a reload
+  await openStep(page, 'Giấy tờ và tờ khai')
+  await expect(page.getByText('Còn kết quả AI đọc từ «mau-don.docx» chưa rà.')).toBeVisible()
+  await page.getByRole('button', { name: 'Rà tiếp' }).click()
+  await expect(result.getByText('Đã đọc xong 2 trường')).toBeVisible()
+  await expect(result.getByRole('listitem')).toHaveCount(2)
+})

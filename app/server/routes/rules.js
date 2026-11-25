@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { HttpError, isRecord } from '../forms.js'
 import { CODE } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
@@ -34,6 +35,18 @@ const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy t�
 const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
 const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
+
+// Every sent rule must be one stored rule, and a stored rule matches only once.
+export function isSubsetOf(stored, sent) {
+  if (!Array.isArray(sent) || sent.length > stored.length) return false
+  const unmatched = [...stored]
+  return sent.every((rule) => {
+    const at = unmatched.findIndex((s) => isDeepStrictEqual(s, rule))
+    if (at < 0) return false
+    unmatched.splice(at, 1)
+    return true
+  })
+}
 
 function codeOf(req) {
   if (!CODE.test(req.params.code)) throw new HttpError(404, 'Không tìm thấy thủ tục')
@@ -126,6 +139,38 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
     const current = req.body?.ruleSet === undefined ? await storedRules(gw, svc, code) : ruleSetOf(req.body.ruleSet)
     // The local model, like law mapping, so every stored suggestion has the same known origin.
     const rules = await suggestRules({ chat: localChat, article, facts: current?.facts ?? [], service: row.jsonld })
+    // One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used.
+    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}`
+    if (rules.length) {
+      await gw(svc, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        body: { service_code: code, created_by: req.user.username, article: id, rules },
+      })
+    } else {
+      await gw(svc, `/data/rule_suggestions?${where}`, { method: 'DELETE', prefer: 'return=minimal' })
+    }
+    return { rules }
+  })
+
+  app.get('/api/rules/:code/suggestions', { preHandler: staffAny }, async (req) => {
+    const code = codeOf(req)
+    return gw(await bffToken(), `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&select=article,rules&order=created_at.asc`)
+  })
+
+  // The body is what is left after the officer used or dropped some; it can only shrink the stored set, never add to it.
+  app.put('/api/rules/:code/suggestions/:article', { preHandler: cvOnly }, async (req) => {
+    const code = codeOf(req)
+    const id = req.params.article
+    if (!ARTICLE_ID.test(id)) throw new HttpError(404, 'Không tìm thấy đề xuất')
+    const svc = await bffToken()
+    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}`
+    const [stored] = await gw(svc, `/data/rule_suggestions?${where}&select=rules`)
+    if (!stored) throw new HttpError(404, 'Không tìm thấy đề xuất')
+    const rules = req.body?.rules
+    if (!isSubsetOf(stored.rules, rules)) throw new HttpError(400, 'Đề xuất không khớp với đề xuất đã lưu')
+    if (rules.length) await gw(svc, `/data/rule_suggestions?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { rules } })
+    else await gw(svc, `/data/rule_suggestions?${where}`, { method: 'DELETE', prefer: 'return=minimal' })
     return { rules }
   })
 

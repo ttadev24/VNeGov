@@ -57,7 +57,7 @@ const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh t
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
 async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban' } = {}) {
-  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [], resets: [] }
+  const state = { suggestionPaths: [], user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [], resets: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
   const taskIds = new Map()
@@ -94,7 +94,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       if (path.startsWith('/data/drafts?ref=eq.') && method === 'DELETE') return null
       if (path.startsWith('/data/drafts?ref=eq.') && path.includes('status=in.(cho-duyet)')) return structuredClone(state.drafts.filter((d) => d.status === 'cho-duyet'))
       if (path.startsWith('/data/drafts?ref=eq.')) return []
-      if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?')) return []
+      if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?') || path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) { state.suggestionPaths.push(path); return [] }
       if (path.startsWith('/data/questions')) return []
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
       if (path.startsWith('/data/services?code=eq.') && method !== 'GET') return null
@@ -518,6 +518,8 @@ test('the bundle routes check the role, the code, the id and the date before the
   const check = await call('GET', '/api/designer/services/dv.1/check')
   assert.equal(check.statusCode, 200, check.body)
   assert.deepEqual(check.json(), { parts: [], blockers: [], returnReason: null })
+  const asked = state.suggestionPaths.filter((p) => /^\/data\/(service_readings|rule_suggestions)\?/.test(p))
+  assert.ok(asked.length === 2 && asked.every((p) => p.includes(`created_by=eq.${CV.username}`)), 'the check asks about the caller')
   assert.equal((await call('GET', '/api/designer/services/%20x/check')).statusCode, 400)
   assert.equal((await call('GET', '/api/designer/services/dv.1/check?effectiveFrom=2026-02-30')).statusCode, 400)
   const bad = await call('POST', '/api/designer/services/dv.1/submit', { effectiveFrom: '2026-02-30' })

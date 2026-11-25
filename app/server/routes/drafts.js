@@ -83,7 +83,7 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
 
   app.get('/api/designer/services/:code/check', { preHandler: staffAny }, async (req) => {
     const code = codeOf(req)
-    return checkBundle({ gw, token: await bffToken(), code, now: now(), effectiveFrom: dateOf(req.query?.effectiveFrom) })
+    return checkBundle({ gw, token: await bffToken(), code, now: now(), effectiveFrom: dateOf(req.query?.effectiveFrom), user: req.user })
   })
 
   app.post('/api/designer/services/:code/submit', { preHandler: cvOnly }, async (req) => {
