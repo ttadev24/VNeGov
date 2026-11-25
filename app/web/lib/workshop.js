@@ -58,9 +58,26 @@ export function withServerParts(current, server, parts, base) {
  * `base` to something the stored draft does not hold, and is empty when there is none.
  */
 export function adoptStored(current, server, base) {
-  const lost = BOXES.filter(([, read]) => !same(read(current), read(base)) && !same(read(current), read(server))).map(([label]) => `«${label}»`)
-  const notice = lost.length ? `Mã ${server.identifier} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. Chưa áp dụng những mục bạn vừa nhập: ${lost.join(', ')}.` : ''
+  const lost = lostBoxes(current, server, base)
+  const notice = lost ? `Mã ${server.identifier} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. ${lost}` : ''
   return { draft: structuredClone(server), notice }
+}
+
+/**
+ * A new procedure the page never saved, which the assistant has just created on the server: `draft` is withServerParts() for
+ * the `parts` its steps wrote, and `notice` names the boxes the officer had changed from `base` that it does not hold.
+ */
+export function adoptCreated(current, server, parts, base) {
+  const draft = withServerParts(current, server, parts, base)
+  const lost = lostBoxes(current, draft, base)
+  const notice = lost ? `Trợ lý vừa tạo thủ tục ${server.identifier} và ghi các phần của nó, nên bạn đang thấy nội dung trợ lý đã ghi. ${lost}` : ''
+  return { draft, notice }
+}
+
+// The sentence that names the boxes the officer changed from `base` to something `shown` does not hold, or '' when none.
+function lostBoxes(current, shown, base) {
+  const lost = BOXES.filter(([, read]) => !same(read(current), read(base)) && !same(read(current), read(shown))).map(([label]) => `«${label}»`)
+  return lost.length ? `Chưa áp dụng những mục bạn vừa nhập: ${lost.join(', ')}.` : ''
 }
 
 export const blank = () => ({

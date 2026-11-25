@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adoptStored, blank, citationWarnings, pendingCitations, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { adoptCreated, adoptStored, blank, citationWarnings, pendingCitations, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
 
 test('a part the assistant wrote is taken from the server, the rest stays as typed', () => {
   const base = { ...blank(), identifier: '1.004873' }
@@ -82,6 +82,20 @@ test('a stored procedure met by a new one says nothing when nothing typed differ
   const nothing = { ...blank(), identifier: '1.004873' }
   assert.deepEqual(adoptStored(nothing, server, base), { draft: server, notice: '' })
   assert.equal(adoptStored({ ...nothing, name: 'Tên đang dùng' }, server, base).notice, '')
+})
+
+// A new procedure may be typed into before the run that creates it writes its parts: the boxes it replaced are named.
+test('a procedure the assistant has just created says which boxes typed before it gave way', () => {
+  const base = { ...blank(), identifier: '1.004873' }
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên từ danh mục', documentsRequired: [{ name: 'Đơn', required: true }] }
+  const here = { ...base, name: 'Tên đang gõ', 'x:steps': [{ title: 'Đang gõ' }] }
+  const { draft, notice } = adoptCreated(here, server, ['thong-tin', 'giay-to'], base)
+  assert.deepEqual(draft, withServerParts(here, server, ['thong-tin', 'giay-to'], base))
+  // The steps a citizen meets are no part a step writes: they stay as typed and are not named.
+  assert.deepEqual(draft['x:steps'], here['x:steps'])
+  assert.equal(notice, 'Trợ lý vừa tạo thủ tục 1.004873 và ghi các phần của nó, nên bạn đang thấy nội dung trợ lý đã ghi. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục».')
+  assert.equal(adoptCreated({ ...base }, server, ['thong-tin'], base).notice, '')
+  assert.equal(adoptCreated({ ...base, name: 'Tên từ danh mục' }, server, ['thong-tin'], base).notice, '')
 })
 
 test('only the cited articles that are not in force are warned about', () => {

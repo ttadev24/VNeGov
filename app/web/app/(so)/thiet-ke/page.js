@@ -31,7 +31,7 @@ import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, failedN
 import { coalesce } from '../../../lib/coalesce.js'
 import { busyParts, draftHeld, failedParts, reloadsFor, runHolds, submitShut } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
-import { adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
+import { adoptCreated, adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ResumeReading, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
@@ -363,6 +363,11 @@ export default function DesignerPage() {
       const stored = adoptStored(latest.current.s, server, base)
       setS(stored.draft)
       if (stored.notice) setNotice(stored.notice)
+    } else if (latest.current.isNew) {
+      // The run has just created it: what the officer typed before in the parts it wrote gives way, and is named.
+      const created = adoptCreated(latest.current.s, server, written, base)
+      setS(created.draft)
+      if (created.notice) setNotice(created.notice)
     } else setS(withServerParts(latest.current.s, server, written, base))
     markSaved(JSON.stringify(server))
     // The assistant saved a new procedure: from here it is saved like any other.
