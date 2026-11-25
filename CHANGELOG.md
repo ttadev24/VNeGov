@@ -27,7 +27,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã thêm
 - Xưởng: ô tìm, bộ lọc trạng thái và nút "Thử với tài liệu mẫu" ở trang danh sách.
-- Xưởng: "Làm lại từ đầu" bỏ bản đang soạn của một thủ tục (migration `033_xuong_reset.sql`).
+- Xưởng: "Làm lại từ đầu" bỏ bản đang soạn của một thủ tục, kể cả đề xuất AI chưa rà (migration `033_xuong_reset.sql`).
 - e2e trình duyệt dọn các thủ tục `e2e-…` và câu hỏi «(kiểm thử)» sau khi chạy; đặt `E2E_KEEP=1` để giữ lại.
 - Xưởng: đề xuất quy tắc của AI còn sau khi tải lại trang; mỗi đề xuất có thêm nút Bỏ.
 - Xưởng: không trình được khi còn trường tờ khai hay đề xuất quy tắc của AI mà chính bạn chưa rà; phép kiểm gói nói rõ còn gì.

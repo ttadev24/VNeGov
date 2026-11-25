@@ -34,10 +34,11 @@ const openDrafts = (gw, token, code, statuses) =>
   gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(${KIND_ORDER.join(',')})&status=in.(${statuses})&select=${COLUMNS}`)
 
 /**
- * Throws away what an officer was drafting so the procedure can be started over: the procedure draft and the open
- * (nhap or tra-ve) drafts. A procedure never published has no body in force, so its row goes too unless an approved
- * version already points at it. Readings and rule suggestions stay; the next reading replaces the old one. The BFF holds
- * no DELETE on drafts or services, so api.reset_service_draft (033_xuong_reset.sql) does the work in one transaction.
+ * Throws away what an officer was drafting so the procedure can be started over: the procedure draft, the open
+ * (nhap or tra-ve) drafts and the AI rule suggestions. A procedure never published has no body in force, so its row goes
+ * too unless an approved version already points at it. Readings are never deleted: unapplied ones are marked dismissed.
+ * The BFF holds no DELETE on drafts or services, so api.reset_service_draft (033_xuong_reset.sql) does the work in one
+ * transaction.
  */
 export async function resetDraft({ gw, token, code }) {
   try {
