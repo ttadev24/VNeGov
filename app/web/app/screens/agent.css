@@ -1,0 +1,108 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer screens {
+  /* The agent chat of the Xưởng (DESIGN.md, Agent chat): a head, the log that scrolls by itself, the composer under it. */
+  .ag-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(100dvh - 96px); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  /* One column: the chat is the page's main stream, and the page scrolls it. */
+  .ag-chat[data-inline] { width: 100%; max-width: 880px; max-height: none; margin-inline: auto; }
+  .ag-chat[data-over] { border-color: var(--accent); background: var(--accent-soft); }
+  .ag-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .ag-head h2 { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .ag-log { display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
+  /* A ring drawn outside a box that scrolls would be clipped. */
+  .ag-log:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-item { min-width: 0; }
+  .ag-item p, .ag-note { margin: 0; }
+  .ag-msg { display: flex; align-items: flex-start; gap: 8px; }
+  .ag-msg > svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-2); }
+  .ag-msg > p { min-width: 0; }
+  .ag-msg[data-me] { flex-direction: column; align-items: flex-end; gap: 4px; width: fit-content; max-width: 85%; margin-left: auto; padding: 8px 12px; border-radius: var(--r); background: var(--surface-2); }
+  .ag-msg[data-me] > p { white-space: pre-wrap; }
+  .ag-note { color: var(--ink-3); font-size: 14px; }
+  .ag-start { display: grid; gap: 4px; color: var(--ink-3); font-size: 13px; }
+  .ag-pass { padding-top: 8px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
+  .ag-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .ag-chips .chip { max-width: 100%; white-space: normal; }
+
+  .ag-tool { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .ag-tool[data-state='bo-qua'] { background: var(--surface-2); color: var(--ink-3); }
+  .ag-tool[data-state='loi'] { border-color: var(--accent); }
+  .ag-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
+  .ag-tool-row:hover { background: var(--surface-2); }
+  .ag-tool-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-tool-row svg { flex: none; width: 18px; height: 18px; }
+  .ag-tool-title { font-size: 15px; font-weight: 600; }
+  .ag-tool-name, .ag-tool-skill { color: var(--ink-3); font-size: 13px; }
+  .ag-tool-state { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 13px; font-weight: 600; }
+  .ag-tool[data-state='xong'] .ag-tool-state svg { color: var(--ok); }
+  .ag-tool[data-state='chay'] .ag-tool-state svg { color: var(--info); }
+  .ag-tool[data-state='loi'] .ag-tool-state { color: var(--accent-ink); }
+  .ag-tool-time { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .ag-tool-body { display: grid; gap: 4px; padding: 0 12px; font-size: 14px; }
+  .ag-tool-body > :last-child { margin-bottom: 12px; }
+  .ag-tool-error { color: var(--accent-ink); font-weight: 600; }
+  .ag-tool-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
+
+  .ag-ask { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); }
+  .ag-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ag-choices .btn { height: auto; min-height: 44px; white-space: normal; text-align: left; }
+  .ag-end { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
+  .ag-end[data-status='loi'] > p { color: var(--accent-ink); }
+  .ag-end ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  /* The things left are links to their part: their words may wrap, unlike a button's. */
+  .ag-end .ag-todo { height: auto; padding-inline: 0; font-weight: 500; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+
+  .ag-closed { display: grid; justify-items: start; gap: 8px; }
+  .ag-composer { display: grid; gap: 8px; }
+  .ag-said { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--accent-ink); font-size: 13px; }
+  /* The status region stays in the page while empty, and takes no room then. */
+  .ag-said:empty { position: absolute; }
+  .ag-files { display: grid; gap: 8px; max-height: 12rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  .ag-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .ag-files li > svg { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+  .ag-chat[data-inline] .ag-files { max-height: none; }
+  .ag-file-name { flex: 1 1 10rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .ag-files select { flex: 0 1 14rem; width: auto; min-width: 0; min-height: 44px; }
+  .ag-file-error { flex-basis: 100%; margin: 0; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
+  .ag-box { display: flex; align-items: flex-end; gap: 8px; padding: 4px; border: 1.5px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); }
+  .ag-box:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ag-box textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 12rem; padding: 10px 8px; border: 0; background: transparent; line-height: 1.5; resize: none; }
+  .ag-box textarea:focus-visible { outline: none; }
+  .ag-box .icon-btn { flex: none; width: 44px; height: 44px; }
+  .ag-box .ag-attach { border-color: transparent; background: transparent; }
+  .ag-box .ag-attach:hover { background: var(--surface-2); }
+  .ag-box .icon-btn:disabled, .ag-box .icon-btn[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+
+  /* DESIGN.md Motion: each new message or card comes in once, the words of the assistant one after the other, and a band of
+     light crosses a running card. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ag-item { animation: ag-in var(--reveal) var(--ease) backwards; }
+    .ag-word { animation: ag-word var(--base) var(--ease) calc(var(--i) * 30ms) backwards; }
+    .ag-tool[data-state='chay']::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--info-soft), transparent); opacity: 0.6; pointer-events: none; animation: ag-band 1.6s linear infinite; }
+    .ag-tool[data-state='chay'] .ag-tool-state svg { animation: ag-turn 1s linear infinite; }
+  }
+  @keyframes ag-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes ag-word { from { opacity: 0; } }
+  @keyframes ag-band { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ag-turn { to { transform: rotate(360deg); } }
+}

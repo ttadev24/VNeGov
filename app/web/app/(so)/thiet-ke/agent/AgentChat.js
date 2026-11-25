@@ -1,0 +1,461 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Plus, Robot, Stop } from '@phosphor-icons/react'
+import { STEP_TITLES, canAnswer, canRetry, endLine, fixSentences } from '../../../../lib/agentRun.js'
+import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
+import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
+import { api } from '../../../../lib/api.js'
+import { urlFor } from '../../../../lib/board.js'
+import { fmtDateTime } from '../../../../lib/helpers.js'
+import { useLawLabels } from '../../../../lib/useLawLabels.js'
+import Composer from './Composer.js'
+import ToolCard from './ToolCard.js'
+
+const NO_DRAFT = { text: '', files: [] }
+// A reload of a running run brings its finished steps in one burst, of which only the last is told.
+const TELL_MS = 300
+
+const labelText = (id) => LABELS.find((label) => label.id === id)?.text ?? id
+
+// The words come in one after the other; the whole sentence is in the page from the start.
+const Words = ({ text }) => text.split(' ').map((word, i) => <span key={`${i}-${word}`} className="ag-word" style={{ '--i': Math.min(i, 40) }}>{word} </span>)
+
+const FileChips = ({ files, uploading }) => files.length > 0 && (
+  <ul className="ag-chips" aria-label="Tệp đính kèm">
+    {files.map((f, i) => <li key={`${i}-${f.name}`} className="chip">{f.name} · {labelText(f.label)}{uploading && ' · Đang tải lên…'}</li>)}
+  </ul>
+)
+
+const Said = ({ children }) => (
+  <div className="ag-msg">
+    <Robot aria-hidden="true" />
+    <p><span className="sr-only">Trợ lý: </span>{children}</p>
+  </div>
+)
+
+const Mine = ({ who, text, files = [], uploading }) => (
+  <div className="ag-msg" data-me="">
+    <span className="sr-only">{who}: </span>
+    {text && <p>{text}</p>}
+    <FileChips files={files} uploading={uploading} />
+  </div>
+)
+
+const lookUp = (code) => api(`/designer/lookup/${encodeURIComponent(code)}`).then(() => true, (err) => {
+  if (err.status === 404) return false
+  throw err
+})
+
+/**
+ * The chat of «Trợ lý dựng thủ tục» for the procedure `code` (null for a new one): the opening talk, the run on show and
+ * the message box. `agent` is useAgentRun(); `locked` says a part of the procedure waits for approval. `prefill`
+ * ({ text, files: [{ file, name, label }] }, one object for each time it is to be applied) fills the box of a new run.
+ * Once a run is on show for a procedure that had no code, the address takes it and onCode(code) hears it.
+ */
+export default function AgentChat({ code, name, agent, role, locked, onOpenPart, onSelectStep, prefill, inline, onCode }) {
+  const [talk, setTalk] = useState(null) // the opening talk; null while the officer has said nothing
+  const [fresh, setFresh] = useState(false) // «Lượt mới»: the opening talk stands under the run on show
+  const [draft, setDraft] = useState(NO_DRAFT)
+  const [said, setSaid] = useState([]) // why a picked file was left out or changed its label
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('') // why a command was refused
+  const [going, setGoing] = useState(null) // the code whose going run refused a start
+  const [told, setTold] = useState('')
+  const [over, setOver] = useState(false)
+  const held = useRef(NO_DRAFT) // the draft as it is now: two drops in a row must each add to what the other left
+  const turn = useRef(0) // renewed when the talk is left, so a late answer for it is dropped
+  const working = useRef(false) // a lookup, a start or a command is in flight, known sooner than `busy`
+  const moved = useRef(null) // the code the chat itself moved the page to
+  const shownCode = useRef(code)
+  const box = useRef(null)
+  const log = useRef(null)
+  const atEnd = useRef(true)
+  const wantBox = useRef(false) // the pressed button is gone, so focus goes to the message box
+  const lawLabels = useLawLabels()
+
+  const { run, view, lastDone } = agent
+  const officer = role === 'cv'
+  const mine = officer && agent.mine
+  const loaded = code === null || agent.listed
+  const talking = officer && (fresh || (!run && loaded && !agent.lost && !agent.error))
+  const opening = talk ?? intakeStart({ code, name })
+  const uploading = busy && opening.phase === 'ready'
+
+  const edit = (change) => {
+    held.current = change(held.current)
+    setDraft(held.current)
+  }
+  const free = () => {
+    working.current = false
+    setBusy(false)
+  }
+  const leaveTalk = () => {
+    turn.current += 1
+    free()
+    setTalk(null)
+    setProblem('')
+    setGoing(null)
+  }
+
+  // Another procedure on the same chat: nothing said or picked for the one before goes with it.
+  useLayoutEffect(() => {
+    if (shownCode.current === code) return
+    shownCode.current = code
+    const ours = code !== null && code === moved.current
+    moved.current = null
+    if (ours) return
+    leaveTalk()
+    setFresh(false)
+    setSaid([])
+    edit(() => NO_DRAFT)
+  }, [code])
+
+  useEffect(() => () => { turn.current += 1 }, [])
+
+  useEffect(() => {
+    if (!prefill) return
+    leaveTalk()
+    setFresh(true)
+    setSaid([])
+    edit(() => ({ text: prefill.text ?? '', files: prefill.files ?? [] }))
+  }, [prefill])
+
+  useEffect(() => {
+    if (!lastDone) return undefined
+    const timer = setTimeout(() => setTold(`Xong: ${STEP_TITLES[lastDone.step] ?? lastDone.step}`), TELL_MS)
+    return () => clearTimeout(timer)
+  }, [lastDone])
+
+  useEffect(() => { atEnd.current = true }, [run?.id])
+  // Newest at the bottom: the log follows what arrives unless the officer has scrolled up to read.
+  useLayoutEffect(() => {
+    if (atEnd.current) log.current.scrollTop = log.current.scrollHeight
+  }, [view, talk, fresh, going])
+
+  useEffect(() => {
+    if (!wantBox.current) return
+    wantBox.current = false
+    box.current?.focus()
+  })
+
+  // The address takes the code of a new procedure without a reload.
+  const goTo = (target) => {
+    if (code === target) return
+    moved.current = target
+    history.replaceState(null, '', urlFor({ code: target }))
+    onCode?.(target)
+  }
+
+  function takeBack(state, err) {
+    setTalk(intakeReducer(state, { type: 'failed', message: err.message }))
+    const back = unsent(state)
+    const files = back.files.map((f) => (err.upload && f.file === err.upload ? { ...f, error: err.message } : f))
+    // Files picked while the message was on its way come after its own, under the same rules.
+    const merged = mergeFiles(files, held.current.files)
+    edit((now) => ({ text: [back.text, now.text].filter(Boolean).join('\n'), files: merged.files }))
+    setSaid([...merged.refused, ...merged.moved.map(movedSentence)])
+    if (isBusyRun(err)) setGoing(state.code)
+  }
+
+  // Called from the handlers and never from an effect, which would send a start twice in strict mode.
+  async function advance(next) {
+    setTalk(next)
+    if (next.phase !== 'lookup' && next.phase !== 'ready') return
+    const here = turn.current
+    working.current = true
+    setBusy(true)
+    let state = next
+    try {
+      if (state.phase === 'lookup') {
+        const found = await lookUp(state.code)
+        if (turn.current !== here) return
+        state = intakeReducer(state, { type: 'looked', found })
+        setTalk(state)
+      }
+      if (state.phase !== 'ready') return
+      const id = await agent.start(request(state))
+      if (turn.current !== here || id === null) return
+      setTalk(null)
+      setFresh(false)
+      goTo(state.code)
+    } catch (err) {
+      if (turn.current === here) takeBack(state, err)
+    } finally {
+      if (turn.current === here) free()
+    }
+  }
+
+  /** Runs one command on the run on show; resolves true when the server took it. */
+  async function command(work) {
+    if (working.current) return false
+    const here = turn.current
+    working.current = true
+    setBusy(true)
+    setProblem('')
+    try {
+      await work()
+      return true
+    } catch (err) {
+      if (turn.current === here) setProblem(err.message)
+      return false
+    } finally {
+      if (turn.current === here) free()
+    }
+  }
+
+  function sendTalk() {
+    if (working.current) return
+    const { text, files } = held.current
+    if (!text.trim() && !files.length) return
+    const next = intakeReducer(opening, { type: 'send', text, files: files.map(({ error, ...file }) => file) })
+    if (next === opening) return
+    atEnd.current = true
+    setGoing(null)
+    setSaid([])
+    edit(() => NO_DRAFT)
+    advance(next)
+  }
+
+  function choosePlace(jurisdiction) {
+    if (working.current) return
+    const { files } = held.current
+    atEnd.current = true
+    wantBox.current = true
+    setSaid([])
+    edit((now) => ({ ...now, files: [] }))
+    advance(intakeReducer(opening, { type: 'place', jurisdiction, files }))
+  }
+
+  async function sendMessage() {
+    const { text } = held.current
+    if (!text.trim()) return
+    atEnd.current = true
+    setSaid([])
+    // Words typed while the message was on its way are not part of it.
+    if (await command(() => agent.message(text.trim()))) edit((now) => (now.text === text ? { ...now, text: '' } : now))
+  }
+
+  // The button pressed is often gone with the next event, so focus stays in the conversation.
+  const press = async (work) => {
+    if (await command(work)) log.current?.focus({ preventScroll: true })
+  }
+
+  const watch = () => press(async () => {
+    const target = going
+    if (!await agent.openActive(target)) throw new Error('Không còn thấy lượt đang chạy. Bạn gửi lại tin nhắn nhé.')
+    setGoing(null)
+    setTalk(null)
+    setFresh(false)
+    goTo(target)
+  })
+
+  function newRun() {
+    // Leaving the talk now would open the box for a second send beside the one in flight.
+    if (working.current) return
+    leaveTalk()
+    setSaid([])
+    setFresh(true)
+    atEnd.current = true
+    wantBox.current = true
+  }
+
+  function addPicked(list) {
+    const added = addFiles(held.current.files, list)
+    edit((now) => ({ ...now, files: added.files }))
+    setSaid([...added.refused, ...added.moved.map(movedSentence)])
+  }
+
+  // Files dropped or pasted anywhere on the chat; the browser must not open them in place of the page.
+  function takeFiles(e, list) {
+    e.preventDefault()
+    if (!officer || locked) return
+    if (talking) addPicked([...list])
+    else setSaid(['Lúc này ô nhắn không nhận tệp. Bấm «Lượt mới» để gửi tài liệu.'])
+  }
+
+  const composer = {
+    boxRef: box, draft, said, busy,
+    onText: (text) => edit((now) => ({ ...now, text })),
+    onFiles: addPicked,
+    onLabel: (i, label) => {
+      const changed = relabel(held.current.files, i, label)
+      edit((now) => ({ ...now, files: changed.files }))
+      setSaid(changed.moved ? [movedSentence(changed.moved)] : [])
+    },
+    onRemove: (i) => {
+      edit((now) => ({ ...now, files: now.files.filter((_, j) => j !== i) }))
+      setSaid([])
+    },
+  }
+
+  const newRunButton = <button type="button" className="btn" aria-disabled={busy || undefined} onClick={newRun}><Plus aria-hidden="true" />Lượt mới</button>
+
+  function foot() {
+    if (!officer) return <p className="ag-note">Lãnh đạo Sở chỉ xem lượt chạy của trợ lý.</p>
+    if (!talking) {
+      if (!run) return null
+      if (!mine) {
+        return (
+          <div className="ag-closed">
+            <p className="ag-note">Đây là lượt của {run.created_by}. Muốn nhờ trợ lý làm hay sửa, bạn bắt đầu lượt của bạn.</p>
+            {newRunButton}
+          </div>
+        )
+      }
+      if (view.status === 'huy') {
+        return (
+          <div className="ag-closed">
+            <p className="ag-note">Lượt này đã dừng. Muốn làm tiếp, bạn bắt đầu lượt mới.</p>
+            {newRunButton}
+          </div>
+        )
+      }
+    }
+    if (locked) return <Composer {...composer} disabled note="Thủ tục có phần đang chờ duyệt." placeholder="" onSend={() => {}} />
+    if (talking) return <Composer {...composer} attach placeholder="Nhắn cho trợ lý…" onSend={sendTalk} />
+    if (view.status === 'xong' || view.status === 'loi') {
+      return <Composer {...composer} placeholder="Nhờ trợ lý sửa quy trình, mỗi lần một yêu cầu" onSend={sendMessage} />
+    }
+    const waits = { chay: 'Trợ lý đang làm, bạn đợi lượt chạy xong.', cho: 'Bạn trả lời câu hỏi của trợ lý ở trên.' }
+    return <Composer {...composer} disabled note={waits[view.status]} placeholder="" onSend={sendMessage} />
+  }
+
+  function entry(item) {
+    switch (item.kind) {
+      case 'start':
+        return (
+          <div className="ag-start">
+            <p>Lượt của {run.created_by}, {fmtDateTime(item.at)} · <span className="mono">{item.model}</span></p>
+            <FileChips files={item.files} />
+          </div>
+        )
+      case 'say':
+        return <Said><Words text={item.text} /></Said>
+      case 'step':
+        return (
+          <ToolCard
+            run={item.run} live={agent.live} inline={inline} lawLabels={lawLabels} busy={busy}
+            said={item.step === 'tu_sua_cau_truc' ? fixSentences(view.items, item) : []}
+            onSelect={onSelectStep} onOpenPart={onOpenPart}
+            onRetry={canRetry(view, item, mine) ? (step) => press(() => agent.retry(step)) : null}
+          />
+        )
+      case 'ask':
+        return (
+          <div className="ag-ask">
+            <p>{item.question}</p>
+            {canAnswer(view, item, mine) && (
+              <div className="ag-choices">
+                {(item.choices ?? []).map((choice) => (
+                  <button key={choice.id} type="button" className="btn" aria-disabled={busy || undefined} onClick={() => press(() => agent.answer(choice.id))}>{choice.label}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      // The answer or the message of a pass, in the words it was given; the event of the answer itself holds only an id.
+      case 'pass':
+        return item.label === 'retry'
+          ? <p className="ag-pass">Thử lại</p>
+          : <Mine who={mine ? 'Bạn' : run.created_by} text={item.text} />
+      case 'end': {
+        const { text, todo } = endLine(item, mine)
+        return (
+          <div className="ag-end" data-status={item.status}>
+            <p>{text}</p>
+            {todo.length > 0 && (
+              <ul>
+                {todo.map((line, i) => (
+                  <li key={`${i}-${line.message}`}><button type="button" className="btn btn-ghost ag-todo" onClick={() => onOpenPart(line.part)}>{line.message}</button></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      }
+      default:
+        return null
+    }
+  }
+
+  const reading = !agent.lost && !agent.error && (!loaded || (run && !view.items.length))
+  const turns = talking ? transcript(opening) : []
+
+  return (
+    <section
+      className="ag-chat" aria-label="Trợ lý dựng thủ tục" data-inline={inline || undefined} data-over={over || undefined}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setOver(officer && !locked && talking)
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
+      onDrop={(e) => {
+        setOver(false)
+        if (e.dataTransfer.files.length) takeFiles(e, e.dataTransfer.files)
+      }}
+      onPaste={(e) => { if (e.clipboardData.files.length) takeFiles(e, e.clipboardData.files) }}
+    >
+      <header className="ag-head">
+        <h2>Trợ lý dựng thủ tục{view.model && <> · <span className="mono">{view.model}</span></>}</h2>
+        {officer && newRunButton}
+        {mine && agent.live && view.status === 'chay' && (
+          <button type="button" className="btn btn-danger" aria-disabled={busy || undefined} onClick={() => press(agent.cancel)}><Stop aria-hidden="true" />Dừng</button>
+        )}
+      </header>
+      {/* Not read aloud line by line: the status region below tells each step that ends. */}
+      <div
+        ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}
+        onScroll={(e) => { atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80 }}
+      >
+        {run && view.items.map((item) => <div key={`${run.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item)}</div>)}
+        {reading && <span className="skeleton" aria-hidden="true" />}
+        {!officer && loaded && !run && !agent.lost && !agent.error && <p className="ag-note">Chưa có lượt chạy nào của trợ lý.</p>}
+        {turns.map((t, i) => (
+          <div key={`talk-${i}`} className="ag-item">
+            {t.me ? <Mine who="Bạn" text={t.text} files={t.files} uploading={uploading} /> : <Said><Words text={t.text} /></Said>}
+          </div>
+        ))}
+        {talking && !locked && opening.phase === 'place' && (
+          <div className="ag-choices">
+            {PLACES.map((place) => <button key={place.id} type="button" className="btn" onClick={() => choosePlace(place.id)}>{place.text}</button>)}
+          </div>
+        )}
+        {talking && going && (
+          <div className="ag-choices">
+            <button type="button" className="btn" aria-disabled={busy || undefined} onClick={watch}>Xem lượt đang chạy</button>
+          </div>
+        )}
+      </div>
+      <p className="sr-only" role="status">{told}</p>
+      {agent.lost && (
+        <div className="error-block" role="alert">
+          <p>Mất kết nối với trợ lý.</p>
+          <button type="button" className="btn" onClick={agent.reconnect}>Thử kết nối lại</button>
+        </div>
+      )}
+      {agent.error && <div className="error-block" role="alert"><p>{agent.error}</p></div>}
+      {problem && <div className="error-block" role="alert"><p>{problem}</p></div>}
+      {foot()}
+    </section>
+  )
+}
