@@ -26,7 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
-- Xưởng: mỗi dòng chặn của phép kiểm gói (`/api/designer/services/:code/check`) có thêm `part` (`thong-tin`, `giay-to`, `quy-tac` hoặc `quy-trinh`) cho biết lỗi thuộc phần nào của thủ tục. Trình gói thành công thì lượt trợ lý mới nhất mà người trình đã chạy cho thủ tục đó được gắn mã gói, nên lượt đó không bị xoá theo thời hạn giữ.
+- Xưởng: mỗi dòng chặn của phép kiểm gói (`/api/designer/services/:code/check`) có thêm `part` (`thong-tin`, `giay-to`, `quy-tac` hoặc `quy-trinh`) cho biết lỗi thuộc phần nào của thủ tục. Trình gói thành công thì lượt trợ lý mới nhất mà người trình đã chạy cho thủ tục đó được gắn mã gói nếu lượt đó chưa gắn gói nào (mã đã gắn không bị thay), nên lượt đó không bị xoá theo thời hạn giữ.
 - Xưởng: ô tìm, bộ lọc trạng thái và nút "Thử với tài liệu mẫu" ở trang danh sách.
 - Xưởng: "Làm lại từ đầu" bỏ bản đang soạn của một thủ tục (migration `033_xuong_reset.sql`).
 - e2e trình duyệt dọn các thủ tục `e2e-…` và câu hỏi «(kiểm thử)» sau khi chạy; đặt `E2E_KEEP=1` để giữ lại.

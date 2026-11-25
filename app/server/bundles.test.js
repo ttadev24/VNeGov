@@ -69,9 +69,13 @@ function start({ draft = null, rules = null, workflow = null, drafts = [], runs 
     if (path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) return []
     if (path.startsWith('/data/agent_runs?')) {
       state.runCalls.push({ method, path, body })
-      if (method === 'PATCH') return null
-      const [code, by] = ['service_code', 'created_by'].map((n) => param(path, n))
-      return state.runs.filter((r) => r.service_code === code && r.created_by === by).sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, Number(/[?&]limit=(\d+)/.exec(path)?.[1] ?? 99))
+      const [id, code, by] = ['id', 'service_code', 'created_by'].map((n) => param(path, n))
+      const untagged = path.includes('&bundle=is.null')
+      const found = state.runs.filter((r) => (!id || r.id === id) && (!code || r.service_code === code) && (!by || r.created_by === by) && (!untagged || r.bundle === null))
+      if (method === 'PATCH') { for (const r of found) Object.assign(r, body); return null }
+      if (path.includes('&order=started_at.desc')) found.sort((a, b) => b.started_at.localeCompare(a.started_at))
+      const columns = /[?&]select=([^&]+)/.exec(path)[1].split(',')
+      return found.slice(0, Number(/[?&]limit=(\d+)/.exec(path)?.[1] ?? found.length)).map((r) => Object.fromEntries(columns.map((c) => [c, r[c]])))
     }
     if (path.startsWith('/data/service_rules?')) return state.rules ? [{ body: structuredClone(state.rules) }] : []
     if (path.startsWith('/data/service_workflows?')) return state.workflow ? [{ body: structuredClone(state.workflow) }] : []
@@ -250,7 +254,7 @@ test('approveBundle approves nothing while a waiting part has no recorded proces
   assert.deepEqual(state.rpc, [])
 })
 
-const RUN = (id, started_at, extra = {}) => ({ id, service_code: 'dv.1', created_by: CV.username, status: 'xong', started_at, ...extra })
+const RUN = (id, started_at, extra = {}) => ({ id, service_code: 'dv.1', created_by: CV.username, status: 'xong', bundle: null, started_at, ...extra })
 const patches = (state) => state.runCalls.filter((c) => c.method === 'PATCH').map(({ path, body }) => ({ path, body }))
 
 test('submitBundle ties the newest run of the submitter for that procedure to the bundle', async () => {
@@ -262,7 +266,17 @@ test('submitBundle ties the newest run of the submitter for that procedure to th
   ]
   const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), runs })
   const { bundle } = await submitBundle({ ...args, user: CV })
-  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-new', body: { bundle } }])
+  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-new&bundle=is.null', body: { bundle } }])
+})
+
+test('submitBundle ties no run when the newest one already belongs to an earlier bundle', async () => {
+  const earlier = randomUUID()
+  const runs = [RUN('run-old', '2026-11-18T00:00:00Z'), RUN('run-new', '2026-11-19T00:00:00Z', { bundle: earlier })]
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), runs })
+  await submitBundle({ ...args, user: CV })
+  assert.equal(state.runCalls.length, 1, 'the run is looked up')
+  assert.deepEqual(patches(state), [])
+  assert.deepEqual(state.runs.map((r) => r.bundle), [null, earlier])
 })
 
 test('submitBundle patches no run when the submitter has none', async () => {
@@ -277,7 +291,7 @@ test('submitBundle ties the run when it finishes a bundle that stopped half way'
   const parts = [row('thu-tuc', withDocs('to-khai', 'giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B }), row('quy-tac', RULES('giay-moi'), { bundle: B })]
   const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: parts, runs: [RUN('run-1', '2026-11-19T00:00:00Z')] })
   await submitBundle({ ...args, user: CV })
-  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-1', body: { bundle: B } }])
+  assert.deepEqual(patches(state), [{ path: '/data/agent_runs?id=eq.run-1&bundle=is.null', body: { bundle: B } }])
 })
 
 test('submitBundle ties no run when the submit fails', async () => {

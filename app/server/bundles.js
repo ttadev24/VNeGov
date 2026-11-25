@@ -102,12 +102,14 @@ export async function checkBundle({ gw, token, code, now = new Date(), effective
   }
 }
 
-// A run tied to a bundle outlives the retention of runs and tells the Lãnh đạo what the AI did. The bundle is already
-// sent when this runs, so a failure is only logged; the log keeps the kind of the error, as a database error can quote a document.
+// A run tied to a bundle outlives the retention of runs and tells the Lãnh đạo what the AI did. A tag is never moved: when
+// the latest run already has one, the earlier bundle keeps it and no older run is taken instead. The bundle is already sent
+// when this runs, so a failure is only logged; the log keeps the kind of the error, as a database error can quote a document.
 async function tieLatestRun({ gw, token, code, bundle, user, log }) {
   try {
-    const [run] = await gw(token, `/data/agent_runs?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&select=id&order=started_at.desc&limit=1`)
-    if (run) await gw(token, `/data/agent_runs?id=eq.${enc(run.id)}`, { method: 'PATCH', prefer: 'return=minimal', body: { bundle } })
+    const [run] = await gw(token, `/data/agent_runs?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&select=id,bundle&order=started_at.desc&limit=1`)
+    // The filter on the write keeps the first tag when two submits read the run before either wrote it.
+    if (run && !run.bundle) await gw(token, `/data/agent_runs?id=eq.${enc(run.id)}&bundle=is.null`, { method: 'PATCH', prefer: 'return=minimal', body: { bundle } })
   } catch (err) {
     log?.error({ code, bundle, errName: err?.name, status: err?.status }, 'agent run not tied to the submitted bundle')
   }
@@ -117,7 +119,7 @@ async function tieLatestRun({ gw, token, code, bundle, user, log }) {
  * Sends the changed parts of a procedure to the Lãnh đạo Sở as one bundle with one effective day. 409 while a part waits
  * for approval, 422 when nothing changed or a check fails. Retry after a failure half way: when every waiting part
  * shares one bundle and parts of that bundle are still nhap or tra-ve, the same call submits just those and returns that bundle.
- * A sent bundle is recorded on the submitter's latest agent run of the procedure, when there is one.
+ * A sent bundle is recorded on the submitter's latest agent run of the procedure, when that run has no bundle yet.
  */
 export async function submitBundle({ gw, token, code, effectiveFrom, user, now = new Date(), log }) {
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
