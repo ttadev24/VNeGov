@@ -166,6 +166,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Lần cài đầu đôi khi hỏng: OpenBao ghi bí mật khi kho `kv` mới còn đang nâng cấp nền, báo `invalid request`, rồi không mở két được nữa. Khối ghi bí mật trong `platform/openbao/init.hcl` nay chạy sau khối AppRole. Máy đã cài thành công không bị ảnh hưởng; máy đã dính lỗi phải xoá volume của OpenBao, xem [README](README.md#cài-đặt-và-chạy).
 - «Phác quy trình» và việc «Quy trình» của «Phác thủ tục» không còn luôn báo «lỗi của hệ thống»: máy chủ chạy thật đã không truyền hàm gọi mô hình vào đường phác. Khi máy AI tắt, bước Quy trình giờ báo «Máy AI đang không chạy…» như bước Tờ khai.
 - Trình gói một thủ tục mới (chưa từng xuất bản) nay gửi cả phần thông tin thủ tục; trước đây hộp xác nhận chỉ ghi «Gồm: quy trình» và Lãnh đạo Sở không thấy tên, lệ phí đã nhập.
 - Bước «Chạy thử» chạy được quy trình đang chờ Lãnh đạo Sở duyệt khi không còn bản đang soạn, thay vì báo «Chưa có quy trình để chạy thử»; bản đang soạn vẫn được chạy trước nếu có ([ADR 0038](docs/adr/0038-chay-thu-tren-flowable.md) sửa theo).
