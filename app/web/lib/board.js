@@ -113,6 +113,17 @@ export function matchesQuery(row, query) {
   return fold(row.code).includes(q) || fold(name).includes(q)
 }
 
+/**
+ * The next task of a card whose part the assistant failed at, for the reader: `officer` (a Chuyên viên, not the Lãnh đạo),
+ * `mine` (the run on show is theirs) and `status`, the state of that run. Only the officer of an ended run has «Thử lại».
+ */
+export function failedNext({ officer, mine, status }) {
+  if (!officer) return 'Trợ lý chưa làm xong phần này. Chuyên viên Sở làm lại hoặc điền tay.'
+  if (mine && ['xong', 'loi'].includes(status)) return 'Bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.'
+  if (mine && ['chay', 'cho'].includes(status)) return 'Khi lượt chạy xong, bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.'
+  return 'Mở phần này và điền tay, hoặc bắt đầu lượt mới trong khung trợ lý.'
+}
+
 export const LIST_STATES = { nhap: 'Bản nháp', 'cho-duyet': 'Chờ duyệt', 'tra-ve': 'Trả về', 'xuat-ban': 'Đang dùng' }
 
 export const filterRows = (rows, { query, state }) => rows.filter((r) => (state === 'all' || r.state === state) && matchesQuery(r, query))

@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { skipText, fmtMs } from '../../../../lib/agentRun.js'
+import { errorHint, skipText, fmtMs } from '../../../../lib/agentRun.js'
 import { ruleRows } from '../../../../lib/approvals.js'
 import { CARDS } from '../../../../lib/board.js'
 import { citeLabel } from '../../../../lib/checklistView.js'
@@ -113,8 +113,9 @@ function Fix({ fix, sentence, titles }) {
 /**
  * Everything the events of a run hold about one step (`step`, a run of runReducer). `agent` is the declaration of the
  * assistant, null until read; `said` are the sentences about an auto-fix, which the event of the step does not hold.
+ * `retry` says «Thử lại» stands beside it, so a hint that sends the officer there is shown.
  */
-export default function StepDetail({ step: run, agent, said = [] }) {
+export default function StepDetail({ step: run, agent, said = [], retry = false }) {
   const lawLabels = useLawLabels()
   const name = run.tool ?? run.id
   const tool = agent?.tools.find((t) => t.name === name)
@@ -152,7 +153,7 @@ export default function StepDetail({ step: run, agent, said = [] }) {
         <>
           <p>Mã lỗi: <span className="mono">{run.error.code}</span></p>
           <p className="ag-tool-error">{run.error.message}</p>
-          {run.error.hint && <p>{run.error.hint}</p>}
+          {errorHint(run.error, retry) && <p>{errorHint(run.error, retry)}</p>}
         </>
       )}
     </div>

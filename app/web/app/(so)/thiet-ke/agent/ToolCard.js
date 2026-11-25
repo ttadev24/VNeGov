@@ -20,7 +20,7 @@
 'use client'
 import { useState } from 'react'
 import { ArrowRight, ArrowClockwise, CheckCircle, CircleDashed, CircleNotch, MinusCircle, StopCircle, Wrench, XCircle } from '@phosphor-icons/react'
-import { STEP_TITLES, fmtMs, reviewPart, skipText } from '../../../../lib/agentRun.js'
+import { STEP_TITLES, errorHint, fmtMs, reviewPart, skipText } from '../../../../lib/agentRun.js'
 import { CARDS } from '../../../../lib/board.js'
 import StepDetail from './StepDetail.js'
 
@@ -34,7 +34,7 @@ export const STATES = {
   doc: { Icon: CircleDashed, text: 'Đang đọc lại…' },
 }
 
-function Details({ run, said, changes, compared }) {
+function Details({ run, said, changes, compared, retry }) {
   if (run.state === 'chay') return run.progress && <p>{run.progress}</p>
   if (run.state === 'bo-qua') {
     const why = skipText(run.id, run.because)
@@ -44,7 +44,7 @@ function Details({ run, said, changes, compared }) {
     return (
       <>
         <p className="ag-tool-error">{run.error?.message}</p>
-        {run.error?.hint && <p>{run.error.hint}</p>}
+        {errorHint(run.error, retry) && <p>{errorHint(run.error, retry)}</p>}
       </>
     )
   }
@@ -90,7 +90,9 @@ export default function ToolCard({ run, live, inline, said, changes, compared, a
         {Number.isFinite(run.ms) && <span className="ag-tool-time">{fmtMs(run.ms)}</span>}
       </button>
       <div className="ag-tool-body">
-        {here && open ? <StepDetail step={run} agent={agent} said={said} /> : <Details run={run} said={said} changes={changes} compared={compared} />}
+        {here && open
+          ? <StepDetail step={run} agent={agent} said={said} retry={Boolean(onRetry)} />
+          : <Details run={run} said={said} changes={changes} compared={compared} retry={Boolean(onRetry)} />}
       </div>
       {(onRetry || part) && (
         <div className="ag-tool-actions">

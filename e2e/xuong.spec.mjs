@@ -758,6 +758,9 @@ test("another officer's run has no controls", async ({ page }) => {
   const closed = chat.locator('.ag-closed')
   await expect(closed.getByText('Đây là lượt của chuyenvien.khac. Muốn nhờ trợ lý làm hay sửa, bạn bắt đầu lượt của bạn.')).toBeVisible()
   await expect(chat.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  // Nor the hint that sends the reader to it, on the card or on the board.
+  await expect(chat.getByText('Bấm «Thử lại» để làm lại việc này.')).toHaveCount(0)
+  await expect(page.getByText('Mở phần này và điền tay, hoặc bắt đầu lượt mới trong khung trợ lý.')).toBeVisible()
   await expect(chat.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
   await expect(messageBox(page)).toHaveCount(0)
   await closed.getByRole('button', { name: 'Lượt mới' }).click()

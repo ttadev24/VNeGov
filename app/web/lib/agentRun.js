@@ -301,6 +301,9 @@ export const canShowEarlier = (row, officer) => officer && row.mine && ['chay', 
 /** Whether the choices of an ask can be pressed: the server takes an answer from the officer of a run that waits. */
 export const canAnswer = (state, item, mine) => mine && state.status === 'cho' && state.items.findLast((other) => other.kind === 'ask') === item
 
+/** The hint of a step's error worth showing: one that sends the officer to «Thử lại» only where that button is (`retry`). */
+export const errorHint = (error, retry) => (error?.hint && (retry || !error.hint.includes('«Thử lại»')) ? error.hint : null)
+
 /** Whether a failed card offers a retry: the server takes one from the officer of an ended run, for the step as it is now. */
 export const canRetry = (state, item, mine) => (
   mine && item.run.state === 'loi' && ['xong', 'loi'].includes(state.status) && state.steps[item.step] === item.run

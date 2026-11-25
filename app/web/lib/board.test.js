@@ -20,7 +20,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { RUN_25_11 } from './agentFixtures.js'
-import { CARDS, PART_SCREENS, cardState, todoCount, todoItems, emptyProcedure, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
+import { CARDS, PART_SCREENS, cardState, failedNext, todoCount, todoItems, emptyProcedure, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
 import { blank as blankDraft } from './workshop.js'
 
 const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
@@ -278,4 +278,16 @@ test('urlFor builds the query string and round-trips', () => {
   assert.equal(urlFor({ code: '2.000635' }), '?ma=2.000635')
   assert.equal(urlFor({}), '?')
   assert.deepEqual(screenFromUrl(urlFor({ code: '1', part: 'chay-thu' })), { code: '1', part: 'chay-thu', sample: false })
+})
+
+test('the next task of a part the assistant failed at names «Thử lại» only to whoever has that button now', () => {
+  const retry = 'Bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.'
+  for (const status of ['xong', 'loi']) assert.equal(failedNext({ officer: true, mine: true, status }), retry)
+  for (const status of ['chay', 'cho']) {
+    assert.equal(failedNext({ officer: true, mine: true, status }), 'Khi lượt chạy xong, bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.')
+  }
+  const own = 'Mở phần này và điền tay, hoặc bắt đầu lượt mới trong khung trợ lý.'
+  assert.equal(failedNext({ officer: true, mine: true, status: 'huy' }), own)
+  assert.equal(failedNext({ officer: true, mine: false, status: 'loi' }), own)
+  assert.equal(failedNext({ officer: false, mine: false, status: 'loi' }), 'Trợ lý chưa làm xong phần này. Chuyên viên Sở làm lại hoặc điền tay.')
 })

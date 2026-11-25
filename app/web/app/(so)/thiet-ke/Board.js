@@ -27,7 +27,7 @@ const ICONS = { busy: CircleNotch, error: XCircle, review: Sparkle, warn: Warnin
 // The one next task of each card, by its state; a card that is done says what it holds instead.
 const NEXT = {
   busy: () => 'AI đang phác phần này. Bạn vẫn mở được các phần khác.',
-  error: () => 'Bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.',
+  error: (_id, _returned, ctx) => ctx.failedNext,
   review: (id) => ({ 'giay-to': 'Rà từng trường AI đọc được rồi áp dụng.', 'quy-tac': 'Dùng hoặc bỏ từng đề xuất của AI.', 'quy-trinh': 'Giữ, sửa hoặc bỏ từng bước AI phác.' })[id] ?? 'Rà phần AI đã điền.',
   // «rồi trình lại» only of a bundle the Lãnh đạo Sở sent back: one never submitted is submitted for the first time.
   warn: (_id, returned) => (returned ? 'Sửa các điều máy kiểm báo, rồi trình lại.' : 'Sửa các điều máy kiểm báo, rồi trình.'),
@@ -38,7 +38,7 @@ const trialLine = (trial) => (trial?.run ? `Đã chạy ${fmtDateTime(trial.run.
 function nextTask(id, state, { ctx, counts, returned }) {
   if (id === 'chay-thu') return trialLine(ctx.trial)
   if (state.tone === 'done') return reviewLine(id, { service: ctx.service, count: counts[id] })
-  return NEXT[state.tone]?.(id, returned) ?? ''
+  return NEXT[state.tone]?.(id, returned, ctx) ?? ''
 }
 // The lines under the state line: every reason of the part, but the one the state line already says.
 const moreLines = ({ lines = [], text }) => {

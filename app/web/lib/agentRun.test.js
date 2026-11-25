@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PART_OF_STEP, REREAD_MS, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs,
-  canShowEarlier, newsLine, reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
+  canShowEarlier, errorHint, newsLine, reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 import { fmtDateTime } from './helpers.js'
@@ -421,4 +421,14 @@ test('only the reader\'s own earlier run that still goes or waits can be put on 
   // The Lãnh đạo only reads: none of their view acts on a run.
   assert.equal(canShowEarlier(row('cho', true), false), false)
   for (const status of ['xong', 'loi', 'huy']) assert.equal(canShowEarlier(row(status, true), true), false)
+})
+
+test('a hint that sends the officer to «Thử lại» shows only beside that button', () => {
+  const interrupted = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: 'Bấm «Thử lại» để làm lại việc này.' }
+  assert.equal(errorHint(interrupted, true), interrupted.hint)
+  assert.equal(errorHint(interrupted, false), null)
+  const model = { code: 'ai-no-model', message: 'Máy AI chưa có mô hình.', hint: 'Báo quản trị viên cài mô hình cho máy AI.' }
+  assert.equal(errorHint(model, false), model.hint)
+  assert.equal(errorHint({ code: 'x', message: 'y' }, true), null)
+  assert.equal(errorHint(null, true), null)
 })
