@@ -75,6 +75,22 @@ async function articlesFor(gw, svc, ruleSet) {
   return Object.fromEntries(found.map((a) => [a.id, a]))
 }
 
+/**
+ * One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used. An empty
+ * answer removes the row.
+ */
+export async function storeSuggestions({ gw, token, code, user, article, rules }) {
+  if (rules.length) {
+    await gw(token, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { service_code: code, created_by: user.username, article, rules },
+    })
+  } else {
+    await gw(token, `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&article=eq.${enc(article)}`, { method: 'DELETE', prefer: 'return=minimal' })
+  }
+}
+
 export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
   // Only code lists the officer picks from: not a secret, but the Xưởng is the only place that shows it.
   app.get('/api/doc-types', { preHandler: staffAny }, async () => DOC_TYPES)
@@ -139,17 +155,7 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
     const current = req.body?.ruleSet === undefined ? await storedRules(gw, svc, code) : ruleSetOf(req.body.ruleSet)
     // The local model, like law mapping, so every stored suggestion has the same known origin.
     const rules = await suggestRules({ chat: localChat, article, facts: current?.facts ?? [], service: row.jsonld })
-    // One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used.
-    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}`
-    if (rules.length) {
-      await gw(svc, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
-        method: 'POST',
-        prefer: 'resolution=merge-duplicates,return=minimal',
-        body: { service_code: code, created_by: req.user.username, article: id, rules },
-      })
-    } else {
-      await gw(svc, `/data/rule_suggestions?${where}`, { method: 'DELETE', prefer: 'return=minimal' })
-    }
+    await storeSuggestions({ gw, token: svc, code, user: req.user, article: id, rules })
     return { rules }
   })
 

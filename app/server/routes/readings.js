@@ -133,6 +133,39 @@ export function fileName(header) {
   return name || 'tai-lieu'
 }
 
+/**
+ * Reads the fields of a form: extracts the text, asks the model, then stores the file and one row of service_readings,
+ * dismissing this officer's older open reading of the procedure. `token` is a function, asked only once the model has
+ * answered, so a long reading never writes with an expired token. onText gets the document before the length check;
+ * onItem and onReset follow the model; beforeStore runs before the first write and may refuse it. A document over the
+ * reader's limit throws ReadError('too-long'); an aborted signal throws AbortError and stores nothing.
+ */
+export async function readForm({ gw, token, putFile, chat, config, code, user, name, body, docKind, signal, onText, onItem, onReset, beforeStore }) {
+  const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
+  signal?.throwIfAborted()
+  const id = randomUUID()
+  onText?.({ id, name, pages: doc.pages, chars: doc.chars, lines: doc.lines })
+  if (doc.chars > config.maxChars) throw new ReadError('too-long', { chars: doc.chars, max: config.maxChars })
+  const result = await readDocument({ kind: 'form', lines: doc.lines, signal, chat, onItem, onReset })
+  signal?.throwIfAborted()
+  await beforeStore?.()
+  // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
+  await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
+  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id, service_code: code, kind: 'form', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
+      chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
+    },
+  })
+  return { id, items: result.items, model: result.model, seconds: result.seconds, promptTokens: result.promptTokens, sha256: doc.sha256 }
+}
+
 export default async function readingRoutes(app, { gw, bffToken, putFile, getFile, readerChat, readerConfig: config }) {
   // Registered here, not in index.js, so the citizen upload route never takes Word files.
   app.addContentTypeParser(DOCX, { parseAs: 'buffer', bodyLimit: MAX_DOC_BYTES }, (_req, body, done) => done(null, body))
@@ -169,30 +202,11 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
     const fail = (code, params) => line({ t: 'error', code, message: readMessage(code, params) })
 
     const work = async () => {
-      const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
-      if (gone.signal.aborted) return
-      const id = randomUUID()
-      line({ t: 'text', id, name, pages: doc.pages, chars: doc.chars, lines: doc.lines })
-      if (doc.chars > config.maxChars) return fail('too-long', { chars: doc.chars, max: config.maxChars })
-      const result = await readDocument({
-        kind, lines: doc.lines, signal: gone.signal, chat: readerChat,
+      const result = await readForm({
+        gw, token: bffToken, putFile, chat: readerChat, config, code, user: req.user, name, body, docKind, signal: gone.signal,
+        onText: (doc) => line({ t: 'text', ...doc }),
         onItem: (item) => line({ t: 'item', ...item }),
         onReset: () => line({ t: 'reset' }),
-      })
-      if (gone.signal.aborted) return
-      // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
-      await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
-      // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
-      await gw(await bffToken(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
-        method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
-      })
-      await gw(await bffToken(), '/data/service_readings', {
-        method: 'POST',
-        prefer: 'return=minimal',
-        body: {
-          id, service_code: code, kind, file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
-          chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user,
-        },
       })
       line({ t: 'done', model: result.model, seconds: result.seconds, promptTokens: result.promptTokens, count: result.items.length })
     }
