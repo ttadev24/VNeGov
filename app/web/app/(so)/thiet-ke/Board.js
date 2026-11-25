@@ -64,8 +64,8 @@ export default function Board({ ctx, jobs, counts, infoOpen, onInfo, onOpen, onR
                 <div className="xb-card-body">
                   <h3 id={`xb-h-${id}`} tabIndex={-1}>{label}</h3>
                   <p className="xb-state" data-tone={state.tone}><Icon aria-hidden="true" className={state.tone === 'busy' ? 'xs-spin' : undefined} /><span>{state.text}</span></p>
-                  {/* The state line holds the first reason of a part; the others follow it. */}
-                  {state.lines?.slice(1).map((line, i) => <p key={i} className="xb-next">{line}</p>)}
+                  {/* Every reason of the part follows the state line, but for the one the state line already says. */}
+                  {state.lines?.slice(state.lines[0] === state.text ? 1 : 0).map((line, i) => <p key={i} className="xb-next">{line}</p>)}
                   <p className="xb-next">{nextTask(id, state, { ctx, counts })}</p>
                 </div>
                 <div className="xb-card-actions">

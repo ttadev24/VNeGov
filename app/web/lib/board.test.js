@@ -105,6 +105,20 @@ test('giay-to: a blocker is shown ahead of an open reader', () => {
   assert.equal(todoCount(ctx(o)), 1)
 })
 
+test('every pending line of a part left to review is shown', () => {
+  const two = (part) => [blocker(part, 'Dòng một', { pending: true }), blocker(part, 'Dòng hai', { pending: true })]
+  for (const part of ['giay-to', 'quy-tac', 'quy-trinh']) {
+    const state = st(part, { blockers: two(part) })
+    assert.equal(state.tone, 'review', part)
+    assert.deepEqual(state.lines, ['Dòng một', 'Dòng hai'], part)
+  }
+})
+
+test('a part counting its own steps to review keeps the server lines', () => {
+  const o = { workflow: { has: true, count: 4, review: 2 }, blockers: [blocker('quy-trinh', 'Còn 2 bước chưa giữ', { pending: true })] }
+  assert.deepEqual(st('quy-trinh', o), { tone: 'review', text: 'Còn 2 bước cần rà', lines: ['Còn 2 bước chưa giữ'] })
+})
+
 test('a pending blocker reads as review, a plain one as warn', () => {
   for (const part of ['giay-to', 'quy-tac', 'quy-trinh']) {
     assert.equal(st(part, { blockers: [blocker(part, 'x', { pending: true })] }).tone, 'review', part)
@@ -128,7 +142,7 @@ test('quy-tac: missing pending fields read as none', () => {
 test('quy-trinh: warn, review, todo, done', () => {
   assert.deepEqual(st('quy-trinh', { blockers: [blocker('quy-trinh', 'Thiếu bước')] }), { tone: 'warn', text: 'Thiếu bước', lines: ['Thiếu bước'] })
   assert.deepEqual(st('quy-trinh', { workflow: { has: true, count: 4, review: 2 } }), { tone: 'review', text: 'Còn 2 bước cần rà' })
-  assert.deepEqual(st('quy-trinh', { blockers: [blocker('quy-trinh', 'Còn 7 bước chưa giữ', { pending: true })] }), { tone: 'review', text: 'Còn 7 bước chưa giữ' })
+  assert.deepEqual(st('quy-trinh', { blockers: [blocker('quy-trinh', 'Còn 7 bước chưa giữ', { pending: true })] }), { tone: 'review', text: 'Còn 7 bước chưa giữ', lines: ['Còn 7 bước chưa giữ'] })
   assert.deepEqual(st('quy-trinh', { workflow: { has: false, count: 0, review: 0 } }), { tone: 'todo', text: 'Chưa có quy trình' })
   assert.deepEqual(st('quy-trinh'), { tone: 'done', text: '4 bước, đã rà' })
 })

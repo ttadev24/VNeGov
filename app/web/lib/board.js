@@ -30,8 +30,11 @@ export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
 
+// A state keeps every line the server gave its part, so no card drops one.
+const withLines = (state, mine) => (mine.length > 0 ? { ...state, lines: mine.map((b) => b.message) } : state)
+const review = (text, mine) => withLines({ tone: 'review', text }, mine)
 // The server names the part of each line and flags `pending` what the AI left open; a part with only those is to review.
-const warning = (mine) => (mine.some((b) => !b.pending) ? { tone: 'warn', text: mine[0].message, lines: mine.map((b) => b.message) } : null)
+const warning = (mine) => (mine.some((b) => !b.pending) ? withLines({ tone: 'warn', text: mine[0].message }, mine) : null)
 
 // Each rule returns the first state that holds for its card. `mine` are the blockers of that part.
 const RULES = {
@@ -46,7 +49,7 @@ const RULES = {
   'giay-to': ({ service, reading }, mine) => {
     const warn = warning(mine)
     if (warn) return warn
-    if (reading === 'form' || mine.length > 0) return { tone: 'review', text: 'AI đã điền, cần rà' }
+    if (reading === 'form' || mine.length > 0) return review('AI đã điền, cần rà', mine)
     if (empty(service?.documentsRequired) || empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' }
     return { tone: 'done', text: 'Đã rà' }
   },
@@ -54,15 +57,15 @@ const RULES = {
     const warn = warning(mine)
     if (warn) return warn
     const pending = Math.max(rules?.pending ?? 0, mine.length)
-    if (pending > 0) return { tone: 'review', text: `Còn ${pending} đề xuất cần rà` }
+    if (pending > 0) return review(`Còn ${pending} đề xuất cần rà`, mine)
     if (!rules?.has) return { tone: 'todo', text: 'Chưa có quy tắc' }
     return { tone: 'done', text: `${rules.count} quy tắc, đã rà` }
   },
   'quy-trinh': ({ workflow }, mine) => {
     const warn = warning(mine)
     if (warn) return warn
-    if ((workflow?.review ?? 0) > 0) return { tone: 'review', text: `Còn ${workflow.review} bước cần rà` }
-    if (mine.length > 0) return { tone: 'review', text: mine[0].message }
+    if ((workflow?.review ?? 0) > 0) return review(`Còn ${workflow.review} bước cần rà`, mine)
+    if (mine.length > 0) return review(mine[0].message, mine)
     if (!workflow?.has) return { tone: 'todo', text: 'Chưa có quy trình' }
     return { tone: 'done', text: `${workflow.count} bước, đã rà` }
   },
