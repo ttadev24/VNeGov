@@ -22,6 +22,7 @@ import { providerInfo } from '../agent.js'
 import { HttpError } from '../forms.js'
 import { ReadError } from '../readErrors.js'
 import { storedRules } from '../routes/rules.js'
+import { checkPrompt } from '../routes/workflow.js'
 import { getTool } from './registry.js'
 import { say, sayFix } from './say.js'
 import { ToolError } from './tools/errors.js'
@@ -48,6 +49,7 @@ const HINTS = {
 }
 // Why a step was left out on purpose. A skip for one of these is no failure, so the steps after it still run.
 const REASONS = new Set(['khong-co-tep', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
+const INTERRUPTED = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: RETRY }
 const ASK_MODE = [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }]
 
 /** The steps of a chat sentence after the run, made of the steps of the script so their skills stay the same. */
@@ -64,13 +66,19 @@ function reviseScript(agent) {
 
 /**
  * What a run is, read back from its events alone, so a restart of the server loses nothing a retry needs: the input and
- * files of run.start, the mode answered, the last outcome of every step and whether the run ended or waits.
+ * files of run.start, the mode answered, the last outcome of every step and whether the run ended or waits. `segment` holds
+ * the outcomes since the start or the last chat sentence, `open` the steps started there that have no outcome yet.
  */
 function replay(events) {
-  const state = { start: null, mode: null, ask: null, revise: null, outcomes: new Map(), status: 'chay' }
+  const state = { start: null, mode: null, ask: null, revise: null, outcomes: new Map(), segment: new Map(), open: new Set(), status: 'chay' }
   for (const { type, data } of events) {
     // A retry or a chat sentence writes no event before its first step: a step after run.done means it is running.
     if (type.startsWith('step.')) state.status = 'chay'
+    if (type === 'step.start') state.open.add(data.step)
+    if (['step.done', 'step.error', 'step.skip'].includes(type)) {
+      state.open.delete(data.step)
+      state.segment.set(data.step, true)
+    }
     if (type === 'run.start') {
       state.start = data
       state.mode = data.mode ?? null
@@ -79,6 +87,8 @@ function replay(events) {
       state.status = 'cho'
     } else if (type === 'answer' && data.id === 'message') {
       state.revise = data.prompt
+      state.segment = new Map()
+      state.open = new Set()
       state.status = 'chay'
     } else if (type === 'answer' && data.id === state.ask?.id) {
       state.mode = data.choice
@@ -206,7 +216,8 @@ function saysAfter(def, result, state) {
     case 'de_xuat_quy_tac': {
       const byArticle = data.byArticle ?? {}
       const count = Object.values(byArticle).flat().length
-      return [count ? ['quy-tac-xong', { so_quy_tac: count, so_dieu: Object.keys(byArticle).length }] : ['khong-co-quy-tac', {}]]
+      const fruitful = Object.values(byArticle).filter((rules) => rules?.length).length
+      return [count ? ['quy-tac-xong', { so_quy_tac: count, so_dieu: fruitful }] : ['khong-co-quy-tac', {}]]
     }
     case 'sua_quy_trinh':
       return [data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}]]
@@ -219,12 +230,7 @@ function saysAfter(def, result, state) {
   }
 }
 
-function saysAfterError(def, err) {
-  if (err instanceof ReadError && err.code === 'too-long') return 'too-long'
-  // A sentence the revise could not take, as the prompt check refuses it.
-  if (def.step === 'sua_quy_trinh' && err instanceof HttpError && err.status === 400) return 'cannot-revise'
-  return null
-}
+const saysAfterError = (def, err, state) => (err instanceof ReadError && err.code === 'too-long' ? [tooLongSay(err, def, state)] : [])
 
 /**
  * Runs `steps` side by side as their `after` allows, writing each one's events, then sums the pass up with run.done
@@ -240,7 +246,9 @@ async function runPass(env, steps) {
   let fatal = null
   const settled = (id) => !ids.has(id) || (!active.has(id) && !waiting.some((s) => s.step === id))
   const append = (type, data) => store.append(run.id, type, data)
-  const sayEvents = (list) => list.map(([key, vars]) => append('say', { key, text: say(key, vars) }))
+  // Built before anything is appended: a template that throws must leave no half-written result behind.
+  const sentences = (list) => list.map(([key, vars]) => ({ key, text: say(key, vars) }))
+  const sayEvents = (built) => built.map((line) => append('say', line))
 
   async function execute(def) {
     const root = def.always ? null : def.after.map((id) => outcomes.get(id)).reduce((found, o, i) => found
@@ -257,12 +265,14 @@ async function runPass(env, steps) {
     }
     if (signal?.aborted) return
     if (plan.skip) {
+      const built = sentences(plan.say ? [plan.say] : [])
       outcomes.set(def.step, { kind: 'skip', because: plan.skip })
-      return Promise.all([append('step.skip', { step: def.step, because: plan.skip }), ...sayEvents(plan.say ? [plan.say] : [])])
+      return Promise.all([append('step.skip', { step: def.step, because: plan.skip }), ...sayEvents(built)])
     }
     const tool = env.tools[def.tool] ?? getTool(def.tool)
     const skills = def.skills.map((name) => ({ name, sha256: env.agent.skills.find((s) => s.name === name)?.sha256 ?? null }))
     await append('step.start', { step: def.step, tool: def.tool, skills })
+    env.open.add(def.step)
     const begun = Date.now()
     const stepCtx = {
       ...ctx,
@@ -283,19 +293,21 @@ async function runPass(env, steps) {
       if (signal?.aborted) return
       const shown = failure(err, def, state)
       if (shown.code === 'internal' || shown.code.startsWith('http-5')) env.log.error({ runId: run.id, step: def.step, err }, 'agent step failed')
+      const built = sentences(saysAfterError(def, err, state))
       outcomes.set(def.step, { kind: 'error', code: shown.code })
-      const after = saysAfterError(def, err)
-      const lines = after === 'too-long' ? [tooLongSay(err, def, state)] : after === 'cannot-revise' ? [['chi-sua-quy-trinh', {}]] : []
-      return Promise.all([append('step.error', { step: def.step, ...shown }), ...sayEvents(lines)])
+      await Promise.all([append('step.error', { step: def.step, ...shown }), ...sayEvents(built)])
+      env.open.delete(def.step)
+      return
     }
     const data = result?.data ?? {}
+    const built = sentences(saysAfter(def, result ?? {}, state))
     outcomes.set(def.step, { kind: 'done', data })
-    const lines = saysAfter(def, result ?? {}, state)
     // The sentences go into the queue right behind the result, so no event of a step beside it comes between.
-    return Promise.all([
+    await Promise.all([
       append('step.done', { step: def.step, summary: result?.summary ?? '', data, sources: result?.sources ?? [], ...(result?.fix && { fix: result.fix }), ms: Date.now() - begun }),
-      ...sayEvents(lines),
+      ...sayEvents(built),
     ])
+    env.open.delete(def.step)
   }
 
   while (waiting.length || active.size) {
@@ -329,6 +341,8 @@ async function guarded(env, work) {
   } catch (err) {
     env.log.error({ runId: env.run.id, err }, 'agent run failed')
     try {
+      // A step whose result could not be written still gets one, so a retry finds it failed.
+      for (const step of env.open) await env.store.append(env.run.id, 'step.error', { step, ...INTERRUPTED })
       await env.store.append(env.run.id, 'run.error', { code: 'internal', message: GENERIC })
       await env.store.setStatus(env.run.id, 'loi')
     } catch (again) {
@@ -337,7 +351,22 @@ async function guarded(env, work) {
   }
 }
 
-const envOf = ({ store, files, ctx, agent, run, tools = {}, log = console }, state) => ({ store, files, ctx, agent, run, tools, log, state: { inputs: new Map(), ...state } })
+const envOf = ({ store, files, ctx, agent, run, tools = {}, log = console }, state) => ({ store, files, ctx, agent, run, tools, log, open: new Set(), state: { inputs: new Map(), ...state } })
+
+/** Closes the steps a lost run left started without a result (a restart of the server, a runner failure), as interrupted. */
+async function closeOpen(env) {
+  for (const step of env.state.open ?? []) {
+    await env.store.append(env.run.id, 'step.error', { step, ...INTERRUPTED })
+    env.state.outcomes.set(step, { kind: 'error', code: INTERRUPTED.code })
+  }
+}
+
+/** The steps that wait for `id` in `script`, directly or through others; `after` only names earlier steps. */
+function dependents(script, id) {
+  const found = new Set()
+  for (const s of script) if (!s.always && s.after.some((a) => a === id || found.has(a))) found.add(s.step)
+  return found
+}
 
 async function stored(args) {
   const state = replay(await args.store.events(args.run.id))
@@ -375,7 +404,8 @@ export async function startRun(args) {
     env.state.start = start
     await store.append(run.id, 'run.start', start)
     await store.append(run.id, 'say', { key: 'bat-dau', text: say('bat-dau') })
-    if (!mode) {
+    // Without a workflow file there is nothing to sketch over, so nothing to ask.
+    if (!mode && labelled(env.state, 'quy-trinh').length) {
       const giu = await draftToAsk(ctx)
       if (giu !== null) {
         await store.append(run.id, 'ask', { id: 'mode', question: say('hoi-chay-lai', { giu }), choices: ASK_MODE })
@@ -401,18 +431,31 @@ export async function answerRun(args) {
 }
 
 /**
- * Runs a failed step again in the same run, then the steps it made skip and the bundle check. Rejects only, before
- * writing, a run that has not ended or a step whose last outcome is not an error.
+ * Runs a failed or interrupted step again in the same run, then every step that waits for it, the steps of its part the
+ * lost run never reached, and the bundle check. Rejects only, before writing: a run that has not ended, a step that did
+ * not fail, or a sketch over a workflow that has steps by now (a new run asks before that).
  */
 export async function retryStep(args) {
   const state = await stored(args)
   if (!ENDED.has(state.status)) throw new HttpError(409, 'Chỉ thử lại được khi lượt chạy đã dừng')
-  if (state.outcomes.get(args.step)?.kind !== 'error') throw new HttpError(409, 'Việc này không lỗi, không cần thử lại')
-  const script = state.revise !== null && reviseScript(args.agent).some((s) => s.step === args.step) ? reviseScript(args.agent) : args.agent.script
-  const again = script.filter((s) => s.step === args.step || s.always || state.outcomes.get(s.step)?.kind === 'skip' && state.outcomes.get(s.step).because === args.step)
+  if (state.outcomes.get(args.step)?.kind !== 'error' && !state.open.has(args.step)) throw new HttpError(409, 'Việc này không lỗi, không cần thử lại')
+  const revised = reviseScript(args.agent)
+  const inRevise = state.revise !== null && revised.some((s) => s.step === args.step)
+  const script = inRevise ? revised : args.agent.script
+  const def = script.find((s) => s.step === args.step)
+  if (!def) throw new HttpError(409, 'Việc này không lỗi, không cần thử lại')
+  if (def.tool === 'phac_quy_trinh' && await draftToAsk(args.ctx) !== null) {
+    throw new HttpError(409, 'Thủ tục đã có quy trình đang soạn. Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.')
+  }
+  const waits = dependents(script, args.step)
+  // Only the part being run now can have steps it never reached: after a chat sentence, those of the script all ran.
+  const ownPart = inRevise === (state.revise !== null)
+  const unreached = (s) => ownPart && !state.segment.has(s.step) && !state.open.has(s.step)
+  const again = script.filter((s) => s.step === args.step || waits.has(s.step) || s.always || unreached(s))
   const env = envOf(args, state)
   await guarded(env, async () => {
     await args.store.setStatus(args.run.id, 'chay')
+    await closeOpen(env)
     await runPass(env, again)
   })
 }
@@ -424,10 +467,11 @@ export async function retryStep(args) {
 export async function reviseRun(args) {
   const state = await stored(args)
   if (!ENDED.has(state.status)) throw new HttpError(409, 'Lượt chạy chưa xong')
-  if (typeof args.prompt !== 'string' || !args.prompt.trim()) throw new HttpError(400, 'Hãy viết yêu cầu sửa quy trình')
-  const env = envOf(args, { ...state, revise: args.prompt })
+  const prompt = checkPrompt(args.prompt)
+  const env = envOf(args, { ...state, revise: prompt })
   await guarded(env, async () => {
-    await args.store.append(args.run.id, 'answer', { id: 'message', prompt: args.prompt })
+    await closeOpen(env)
+    await args.store.append(args.run.id, 'answer', { id: 'message', prompt })
     await args.store.setStatus(args.run.id, 'chay')
     await runPass(env, reviseScript(args.agent))
   })

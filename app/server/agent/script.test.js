@@ -20,7 +20,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { HttpError } from '../forms.js'
 import { ReadError } from '../readErrors.js'
+import { ToolError } from './tools/errors.js'
 import { createRunFiles } from './files.js'
 import { getAgent, getSkill } from './registry.js'
 import { createRunStore } from './runStore.js'
@@ -62,6 +64,10 @@ function world({ draft = null, readings = [], service = null, suggestions = [], 
         if (method === 'POST') {
           w.runs.push({ id: `run-${++made}`, ...structuredClone(body) })
           return [structuredClone(w.runs.at(-1))]
+        }
+        if (method === 'GET') {
+          const wanted = /^in\.\((.*)\)$/.exec(q.get('status') ?? '')?.[1].split(',') ?? []
+          return w.runs.filter((r) => wanted.includes(r.status)).map(({ id }) => ({ id }))
         }
         assert.equal(method, 'PATCH')
         Object.assign(w.runs.find((r) => r.id === eq('id')), body)
@@ -438,6 +444,131 @@ test('a progress line that cannot be written breaks nothing, and a runner that c
   await startRun(broken.args)
   assert.equal(types(broken.w).at(-1), 'run.error')
   assert.equal(status(broken), 'loi')
+})
+
+/** Every step.start is followed, later, by exactly one done or error of that step before the next start of it. */
+function oneOutcomeEach(w) {
+  const open = new Set()
+  for (const { type, data } of w.events) {
+    if (type === 'step.start') {
+      assert.equal(open.has(data.step), false, `${data.step} bắt đầu lại khi chưa xong`)
+      open.add(data.step)
+    } else if (type === 'step.done' || type === 'step.error') {
+      assert.ok(open.delete(data.step), `${data.step} có kết quả mà không bắt đầu`)
+    }
+  }
+  assert.deepEqual([...open], [], 'mọi bước đã bắt đầu đều có kết quả')
+}
+
+test('a retry of the sketch after a chat sentence reruns the checks after it, so the missing end is fixed', async () => {
+  let fail = true
+  const s = await setup({
+    over: {
+      phac_quy_trinh: async () => {
+        if (fail) throw new ToolError('file-expired')
+        s.w.draft = draftRow(structuredClone(NO_END))
+        return done('Đã phác 7 bước.', { draftId: s.w.draft.id, steps: s.w.draft.body.steps })
+      },
+      sua_quy_trinh: () => { throw new ToolError('no-workflow') },
+    },
+  })
+  await startRun(s.args)
+  await reviseRun({ ...s.args, prompt: 'Thêm bước ký số' })
+  assert.equal(stepEvents(s.w, 'step.skip', 'kiem_cau_truc').at(-1).data.because, 'sua_quy_trinh')
+  fail = false
+  const before = s.w.events.length
+  await retryStep({ ...s.args, step: 'phac_quy_trinh' })
+  const again = s.w.events.slice(before)
+  assert.deepEqual(again.filter((e) => e.type === 'step.start').map((e) => e.data.step), ['phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi'])
+  assert.equal(again.find((e) => e.type === 'step.done' && e.data.step === 'tu_sua_cau_truc').data.fix.rule, 'thieu-ket-thuc-mot')
+  assert.deepEqual(again.find((e) => e.type === 'step.done' && e.data.step === 'kiem_lai_cau_truc').data.data.errors, [])
+  assert.equal(s.w.draft.body.steps[6].kind, 'end')
+})
+
+test('a retry of the sketch over a workflow that now has steps is refused and writes nothing', async () => {
+  const s = await setup({ over: { phac_quy_trinh: () => { throw new ToolError('file-expired') } } })
+  await startRun(s.args)
+  s.w.draft = draftRow(structuredClone(NO_END))
+  const before = s.w.events.length
+  await assert.rejects(retryStep({ ...s.args, step: 'phac_quy_trinh' }), (err) => err.status === 409 && /lượt mới/.test(err.message))
+  assert.equal(s.w.events.length, before)
+  assert.equal(status(s), 'xong')
+})
+
+test('a run lost with the server is retried: the step it was in is closed as interrupted, then the rest runs', async () => {
+  const s = await setup({ over: { phac_quy_trinh: () => new Promise(() => {}) } })
+  void startRun(s.args)
+  while (!stepEvents(s.w, 'step.done', 'de_xuat_quy_tac').length || !stepEvents(s.w, 'step.start', 'phac_quy_trinh').length) await new Promise((r) => setImmediate(r))
+  const restarted = createRunStore({ gw: s.w.gw, bffToken: async () => 'svc', log: { error: () => {} } })
+  assert.equal(await restarted.recoverOnBoot(), 1)
+  assert.equal(status(s), 'loi')
+  s.args.tools.phac_quy_trinh = { name: 'phac_quy_trinh', run: async () => {
+    s.w.draft = draftRow(structuredClone(NO_END))
+    return done('Đã phác 7 bước.', { draftId: s.w.draft.id, steps: s.w.draft.body.steps })
+  } }
+  const before = s.w.events.length
+  await retryStep({ ...s.args, store: createRunStore({ gw: s.w.gw, bffToken: async () => 'svc' }), step: 'phac_quy_trinh' })
+  const again = s.w.events.slice(before)
+  assert.deepEqual([again[0].type, again[0].data.step, again[0].data.code], ['step.error', 'phac_quy_trinh', 'interrupted'])
+  assert.equal(typeof again[0].data.hint, 'string')
+  assert.deepEqual(again.filter((e) => e.type === 'step.start').map((e) => e.data.step), ['phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi'])
+  assert.equal(again.at(-1).type, 'run.done')
+  assert.equal(status(s), 'xong')
+  oneOutcomeEach(s.w)
+})
+
+test('a step left open by a runner failure is closed as interrupted and can be retried', async () => {
+  const s = await setup()
+  let down = true
+  s.w.onPost = (body) => { if (down && body.type === 'step.done' && body.data.step === 'tra_ma_thu_tuc') throw new Error('down') }
+  await startRun(s.args)
+  assert.equal(types(s.w).at(-1), 'run.error')
+  assert.equal(stepEvents(s.w, 'step.error', 'tra_ma_thu_tuc')[0].data.code, 'interrupted')
+  oneOutcomeEach(s.w)
+  down = false
+  await retryStep({ ...s.args, step: 'tra_ma_thu_tuc' })
+  assert.equal(types(s.w).at(-1), 'run.done')
+  for (const step of ['doc_to_khai', 'phac_quy_trinh', 'kiem_lai_cau_truc', 'de_xuat_quy_tac']) assert.equal(stepEvents(s.w, 'step.done', step).length, 1, step)
+  oneOutcomeEach(s.w)
+})
+
+test('without a workflow file the run does not ask about the workflow being drafted', async () => {
+  const kept = NO_END.steps.map((step) => ({ ...step, status: 'kept' }))
+  const s = await setup({ w: world({ draft: draftRow({ ...structuredClone(NO_END), steps: kept }) }), files: [FILES[0], FILES[2]] })
+  await startRun(s.args)
+  assert.equal(ofType(s.w, 'ask').length, 0)
+  assert.equal(stepEvents(s.w, 'step.skip', 'phac_quy_trinh')[0].data.because, 'khong-co-tep')
+  assert.equal(types(s.w).at(-1), 'run.done')
+})
+
+test('a chat sentence the prompt check refuses is rejected before anything is written', async () => {
+  const s = await setup()
+  await startRun(s.args)
+  const before = s.w.events.length
+  await assert.rejects(reviseRun({ ...s.args, prompt: 'x'.repeat(501) }), { status: 400 })
+  assert.equal(s.w.events.length, before)
+})
+
+test('a draft content check refusing the revise is shown as its error, not as a request out of scope', async () => {
+  const s = await setup({ over: { sua_quy_trinh: () => { throw new HttpError(400, 'Bước «b2»: thiếu tên') } } })
+  await startRun(s.args)
+  await reviseRun({ ...s.args, prompt: 'Thêm bước' })
+  assert.equal(stepEvents(s.w, 'step.error', 'sua_quy_trinh')[0].data.message, 'Bước «b2»: thiếu tên')
+  assert.equal(keys(s.w).includes('chi-sua-quy-trinh'), false)
+})
+
+test('the rules sentence counts only the articles that gave a rule', async () => {
+  const s = await setup({ over: { de_xuat_quy_tac: () => done('Đề xuất.', { byArticle: { a: [{ id: 'q1' }, { id: 'q2' }], b: [] } }) } })
+  await startRun(s.args)
+  assert.equal(ofType(s.w, 'say').find((e) => e.data.key === 'quy-tac-xong').data.text, say('quy-tac-xong', { so_quy_tac: 2, so_dieu: 1 }))
+})
+
+test('a sentence that cannot be built writes no result for its step and ends the run in error', async () => {
+  const s = await setup({ over: { tu_sua_cau_truc: () => done('Đã sửa.', { fixes: [{ rule: 'khong-co-luat-nay', after: { title: 'x' } }], steps: [] }) } })
+  await startRun(s.args)
+  assert.equal(stepEvents(s.w, 'step.done', 'tu_sua_cau_truc').length, 0)
+  assert.equal(types(s.w).at(-1), 'run.error')
+  oneOutcomeEach(s.w)
 })
 
 test('say fills a template and throws on an unknown key or a missing value', () => {
