@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, failedParts, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
+  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 
@@ -99,6 +99,29 @@ test('failed parts are those of the steps whose latest try failed', () => {
   assert.deepEqual(failedParts(state), new Set(['giay-to']))
   assert.deepEqual(failedParts(fold([ev(10, 'step.start', { step: 'doc_to_khai', tool: 'doc_to_khai' })], state)), new Set())
   assert.deepEqual(failedParts(fold(RUN_25_11)), new Set())
+})
+
+test('a step that ends says what the page reads again', () => {
+  assert.deepEqual(reloadsFor('tra_ma_thu_tuc'), { draft: ['thong-tin', 'giay-to'], tabs: [], citations: true })
+  assert.deepEqual(reloadsFor('tra_dieu_luat'), { draft: ['thong-tin'], tabs: [], citations: true })
+  assert.deepEqual(reloadsFor('doc_to_khai'), { draft: ['giay-to'], tabs: [], citations: false })
+  assert.deepEqual(reloadsFor('sua_quy_trinh'), { draft: [], tabs: ['quy-trinh'], citations: false })
+  assert.deepEqual(reloadsFor('de_xuat_quy_tac'), { draft: [], tabs: ['quy-tac'], citations: false })
+  assert.deepEqual(reloadsFor('kiem_goi'), { draft: [], tabs: [], citations: false })
+  assert.deepEqual(reloadsFor('khong_co'), { draft: [], tabs: [], citations: false })
+})
+
+test('the page keeps its own writes of the draft back while the assistant may be writing it', () => {
+  const none = new Set()
+  assert.equal(draftHeld({ busy: none, stale: false, fresh: false, going: false }), false)
+  assert.equal(draftHeld({ busy: new Set(['thong-tin']), stale: false, fresh: false, going: true }), true)
+  assert.equal(draftHeld({ busy: new Set(['giay-to']), stale: false, fresh: false, going: true }), true)
+  assert.equal(draftHeld({ busy: new Set(['quy-trinh']), stale: false, fresh: false, going: true }), false)
+  // A step ended, its part is free, but what it wrote is not read back yet.
+  assert.equal(draftHeld({ busy: none, stale: true, fresh: false, going: false }), true)
+  // A new procedure the assistant is creating: the page must not create it too.
+  assert.equal(draftHeld({ busy: none, stale: false, fresh: true, going: true }), true)
+  assert.equal(draftHeld({ busy: none, stale: false, fresh: true, going: false }), false)
 })
 
 test('a message starts a pass', () => {

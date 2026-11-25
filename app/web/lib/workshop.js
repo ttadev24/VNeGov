@@ -24,11 +24,15 @@ const PAPER_KEYS = ['documentsRequired', 'x:fields']
 const OWN_KEYS = ['x:steps']
 
 /**
- * The draft once the assistant has written `parts` ('thong-tin', 'giay-to') of it on the server: those come from `server`, the
- * rest stays as on screen, so what the officer typed in another part is not lost. The server's values are copied.
+ * The draft once the assistant may have written `parts` ('thong-tin', 'giay-to') of it on the server, merged three ways against
+ * `base`, the draft as last saved: a key of those parts comes from `server` when the step changed it, or when the screen
+ * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. The
+ * server's values are copied.
  */
-export function withServerParts(current, server, parts) {
-  const fromServer = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
+export function withServerParts(current, server, parts, base) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const written = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
+  const fromServer = (key) => written(key) && (!same(server[key], base?.[key]) || same(current[key], base?.[key]))
   // The server's order first, so a draft that took every key from it reads as unchanged.
   const keys = new Set([...Object.keys(server), ...Object.keys(current)])
   const out = {}
@@ -201,6 +205,11 @@ export function citationWarnings(citations, labels = new Map()) {
   const once = [...new Map(citations.filter((c) => isRecord(c)).map((c) => [c.id, c])).values()]
   return once.flatMap((c) => (Object.hasOwn(WARNING, c.status) ? [WARNING[c.status](c, labels)] : []))
 }
+
+/** The citations of `legislation` that are not in force on the day viewed: the ones the officer is warned about. */
+export const pendingCitations = (citations, legislation) => (Array.isArray(citations) && Array.isArray(legislation)
+  ? citations.filter((c) => (c?.status === 'pending' || c?.status === 'expired') && legislation.includes(c.id))
+  : [])
 
 /** The code a link to /thiet-ke?ma=<code> asks for, or null when there is none the lookup could send. */
 export const linkedCode = (search) => lookupCode(new URLSearchParams(search).get('ma'))

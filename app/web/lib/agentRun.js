@@ -173,6 +173,26 @@ export const busyParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'chay').flatMap((run) => PART_OF_STEP[run.id] ?? []),
 )
 
+const DRAFT_PARTS = ['thong-tin', 'giay-to']
+const TAB_PARTS = ['quy-tac', 'quy-trinh']
+// The steps that may write the legislation of the draft, whose articles then have a status to read again.
+const CITING = ['tra_ma_thu_tuc', 'trich_can_cu', 'tra_dieu_luat']
+
+/**
+ * What the page reads again once `step` ends: the parts of the draft it wrote, the parts that read their own drafts, and
+ * whether the status of the cited articles may have changed.
+ */
+export function reloadsFor(step) {
+  const parts = PART_OF_STEP[step] ?? []
+  return { draft: parts.filter((id) => DRAFT_PARTS.includes(id)), tabs: parts.filter((id) => TAB_PARTS.includes(id)), citations: CITING.includes(step) }
+}
+
+/**
+ * Whether the page must not write the draft of the procedure now: a step is writing one of its parts, what a step wrote has
+ * not been read back yet (`stale`), or the assistant is creating a procedure the page has never saved (`fresh`).
+ */
+export const draftHeld = ({ busy, stale, fresh, going }) => DRAFT_PARTS.some((id) => busy.has(id)) || stale || (fresh && going)
+
 /** The parts of the steps whose latest try failed. */
 export const failedParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'loi').flatMap((run) => PART_OF_STEP[run.id] ?? []),

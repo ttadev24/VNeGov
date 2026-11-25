@@ -19,22 +19,45 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { blank, citationWarnings, pendingCitations, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
 
 test('a part the assistant wrote is taken from the server, the rest stays as typed', () => {
+  const base = { ...blank(), identifier: '1.004873' }
   const server = { ...blank(), identifier: '1.004873', name: 'Tên mới', documentsRequired: [{ name: 'Đơn', required: true }], 'x:fields': [{ id: 'ho-ten' }], 'x:steps': [{ title: 'S' }] }
   const here = { ...blank(), identifier: '1.004873', name: 'Tên đang gõ', documentsRequired: [{ name: 'Giấy đang gõ', required: true }], 'x:steps': [{ title: 'Đang gõ' }] }
-  const papers = withServerParts(here, server, ['giay-to'])
+  const papers = withServerParts(here, server, ['giay-to'], base)
   assert.equal(papers.name, 'Tên đang gõ')
   assert.deepEqual(papers.documentsRequired, server.documentsRequired)
   assert.deepEqual(papers['x:fields'], server['x:fields'])
   assert.deepEqual(papers['x:steps'], here['x:steps'])
-  const info = withServerParts(here, server, ['thong-tin'])
+  const info = withServerParts(here, server, ['thong-tin'], base)
   assert.equal(info.name, 'Tên mới')
   assert.deepEqual(info.documentsRequired, here.documentsRequired)
   assert.deepEqual(info['x:steps'], here['x:steps'])
-  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'giay-to']), { ...server, 'x:steps': here['x:steps'] })
-  assert.notEqual(withServerParts(here, server, ['giay-to']).documentsRequired, server.documentsRequired)
+  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'giay-to'], base), { ...server, 'x:steps': here['x:steps'] })
+  assert.notEqual(withServerParts(here, server, ['giay-to'], base).documentsRequired, server.documentsRequired)
+})
+
+test('a key the step did not write keeps what the officer typed since the last save', () => {
+  const base = { ...blank(), identifier: '1.004873', name: 'Tên đã lưu', serviceType: 'Hộ tịch' }
+  // The step wrote the fee only: the name on the server is still the saved one.
+  const server = { ...base, offers: { ...base.offers, price: 8000 } }
+  const here = { ...base, name: 'Tên đang gõ' }
+  const merged = withServerParts(here, server, ['thong-tin'], base)
+  assert.equal(merged.name, 'Tên đang gõ')
+  assert.equal(merged.offers.price, 8000)
+  // A key both changed: the step's write is what the server holds now, so it wins.
+  const both = withServerParts({ ...here, serviceType: 'Chứng thực' }, { ...server, serviceType: 'Tư pháp' }, ['thong-tin'], base)
+  assert.equal(both.serviceType, 'Tư pháp')
+  // Nothing written at all: the screen stays exactly as typed.
+  assert.deepEqual(withServerParts(here, base, ['thong-tin', 'giay-to'], base), here)
+})
+
+test('only the cited articles that are not in force are warned about', () => {
+  const citations = [{ id: 'a', status: 'pending' }, { id: 'b', status: 'expired' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'expired' }]
+  assert.deepEqual(pendingCitations(citations, ['a', 'b', 'c']).map((c) => c.id), ['a', 'b'])
+  assert.deepEqual(pendingCitations(undefined, ['a']), [])
+  assert.deepEqual(pendingCitations(citations, undefined), [])
 })
 
 test('blank is a fresh draft each call', () => {
