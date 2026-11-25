@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_PROMPT, extractCode, intakeReducer, intakeStart, request } from './agentIntake.js'
+import { DEFAULT_PROMPT, extractCode, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from './agentIntake.js'
 
 const NO_CODE = 'Chào bạn. Bạn muốn dựng thủ tục nào? Gõ mã thủ tục (ví dụ 1.004873), rồi thả các tài liệu bạn có vào đây.'
 const MISSING = 'Bạn cho mình mã thủ tục nhé (ví dụ 1.004873).'
@@ -140,4 +140,66 @@ test('a message or answer that comes at the wrong moment changes nothing', () =>
   assert.equal(run(looking, { type: 'place', jurisdiction: 'bat-ky' }), looking)
   const start = intakeStart({})
   assert.equal(run(start, { type: 'looked', found: true }), start)
+})
+
+test('words typed before the code are the prompt when the code comes alone', () => {
+  const asked = run(intakeStart({}), send('dựng giúp tôi từ hai tệp'), send(' ', [FILES[0]]))
+  assert.equal(request(run(asked, send('mã 1.004873'))).body.prompt, 'dựng giúp tôi từ hai tệp')
+  assert.equal(request(run(asked, send('1.004873 chỉ phác quy trình'))).body.prompt, 'chỉ phác quy trình')
+})
+test('the greeting of a procedure without a name yet says no «null»', () => {
+  assert.equal(intakeStart({ code: '1.004873' }).says[0], 'Mình dựng tiếp thủ tục 1.004873. Bạn thả tài liệu vào đây, rồi nói mình cần làm gì.')
+})
+test('a failure outside a lookup or a start changes nothing', () => {
+  const failed = { type: 'failed', message: 'Lỗi 500' }
+  const asked = run(intakeStart({}), send('9.000001'), { type: 'looked', found: false })
+  assert.equal(run(asked, failed), asked)
+  const start = intakeStart({})
+  assert.equal(run(start, failed), start)
+})
+test('unsent gives the message back so that sending it again asks for the same run', () => {
+  const ready = run(intakeStart({}), send('9.000001 dựng từ 2 tệp', FILES))
+  assert.deepEqual(unsent(ready), { text: '9.000001 dựng từ 2 tệp', files: FILES })
+  assert.deepEqual(unsent(run(intakeStart({}), send('1.004873'))), { text: '1.004873', files: [] })
+  const opened = intakeStart({ code: '2.000635' })
+  assert.deepEqual(unsent(run(opened, send('Phác quy trình'))), { text: 'Phác quy trình', files: [] })
+  assert.deepEqual(unsent(run(opened, send('', FILES))), { text: '', files: FILES })
+  assert.deepEqual(unsent(run(opened, send('2.000635'))), { text: '2.000635', files: [] })
+})
+test('the transcript puts each message of the officer before the answer to it', () => {
+  const s = run(intakeStart({}), send('dựng giúp tôi', [FILES[0]]), send('9.000001'), { type: 'looked', found: false },
+    send('Cấp bản sao'), { type: 'place', jurisdiction: 'bat-ky' })
+  assert.deepEqual(transcript(s).map((t) => [t.me, t.text]), [
+    [false, NO_CODE],
+    [true, 'dựng giúp tôi'],
+    [false, MISSING],
+    [true, '9.000001'],
+    [false, 'Mã 9.000001 chưa có trong danh mục quốc gia. Bạn vẫn dựng được. Thủ tục tên là gì?'],
+    [true, 'Cấp bản sao'],
+    [false, 'Hồ sơ nộp ở đâu?'],
+    [true, 'Bất kỳ đâu'],
+  ])
+  assert.deepEqual(transcript(s)[1].files, [FILES[0]])
+  assert.deepEqual(transcript(s)[3].files, [])
+})
+test('a sent file shows the label it has now, and keeps it when the message fails', () => {
+  const older = { name: 'quy-trinh-a.docx', label: 'to-khai' }
+  const newer = { name: 'mau-moi.docx', label: 'to-khai' }
+  const s = run(intakeStart({}), send('dựng giúp tôi', [older]), send('1.004873', [newer]))
+  assert.deepEqual(transcript(s)[1].files, [{ ...older, label: 'quy-trinh' }])
+  const failed = run(s, { type: 'failed', message: 'Lỗi 500' })
+  assert.deepEqual(transcript(failed)[1].files, [{ ...older, label: 'quy-trinh' }])
+  assert.deepEqual(transcript(failed)[3].files, [newer])
+  assert.equal(transcript(failed).at(-1).text, 'Lỗi 500')
+})
+test('files still in the box when the place is chosen go with the run', () => {
+  const asked = run(intakeStart({}), send('9.000001', [FILES[0]]), { type: 'looked', found: false }, send('Cấp bản sao'))
+  const s = run(asked, { type: 'place', jurisdiction: 'noi-cu-tru', files: [FILES[1]] })
+  assert.deepEqual(request(s).files, FILES)
+  assert.deepEqual(transcript(s).at(-1), { me: true, text: 'Nơi cư trú', files: [FILES[1]] })
+})
+test('isBusyRun is the 409 of a run already going, not another refusal', () => {
+  assert.equal(isBusyRun({ status: 409, message: 'Đang có một lượt chạy cho thủ tục này' }), true)
+  assert.equal(isBusyRun({ status: 409, message: 'Thủ tục có phần đang chờ duyệt' }), false)
+  assert.equal(isBusyRun({ status: 400, message: 'Đang có một lượt chạy cho thủ tục này' }), false)
 })

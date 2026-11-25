@@ -28,6 +28,8 @@ export const LABELS = [
 const MAX_FILES = 5
 const MAX_BYTES = 10 * 1024 * 1024
 
+export const movedSentence = (name) => `«${name}» không còn là «Mẫu tờ khai»: chỉ một tệp là mẫu tờ khai.`
+
 export function guessLabel(name) {
   const n = String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
   if (/to-khai|to khai|mau/.test(n)) return 'to-khai'
@@ -66,7 +68,10 @@ export function mergeFiles(held, added) {
   return { files, refused, moved }
 }
 
-/** The chosen files with the picked ones added as { file, name, label }, and one sentence for each reason a file was left out. */
+/**
+ * The chosen files with the picked ones added as { file, name, label }, one sentence for each reason a file was left out, and
+ * the names of the files that stopped being the form.
+ */
 export function addFiles(files, picked) {
   const refused = []
   const good = []
@@ -76,5 +81,5 @@ export function addFiles(files, picked) {
     else good.push({ file, name: file.name, label: guessLabel(file.name) })
   }
   const merged = mergeFiles(files, good)
-  return { files: merged.files, refused: [...refused, ...merged.refused] }
+  return { files: merged.files, refused: [...refused, ...merged.refused], moved: merged.moved }
 }

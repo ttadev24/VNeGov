@@ -45,7 +45,7 @@ export function splitFrames(text) {
 }
 
 // A refusal stays a refusal however often it is asked again; only «too many requests» passes with time.
-const refused = (err) => err.status >= 400 && err.status < 500 && err.status !== 429
+export const isRefusal = (err) => err.status >= 400 && err.status < 500 && err.status !== 429
 
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   const stop = () => {
@@ -96,7 +96,7 @@ export async function followRun({ open, after = 0, lastType = null, wake = false
       failure = err
     }
     if (broken) throw broken
-    if (failure && (signal?.aborted || refused(failure))) throw failure
+    if (failure && (signal?.aborted || isRefusal(failure))) throw failure
     signal?.throwIfAborted()
     const fresh = last > before
     if (fresh) fails = 0

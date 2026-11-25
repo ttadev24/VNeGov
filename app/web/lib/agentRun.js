@@ -144,7 +144,7 @@ function apply(state, { seq, at, type, data }) {
     case 'answer': {
       const message = data.id === 'message'
       const asked = state.items.findLast((item) => item.kind === 'ask' && item.id === data.id)
-      const text = message ? data.prompt : asked?.choices.find((c) => c.id === data.choice)?.label ?? data.choice
+      const text = message ? data.prompt : asked?.choices?.find((c) => c.id === data.choice)?.label ?? data.choice
       const next = addPass({ ...state, status: 'chay' }, seq, at, message ? 'message' : 'answer', text)
       return addItem(next, { kind: 'answer', ...(message ? { prompt: data.prompt } : { choice: data.choice }) })
     }
@@ -178,10 +178,44 @@ export const reviewPart = (stepId) => REVIEW_PARTS[stepId] ?? null
 
 /** Why a step was left out: `because` is a reason of the server, or the step before it that did not go through. */
 export function skipText(step, because, titleOf = (id) => STEP_TITLES[id]) {
-  if (Object.hasOwn(STEP_TITLES, because)) return `Vì việc «${titleOf(because)}» không xong`
+  if (Object.hasOwn(STEP_TITLES, because)) return `Vì việc «${titleOf(because) ?? STEP_TITLES[because]}» không xong`
   const reasons = because === 'khong-co-tep' ? NO_FILE : REASONS
   const key = because === 'khong-co-tep' ? step : because
   return Object.hasOwn(reasons, key) ? reasons[key] : ''
 }
 
 export const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace('.', ',')} s`)
+
+const restarted = (mine) => `Lượt chạy bị ngắt vì máy chủ khởi động lại.${mine ? ' Bạn bấm «Thử lại» ở thẻ bị lỗi, hoặc bắt đầu «Lượt mới».' : ''}`
+
+/**
+ * The last line of a run, from its end item and for the officer who ran it (`mine`) or someone else: { text, todo }.
+ * The list is the one left when that end came, not what is left now.
+ */
+export function endLine({ status, todo, error }, mine) {
+  if (status === 'huy') return { text: 'Đã dừng', todo: [] }
+  if (status === 'loi') {
+    // The server writes no sentence for a run it lost with a restart.
+    if (error?.code === 'bff-restart') return { text: restarted(mine), todo: [] }
+    return { text: ['Lượt chạy bị lỗi.', error?.message].filter(Boolean).join(' '), todo: [] }
+  }
+  if (!todo) return { text: 'Chưa kiểm được gói, bạn mở từng phần để xem', todo: [] }
+  const left = todo.length ? `còn ${todo.length} việc` : 'không còn việc nào'
+  const text = mine ? `${left[0].toUpperCase()}${left.slice(1)} trước khi trình` : `Lúc lượt chạy xong, ${left}`
+  return { text, todo }
+}
+
+/** Whether the choices of an ask can be pressed: the server takes an answer from the officer of a run that waits. */
+export const canAnswer = (state, item, mine) => mine && state.status === 'cho' && state.items.findLast((other) => other.kind === 'ask') === item
+
+/** Whether a failed card offers a retry: the server takes one from the officer of an ended run, for the step as it is now. */
+export const canRetry = (state, item, mine) => (
+  mine && item.run.state === 'loi' && ['xong', 'loi'].includes(state.status) && state.steps[item.step] === item.run
+)
+
+/** The sentences the assistant said about the fixes of one auto-fix card: the event of the step itself holds none. */
+export function fixSentences(items, card) {
+  const after = items.slice(items.indexOf(card) + 1)
+  const next = after.findIndex((item) => item.kind === 'step' && item.step === card.step)
+  return after.slice(0, next < 0 ? after.length : next).filter((item) => item.kind === 'say' && item.key === 'tu-sua').map((item) => item.text)
+}

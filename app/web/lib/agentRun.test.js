@@ -19,7 +19,9 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, fmtMs, reviewPart, runReducer, skipText } from './agentRun.js'
+import {
+  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
+} from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 
 // The page hands the reducer to React, so a state once returned must never change: every fold runs on frozen states.
@@ -204,4 +206,74 @@ test('fmtMs', () => {
   assert.equal(fmtMs(7), '7 ms')
   assert.equal(fmtMs(5751), '5,8 s')
   assert.equal(fmtMs(16521), '16,5 s')
+})
+
+test('a skip reason never reads «undefined» when the title list does not know the step', () => {
+  assert.equal(skipText('de_xuat_quy_tac', 'doc_to_khai', () => undefined), 'Vì việc «Đọc mẫu tờ khai» không xong')
+})
+
+test('an answer to an ask without choices keeps the choice as its words', () => {
+  const state = fold([ev(1, 'ask', { id: 'mode', question: 'Làm gì?' }), ev(2, 'answer', { id: 'mode', choice: 'missing' })])
+  assert.equal(state.passes.at(-1).text, 'missing')
+})
+
+test('the end line counts what was left for the officer who ran it, and for someone else', () => {
+  const end = fold(RUN_25_11).items.at(-1)
+  assert.deepEqual(endLine(end, true), { text: 'Còn 3 việc trước khi trình', todo: end.todo })
+  assert.equal(endLine(end, false).text, 'Lúc lượt chạy xong, còn 3 việc')
+  assert.equal(endLine({ ...end, todo: [] }, true).text, 'Không còn việc nào trước khi trình')
+  assert.equal(endLine({ ...end, todo: [] }, false).text, 'Lúc lượt chạy xong, không còn việc nào')
+})
+
+test('the end line of an earlier pass keeps its own list', () => {
+  const ends = fold([...RUN_25_11, ...REVISE_25_11]).items.filter((i) => i.kind === 'end')
+  assert.deepEqual(ends.map((end) => endLine(end, true).todo.length), [3, 4])
+})
+
+test('the end line says why there is no list, a stop or an error', () => {
+  const end = (events) => endLine(fold(events).items.at(-1), true)
+  assert.deepEqual(end([ev(1, 'run.done', { todo: null })]), { text: 'Chưa kiểm được gói, bạn mở từng phần để xem', todo: [] })
+  assert.deepEqual(end([ev(1, 'run.cancel', {})]), { text: 'Đã dừng', todo: [] })
+  assert.equal(end([ev(1, 'run.error', { code: 'internal', message: 'Hệ thống gặp sự cố.' })]).text, 'Lượt chạy bị lỗi. Hệ thống gặp sự cố.')
+  assert.equal(end([ev(1, 'run.error', { code: 'moi' })]).text, 'Lượt chạy bị lỗi.')
+})
+
+test('a run lost with a restart of the server gets its own sentence, with the way on for its officer', () => {
+  const end = fold([ev(1, 'run.error', { code: 'bff-restart' })]).items.at(-1)
+  assert.equal(endLine(end, false).text, 'Lượt chạy bị ngắt vì máy chủ khởi động lại.')
+  assert.equal(endLine(end, true).text, 'Lượt chạy bị ngắt vì máy chủ khởi động lại. Bạn bấm «Thử lại» ở thẻ bị lỗi, hoặc bắt đầu «Lượt mới».')
+})
+
+test('only the last ask of a waiting run of the officer takes an answer', () => {
+  const ask = (seq) => ev(seq, 'ask', { id: 'mode', question: 'Làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }] })
+  const waiting = fold([ask(1), ev(2, 'answer', { id: 'mode', choice: 'full' }), ask(3)])
+  const [first, last] = waiting.items.filter((i) => i.kind === 'ask')
+  assert.equal(canAnswer(waiting, last, true), true)
+  assert.equal(canAnswer(waiting, first, true), false)
+  assert.equal(canAnswer(waiting, last, false), false)
+  const answered = fold([ev(4, 'answer', { id: 'mode', choice: 'full' })], waiting)
+  assert.equal(canAnswer(answered, last, true), false)
+})
+
+test('a retry is offered on the latest failed card of an ended run of the officer', () => {
+  const failed = [ev(1, 'step.start', { step: 'de_xuat_quy_tac', tool: 'de_xuat_quy_tac' }), ev(2, 'step.error', { step: 'de_xuat_quy_tac', message: 'Lỗi' })]
+  const running = fold(failed)
+  assert.equal(canRetry(running, stepItems(running)[0], true), false)
+  const ended = fold([ev(3, 'run.done', { todo: null })], running)
+  assert.equal(canRetry(ended, stepItems(ended)[0], true), true)
+  assert.equal(canRetry(ended, stepItems(ended)[0], false), false)
+  const again = fold([ev(4, 'step.start', { step: 'de_xuat_quy_tac', tool: 'de_xuat_quy_tac' }), ev(5, 'step.error', { step: 'de_xuat_quy_tac', message: 'Lỗi' }), ev(6, 'run.done', { todo: null })], ended)
+  assert.deepEqual(stepItems(again).map((item) => canRetry(again, item, true)), [false, true])
+  const done = fold(RUN_25_11)
+  assert.equal(stepItems(done).some((item) => canRetry(done, item, true)), false)
+})
+
+test('the card of an auto-fix gets the sentences said about it, and only those of its own pass', () => {
+  const state = fold(RUN_25_11)
+  const card = stepItems(state).find((i) => i.step === 'tu_sua_cau_truc')
+  assert.deepEqual(fixSentences(state.items, card), [state.items.find((i) => i.key === 'tu-sua').text])
+  const revised = fold(REVISE_25_11, state)
+  const [first, second] = stepItems(revised).filter((i) => i.step === 'tu_sua_cau_truc')
+  assert.equal(fixSentences(revised.items, first).length, 1)
+  assert.deepEqual(fixSentences(revised.items, second), [])
 })

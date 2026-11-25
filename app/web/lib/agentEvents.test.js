@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { followRun, splitFrames } from './agentEvents.js'
+import { followRun, isRefusal, splitFrames } from './agentEvents.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 
 const frameOf = (event) => ({ id: String(event.seq), event: event.type, data: JSON.stringify(event) })
@@ -189,4 +189,9 @@ test('an open that fails because of the abort is not retried', async () => {
   }
   await assert.rejects(followed({ open, signal: controller.signal }), (e) => e.name === 'AbortError')
   assert.equal(calls, 1)
+})
+
+test('a refusal is a 4xx answer other than 429, not a fault of the page or of the line', () => {
+  assert.deepEqual([400, 403, 404, 409].map((status) => isRefusal({ status })), [true, true, true, true])
+  assert.deepEqual([{ status: 429 }, { status: 503 }, new TypeError('x'), { code: 'lost' }].map(isRefusal), [false, false, false, false])
 })

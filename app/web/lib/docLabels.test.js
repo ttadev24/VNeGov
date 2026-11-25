@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addFiles, guessLabel, relabel } from './docLabels.js'
+import { addFiles, guessLabel, relabel, movedSentence } from './docLabels.js'
 
 const fake = (name, size = 1000, type = '') => ({ name, size, type })
 const MB = 1024 * 1024
@@ -62,6 +62,11 @@ test('addFiles refuses a sixth file, a .txt and an 11 MB file with one sentence 
 test('addFiles still names a bad file picked after the limit was reached', () => {
   const five = addFiles([], [1, 2, 3, 4, 5].map((n) => fake(`${n}.pdf`))).files
   assert.deepEqual(addFiles(five, [fake('6.pdf'), fake('ghi-chu.txt')]).refused, ['Chỉ nhận tệp PDF hoặc Word (.docx).', 'Tối đa 5 tệp.'])
+})
+test('addFiles names the file that stopped being the form, also within one pick', () => {
+  assert.deepEqual(addFiles([], [fake('to-khai-a.docx'), fake('to-khai-b.docx')]).moved, ['to-khai-a.docx'])
+  assert.deepEqual(addFiles([], [fake('to-khai-a.docx')]).moved, [])
+  assert.equal(movedSentence('to-khai-a.docx'), '«to-khai-a.docx» không còn là «Mẫu tờ khai»: chỉ một tệp là mẫu tờ khai.')
 })
 test('a second to-khai falls back to its guess', () => {
   const held = [{ file: fake('quy-trinh-a.docx'), name: 'quy-trinh-a.docx', label: 'to-khai' }]

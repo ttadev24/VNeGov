@@ -19,13 +19,14 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followRun } from '../../../../lib/agentEvents.js'
+import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
 import { RUN_IDLE, runReducer } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 
 const enc = encodeURIComponent
-const EMPTY = { code: null, runs: [], id: null, view: RUN_IDLE, lastType: null, live: false, lost: false }
+const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null }
+const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
 
@@ -37,7 +38,12 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * The agent runs of the procedure `code` (null for one without a code yet): lists them, follows the one on show and sends
  * the officer's commands, which reject with the error of api(). onStepDone(stepId, event) hears each step that ends while
  * its run is followed live: after a command of this page, or in a run that was still running when it was opened.
- * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile.
+ * `live` and `lastDone` ({ step, seq }, the latest such step) say the same to the chat: the view of a run read again
+ * passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
+ * `error` the sentence of a read the server refused.
+ * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
+ * file that cannot be uploaded rejects it with that File as `upload` on the error.
+ * openActive(target) shows the run of the officer that is going for `target` and resolves with its id, or null.
  */
 export function useAgentRun(code, { viewer, onStepDone }) {
   const [state, setState] = useState(EMPTY)
@@ -45,6 +51,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   const box = useRef(EMPTY)
   const session = useRef(null) // renewed for each procedure, so a late answer for the one before is dropped
   const reading = useRef(null) // the AbortController of the list or the stream being read
+  const picks = useRef(0) // counts the choices of a run to show, so the list read for an older one is dropped
   const stepDone = useRef(onStepDone)
   useLayoutEffect(() => { stepDone.current = onStepDone })
 
@@ -59,10 +66,17 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     return reading.current.signal
   }
 
+  // A dropped connection can be tried again and a refusal has words for the officer; anything else is a fault of the page.
+  const failed = (err) => {
+    if (isRefusal(err)) put({ error: err.message })
+    else if (err.code === 'lost') put({ lost: true })
+    else throw err
+  }
+
   function follow(wake = false) {
     const signal = takeOver()
     const { id, view, lastType } = box.current
-    put({ lost: false })
+    put({ lost: false, error: null })
     followRun({
       open: (after, onFrame) => apiEvents(`/designer/agent/runs/${enc(id)}/events`, { after, signal }, onFrame),
       after: view.lastSeq,
@@ -74,35 +88,41 @@ export function useAgentRun(code, { viewer, onStepDone }) {
         if (signal.aborted) return
         // Reduced here and not in a state updater, so that an error of the reducer reaches followRun.
         const next = runReducer(box.current.view, event)
-        const runs = box.current.runs.map((row) => (row.id === id ? { ...row, status: next.status } : row))
-        put({ view: next, lastType: event.type, runs })
-        if (box.current.live && event.type === 'step.done') stepDone.current(event.data.step, event)
+        // An ended run read again passes through «chay», which its row must not take.
+        const { live } = box.current
+        const runs = live ? box.current.runs.map((row) => (row.id === id ? { ...row, status: next.status } : row)) : box.current.runs
+        const done = live && event.type === 'step.done'
+        put({ view: next, lastType: event.type, runs, ...(done && { lastDone: { step: event.data.step, seq: event.seq } }) })
+        if (done) stepDone.current(event.data.step, event)
       },
     }).catch((err) => {
-      if (signal.aborted) return
-      // Anything but a dropped connection is a refusal or a fault of the page, which a retry would hide.
-      if (err.code !== 'lost') throw err
-      put({ lost: true })
+      if (!signal.aborted) failed(err)
     })
   }
 
   function show(runs, row) {
     // The stream does not say where the old events end. A running run counts as live from its first event: a step that
     // ended while the page was loading must not be missed, and reading a part once more does no harm.
-    put({ runs, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay' })
+    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null })
     follow()
   }
 
   function load() {
     const signal = takeOver()
-    put({ lost: false })
+    const pick = ++picks.current
+    const stale = () => signal.aborted || picks.current !== pick
+    put({ lost: false, error: null })
     listRuns(box.current.code, signal).then(
       (runs) => {
-        if (signal.aborted) return
+        if (stale()) return
         if (runs.length) show(runs, runs[0])
-        else put({ runs })
+        else put({ runs, listed: true })
       },
-      () => { if (!signal.aborted) put({ lost: true }) },
+      (err) => {
+        if (stale()) return
+        // Short of a refusal, whatever stopped the list, reading it again is the way on.
+        put(isRefusal(err) ? { error: err.message } : { lost: true })
+      },
     )
   }
 
@@ -126,10 +146,14 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     const earlier = await listRuns(target)
     const ids = []
     // One after the other: the server limits how many files it takes in a minute.
-    for (const file of files) ids.push({ id: (await upload(file)).id })
+    for (const file of files) {
+      const { id } = await upload(file).catch((err) => { throw Object.assign(err, { upload: file.file }) })
+      ids.push({ id })
+    }
     const { runId } = await api(`/designer/services/${enc(target)}/agent/runs`, { method: 'POST', body: { ...body, files: ids } })
     if (session.current !== here) return null
     const row = { id: runId, created_by: viewer, status: 'chay', started_at: new Date().toISOString() }
+    picks.current += 1
     put({ code: target })
     show([row, ...earlier], row)
     return runId
@@ -145,11 +169,17 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     follow(true)
   }
 
-  async function openRun(id) {
+  // Reads the list again and shows the row `choose` takes from it, unless a newer choice was made meanwhile.
+  async function open(target, choose) {
+    if (!target) return null
     const here = session.current
-    const runs = await listRuns(box.current.code)
-    const row = runs.find((r) => r.id === id)
-    if (session.current === here && row) show(runs, row)
+    const pick = ++picks.current
+    const runs = await listRuns(target)
+    const row = runs.find(choose)
+    if (session.current !== here || picks.current !== pick || !row) return null
+    put({ code: target })
+    show(runs, row)
+    return row.id
   }
 
   // Before the page has the code of a run it just started, its own code is null and the run is still the one to show.
@@ -160,14 +190,22 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     run,
     view: shown.view,
     runs: shown.runs,
+    listed: shown.listed,
+    live: shown.live,
+    lastDone: shown.lastDone,
     mine: run !== null && run.created_by === viewer,
     lost: shown.lost,
+    error: shown.error,
     start,
     answer: (choice) => command('answer', { choice }),
     retry: (step) => command('retry', { step }),
     message: (prompt) => command('messages', { prompt }),
     cancel: () => command('cancel'),
-    reconnect: () => (box.current.id ? follow() : load()),
-    openRun,
+    reconnect: () => {
+      if (box.current.id) follow()
+      else if (box.current.code) load()
+    },
+    openRun: (id) => open(box.current.code, (row) => row.id === id),
+    openActive: (target) => open(target, (row) => row.created_by === viewer && GOING.includes(row.status)),
   }
 }
