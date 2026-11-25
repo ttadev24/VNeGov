@@ -61,6 +61,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-earlier > summary svg { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
   .ag-earlier[open] > summary svg { transform: rotate(90deg); }
   .ag-earlier > summary span { min-width: 0; }
+  .ag-earlier-go { margin: 0; }
   .ag-earlier-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 0 16px; }
   .ag-msg { display: flex; align-items: flex-start; gap: 8px; }
   .ag-msg > svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-2); }

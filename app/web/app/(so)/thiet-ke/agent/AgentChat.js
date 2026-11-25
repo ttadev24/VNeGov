@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CaretDown, CaretRight, Plus, Robot, Stop } from '@phosphor-icons/react'
-import { canAnswer, canRetry, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
+import { canAnswer, canRetry, canShowEarlier, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
 import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { api } from '../../../../lib/api.js'
@@ -77,21 +77,29 @@ function EarlierEvents({ row, entry }) {
   )
 }
 
-// One earlier run: a fold line. Its events are read from the first time it is opened, and kept when it is shut.
-function EarlierRun({ row, entry, onOpen }) {
+// One earlier run: a fold line. Its events are read from the first time it is opened, and kept when it is shut. `onShow`, for
+// a run of the reader that still goes or waits, puts it on show with its controls.
+function EarlierRun({ row, entry, onOpen, onShow, busy }) {
   const [opened, setOpened] = useState(false)
   return (
-    <details
-      className="ag-earlier"
-      onToggle={(e) => {
-        if (!e.currentTarget.open) return
-        setOpened(true)
-        onOpen()
-      }}
-    >
-      <summary><CaretRight aria-hidden="true" weight="bold" /><span>{runLine(row)}</span></summary>
-      {opened && <EarlierEvents row={row} entry={entry} />}
-    </details>
+    <>
+      <details
+        className="ag-earlier"
+        onToggle={(e) => {
+          if (!e.currentTarget.open) return
+          setOpened(true)
+          onOpen()
+        }}
+      >
+        <summary><CaretRight aria-hidden="true" weight="bold" /><span>{runLine(row)}</span></summary>
+        {opened && <EarlierEvents row={row} entry={entry} />}
+      </details>
+      {onShow && (
+        <p className="ag-earlier-go">
+          <button type="button" className="btn" aria-label={`Mở lượt này, ${runLine(row)}`} aria-disabled={busy || undefined} onClick={onShow}>Mở lượt này</button>
+        </p>
+      )}
+    </>
   )
 }
 
@@ -297,6 +305,10 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     goTo(target)
   })
 
+  async function showRun(id) {
+    if (!await agent.openRun(id)) throw new Error('Không còn thấy lượt này. Bạn tải lại trang nhé.')
+  }
+
   function newRun() {
     // Leaving the talk now would open the box for a second send beside the one in flight.
     if (working.current) return
@@ -485,7 +497,10 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       >
         {agent.earlier.map((row) => (
           // Opening one is reading up the log, which must then stay put while the run on show goes on.
-          <EarlierRun key={row.id} row={row} entry={(item, read) => entry(item, past(row, read))} onOpen={() => { atEnd.current = false }} />
+          <EarlierRun
+            key={row.id} row={row} entry={(item, read) => entry(item, past(row, read))} onOpen={() => { atEnd.current = false }} busy={busy}
+            onShow={canShowEarlier(row, officer) ? () => press(() => showRun(row.id)) : null}
+          />
         ))}
         {run && view.items.map((item) => <div key={`${run.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item, current)}</div>)}
         {reading && <span className="skeleton" aria-hidden="true" />}

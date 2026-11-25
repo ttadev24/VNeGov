@@ -295,6 +295,9 @@ export const watchesWaiting = ({ status, mine }) => status === 'cho' && !mine
 /** The rows of `runs` (the latest first) besides the run `shownId`, the oldest first: the chat has its newest at the bottom. */
 export const earlierRuns = (runs, shownId) => runs.filter((row) => row.id !== shownId).reverse()
 
+/** Whether an earlier run of the list can be put on show by `officer` (a Chuyên viên): their own run that goes or waits. */
+export const canShowEarlier = (row, officer) => officer && row.mine && ['chay', 'cho'].includes(row.status)
+
 /** Whether the choices of an ask can be pressed: the server takes an answer from the officer of a run that waits. */
 export const canAnswer = (state, item, mine) => mine && state.status === 'cho' && state.items.findLast((other) => other.kind === 'ask') === item
 

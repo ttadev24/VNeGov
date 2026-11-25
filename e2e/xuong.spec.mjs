@@ -721,6 +721,34 @@ test('older runs stand above as fold lines', async ({ page }) => {
   expect(agent.writes).toEqual([])
 })
 
+// The run on show is the newest of anyone: the officer's own run that waits behind it is one press away.
+test("the officer's own waiting run behind another officer's newer one opens from its fold line", async ({ page }) => {
+  const mineWaiting = { id: 'run-0', created_by: 'chuyenvien.an', status: 'cho', started_at: '2026-11-25T02:05:00.000Z' }
+  const other = { ...runRow('xong'), created_by: 'chuyenvien.khac' }
+  const sketched = [began(), start(2, 'tra_ma_thu_tuc'), done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống.'), ev(4, 'run.done', { todo: [] })]
+  const asked = [
+    began(),
+    ev(2, 'ask', { id: 'mode', question: 'Thủ tục đã có quy trình. Bạn muốn làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }] }),
+  ]
+  const agent = await mockAgent(page, { code: OTHER, runs: [other, mineWaiting], events: sketched })
+  await page.route('**/designer/agent/runs/run-0/events*', (route) => {
+    const after = Number(route.request().headers()['last-event-id'] ?? 0)
+    const body = asked.filter((e) => e.seq > after).map((e) => `id: ${e.seq}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+    return route.fulfill({ contentType: 'text/event-stream', body })
+  })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const chat = chatOf(page)
+  await expect(toolState(page, 'Tra mã thủ tục')).toHaveText('Xong')
+  await expect(chat.locator('.ag-earlier > summary')).toHaveText(/chuyenvien\.an · Chờ bạn$/)
+  await chat.getByRole('button', { name: /^Mở lượt này/ }).click()
+  const ask = chat.locator('.ag-ask')
+  await expect(ask.getByRole('button')).toHaveText(['Phác lại từ đầu', 'Làm phần còn thiếu'])
+  // The other officer's run is now the fold line, and it offers nothing.
+  await expect(chat.locator('.ag-earlier > summary')).toHaveText(/chuyenvien\.khac · Xong$/)
+  await expect(chat.getByRole('button', { name: /^Mở lượt này/ })).toHaveCount(0)
+  expect(agent.calls.commands).toEqual([])
+})
+
 test("another officer's run has no controls", async ({ page }) => {
   const other = { ...runRow('loi'), created_by: 'chuyenvien.khac' }
   const agent = await mockAgent(page, { code: OTHER, runs: [other], events: FAILED_RUN })
