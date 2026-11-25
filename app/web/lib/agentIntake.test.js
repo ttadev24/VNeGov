@@ -38,6 +38,11 @@ test('extractCode drops «mã» and «thủ tục» before the code and tidies w
   assert.deepEqual(extractCode('Dựng giúp mình Thủ tục 1.004873.'.normalize('NFD')), { code: '1.004873', rest: 'Dựng giúp mình' })
   assert.equal(extractCode('số 11.0048731 và 123.004873').code, null)
 })
+test('extractCode takes no code that has a letter in it or glued to it', () => {
+  assert.equal(extractCode('mã 1.00487a dựng').code, null)
+  assert.equal(extractCode('abc1.004873').code, null)
+  assert.equal(extractCode('1.004873abc').code, null)
+})
 
 test('a new procedure asks the code, looks it up, asks name and place, then is ready', () => {
   let s = intakeStart({})
