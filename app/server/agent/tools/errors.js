@@ -24,6 +24,7 @@ const MESSAGES = {
   'in-review': () => 'Thủ tục có phần đang chờ duyệt',
   'file-expired': () => 'Tệp đã hết hạn giữ, hãy thả lại tệp',
   'no-workflow': () => 'Thủ tục chưa có quy trình đang soạn.',
+  'draft-changed': () => 'Quy trình đã được sửa trong lúc trợ lý đang làm, nên trợ lý không ghi đè. Bạn gửi lại yêu cầu nhé.',
 }
 
 /** A refusal a run shows in its trace: a code and a Vietnamese sentence. A code of the document reader keeps its sentence. */

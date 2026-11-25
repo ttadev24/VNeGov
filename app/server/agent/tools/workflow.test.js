@@ -122,6 +122,36 @@ test('a procedure sent for approval while the model works gets no draft written'
   assert.deepEqual(draftWrites(writes), [])
 })
 
+// What «Giữ» does while the model is still working: the same draft, saved again.
+const keepStep = (state) => {
+  const [row] = state.drafts
+  row.body.steps[0].status = 'kept'
+  row.updated_at = '2026-11-25T08:05:00Z'
+}
+
+test('neither workflow tool writes over a draft the officer changed while the model worked', async () => {
+  for (const act of [draw, change]) {
+    const old = stored([step('a', 'start', ['b']), step('b', 'end')], { updated_at: '2026-11-25T08:00:00Z' })
+    const { ctx, state, writes } = fakeCtx({ drafts: [old], answer: act === draw ? SKETCHED : OPS, duringModel: keepStep })
+    state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+    await assert.rejects(act(ctx), {
+      name: 'ToolError', code: 'draft-changed',
+      message: 'Quy trình đã được sửa trong lúc trợ lý đang làm, nên trợ lý không ghi đè. Bạn gửi lại yêu cầu nhé.',
+    })
+    assert.deepEqual(draftWrites(writes), [])
+    assert.equal(state.drafts[0].body.steps[0].status, 'kept')
+  }
+})
+
+test('a draft that is gone, or one made meanwhile, is a change too', async () => {
+  const gone = fakeCtx({ drafts: [stored([step('a', 'start', ['b']), step('b', 'end')])], answer: OPS, duringModel: (state) => { state.drafts = [] } })
+  gone.state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  await assert.rejects(change(gone.ctx), { code: 'draft-changed' })
+  const made = fakeCtx({ duringModel: (state) => state.drafts.push(stored([step('a', 'start')])) })
+  await assert.rejects(draw(made.ctx), { code: 'draft-changed' })
+  assert.deepEqual([draftWrites(gone.writes), draftWrites(made.writes)], [[], []])
+})
+
 test('phac_quy_trinh asks for a lost file before it keeps any other', async () => {
   const { ctx, writes } = fakeCtx()
   await assert.rejects(draw(ctx, ['f1', 'f9']), { code: 'file-expired' })

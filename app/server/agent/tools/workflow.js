@@ -34,6 +34,16 @@ const guard = async (ctx) => {
   return token
 }
 
+/**
+ * The draft to write over, read again after the model, or null when there is still none. Throws when it is not the one
+ * read before the model: a save only checks the status, so it would silently undo what the officer did meanwhile.
+ */
+async function unchanged(ctx, token, before) {
+  const row = await findWorkflow(ctx, token)
+  if (row?.id !== before?.id || row?.updated_at !== before?.updated_at) throw new ToolError('draft-changed')
+  return row
+}
+
 // `params` always carries both numbers for the sentence of the run, also when the model reports the overflow without any.
 const tooLong = (chars, limit, error = new ReadError('too-long', { chars, max: limit })) => Object.assign(error, { params: { chars, limit } })
 
@@ -58,7 +68,7 @@ function lineRefs(steps, sources) {
 
 async function draw({ fileIds, prompt }, ctx) {
   const asked = checkPrompt(prompt)
-  await guard(ctx)
+  const before = await findWorkflow(ctx, await guard(ctx))
   // Every file is looked up before the first write, so a lost one leaves nothing half kept.
   const files = fileIds.map((id) => {
     const file = ctx.files.get(id, ctx.user.username)
@@ -89,7 +99,7 @@ async function draw({ fileIds, prompt }, ctx) {
   }))
   ctx.signal?.throwIfAborted()
   const token = await guard(ctx)
-  const row = await findWorkflow(ctx, token)
+  const row = await unchanged(ctx, token, before)
   const write = { gw: ctx.gw, token, body: luong, user: ctx.user, now: ctx.now?.() }
   // The row's own day goes back: updateDraft clears it when none is given.
   const saved = row ? await updateDraft({ ...write, row, effectiveFrom: row.effective_from }) : await createDraft({ ...write, kind: 'quy-trinh', ref: ctx.code })
@@ -103,7 +113,8 @@ async function draw({ fileIds, prompt }, ctx) {
 async function change({ prompt }, ctx) {
   const asked = checkPrompt(prompt)
   const first = await guard(ctx)
-  const { body: luong } = await openWorkflow(ctx, first)
+  const before = await openWorkflow(ctx, first)
+  const luong = before.body
   const known = luong.sources ?? []
   const rows = await loadSources({ gw: ctx.gw, token: first, hashes: known.map((s) => s.sha256) })
   const sources = rows.map((r, i) => ({ id: known[i].id, name: r.name, sha256: r.sha256, lines: r.lines }))
@@ -114,7 +125,7 @@ async function change({ prompt }, ctx) {
   }))
   ctx.signal?.throwIfAborted()
   const token = await guard(ctx)
-  const row = await openWorkflow(ctx, token)
+  const row = await unchanged(ctx, token, before)
   const { steps, lanes } = revised.luong
   const answer = (summary, saved, changed) => ({
     summary, data: { draftId: row.id, steps: saved, refused: revised.refused }, sources: lineRefs(changed, sources),
