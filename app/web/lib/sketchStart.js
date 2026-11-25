@@ -17,11 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-export const LABELS = [
-  { id: 'to-khai', text: 'Mẫu tờ khai' },
-  { id: 'quy-trinh', text: 'Quy trình nội bộ' },
-  { id: 'quyet-dinh', text: 'Quyết định công bố' },
-]
+export { LABELS, guessLabel, relabel } from './docLabels.js'
 
 export const JOBS = [
   { id: 'thong-tin', label: 'Thông tin chung và giấy tờ' },
@@ -31,28 +27,6 @@ export const JOBS = [
 ]
 
 export const JOB_STEPS = { 'thong-tin': ['thong-tin', 'giay-to'], 'to-khai': ['giay-to'], 'quy-trinh': ['quy-trinh'], 'quy-tac': ['quy-tac'] }
-
-export function guessLabel(name) {
-  const n = String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
-  if (/to-khai|to khai|mau/.test(n)) return 'to-khai'
-  if (/\bqt\b|quy-trinh|quy trinh/.test(n)) return 'quy-trinh'
-  return 'quyet-dinh'
-}
-
-// Only one file may be the form: the older one falls back to its guess (or quyet-dinh).
-export function relabel(files, i, label) {
-  let moved = null
-  const next = files.map((f, j) => {
-    if (j === i) return { ...f, label }
-    if (label === 'to-khai' && f.label === 'to-khai') {
-      moved = f.name
-      const g = guessLabel(f.name)
-      return { ...f, label: g === 'to-khai' ? 'quyet-dinh' : g }
-    }
-    return f
-  })
-  return { files: next, moved }
-}
 
 export function sketchArticles(citations, legislation, max = 3) {
   const ok = new Set(citations.filter((c) => c.status === 'ok').map((c) => c.id))
