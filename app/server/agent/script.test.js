@@ -225,15 +225,55 @@ test('on Claude, or when the model overflows below the limit, the sentence about
   const overflow = (chars, limit) => () => { throw Object.assign(new ReadError('too-long'), { params: { chars, limit } }) }
   const claude = await setup({ provider: 'anthropic', over: { phac_quy_trinh: overflow(150000, 120000) } })
   await startRun(claude.args)
-  assert.ok(keys(claude.w).includes('tep-qua-dai-claude'))
+  assert.ok(keys(claude.w).includes('tep-qua-dai-chon-tep'))
   assert.doesNotMatch(ofType(claude.w, 'say').map((e) => e.data.text).join(' '), /bật Claude/)
   assert.doesNotMatch(stepEvents(claude.w, 'step.error', 'phac_quy_trinh')[0].data.hint, /bật Claude/)
   const fallback = await setup({ provider: 'anthropic', over: { phac_quy_trinh: overflow(9000, 120000) } })
   await startRun(fallback.args)
-  assert.ok(keys(fallback.w).includes('qua-suc-doc-claude'))
+  assert.ok(keys(fallback.w).includes('qua-suc-doc-chon-tep'))
   const local = await setup({ over: { phac_quy_trinh: overflow(9000, 120000) } })
   await startRun(local.args)
   assert.ok(keys(local.w).includes('qua-suc-doc'))
+})
+
+test('a form over the reader limit gets its numbers, and no advice about Claude or about the workflow', async () => {
+  const s = await setup({ over: { doc_to_khai: () => { throw new ReadError('too-long', { chars: 9000, max: 6000 }) } } })
+  await startRun(s.args)
+  const error = stepEvents(s.w, 'step.error', 'doc_to_khai')[0]
+  const next = s.w.events[s.w.events.indexOf(error) + 1]
+  assert.deepEqual(next.data, { key: 'tep-qua-dai-chon-tep', text: say('tep-qua-dai-chon-tep', { so_ky_tu: 9000, gioi_han: 6000 }) })
+  assert.doesNotMatch(next.data.text + error.data.hint, /quy trình|Claude/)
+})
+
+test('the last sentence does not invite a submit when nothing changed', async () => {
+  const s = await setup({ over: { kiem_goi: () => done('Chưa có thay đổi nào để trình.', { blockers: [], changed: false }) } })
+  await startRun(s.args)
+  assert.equal(keys(s.w).at(-1), 'chua-co-thay-doi')
+  const ready = await setup({ over: { kiem_goi: () => done('Không còn việc nào trước khi trình.', { blockers: [], changed: true }) } })
+  await startRun(ready.args)
+  assert.equal(keys(ready.w).at(-1), 'het-viec')
+})
+
+test('while a retry runs, another retry or a chat sentence is refused', async () => {
+  let release
+  let fail = true
+  const s = await setup({
+    over: {
+      trich_can_cu: () => {
+        if (fail) throw new Error('down')
+        return new Promise((resolve) => { release = () => resolve(done('Tìm thấy 0 Điều.', { articles: [] })) })
+      },
+    },
+  })
+  await startRun(s.args)
+  fail = false
+  const first = retryStep({ ...s.args, step: 'trich_can_cu' })
+  while (!release) await new Promise((r) => setImmediate(r))
+  await assert.rejects(retryStep({ ...s.args, step: 'trich_can_cu' }), { status: 409 })
+  await assert.rejects(reviseRun({ ...s.args, prompt: 'Thêm bước' }), { status: 409 })
+  release()
+  await first
+  assert.equal(ofType(s.w, 'run.done').length, 2)
 })
 
 test('a code outside the catalogue without an announcement file says so, finds no basis and skips the rules', async () => {

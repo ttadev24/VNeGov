@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { createHash } from 'node:crypto'
+import { providerInfo } from '../agent.js'
 import { HttpError } from '../forms.js'
 import { ReadError } from '../readErrors.js'
 import { storedRules } from '../routes/rules.js'
@@ -68,6 +69,8 @@ function reviseScript(agent) {
 function replay(events) {
   const state = { start: null, mode: null, ask: null, revise: null, outcomes: new Map(), status: 'chay' }
   for (const { type, data } of events) {
+    // A retry or a chat sentence writes no event before its first step: a step after run.done means it is running.
+    if (type.startsWith('step.')) state.status = 'chay'
     if (type === 'run.start') {
       state.start = data
       state.mode = data.mode ?? null
@@ -91,22 +94,23 @@ function replay(events) {
   return state
 }
 
-const isClaude = (state) => state.start?.provider === 'anthropic'
+// Only the sketch has a larger limit on Claude; the form reader always runs on this machine.
+const claudeWouldHelp = (def, state) => ['phac_quy_trinh', 'sua_quy_trinh'].includes(def.tool) && state.start?.provider !== 'anthropic'
 
-/** The sentence for a document over the limit, true also when the model overflowed below it or Claude is in use. */
-function tooLongSay(err, state) {
-  const { chars, limit } = err.params ?? {}
-  const claude = isClaude(state) ? '-claude' : ''
+/** The sentence for a document over the limit, true also when the model overflowed below it or Claude would not help. */
+function tooLongSay(err, def, state) {
+  const { chars, limit = err.params?.max } = err.params ?? {}
+  const advice = claudeWouldHelp(def, state) ? '' : '-chon-tep'
   return Number.isFinite(chars) && Number.isFinite(limit) && chars > limit
-    ? [`tep-qua-dai${claude}`, { so_ky_tu: chars, gioi_han: limit }]
-    : [`qua-suc-doc${claude}`, {}]
+    ? [`tep-qua-dai${advice}`, { so_ky_tu: chars, gioi_han: limit }]
+    : [`qua-suc-doc${advice}`, {}]
 }
 
 /** A failure as the trace shows it: never the text of an error that was not written for the officer. */
-function failure(err, state) {
+function failure(err, def, state) {
   if (err instanceof ToolError || err instanceof ReadError) {
     const hint = err.code === 'too-long'
-      ? (isClaude(state) ? 'Chọn tệp ngắn hơn, chỉ giữ phần quy trình.' : 'Chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.')
+      ? (claudeWouldHelp(def, state) ? 'Chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.' : 'Chọn tệp ngắn hơn.')
       : HINTS[err.code] ?? RETRY
     return { code: err.code, message: err.message, hint }
   }
@@ -207,7 +211,9 @@ function saysAfter(def, result, state) {
     case 'sua_quy_trinh':
       return [data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}]]
     case 'kiem_goi':
-      return [data.blockers?.length ? ['con-viec', { so_viec: data.blockers.length }] : ['het-viec', {}]]
+      if (data.blockers?.length) return [['con-viec', { so_viec: data.blockers.length }]]
+      // Nothing left to fix and nothing changed is no reason to send anything for approval.
+      return [data.changed === false ? ['chua-co-thay-doi', {}] : ['het-viec', {}]]
     default:
       return []
   }
@@ -275,11 +281,11 @@ async function runPass(env, steps) {
     } catch (err) {
       // A cancelled tool throws as it stops: the run ends with run.cancel, and nothing failed.
       if (signal?.aborted) return
-      const shown = failure(err, state)
+      const shown = failure(err, def, state)
       if (shown.code === 'internal' || shown.code.startsWith('http-5')) env.log.error({ runId: run.id, step: def.step, err }, 'agent step failed')
       outcomes.set(def.step, { kind: 'error', code: shown.code })
       const after = saysAfterError(def, err)
-      const lines = after === 'too-long' ? [tooLongSay(err, state)] : after === 'cannot-revise' ? [['chi-sua-quy-trinh', {}]] : []
+      const lines = after === 'too-long' ? [tooLongSay(err, def, state)] : after === 'cannot-revise' ? [['chi-sua-quy-trinh', {}]] : []
       return Promise.all([append('step.error', { step: def.step, ...shown }), ...sayEvents(lines)])
     }
     const data = result?.data ?? {}
@@ -356,7 +362,8 @@ export async function startRun(args) {
   const env = envOf(args, { start: null, mode: mode ?? null, outcomes: new Map() })
   await guarded(env, async () => {
     const start = {
-      agent: agent.name, script: agent.script, model: run.model ?? null, provider: run.provider ?? null,
+      // The run row names what Task 10 chose; without it, what chat answers with now.
+      agent: agent.name, script: agent.script, model: run.model ?? providerInfo().model, provider: run.provider ?? providerInfo().provider,
       files: (input.files ?? []).map(({ id, label }) => {
         const held = files.get(id, ctx.user.username)
         const sha256 = fileSha(held?.body)

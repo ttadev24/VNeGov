@@ -36,7 +36,7 @@ function fakeCtx({ service = null, readings = [] } = {}) {
 test('kiem_goi gives every blocker, with what this officer still has open from the AI', async () => {
   const { ctx, paths } = fakeCtx({ readings: [{ file_name: 'tk.docx', items: [{}, {}] }] })
   const r = await tools[0].run({}, ctx)
-  assert.deepEqual(r.data, { blockers: [{ kind: 'thu-tuc', pending: true, message: '«Tờ khai»: Còn 2 trường AI đọc từ «tk.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.' }] })
+  assert.deepEqual(r.data, { blockers: [{ kind: 'thu-tuc', pending: true, message: '«Tờ khai»: Còn 2 trường AI đọc từ «tk.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.' }], changed: false })
   assert.equal(r.summary, 'Còn 1 việc trước khi trình.')
   assert.deepEqual(r.sources, [])
   assert.ok(paths.some((p) => p.startsWith('/data/service_readings?') && p.includes('created_by=eq.cv1')))
@@ -44,7 +44,7 @@ test('kiem_goi gives every blocker, with what this officer still has open from t
 
 test('kiem_goi says there is nothing to send rather than that nothing is left to do', async () => {
   const r = await tools[0].run({}, fakeCtx().ctx)
-  assert.deepEqual([r.data.blockers, r.summary], [[], 'Chưa có thay đổi nào để trình.'])
+  assert.deepEqual([r.data.blockers, r.data.changed, r.summary], [[], false, 'Chưa có thay đổi nào để trình.'])
 })
 
 test('kiem_goi counts the failed checks of a changed part', async () => {
@@ -52,5 +52,6 @@ test('kiem_goi counts the failed checks of a changed part', async () => {
   const r = await tools[0].run({}, fakeCtx({ service: { code: '9.000001', status: 'nhap', jsonld: draft, draft } }).ctx)
   assert.ok(r.data.blockers.length > 0)
   assert.ok(r.data.blockers.every((b) => b.kind === 'thu-tuc'))
+  assert.equal(r.data.changed, true)
   assert.equal(r.summary, `Còn ${r.data.blockers.length} việc trước khi trình.`)
 })

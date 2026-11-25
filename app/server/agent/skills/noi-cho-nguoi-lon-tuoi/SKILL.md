@@ -42,10 +42,10 @@ tools: []
 - can-cu-xong: Tôi tìm được {so_dieu} Điều luật làm căn cứ. Bạn kiểm tra lại nhé.
 - khong-tim-thay-can-cu: Chưa tìm thấy căn cứ trong tài liệu; bạn chọn căn cứ ở phần Thông tin.
 - phac-xong: Tôi đã phác quy trình gồm {so_buoc} bước. Bạn xem rồi giữ, sửa hoặc bỏ từng bước.
-- tep-qua-dai: Tài liệu quy trình quá dài: {so_ky_tu} ký tự, tôi chỉ đọc được tối đa {gioi_han}. Bạn chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.
-- tep-qua-dai-claude: Tài liệu quy trình quá dài: {so_ky_tu} ký tự, tôi chỉ đọc được tối đa {gioi_han}. Bạn chọn tệp ngắn hơn, chỉ giữ phần quy trình.
-- qua-suc-doc: Tài liệu quy trình dài quá sức đọc của mô hình. Bạn chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.
-- qua-suc-doc-claude: Tài liệu quy trình dài quá sức đọc của mô hình. Bạn chọn tệp ngắn hơn, chỉ giữ phần quy trình.
+- tep-qua-dai: Tài liệu quá dài: {so_ky_tu} ký tự, tôi chỉ đọc được tối đa {gioi_han}. Bạn chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.
+- tep-qua-dai-chon-tep: Tài liệu quá dài: {so_ky_tu} ký tự, tôi chỉ đọc được tối đa {gioi_han}. Bạn chọn tệp ngắn hơn.
+- qua-suc-doc: Tài liệu dài quá sức đọc của mô hình. Bạn chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.
+- qua-suc-doc-chon-tep: Tài liệu dài quá sức đọc của mô hình. Bạn chọn tệp ngắn hơn.
 - tu-sua: Tôi đã tự sửa một lỗi. {cau}
 - cau-truc-con-loi: Quy trình còn {so_loi} lỗi tôi chưa sửa được. Bạn sửa ở phần Quy trình.
 - quy-tac-xong: Tôi đề xuất {so_quy_tac} quy tắc từ {so_dieu} Điều luật. Bạn xem rồi chọn dùng hoặc bỏ.
@@ -54,4 +54,5 @@ tools: []
 - chi-sua-quy-trinh: Tôi chưa sửa được quy trình theo câu này. Tôi chỉ giúp được việc sửa quy trình: thêm, bớt, gộp, đổi thứ tự hay sửa nội dung các bước. Bạn viết lại yêu cầu về quy trình nhé.
 - con-viec: Còn {so_viec} việc trước khi trình.
 - het-viec: Không còn việc nào trước khi trình. Bạn có thể trình duyệt.
+- chua-co-thay-doi: Chưa có thay đổi nào để trình.
 - hoi-chay-lai: Thủ tục này đã có quy trình đang soạn ({giu} bước đã giữ). Phác lại từ đầu, hay chỉ làm các phần còn thiếu?
