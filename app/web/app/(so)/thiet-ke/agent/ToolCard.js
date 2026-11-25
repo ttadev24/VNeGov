@@ -22,9 +22,9 @@ import { useState } from 'react'
 import { ArrowRight, ArrowClockwise, CheckCircle, CircleDashed, CircleNotch, MinusCircle, StopCircle, Wrench, XCircle } from '@phosphor-icons/react'
 import { STEP_TITLES, fmtMs, reviewPart, skipText } from '../../../../lib/agentRun.js'
 import { CARDS } from '../../../../lib/board.js'
-import { citeLabel } from '../../../../lib/checklistView.js'
+import StepDetail from './StepDetail.js'
 
-const STATES = {
+export const STATES = {
   chay: { Icon: CircleNotch, text: 'Đang chạy…' },
   xong: { Icon: CheckCircle, text: 'Xong' },
   'bo-qua': { Icon: MinusCircle, text: 'Bỏ qua' },
@@ -33,10 +33,6 @@ const STATES = {
   // A run read again passes through running steps that ended long ago.
   doc: { Icon: CircleDashed, text: 'Đang đọc lại…' },
 }
-
-const sourceText = (source, lawLabels) => (
-  source.article ? citeLabel(source.article, lawLabels) : `Tệp ${String(source.sha256).slice(0, 8)}${source.line === undefined ? '' : `, dòng ${source.line}`}`
-)
 
 function Details({ run, said }) {
   if (run.state === 'chay') return run.progress && <p>{run.progress}</p>
@@ -64,14 +60,14 @@ function Details({ run, said }) {
 
 /**
  * One step of a run: the row opens its details (through onSelect when a trace shows them, else in place), and the buttons
- * under it are drawn only when onRetry or onOpenPart can do something. `said` are the sentences about an auto-fix.
+ * under it are drawn only when onRetry or onOpenPart can do something. `said` are the sentences about an auto-fix and
+ * `agent` is the declaration of the assistant, for the details.
  */
-export default function ToolCard({ run, live, inline, said, lawLabels, busy, onSelect, onRetry, onOpenPart }) {
+export default function ToolCard({ run, live, inline, said, agent, busy, onSelect, onRetry, onOpenPart }) {
   const [open, setOpen] = useState(false)
   const state = run.state === 'chay' && !live ? 'doc' : run.state
   const { Icon, text } = STATES[state]
   const part = onOpenPart && run.state === 'xong' ? reviewPart(run.id) : null
-  const sources = [...new Set(run.sources.map((source) => sourceText(source, lawLabels)))]
   const here = inline || !onSelect
   return (
     <div className="ag-tool" data-state={state}>
@@ -85,10 +81,7 @@ export default function ToolCard({ run, live, inline, said, lawLabels, busy, onS
         {Number.isFinite(run.ms) && <span className="ag-tool-time">{fmtMs(run.ms)}</span>}
       </button>
       <div className="ag-tool-body">
-        <Details run={run} said={said} />
-        {here && open && (sources.length > 0
-          ? <ul className="ag-chips" aria-label="Nguồn">{sources.map((source) => <li key={source} className="chip">{source}</li>)}</ul>
-          : <p>Việc này không ghi nguồn.</p>)}
+        {here && open ? <StepDetail step={run} agent={agent} said={said} /> : <Details run={run} said={said} />}
       </div>
       {(onRetry || part) && (
         <div className="ag-tool-actions">

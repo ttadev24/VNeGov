@@ -19,14 +19,14 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Plus, Robot, Stop } from '@phosphor-icons/react'
+import { CaretDown, Plus, Robot, Stop } from '@phosphor-icons/react'
 import { STEP_TITLES, canAnswer, canRetry, endLine, fixSentences } from '../../../../lib/agentRun.js'
 import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { api } from '../../../../lib/api.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
-import { useLawLabels } from '../../../../lib/useLawLabels.js'
+import AgentInfo, { useAgentInfo } from './AgentInfo.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
 
@@ -90,7 +90,8 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   const log = useRef(null)
   const atEnd = useRef(true)
   const wantBox = useRef(false) // the pressed button is gone, so focus goes to the message box
-  const lawLabels = useLawLabels()
+  const info = useAgentInfo()
+  const [unfolded, setUnfolded] = useState(false) // the fold of the head with the tools and skills
 
   const { run, view, lastDone } = agent
   const officer = role === 'cv'
@@ -353,9 +354,9 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       case 'step':
         return (
           <ToolCard
-            run={item.run} live={agent.live} inline={inline} lawLabels={lawLabels} busy={busy}
+            run={item.run} live={agent.live} inline={inline} agent={info.agent} busy={busy}
             said={item.step === 'tu_sua_cau_truc' ? fixSentences(view.items, item) : []}
-            onSelect={onSelectStep} onOpenPart={onOpenPart}
+            onSelect={onSelectStep && (() => onSelectStep(item.seq))} onOpenPart={onOpenPart}
             onRetry={canRetry(view, item, mine) ? (step) => press(() => agent.retry(step)) : null}
           />
         )
@@ -417,11 +418,27 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     >
       <header className="ag-head">
         <h2>Trợ lý dựng thủ tục{view.model && <> · <span className="mono">{view.model}</span></>}</h2>
+        <button type="button" className="btn btn-ghost ag-fold" aria-expanded={unfolded} aria-controls="ag-info" onClick={() => setUnfolded(!unfolded)}>
+          {info.agent ? `${info.agent.tools.length} công cụ` : 'Công cụ'}<CaretDown aria-hidden="true" />
+        </button>
         {officer && newRunButton}
         {mine && agent.live && view.status === 'chay' && (
           <button type="button" className="btn btn-danger" aria-disabled={busy || undefined} onClick={() => press(agent.cancel)}><Stop aria-hidden="true" />Dừng</button>
         )}
       </header>
+      {/* Focusable, since it scrolls by itself and the text of a skill holds nothing to tab to. */}
+      <div id="ag-info" className="ag-info" role="group" aria-label="Công cụ và kỹ năng của trợ lý" tabIndex={0} hidden={!unfolded}>
+        {unfolded && (info.agent
+          ? <AgentInfo agent={info.agent} />
+          : info.failed
+            ? (
+              <div className="error-block" role="alert">
+                <p>Chưa đọc được danh sách công cụ của trợ lý.</p>
+                <button type="button" className="btn" onClick={info.retry}>Thử lại</button>
+              </div>
+            )
+            : <span className="skeleton" aria-hidden="true" />)}
+      </div>
       {/* Not read aloud line by line: the status region below tells each step that ends. */}
       <div
         ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}

@@ -27,7 +27,27 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-chat[data-inline] { width: 100%; max-width: 880px; max-height: none; margin-inline: auto; }
   .ag-chat[data-over] { border-color: var(--accent); background: var(--accent-soft); }
   .ag-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .ag-head h2 { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .ag-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .ag-head .ag-fold { margin-right: auto; }
+  .ag-fold svg { transition: transform var(--fast) var(--ease); }
+  .ag-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
+  /* The tools and skills of the assistant: it scrolls by itself, so it never squeezes the log out of the chat. */
+  .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: 50vh; overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+  .ag-info[hidden] { display: none; }
+  .ag-info:focus-visible, .ag-info :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-info p, .ag-info h3 { margin: 0; }
+  .ag-info h3 { font-size: 15px; }
+  .ag-info ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .ag-info-tools li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .ag-info-title { font-weight: 600; }
+  .ag-info-name { margin-right: auto; color: var(--ink-3); font-size: 13px; }
+
+  .ag-skill { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+  .ag-skill .ag-skill-name { height: auto; min-height: 44px; padding-inline: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .ag-skill-sha { color: var(--ink-3); font-size: 13px; font-weight: 400; }
+  .ag-skill p { margin: 0; color: var(--ink-2); }
+  /* Plain text of a SKILL.md: its lines wrap, in the type of the page. */
+  .ag-skill-body { justify-self: stretch; margin: 0; padding: 12px; border-radius: var(--r); background: var(--surface-2); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
   .ag-log { display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
   /* A ring drawn outside a box that scrolls would be clipped. */
   .ag-log:focus-visible, .ag-log :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -92,6 +112,44 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-box .ag-attach { border-color: transparent; background: transparent; }
   .ag-box .ag-attach:hover { background: var(--surface-2); }
   .ag-box .icon-btn:disabled, .ag-box .icon-btn[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+
+  /* The trace (DESIGN.md, Trace tab): one row for each step on the run's time axis, then the details of the selected one. */
+  .ag-trace { display: grid; gap: 16px; min-width: 0; }
+  .ag-rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .ag-rule { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); color: var(--ink-3); font-size: 13px; overflow-wrap: anywhere; }
+  .ag-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(64px, 1fr) 4rem 6.5rem; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; text-align: left; cursor: pointer; }
+  .ag-row:hover { background: var(--surface-2); }
+  .ag-row[aria-current] { border-color: var(--line-2); background: var(--surface-2); }
+  .ag-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ag-row-name { font-size: 13px; overflow-wrap: anywhere; }
+  .ag-row-track { position: relative; height: 12px; margin-inline: 4px; }
+  .ag-row-bar, .ag-row-dot { position: absolute; top: 0; height: 12px; background: var(--ink-3); }
+  .ag-row-bar { min-width: 3px; border-radius: var(--r-sm); }
+  .ag-row-dot { top: 2px; width: 8px; height: 8px; border-radius: var(--pill); transform: translateX(-50%); }
+  .ag-row[data-state='xong'] .ag-row-bar { background: var(--ok); }
+  .ag-row[data-state='chay'] .ag-row-bar { background: var(--info); }
+  .ag-row[data-state='loi'] .ag-row-bar { background: var(--accent); }
+  .ag-row[data-state='doc'] .ag-row-bar { background: var(--line-2); }
+  .ag-row-time { color: var(--ink-3); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .ag-row-state { font-size: 13px; font-weight: 600; }
+  .ag-row[data-state='loi'] .ag-row-state { color: var(--accent-ink); }
+  .ag-detail { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .ag-detail h3 { margin: 0; }
+
+  .ag-detail-body { display: grid; gap: 8px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .ag-detail-body p, .ag-detail-body h4, .ag-detail-body dl, .ag-detail-body dd { margin: 0; }
+  .ag-detail-body dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
+  .ag-detail-body dt { color: var(--ink-3); }
+  .ag-detail-body dd { min-width: 0; }
+  .ag-detail-body h4 { font-size: 14px; }
+  /* The line height makes the tap area: display flex would take the marker of the summary away. */
+  .ag-detail-body summary { line-height: 44px; font-weight: 600; }
+  .ag-result { display: grid; gap: 8px; margin: 0; }
+  ol.ag-result, ul.ag-result { padding-left: 20px; }
+  .ag-quote { display: block; color: var(--ink-2); }
+  .ag-rule-block, .ag-fix { display: grid; gap: 4px; padding: 12px; border-radius: var(--r); background: var(--surface-2); }
+  .ag-pill { padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--pill); color: var(--ink-2); font-size: 13px; font-weight: 600; }
+  .ag-json { max-height: 20rem; margin: 0; padding: 12px; overflow: auto; border-radius: var(--r); background: var(--surface-2); font-size: 13px; white-space: pre-wrap; }
 
   /* DESIGN.md Motion: each new message or card comes in once, the words of the assistant one after the other, and a band of
      light crosses a running card. */

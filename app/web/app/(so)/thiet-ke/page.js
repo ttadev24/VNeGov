@@ -42,6 +42,7 @@ import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
 import AgentScreen from './agent/AgentScreen.js'
 import AgentChat from './agent/AgentChat.js'
+import TraceTab from './agent/TraceTab.js'
 import { useAgentRun } from './agent/useAgentRun.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { citeLabel } from '../../../lib/checklistView.js'
@@ -102,6 +103,7 @@ export default function DesignerPage() {
   const holdRef = useRef(false) // the page must not write the draft now (draftHeld), readable from save()
   const [part, setPart] = useState(null) // the screen on show: null is the board, else a part or the board alone (?phan= in the address)
   const [infoOpen, setInfoOpen] = useState(false) // the card «Thông tin» is open on the board
+  const [tab, setTab] = useState('thu-tuc') // the tab of the right column of the assistant screen
   const [loads, setLoads] = useState({ 'quy-tac': 0, 'quy-trinh': 0 }) // counts the steps of the assistant that wrote each of these parts
   const two = useRef(false) // the chat and the cards stand side by side
   const latest = useRef({ s, isNew, reading, part })
@@ -186,6 +188,7 @@ export default function DesignerPage() {
     const first = row ? at : null
     setPart(first)
     setInfoOpen(false)
+    setTab('thu-tuc')
     history.replaceState(null, '', address(row?.code ?? code, first))
     markSaved(JSON.stringify(service))
     setAsking(null)
@@ -540,6 +543,7 @@ export default function DesignerPage() {
       const was = latest.current.part
       const at = screenFromUrl(location.search).part
       setPart(at)
+      setTab('thu-tuc')
       // Focus follows the screen as a click would: back on the board, it goes to the button of the card just left.
       setFocusNext(PART_SCREENS.includes(at) ? `xs-h-${at}` : PART_SCREENS.includes(was) ? `xb-open-${was}` : 'h-procedure')
     }
@@ -642,6 +646,8 @@ export default function DesignerPage() {
   function show(id) {
     const at = id === 'thong-tin' ? boardScreen() : id
     if (id === 'thong-tin') setInfoOpen(true)
+    // The officer is being sent to a card or a part: focus cannot reach a card behind the trace.
+    setTab('thu-tuc')
     if (at === latest.current.part) return
     setPart(at)
     latest.current.part = at
@@ -763,10 +769,10 @@ export default function DesignerPage() {
                   warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                   cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={openPart} onList={back} />
               )}
-              <AgentScreen part={part} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} onLayout={(on) => { two.current = on }}
+              <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} onLayout={(on) => { two.current = on }}
                 onBoard={(on) => { show(on ? BOARD_SCREEN : null); setFocusNext('h-procedure') }}
                 chat={<AgentChat code={chatCode} name={isNew ? null : s.name} agent={agent} role={role} locked={waiting} onOpenPart={openPart} prefill={prefill} onCode={takeCode} />}
-                right={{ dauVet: null, thuTuc: (
+                right={{ dauVet: <TraceTab view={agent.view} live={agent.live} retried={agent.retried} />, thuTuc: (
                   <div className="xb">
                     <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} returned={Boolean(check.returnReason)}
                       infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)} onOpen={goTo}>

@@ -614,6 +614,45 @@ test('a part reloads only when its own step ends', async ({ page }) => {
   expect(reads).toEqual(afterRules)
 })
 
+// The same run with what the trace shows of the sketch: its skill and how long it took.
+const SKETCH_SKILL = 'phac-quy-trinh-qd3424'
+const TRACED_RUN = FULL_RUN.map((event) => {
+  if (event.data.step !== 'phac_quy_trinh') return event
+  if (event.type === 'step.start') return { ...event, data: { ...event.data, skills: [{ name: SKETCH_SKILL, sha256: null }] } }
+  return event.type === 'step.done' ? { ...event, data: { ...event.data, ms: 16521 } } : event
+})
+
+test('the trace shows the waterfall and the details of a step', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE, runs: [runRow('xong')], events: TRACED_RUN })
+  await page.goto(`/thiet-ke?ma=${SERVICE}`)
+
+  await toolCard(page, 'Phác quy trình').locator('.ag-tool-row').click()
+
+  await expect(page.getByRole('tab', { name: 'Dấu vết' })).toHaveAttribute('aria-selected', 'true')
+  const trace = page.getByRole('tabpanel', { name: 'Dấu vết' })
+  const detail = trace.getByRole('region', { name: 'Chi tiết việc đang chọn' })
+  await expect(trace.locator('.ag-row')).toHaveCount(10)
+  await expect(detail.getByText(SKETCH_SKILL)).toBeVisible()
+  await expect(detail.getByText('16,5 s')).toBeVisible()
+  await trace.locator('.ag-row[aria-current]').press('ArrowDown')
+  await expect(detail.getByRole('heading', { level: 3 })).toHaveText('Đề xuất quy tắc')
+  await expect(trace.locator('.ag-row[aria-current]')).toBeFocused()
+})
+
+test('the tools fold lists the ten tools', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE })
+  await page.goto(`/thiet-ke?ma=${SERVICE}`)
+
+  await chatOf(page).getByRole('button', { name: '10 công cụ' }).click()
+
+  const fold = chatOf(page).getByRole('group', { name: 'Công cụ và kỹ năng của trợ lý' })
+  const listed = fold.getByRole('list', { name: 'Công cụ', exact: true }).getByRole('listitem')
+  await expect(listed).toHaveCount(10)
+  await expect(listed.getByText('Ghi bản nháp', { exact: true }).first()).toBeVisible()
+  await fold.getByRole('button', { name: SKETCH_SKILL }).click()
+  await expect(fold.locator('.ag-skill-body')).not.toBeEmpty()
+})
+
 test.describe('on one column', () => {
   test.use({ viewport: { width: 1000, height: 900 } })
 

@@ -25,7 +25,7 @@ import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 
 const enc = encodeURIComponent
-const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null }
+const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null, retried: null }
 const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
@@ -40,7 +40,8 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * its run is followed live: after a command of this page, or in a run that was still running when it was opened.
  * `live` and `lastDone` ({ step, seq }, the latest such step) say the same to the chat: the view of a run read again
  * passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
- * `error` the sentence of a read the server refused.
+ * `error` the sentence of a read the server refused. `retried` ({ step, after }) is the retry this page last sent for the
+ * run on show, `after` the seq its events had reached then.
  * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
  * file that cannot be uploaded rejects it with that File as `upload` on the error.
  * openActive(target) shows the run of the officer that is going for `target` and resolves with its id, or null.
@@ -103,7 +104,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   function show(runs, row) {
     // The stream does not say where the old events end. A running run counts as live from its first event: a step that
     // ended while the page was loading must not be missed, and reading a part once more does no harm.
-    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null })
+    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null, retried: null })
     follow()
   }
 
@@ -159,13 +160,13 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     return runId
   }
 
-  async function command(name, payload) {
+  async function command(name, payload, noted) {
     const here = session.current
     const { id } = box.current
     await api(`/designer/agent/runs/${enc(id)}/${name}`, { method: 'POST', body: payload })
     if (session.current !== here || box.current.id !== id) return
     // What the command writes is new to the page, and a run waiting for an answer has no stream open to bring it.
-    put({ live: true })
+    put({ live: true, ...noted })
     follow(true)
   }
 
@@ -193,12 +194,13 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     listed: shown.listed,
     live: shown.live,
     lastDone: shown.lastDone,
+    retried: shown.retried,
     mine: run !== null && run.created_by === viewer,
     lost: shown.lost,
     error: shown.error,
     start,
     answer: (choice) => command('answer', { choice }),
-    retry: (step) => command('retry', { step }),
+    retry: (step) => command('retry', { step }, { retried: { step, after: box.current.view.lastSeq } }),
     message: (prompt) => command('messages', { prompt }),
     cancel: () => command('cancel'),
     reconnect: () => {

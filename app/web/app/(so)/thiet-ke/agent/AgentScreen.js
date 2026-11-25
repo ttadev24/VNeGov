@@ -64,16 +64,18 @@ function Tabs({ tab, setTab }) {
  * takes the width and the chat folds into a 56px strip that opens it as a drawer. Narrower: the chat alone, with
  * «Xem toàn bộ thủ tục» that opens the cards as their own screen (`onBoard(true)`; `part` is then 'bang-ra'). The chat is
  * drawn once and only hidden, so what the officer typed and the run on show stay whatever the screen. `running` and
- * `waiting` are the state of the run, told on the strip; `onLayout(two)` hears whether the two columns stand.
+ * `waiting` are the state of the run, told on the strip; `onLayout(two)` hears whether the two columns stand. `tab` is the
+ * tab of the right column, held by the page, which turns back to the cards when it sends the officer to one. While both
+ * tabs stand beside the chat, a tool card opens the trace at its step; `runId` says which run that choice belongs to.
  */
-export default function AgentScreen({ chat, right, part, running, waiting, onBoard, onLayout, children }) {
+export default function AgentScreen({ chat, right, part, tab, onTab, runId, running, waiting, onBoard, onLayout, children }) {
   const box = useRef(null)
   const strip = useRef(null)
   const closer = useRef(null)
   const two = useTwoColumns(box)
   useEffect(() => { onLayout(two) }, [two])
   const [drawer, setDrawer] = useState(false)
-  const [tab, setTab] = useState('thu-tuc')
+  const [pick, setPick] = useState(null) // { run, seq }: the step the trace shows; a seq means nothing in another run
   const partOpen = part !== null && part !== BOARD_SCREEN
   const boardAlone = part === BOARD_SCREEN && !two
   const folded = two && partOpen
@@ -87,7 +89,11 @@ export default function AgentScreen({ chat, right, part, running, waiting, onBoa
   }
 
   const chatShown = two ? !partOpen || drawer : part === null
-  const trace = two && right.dauVet ? tab : 'thu-tuc'
+  const traced = two && Boolean(right.dauVet)
+  const shownTab = traced ? tab : 'thu-tuc'
+  const select = (seq) => setPick({ run: runId, seq })
+  // With a part open the right column is not drawn, so a card then opens its details in place.
+  const toTrace = traced && !partOpen ? (seq) => { select(seq); onTab('dau-vet') } : undefined
   return (
     <div ref={box} className="ag-screen">
       {!two && part === null && <p className="ag-whole"><button type="button" className="btn" onClick={() => onBoard(true)}>Xem toàn bộ thủ tục</button></p>}
@@ -109,12 +115,16 @@ export default function AgentScreen({ chat, right, part, running, waiting, onBoa
               <button ref={closer} type="button" className="icon-btn" aria-label="Đóng khung trợ lý" onClick={shut}><X aria-hidden="true" /></button>
             </p>
           )}
-          {cloneElement(chat, { inline: !two })}
+          {cloneElement(chat, { inline: !two, onSelectStep: toTrace })}
         </div>
         <div className="ag-right" hidden={!(two ? !partOpen : boardAlone)}>
-          {two && right.dauVet && <Tabs tab={tab} setTab={setTab} />}
-          <div id="ag-pane-thu-tuc" role={two && right.dauVet ? 'tabpanel' : undefined} aria-labelledby={two && right.dauVet ? 'ag-tab-thu-tuc' : undefined} hidden={trace !== 'thu-tuc'}>{right.thuTuc}</div>
-          {two && right.dauVet && <div id="ag-pane-dau-vet" role="tabpanel" aria-labelledby="ag-tab-dau-vet" hidden={trace !== 'dau-vet'}>{right.dauVet}</div>}
+          {traced && <Tabs tab={tab} setTab={onTab} />}
+          <div id="ag-pane-thu-tuc" role={traced ? 'tabpanel' : undefined} aria-labelledby={traced ? 'ag-tab-thu-tuc' : undefined} hidden={shownTab !== 'thu-tuc'}>{right.thuTuc}</div>
+          {traced && (
+            <div id="ag-pane-dau-vet" role="tabpanel" aria-labelledby="ag-tab-dau-vet" hidden={shownTab !== 'dau-vet'}>
+              {cloneElement(right.dauVet, { selected: pick && pick.run === runId ? pick.seq : null, onSelect: select })}
+            </div>
+          )}
         </div>
         <div className="ag-part" hidden={!partOpen}>{children}</div>
       </div>
