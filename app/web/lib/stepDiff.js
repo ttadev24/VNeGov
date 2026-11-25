@@ -67,18 +67,20 @@ export function baselineFor(state, item) {
   return drawn?.run.data.steps ?? null
 }
 
-// The draft the page read before the message that began the pass of `item`, from `sent` ({ after, steps } for each message
-// the page sent: `after` is the last event it had then, so the message is the first one past it). Undefined for a pass of
-// another kind, or of a message this page did not send.
+// The passes a revise can run in: the one a message begins, and the one of a «Thử lại».
+const REVISING = new Set(['message', 'retry'])
+
+// The draft the page read before it began the pass of `item`, from `sent` ({ after, steps } for each message and each retry
+// of a revise the page sent: `after` is the last event it had then, so the pass is the first such one past it). Undefined
+// for a pass this page did not begin.
 function readFor(view, item, sent) {
   // A retry pass has the seq of the step that began it.
   const pass = view.passes.findLast((p) => p.seq <= item.seq)
-  if (pass?.label !== 'message') return undefined
-  return sent.find(({ after }) => view.passes.find((p) => p.label === 'message' && p.seq > after) === pass)
+  return sent.find(({ after }) => pass && view.passes.find((p) => REVISING.has(p.label) && p.seq > after) === pass)
 }
 
 /**
- * The lines of the card `item` of a revise: what it did to the steps drawn before its message, as this page read them
+ * The lines of the card `item` of a revise: what it did to the steps drawn before its pass, as this page read them
  * (`sent`), or else as the run drew them. Null before it has ended and when there is nothing to compare with.
  */
 export function revisionLines(view, item, sent) {
@@ -92,8 +94,8 @@ export function revisionLines(view, item, sent) {
 }
 
 /**
- * The steps the latest revise added or changed, as { seq, ids } with the seq of its card, or null. Only a revise of a
- * message this page sent counts, so a reload of the page leaves nothing marked.
+ * The steps the latest revise added or changed, as { seq, ids } with the seq of its card, or null. Only a revise this
+ * page asked for counts, so a reload of the page leaves nothing marked.
  */
 export function latestRevision(view, sent) {
   const item = view.items.findLast((other) => other.kind === 'step' && other.step === 'sua_quy_trinh' && other.run.data?.steps)

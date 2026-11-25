@@ -43,8 +43,8 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
  * `error` the sentence of a read the server refused. `retried` ({ step, after }) is the retry this page last sent for the
  * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
- * right before each message this page sent for that run (steps null when there was none). `highlight` is the Set of the
- * steps its latest revise added or changed, less those handed to review(stepId).
+ * right before each message and each retry of a revise this page sent for that run (steps null when there was none).
+ * `highlight` is the Set of the steps its latest revise added or changed, less those handed to review(stepId).
  * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
  * file that cannot be uploaded rejects it with that File as `upload` on the error.
  * openActive(target) shows the run of the officer that is going for `target` and resolves with its id, or null.
@@ -172,14 +172,19 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     follow(true)
   }
 
-  // The draft is read right before the message: what the officer changed by hand since the run drew the chart must not
-  // show as the assistant's. A message that cannot have it read is not sent.
-  async function message(prompt) {
-    // The words are for the run on show now, whatever the page shows once the draft has been read.
+  // A command that revises the workflow. The draft is read right before it: what the officer changed by hand since the
+  // chart was drawn must not show as the assistant's. A command that cannot have it read is not sent.
+  async function revise(name, payload, noted) {
+    // The command is for the run on show now, whatever the page shows once the draft has been read.
     const { code: target, id, view } = box.current
     const { draft } = await api(`/designer/services/${enc(target)}/workflow`)
     const read = { after: view.lastSeq, steps: draft?.body.steps ?? null }
-    await command('messages', { prompt }, { sent: [...box.current.sent, read] }, id)
+    await command(name, payload, { ...noted, sent: [...box.current.sent, read] }, id)
+  }
+
+  function retry(step) {
+    const send = step === 'sua_quy_trinh' ? revise : command
+    return send('retry', { step }, { retried: { step, after: box.current.view.lastSeq } })
   }
 
   // The officer has looked at a step of the chart: its mark goes, until a later revise changes it again.
@@ -222,8 +227,8 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     error: shown.error,
     start,
     answer: (choice) => command('answer', { choice }),
-    retry: (step) => command('retry', { step }, { retried: { step, after: box.current.view.lastSeq } }),
-    message,
+    retry,
+    message: (prompt) => revise('messages', { prompt }),
     cancel: () => command('cancel'),
     reconnect: () => {
       if (box.current.id) follow()

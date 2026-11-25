@@ -147,6 +147,19 @@ test('nothing is lit for a run read again, a revise that changed nothing or one 
   assert.equal(latestRevision(folded(RUN_25_11, REVISE_25_11, again([SECOND], S8cut)), sent), null)
 })
 
+test('a retried revise sent from this page is compared with the draft read before the retry', () => {
+  // The message's revise fails, the officer renames a step by hand, then presses «Thử lại».
+  const failed = [
+    ...REVISE_25_11.filter((e) => e.seq < 49),
+    { seq: 49, at: '', type: 'step.error', data: { step: 'sua_quy_trinh', code: 'llm', message: '' } },
+    { seq: 50, at: '', type: 'run.done', data: { todo: [] } },
+  ]
+  const view = folded(RUN_25_11, failed, again([], handAfter))
+  const sent = [{ after: 46, steps: S7end }, { after: 50, steps: handBefore }]
+  assert.deepEqual(said(view, sent), [null, ['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước']])
+  assert.deepEqual(latestRevision(view, sent), { seq: 64, ids: ['b8'] })
+})
+
 test('the marks stay while the next revise has drawn nothing', () => {
   const view = folded(RUN_25_11, REVISE_25_11, again([SECOND], S8cut).slice(0, 2))
   assert.deepEqual(latestRevision(view, [{ after: 46, steps: S7end }, { after: 62, steps: S8 }]), { seq: 48, ids: ['b8'] })
