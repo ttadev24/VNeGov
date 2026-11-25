@@ -96,7 +96,8 @@ function fakeGateway(tables, { failPost = false } = {}) {
       return null
     }
     const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
-    const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v))
+    const nulls = query.split('&').filter((q) => q.endsWith('=is.null')).map((q) => q.split('=')[0])
+    const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && nulls.every((k) => row[k] == null))
     if (method === 'PATCH') hits.forEach((r) => Object.assign(r, opts.body))
     const limit = /(?:^|&)limit=(\d+)/.exec(query)
     const found = limit ? hits.slice(0, Number(limit[1])) : hits
@@ -425,9 +426,9 @@ const call = (app, method, url, { user = 'quantri', body } = {}) =>
 const fieldItem = (i, value) => ({ key: `f${i + 1}`, kind: 'field', value, quote: '', span: null, quoteStatus: 'missing', flags: [] })
 
 /** A stored reading, as the reading route leaves it. */
-function seed(rows, { kind = 'form', items, by = 'quantri', code = '2.000528' }) {
+function seed(rows, { kind = 'form', items, by = 'quantri', code = '2.000528', applied_at = null, dismissed_at = null }) {
   const id = randomUUID()
-  rows.push({ id, service_code: code, kind, file_name: 'to-khai.docx', pages: 1, chars: 100, model: 'fake-model', lines: [], items, created_by: by, created_at: new Date().toISOString(), applied: null, applied_at: null })
+  rows.push({ id, service_code: code, kind, file_name: 'to-khai.docx', pages: 1, chars: 100, model: 'fake-model', lines: [], items, created_by: by, created_at: new Date().toISOString(), applied: null, applied_at, dismissed_at })
   return id
 }
 const accepted = (items, change = {}) => items.map((i) => change[i.key] ?? { key: i.key, action: 'accept' })
@@ -601,4 +602,77 @@ test('the reading history lists only the designer\'s own readings, at most fifty
   for (let i = 2; i < 60; i++) assert.equal((await call(app, 'GET', BASE)).statusCode, 200)
   assert.equal((await call(app, 'GET', BASE)).statusCode, 429)
   assert.equal((await call(app, 'GET', BASE, { user: 'nguoi-khac' })).statusCode, 200)
+})
+
+test('get returns the lines and items of an open reading', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = formItems()
+  const id = seed(rows, { items })
+  rows[0].lines = [{ n: 1, text: 'Họ tên' }]
+  const res = await call(app, 'GET', `${BASE}/${id}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { id, name: 'to-khai.docx', pages: 1, lines: rows[0].lines, items })
+  assert.equal(res.json().items.length, FORM.length)
+})
+
+test('a reading of another designer answers as missing', async (t) => {
+  const { app, rows } = await setup(t)
+  const id = seed(rows, { items: formItems(), by: 'chuyenvien.binh' })
+  assert.equal((await call(app, 'GET', `${BASE}/${id}`, { user: 'chuyenvien.an' })).statusCode, 404)
+  assert.equal((await call(app, 'POST', `${BASE}/${id}/dismiss`, { user: 'chuyenvien.an' })).statusCode, 404)
+  assert.equal(rows[0].dismissed_at, null)
+  assert.equal((await call(app, 'GET', `${BASE}/not-a-uuid`)).statusCode, 404)
+  assert.equal((await call(app, 'GET', `/api/designer/services/9.999999/readings/${id}`, { user: 'chuyenvien.binh' })).statusCode, 404)
+})
+
+test('get refuses an applied or dismissed reading', async (t) => {
+  const { app, rows } = await setup(t)
+  const applied = seed(rows, { items: formItems(), applied_at: new Date().toISOString() })
+  const dismissed = seed(rows, { items: formItems(), dismissed_at: new Date().toISOString() })
+  for (const id of [applied, dismissed]) {
+    const res = await call(app, 'GET', `${BASE}/${id}`)
+    assert.equal(res.statusCode, 409)
+    assert.equal(res.json().message, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
+  }
+})
+
+test('dismiss sets dismissed_at once', async (t) => {
+  const { app, rows } = await setup(t)
+  const id = seed(rows, { items: formItems() })
+  const first = await call(app, 'POST', `${BASE}/${id}/dismiss`)
+  assert.equal(first.statusCode, 200, first.body)
+  assert.equal(first.json().dismissedAt, rows[0].dismissed_at)
+  await pause(5)
+  const second = await call(app, 'POST', `${BASE}/${id}/dismiss`)
+  assert.equal(second.statusCode, 200)
+  assert.equal(second.json().dismissedAt, first.json().dismissedAt)
+  const applied = seed(rows, { items: formItems(), applied_at: new Date().toISOString() })
+  const refused = await call(app, 'POST', `${BASE}/${applied}/dismiss`)
+  assert.equal(refused.statusCode, 409)
+  assert.equal(refused.json().message, 'Lần đọc này đã được áp dụng')
+  assert.equal(rows[1].dismissed_at, null)
+  assert.equal((await call(app, 'GET', BASE)).json().find((r) => r.id === id).dismissed_at, first.json().dismissedAt)
+})
+
+test('apply refuses a dismissed reading', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = formItems()
+  const id = seed(rows, { items, dismissed_at: new Date().toISOString() })
+  const res = await call(app, 'POST', `${BASE}/${id}/apply`, { body: { items: accepted(items), context: formContext() } })
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Lần đọc này đã bỏ, hãy đọc lại tài liệu')
+  assert.equal(rows[0].applied, null)
+  assert.equal(rows[0].applied_at, null)
+})
+
+test('a new reading dismisses the older open ones', async (t) => {
+  const { read, rows } = await setup(t)
+  const applied = seed(rows, { items: formItems(), applied_at: new Date().toISOString() })
+  const otherUser = seed(rows, { items: formItems(), by: 'nguoi-khac' })
+  const otherService = seed(rows, { items: formItems(), code: '1.000001' })
+  const [first, second] = [ndjson((await read()).body)[0].id, ndjson((await read()).body)[0].id]
+  const byId = (id) => rows.find((r) => r.id === id)
+  assert.ok(byId(first).dismissed_at)
+  assert.equal(byId(second).dismissed_at ?? null, null)
+  for (const id of [applied, otherUser, otherService]) assert.equal(byId(id).dismissed_at, null)
 })

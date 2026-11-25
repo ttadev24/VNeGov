@@ -30,6 +30,7 @@ export default defineConfig({
   testDir: '.',
   workers: 1, // one stack, per-IP rate limits and one LLM queue: the flows run one after another
   retries: 0,
+  globalTeardown: './teardown.mjs', // removes the e2e-… procedures and the «(kiểm thử» questions, unless E2E_KEEP=1
   timeout: 10 * 60_000,
   expect: { timeout: 15_000 }, // the screen reads its lists again every 10 seconds
   reporter: [['list']],

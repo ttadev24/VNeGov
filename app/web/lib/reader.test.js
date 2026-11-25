@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DOCX, QUOTE, READER_IDLE, applyBody, bulkConfirmable, canApply, cardKey, centreShift, cleaned, confirm, confirmBlock, confirmClean, docType, doneSentence,
+  DOCX, openReading, QUOTE, READER_IDLE, applyBody, bulkConfirmable, canApply, cardKey, centreShift, cleaned, confirm, confirmBlock, confirmClean, docType, doneSentence,
   emptySentence, excerptRef, fieldProblem, fileLooksLike, flagBlocks, itemAtLine, keptFields, litLines, liveFlags, mergeApplied, nextKey, provenanceOf,
   readerHttpMessage, readerReducer, reject, renumberErrors, sayAgain, showResultNow, suggestedValue, tabStop, toSave, undo,
 } from './reader.js'
@@ -441,4 +441,26 @@ const CLEAN_CASES = [
 
 test('cleaned matches the server cleanText on the shared cases', () => {
   for (const [input, want] of CLEAN_CASES) assert.equal(cleaned(input), want, JSON.stringify(input))
+})
+
+test('restore shows a stored reading as done', () => {
+  const items = fields(2)
+  const state = readerReducer(READER_IDLE, { t: 'restore', id: 7, name: 'a.pdf', pages: 3, lines: ['x', 'y'], items })
+  assert.equal(state.status, 'done')
+  assert.deepEqual(state.items, items)
+  assert.equal(state.done.count, items.length)
+  assert.equal(state.error, null)
+  assert.equal(state.id, 7)
+  assert.equal(state.name, 'a.pdf')
+})
+
+test('openReading picks the newest open form reading', () => {
+  const applied = { id: 3, kind: 'form', applied_at: '2026-11-20', dismissed_at: null }
+  const dismissed = { id: 2, kind: 'form', applied_at: null, dismissed_at: '2026-11-21' }
+  const open = { id: 1, kind: 'form', applied_at: null, dismissed_at: null }
+  const flow = { id: 4, kind: 'flow', applied_at: null, dismissed_at: null }
+  assert.equal(openReading([applied, dismissed, open]), open)
+  assert.equal(openReading([flow, open, { ...open, id: 0 }]), open)
+  assert.equal(openReading([]), null)
+  assert.equal(openReading([flow]), null)
 })

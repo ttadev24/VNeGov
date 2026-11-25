@@ -42,7 +42,7 @@ const ACTIONS = ['accept', 'edit', 'reject']
 const FIELD_TEXT_MAX = 200
 const EXPRESSION = 'không được chứa "${" hoặc "#{"'
 const LIST_MAX = 50
-const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at']
+const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at', 'dismissed_at']
 const enc = encodeURIComponent
 
 const isText = (v) => typeof v === 'string'
@@ -182,6 +182,10 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
       if (gone.signal.aborted) return
       // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
       await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
+      // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
+      await gw(await bffToken(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
+        method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+      })
       await gw(await bffToken(), '/data/service_readings', {
         method: 'POST',
         prefer: 'return=minimal',
@@ -227,6 +231,39 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
     return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied_by ?? null }))
   })
 
+  // The open reading of this designer, so the page can show it again after a reload. One that is applied or dismissed is gone.
+  app.get('/api/designer/services/:code/readings/:id', {
+    preHandler: staffAny,
+    config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id } = req.params
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
+    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,applied_at,dismissed_at`)
+    if (!row) throw notFound
+    if (row.applied_at || row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
+    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items }
+  })
+
+  app.post('/api/designer/services/:code/readings/:id/dismiss', {
+    preHandler: cvOnly,
+    config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id } = req.params
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
+    const svc = await bffToken()
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=applied_at,dismissed_at`)
+    if (!row) throw notFound
+    if (row.applied_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng')
+    if (row.dismissed_at) return { dismissedAt: row.dismissed_at }
+    const dismissedAt = new Date().toISOString()
+    await gw(svc, `/data/service_readings?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: dismissedAt } })
+    return { dismissedAt }
+  })
+
   // The original file of a reading, for the officers to compare with what was read. The extension is not stored, so it is
   // taken from the file name first and the other kind is tried when the file is not there.
   app.get('/api/readings/:id/source', {
@@ -265,8 +302,9 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
     // Only the designer who read the file applies it; another designer's reading answers as missing.
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}`
     const svc = await bffToken()
-    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items,applied`)
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items,applied,dismissed_at`)
     if (!row) throw notFound
+    if (row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã bỏ, hãy đọc lại tài liệu')
     // Readings of a flow, made before the workshop dropped them, can no longer be applied.
     if (row.kind !== 'form') throw new HttpError(410, 'Loại lần đọc này không còn được hỗ trợ')
     const body = isRecord(req.body) ? req.body : {}

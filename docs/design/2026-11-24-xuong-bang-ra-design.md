@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Xưởng thủ tục làm lại cho người mới: bảng rà một cột, thiết kế
 
-Ngày 24/11/2026. Trạng thái: đã duyệt hướng; R0 xong (PR #136); R1, R2 có kế hoạch chi tiết; R3, R4 chưa, người làm bắt đầu từ mục 9.
+Ngày 24/11/2026. Trạng thái: đã duyệt hướng; R0 xong (PR #136); R1 có kế hoạch; R2 có kế hoạch chi tiết; R3, R4 chưa, người làm bắt đầu từ mục 9.
 
 ## 1. Vì sao làm
 
@@ -93,6 +93,11 @@ Kết quả mong muốn: một chuyên viên lần đầu mở Xưởng tự đi
 | 7 | Mô hình AI | Giữ `qwen3:4b-instruct`; giao diện phải chịu được AI yếu |
 | 8 | Khung nhìn | Một cột giữa, rộng tối đa khoảng 880px; chi tiết mở tại dòng; nút chính ở đầu cột |
 | 9 | Chia việc | Nhiều PR nối nhau; mỗi PR merge được và có e2e riêng |
+| 10 | Lưu ở đâu | Dùng chỗ sẵn có: tờ khai ở `service_readings`, quy tắc ở bảng mới `rule_suggestions`, quy trình trong bản nháp. Không đưa vào `services.draft`. [ADR 0039](../adr/0039-luu-de-xuat-ai-chua-ra.md) |
+| 11 | Gì là «đề xuất chưa rà» | Lần đọc tờ khai chưa áp dụng và chưa bỏ; đề xuất quy tắc chưa dùng và chưa bỏ; bước quy trình `ai` hay `unsourced` (đã có) |
+| 12 | Khi nào mất | Khi dùng, bỏ, hoặc phác lại: lần đọc tờ khai mới thay các lần cũ chưa áp dụng; đề xuất mới cho cùng điều luật thay đề xuất cũ. Không tự hết hạn |
+| 13 | Hai chuyên viên | Ai đọc người đó thấy và rà. Việc trình chỉ bị chặn bởi đề xuất của chính người trình |
+| 14 | Dọn e2e | `globalTeardown` chạy SQL xoá theo dấu `e2e-%` và `(kiểm thử`; `seed-demo.py` không dùng hai dấu này |
 
 Những quyết định sau do người viết đề xuất và người dùng chưa phản đối:
 - Quy trình, Chạy thử và Trình duyệt dùng chung một nguồn kiểm cấu trúc là `structureErrors` (`app/server/luong.js`).
@@ -149,10 +154,10 @@ Những quyết định sau do người viết đề xuất và người dùng c
 - Khi Lãnh đạo trả về, lý do hiện ở đầu bảng.
 
 **Đề xuất AI lưu trong bản nháp.**
-- Kết quả phác chưa rà được lưu phía máy chủ trong bản nháp và đánh dấu «chưa rà». Gồm trường tờ khai, đề xuất quy tắc và bước quy trình chưa giữ.
+- Kết quả phác chưa rà được lưu phía máy chủ và đánh dấu «chưa rà»: trường tờ khai nằm ở `service_readings`, đề xuất quy tắc ở `rule_suggestions`, còn bước quy trình chưa giữ nằm trong bản nháp.
 - Tải lại trang thì đề xuất vẫn còn.
 - Gói chỉ nhận phần đã rà. Trình duyệt bị chặn khi còn đề xuất chưa xử lý.
-- Cách lưu (cột mới hay trường trong `body`) để người làm chọn, ghi bằng một ADR mới.
+- Cách lưu: xem [ADR 0039](../adr/0039-luu-de-xuat-ai-chua-ra.md).
 
 **Màn Quy trình.** Hai tab: «Danh sách» (mặc định) và «Biểu đồ».
 - **Danh sách:**

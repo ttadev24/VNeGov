@@ -94,7 +94,7 @@ function Tabs({ tab, setTab }) {
 }
 
 /** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
-export default function DocReader({ code, context, onClose, onApply, start = null, onJob }) {
+export default function DocReader({ code, context, onClose, onApply, start = null, resume = null, onJob }) {
   const zone = useRef(null)
   const heading = useRef(null)
   // Two readers could be on one page, so the hint's id is made per screen.
@@ -228,6 +228,17 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
       if (await choose(start.file, true) && mounted.current) read(start.file)
     })()
   }, [start?.id])
+
+  // A reading kept from before, fetched once when the screen opens; a file chosen or sketched meanwhile wins.
+  useEffect(() => {
+    if (!resume || start) return
+    let current = true
+    api(`/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(resume)}`).then(
+      (r) => { if (current) dispatch({ t: 'restore', id: r.id, name: r.name, pages: r.pages, lines: r.lines, items: r.items }) },
+      (e) => { if (current) dispatch({ t: 'error', code: 'reading-failed', message: readerHttpMessage(e) }) },
+    )
+    return () => { current = false }
+  }, [resume])
 
   // Said to `onJob` from the screen's own state, so the count is the one the person sees.
   useEffect(() => {

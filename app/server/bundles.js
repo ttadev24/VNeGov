@@ -20,6 +20,7 @@
 import { randomUUID } from 'node:crypto'
 import { HttpError, isCalendarDate } from './forms.js'
 import { contentHash } from './knowledge.js'
+import { pendingSuggestions } from './pending-suggestions.js'
 import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable } from './drafts.js'
 
 const enc = encodeURIComponent
@@ -63,11 +64,11 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
 }
 
 /** Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. */
-export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom }) {
-  const parts = await bundleParts({ gw, token, code })
+export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom, user }) {
+  const [parts, pending] = await Promise.all([bundleParts({ gw, token, code }), pendingSuggestions({ gw, token, code, user })])
   const procedure = parts.find((p) => p.kind === 'thu-tuc')
   if (procedure && effectiveFrom) procedure.row = { ...procedure.row, effective_from: effectiveFrom }
-  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: await blockersOf({ gw, token, parts, now, service: procedure?.row.body }) }
+  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })] }
 }
 
 /**
@@ -89,7 +90,7 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     for (const r of rest) await submitDraft({ gw, token, row: r, user, now, log, service })
     return { bundle, submitted: rest.map((r) => r.kind) }
   }
-  const checked = await checkBundle({ gw, token, code, now, effectiveFrom })
+  const checked = await checkBundle({ gw, token, code, now, effectiveFrom, user })
   if (!checked.parts.some((p) => p.changed)) throw new HttpError(422, 'Chưa có thay đổi nào để trình.')
   if (checked.blockers.length) throw unprocessable(checked.blockers.map((b) => b.message))
 
