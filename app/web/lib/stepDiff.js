@@ -80,17 +80,27 @@ function readFor(view, item, sent) {
 }
 
 /**
- * The lines of the card `item` of a revise: what it did to the steps drawn before its pass, as this page read them
- * (`sent`), or else as the run drew them. Null before it has ended and when there is nothing to compare with.
+ * The steps the card `item` of a revise is compared with: the draft this page read before its pass (`sent`), or else the
+ * steps the run drew before it. Null when there is none.
+ */
+export function revisionBase(view, item, sent) {
+  const read = readFor(view, item, sent)
+  return (read ? read.steps : baselineFor(view, item)) ?? null
+}
+
+/**
+ * The lines of the card `item` of a revise: what it did to the steps of revisionBase(), that nothing changed, and what the
+ * server refused. With nothing to compare with only the last two. Null before it has ended and when there is no line.
  */
 export function revisionLines(view, item, sent) {
-  const read = readFor(view, item, sent)
-  const before = read ? read.steps : baselineFor(view, item)
   const { data } = item.run
-  if (!before || !data?.steps) return null
+  if (!data) return null
+  const nothing = diffSteps([], [])
   // A step the officer saved between that read and the revise must not show as the assistant's.
-  if (data.changed === false) return ['Quy trình không đổi', ...diffLines(diffSteps([], []), data.refused)]
-  return diffLines(diffSteps(before, data.steps), data.refused)
+  if (data.changed === false) return ['Quy trình không đổi', ...diffLines(nothing, data.refused)]
+  const before = revisionBase(view, item, sent)
+  const lines = diffLines(before && data.steps ? diffSteps(before, data.steps) : nothing, data.refused)
+  return lines.length ? lines : null
 }
 
 /**

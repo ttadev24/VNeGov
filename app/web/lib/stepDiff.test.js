@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, S7, S7end, S8 } from './agentFixtures.js'
-import { baselineFor, diffLines, diffSteps, latestRevision, revisionLines } from './stepDiff.js'
+import { baselineFor, diffLines, diffSteps, latestRevision, revisionBase, revisionLines } from './stepDiff.js'
 
 const patch = (steps, id, fields) => steps.map((s) => (s.id === id ? { ...s, ...fields } : s))
 
@@ -127,6 +127,23 @@ test('a revise that changed nothing says so, with what was refused', () => {
   // The officer's own edit is no change of the assistant, even if the draft was read before it was saved.
   const view = folded(RUN_25_11, revisedWith({ steps: handBefore, changed: false, refused: [KEPT] }))
   assert.deepEqual(said(view, [{ after: 46, steps: S7end }]), [['Quy trình không đổi', `Không làm được: ${KEPT}`]])
+})
+
+// After a reload of a run whose chart was drawn by no earlier step, a revise has nothing to compare with: what the server
+// said it refused, or that nothing changed, must still show, or the card reads as a success.
+test('a revise with nothing to compare with still says what it refused and that nothing changed', () => {
+  assert.deepEqual(said(folded(revisedWith({ refused: [KEPT] })), []), [[`Không làm được: ${KEPT}`]])
+  assert.deepEqual(said(folded(revisedWith({ changed: false, refused: [KEPT] })), []), [['Quy trình không đổi', `Không làm được: ${KEPT}`]])
+  assert.deepEqual(said(folded(revisedWith({ changed: false })), []), [['Quy trình không đổi']])
+  assert.deepEqual(said(folded(revisedWith({ changed: false, steps: undefined })), []), [['Quy trình không đổi']])
+})
+
+test('a card is compared with the draft read before its pass, or the steps the run drew before it, or nothing', () => {
+  const view = folded(RUN_25_11, REVISE_25_11)
+  const card = cards(view)[0]
+  assert.equal(revisionBase(view, card, [{ after: 46, steps: handBefore }]), handBefore)
+  assert.deepEqual(revisionBase(view, card, []), S7end)
+  assert.equal(revisionBase(folded(REVISE_25_11), cards(folded(REVISE_25_11))[0], []), null)
 })
 
 test('what a revise refused follows its changes', () => {

@@ -34,7 +34,7 @@ export const STATES = {
   doc: { Icon: CircleDashed, text: 'Đang đọc lại…' },
 }
 
-function Details({ run, said, changes }) {
+function Details({ run, said, changes, compared }) {
   if (run.state === 'chay') return run.progress && <p>{run.progress}</p>
   if (run.state === 'bo-qua') {
     const why = skipText(run.id, run.because)
@@ -57,7 +57,7 @@ function Details({ run, said, changes }) {
       {changes && (
         <>
           <ul className="ag-changes" aria-label="Thay đổi của quy trình">{changes.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul>
-          <p className="ag-note">Thấy chưa đúng ý? Nhắn lại, mỗi lần một yêu cầu.</p>
+          {compared && <p className="ag-note">Thấy chưa đúng ý? Nhắn lại, mỗi lần một yêu cầu.</p>}
         </>
       )}
       {fixes.length > 0 && <p>Luật đã áp: <span className="mono">{fixes.map((fix) => fix.rule).join(', ')}</span></p>}
@@ -69,10 +69,10 @@ function Details({ run, said, changes }) {
 /**
  * One step of a run: the row opens its details (through onSelect when a trace shows them, else in place), and the buttons
  * under it are drawn only when onRetry or onOpenPart can do something. `said` are the sentences about an auto-fix,
- * `changes` the lines of what a revise did (null for another step, or when nothing tells it) and `agent` is the declaration
- * of the assistant, for the details.
+ * `changes` the lines of what a revise did (null for another step, or when nothing tells it), `compared` says they come
+ * from steps it was compared with, and `agent` is the declaration of the assistant, for the details.
  */
-export default function ToolCard({ run, live, inline, said, changes, agent, busy, onSelect, onRetry, onOpenPart }) {
+export default function ToolCard({ run, live, inline, said, changes, compared, agent, busy, onSelect, onRetry, onOpenPart }) {
   const [open, setOpen] = useState(false)
   const state = run.state === 'chay' && !live ? 'doc' : run.state
   const { Icon, text } = STATES[state]
@@ -90,7 +90,7 @@ export default function ToolCard({ run, live, inline, said, changes, agent, busy
         {Number.isFinite(run.ms) && <span className="ag-tool-time">{fmtMs(run.ms)}</span>}
       </button>
       <div className="ag-tool-body">
-        {here && open ? <StepDetail step={run} agent={agent} said={said} /> : <Details run={run} said={said} changes={changes} />}
+        {here && open ? <StepDetail step={run} agent={agent} said={said} /> : <Details run={run} said={said} changes={changes} compared={compared} />}
       </div>
       {(onRetry || part) && (
         <div className="ag-tool-actions">

@@ -26,7 +26,7 @@ import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../.
 import { api } from '../../../../lib/api.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
-import { revisionLines } from '../../../../lib/stepDiff.js'
+import { revisionBase, revisionLines } from '../../../../lib/stepDiff.js'
 import AgentInfo, { useAgentInfo } from './AgentInfo.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
@@ -403,6 +403,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
             run={item.run} live={of.live} inline={inline} agent={info.agent} busy={busy}
             said={item.step === 'tu_sua_cau_truc' ? fixSentences(of.view.items, item) : []}
             changes={item.step === 'sua_quy_trinh' ? revisionLines(of.view, item, of.sent) : null}
+            compared={item.step === 'sua_quy_trinh' && revisionBase(of.view, item, of.sent) !== null}
             // The trace shows the run on show, so a card of another run opens its details in place.
             onSelect={!of.past && onSelectStep ? () => onSelectStep(item.seq) : undefined} onOpenPart={of.past ? undefined : onOpenPart}
             onRetry={canRetry(of.view, item, controls) ? (step) => press(() => agent.retry(step)) : null}
