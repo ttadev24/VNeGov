@@ -82,7 +82,7 @@ export function sourcedTime(laneName, rows) {
   return laneName && laneKey(joined).includes(laneKey(laneName)) ? stepTime(joined) : { text: null, hours: null, days: null }
 }
 
-const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
+export const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
   .filter((e) => e && typeof e.to === 'string' && e.to)
   .map((e) => (typeof e.label === 'string' && e.label.trim() ? { to: e.to, label: normText(e.label) } : { to: e.to }))
 

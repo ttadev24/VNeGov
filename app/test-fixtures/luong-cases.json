@@ -1,0 +1,602 @@
+[
+  {
+    "name": "7 bước ngày 24/11: bước cuối gắn là việc nên thiếu bước kết thúc",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        },
+        {
+          "id": "tu-phap",
+          "name": "Công chức tư pháp",
+          "color": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "start",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "task",
+          "title": "Kiểm tra hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b3"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b3",
+          "kind": "task",
+          "title": "Chuyển hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b4"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b4",
+          "kind": "task",
+          "title": "Thẩm định hồ sơ",
+          "lane": "tu-phap",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b5"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b5",
+          "kind": "task",
+          "title": "Ghi sổ hộ tịch",
+          "lane": "tu-phap",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b6"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b6",
+          "kind": "task",
+          "title": "Trình ký",
+          "lane": "tu-phap",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b7"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b7",
+          "kind": "task",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Cần ít nhất một bước kết thúc."
+    ],
+    "fixed": {
+      "kinds": {
+        "b1": "start",
+        "b2": "task",
+        "b3": "task",
+        "b4": "task",
+        "b5": "task",
+        "b6": "task",
+        "b7": "end"
+      }
+    }
+  },
+  {
+    "name": "hai nhánh cụt: thêm bước kết thúc",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        },
+        {
+          "id": "tu-phap",
+          "name": "Công chức tư pháp",
+          "color": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "start",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "decision",
+          "title": "Hồ sơ đủ chưa",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b3",
+              "label": "Đủ"
+            },
+            {
+              "to": "b4",
+              "label": "Thiếu"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b3",
+          "kind": "task",
+          "title": "Giải quyết hồ sơ",
+          "lane": "tu-phap",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b4",
+          "kind": "task",
+          "title": "Trả lại hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Cần ít nhất một bước kết thúc."
+    ],
+    "fixed": {
+      "kinds": {
+        "b1": "start",
+        "b2": "decision",
+        "b3": "task",
+        "b4": "task",
+        "b5": "end"
+      },
+      "added": "b5"
+    }
+  },
+  {
+    "name": "không có bước bắt đầu",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "task",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "end",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Cần đúng một bước bắt đầu, hiện có 0."
+    ],
+    "fixed": {
+      "kinds": {
+        "b1": "start",
+        "b2": "end"
+      }
+    }
+  },
+  {
+    "name": "mũi tên tới bước b9 không có",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        },
+        {
+          "id": "tu-phap",
+          "name": "Công chức tư pháp",
+          "color": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "start",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "task",
+          "title": "Thẩm định hồ sơ",
+          "lane": "tu-phap",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b3"
+            },
+            {
+              "to": "b9"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b3",
+          "kind": "end",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Bước «Thẩm định hồ sơ» nối tới «b9» không tồn tại."
+    ],
+    "fixed": {
+      "kinds": {
+        "b1": "start",
+        "b2": "task",
+        "b3": "end"
+      }
+    }
+  },
+  {
+    "name": "bỏ mũi tên hỏng xong thì bước cuối thành kết thúc",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "start",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "task",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b9"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Cần ít nhất một bước kết thúc.",
+      "Bước «Trả kết quả» nối tới «b9» không tồn tại."
+    ],
+    "fixed": {
+      "kinds": {
+        "b1": "start",
+        "b2": "end"
+      }
+    }
+  },
+  {
+    "name": "quy trình đã đúng",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "start",
+          "title": "Tiếp nhận hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "end",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": []
+  }
+]

@@ -17,7 +17,87 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { AI_LANE, MAX_STEPS, edgesOf, structureErrors } from '../../luong.js'
+import { COLUMNS, updateDraft } from '../../drafts.js'
+import { ToolError, refuseInReview } from './errors.js'
+
+const END_TITLE = 'Kết thúc'
+
+/**
+ * Applies the four rules of the skill «tu-sua-cau-truc», in its order, each one only where structureErrors reports the
+ * matching problem. The input is not changed. A changed step must be reviewed again (`ai`); an `unsourced` one stays so,
+ * because a repaired arrow gives it no source. A rule that would only trade one error for another does nothing.
+ * @param {object} luong
+ * @returns {{ luong: object, fixes: { rule: string, stepId: string, before: object|null, after: object }[] }}
+ */
+export function autoFix(luong) {
+  const out = structuredClone(luong)
+  const steps = (Array.isArray(out?.steps) ? out.steps : []).filter((s) => s && typeof s === 'object')
+  const fixes = []
+  const change = (rule, step, patch) => {
+    const before = structuredClone(step)
+    Object.assign(step, patch, { status: step.status === 'unsourced' ? 'unsourced' : 'ai' })
+    fixes.push({ rule, stepId: step.id, before, after: structuredClone(step) })
+  }
+
+  const ids = new Set(steps.map((s) => s.id))
+  for (const s of steps) {
+    const edges = edgesOf(s.next)
+    const sound = edges.filter((e) => ids.has(e.to))
+    if (sound.length < edges.length) change('mui-ten-hong', s, { next: sound })
+  }
+
+  if (!steps.some((s) => s.kind === 'start')) {
+    const targets = new Set(steps.flatMap((s) => edgesOf(s.next).map((e) => e.to)))
+    const first = steps.find((s) => !targets.has(s.id))
+    if (first) change('thieu-bat-dau', first, { kind: 'start' })
+  }
+
+  if (steps.some((s) => s.kind === 'end')) return { luong: out, fixes }
+  const open = steps.filter((s) => !edgesOf(s.next).length)
+  if (open.length === 1) {
+    // Turning the start or an AI step into the end would break the rule about the start or about the AI lane.
+    if (open[0].kind !== 'start' && open[0].kind !== 'ai') change('thieu-ket-thuc-mot', open[0], { kind: 'end' })
+  } else if (open.length > 1 && steps.length < MAX_STEPS) {
+    const last = Math.max(0, ...steps.map((s) => Number(/^b(\d+)$/.exec(s.id)?.[1] ?? 0)))
+    const end = {
+      id: `b${last + 1}`, kind: 'end', title: END_TITLE,
+      lane: steps.findLast((s) => s.lane !== AI_LANE.id)?.lane ?? null,
+      time: { text: null, hours: null, days: null }, next: [],
+      src: { source: null, from: null, to: null, quote: '' }, status: 'ai',
+    }
+    for (const s of open) Object.assign(s, { next: [{ to: end.id }], status: s.status === 'unsourced' ? 'unsourced' : 'ai' })
+    out.steps.push(end)
+    fixes.push({ rule: 'thieu-ket-thuc-nhieu', stepId: end.id, before: null, after: structuredClone(end) })
+  }
+  return { luong: out, fixes }
+}
+
+async function openWorkflow(ctx, token) {
+  const [row] = await ctx.gw(token, `/data/drafts?kind=eq.quy-trinh&ref=eq.${encodeURIComponent(ctx.code)}&status=neq.da-duyet&select=${COLUMNS}&order=updated_at.desc&limit=1`)
+  if (!row) throw new ToolError('no-workflow')
+  return row
+}
+
+async function check(_input, ctx) {
+  const row = await openWorkflow(ctx, await ctx.bffToken())
+  const errors = structureErrors(row.body)
+  return { summary: errors.length ? `Quy trình còn ${errors.length} lỗi cấu trúc.` : 'Không thấy lỗi cấu trúc.', data: { errors }, sources: [] }
+}
+
+async function repair(_input, ctx) {
+  const token = await ctx.bffToken()
+  await refuseInReview(ctx, token)
+  const row = await openWorkflow(ctx, token)
+  const { luong, fixes } = autoFix(row.body)
+  if (!fixes.length) return { summary: 'Không có lỗi cấu trúc nào tự sửa được.', data: { fixes, steps: luong.steps }, sources: [] }
+  ctx.signal?.throwIfAborted()
+  // The row's own day goes back: updateDraft clears it when none is given.
+  const saved = await updateDraft({ gw: ctx.gw, token, row, body: luong, effectiveFrom: row.effective_from, user: ctx.user })
+  return { summary: `Đã sửa ${fixes.length} lỗi cấu trúc.`, data: { fixes, steps: saved.body.steps }, sources: [], fix: fixes[0] }
+}
+
 export const tools = [
-  { name: 'kiem_cau_truc', title: 'Kiểm cấu trúc quy trình', access: 'read', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'tu_sua_cau_truc', title: 'Tự sửa cấu trúc quy trình', access: 'draft', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'kiem_cau_truc', title: 'Kiểm cấu trúc quy trình', access: 'read', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false }, run: check },
+  { name: 'tu_sua_cau_truc', title: 'Tự sửa cấu trúc quy trình', access: 'draft', usesModel: false, input: { type: 'object', properties: {}, additionalProperties: false }, run: repair },
 ]
