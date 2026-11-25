@@ -164,6 +164,9 @@ services:
       QUESTION_MESSAGES_TTL_DAYS: ${QUESTION_MESSAGES_TTL_DAYS:-30}
       # Minutes a trial run and its dropped files are kept before the sweep ends the run (ADR 0038).
       TRIAL_MAX_AGE_MINUTES: ${TRIAL_MAX_AGE_MINUTES:-120}
+      # Minutes the files of an agent run are kept; days its trace is kept (ADR 0040).
+      AGENT_FILE_TTL_MINUTES: ${AGENT_FILE_TTL_MINUTES:-120}
+      AGENT_RUN_RETENTION_DAYS: ${AGENT_RUN_RETENTION_DAYS:-90}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
