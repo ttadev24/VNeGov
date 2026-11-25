@@ -57,6 +57,12 @@ test('findCitations does not guess', () => {
   assert.deepEqual(found('Điều 7 | Luật Hộ tịch'), [])
 })
 
+test('findCitations does not take the instrument a document replaces for the document itself', () => {
+  assert.deepEqual(found('Điều 6 Thông tư này thay thế văn bản số 15/2015/TT-BTP'), [])
+  assert.deepEqual(found('Điều 7 Thông tư liên tịch này thay thế Thông tư số 15/2015/TT-BTP'), [])
+  assert.deepEqual(found('Điều 8 Nghị định này bãi bỏ Nghị định số 158/2005/NĐ-CP'), [])
+})
+
 const LAWS = [
   { slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2016-01-01', effective_to: '2027-02-28' },
   { slug: 'luat-ho-tich-2026', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01', effective_to: null },

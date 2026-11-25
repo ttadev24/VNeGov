@@ -29,18 +29,20 @@ const ARTICLES = /(?<!\p{L})[Đđ]iều\s+(\d+[a-zđ]?(?:(?:\s*,\s*|\s+và\s+)\d
 const INSTRUMENT = new RegExp(`(?<!\\p{L})(?:${KEYWORD})(?!\\p{L})`, 'u')
 // Only these may stand between «Điều N» and its law: any other word may name another instrument, so nothing is paired.
 const GAP = /^(?:\s|,|(?:và|của|tại|theo)(?!\p{L})|[Đđ]iều\s+\d+[a-zđ]?|khoản\s+\d+|điểm\s+[a-zđ](?!\p{L}))*$/u
+const SELF = new RegExp(`^(?:${KEYWORD})(?:\\s+liên tịch)?\\s+này(?!\\p{L})`, 'u')
 const BY_NUMBER = new RegExp(`^(${KEYWORD})(?:(?!${KEYWORD}|Quyết định|Nghị quyết)[^,;.:()|\\d])*?\\s*(?:số\\s*:?\\s*)?(\\d+/\\d{4}/[A-ZĐ0-9]+(?:-[A-ZĐ0-9]+)*)`, 'u')
 const BY_NAME = new RegExp(`^(${KEYWORD})\\s+((?:(?!\\s(?:ngày|năm|số)(?!\\p{L}))[^,;.:()|\\d])+)`, 'u')
 const YEAR = /^\s*(?:ngày\s+\d{1,2}(?:\s+tháng\s+\d{1,2}\s+|[/-]\d{1,2}[/-]))?(?:năm\s+)?((?:19|20)\d\d)(?!\d)/u
 
 /** The law at the start of `text`: «Nghị định 123/2015/NĐ-CP», «Luật Hộ tịch» or «Luật Hộ tịch năm 2014»; else null. */
 function readLaw(text) {
+  // «Thông tư này» is the document itself; a number later in its sentence belongs to another instrument.
+  if (SELF.test(text)) return null
   const numbered = BY_NUMBER.exec(text)
   if (numbered) return `${numbered[1]} ${numbered[2]}`
   const named = BY_NAME.exec(text)
   const name = named?.[2].trim()
-  // «Luật này» points back at the document itself.
-  if (!name || /^này(?!\p{L})/u.test(name)) return null
+  if (!name) return null
   const year = YEAR.exec(text.slice(named[0].length))?.[1]
   return `${named[1]} ${name}${year ? ` năm ${year}` : ''}`
 }
