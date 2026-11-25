@@ -306,6 +306,21 @@ test('a file id no longer held, or one held for someone else, is a 400 and start
   assert.equal(s.w.runs.length, 0)
 })
 
+test('a run takes the five files of one request, while an officer\'s files beyond 10 let go of the oldest', async (t) => {
+  const s = await setup(t)
+  const labels = ['to-khai', 'quy-trinh', 'quy-trinh', 'quyet-dinh', 'quyet-dinh']
+  const ids = []
+  for (const label of labels) ids.push((await s.upload('cv1', { label })).json().id)
+  const res = await s.create('cv1', { files: ids.map((id) => ({ id })) })
+  assert.equal(res.statusCode, 202)
+  assert.deepEqual(s.calls[0][1].input.files.map((f) => f.label), labels)
+  await waitFor(ended(s, res.json().runId), 'the run to end')
+  for (let i = 0; i < 6; i++) await s.upload('cv1')
+  const late = await s.create('cv1', { files: [{ id: ids[0] }] })
+  assert.equal(late.statusCode, 400)
+  assert.equal(late.json().message, 'Tệp đã hết hạn giữ, hãy thả lại tệp')
+})
+
 test('a run asks for a prompt, and a known place to file it when one is given', async (t) => {
   const s = await setup(t)
   assert.equal((await s.create('cv1', { prompt: '' })).statusCode, 400)

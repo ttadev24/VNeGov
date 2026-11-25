@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AGENT_FILE_TTL_MINUTES, createRunFiles } from './files.js'
+import { AGENT_FILES_PER_USER, AGENT_FILE_TTL_MINUTES, createRunFiles } from './files.js'
 
 const FILE = { name: 'to-khai.docx', label: 'to-khai', body: Buffer.from('PK'), docKind: 'docx' }
 
@@ -70,6 +70,23 @@ test('sweep and put drop the expired files and keep the rest', () => {
   files.put({ ...FILE, user: 'cv1' })
   clock.ms -= 60 * 60_000
   assert.equal(files.get(young, 'cv1'), null)
+})
+
+test('an officer holds at most 10 files: a new one lets go of their oldest, and nobody else\'s', () => {
+  assert.equal(AGENT_FILES_PER_USER, 10)
+  const { files } = setup()
+  const theirs = files.put({ ...FILE, user: 'cv2' })
+  const mine = Array.from({ length: 12 }, () => files.put({ ...FILE, user: 'cv1' }))
+  assert.deepEqual(mine.map((id) => files.get(id, 'cv1') !== null), [false, false, ...Array(10).fill(true)])
+  assert.deepEqual(files.get(theirs, 'cv2'), FILE)
+})
+
+test('expired files of an officer do not count towards the files held', () => {
+  const { files, clock } = setup({ ttlMinutes: 10 })
+  for (let i = 0; i < 5; i++) files.put({ ...FILE, user: 'cv1' })
+  clock.ms += 10 * 60_000
+  const fresh = Array.from({ length: 10 }, () => files.put({ ...FILE, user: 'cv1' }))
+  assert.ok(fresh.every((id) => files.get(id, 'cv1')))
 })
 
 test('the default time a file is held is 120 minutes, and a Date clock works too', () => {
