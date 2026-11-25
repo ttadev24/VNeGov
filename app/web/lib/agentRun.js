@@ -1,0 +1,183 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+/** The parts of the procedure each step works on, which stay locked while it runs. */
+export const PART_OF_STEP = {
+  tra_ma_thu_tuc: ['thong-tin', 'giay-to'],
+  trich_can_cu: ['thong-tin'],
+  tra_dieu_luat: ['thong-tin'],
+  doc_to_khai: ['giay-to'],
+  phac_quy_trinh: ['quy-trinh'],
+  sua_quy_trinh: ['quy-trinh'],
+  kiem_cau_truc: ['quy-trinh'],
+  tu_sua_cau_truc: ['quy-trinh'],
+  kiem_lai_cau_truc: ['quy-trinh'],
+  de_xuat_quy_tac: ['quy-tac'],
+  kiem_goi: [],
+}
+
+/** The names shown while the list of the server's tools is not loaded. */
+export const STEP_TITLES = {
+  tra_ma_thu_tuc: 'Tra mã thủ tục',
+  trich_can_cu: 'Trích căn cứ từ quyết định công bố',
+  tra_dieu_luat: 'Tra điều luật',
+  doc_to_khai: 'Đọc mẫu tờ khai',
+  phac_quy_trinh: 'Phác quy trình',
+  sua_quy_trinh: 'Sửa quy trình theo yêu cầu',
+  kiem_cau_truc: 'Kiểm cấu trúc quy trình',
+  tu_sua_cau_truc: 'Tự sửa cấu trúc quy trình',
+  kiem_lai_cau_truc: 'Kiểm lại cấu trúc quy trình',
+  de_xuat_quy_tac: 'Đề xuất quy tắc',
+  kiem_goi: 'Kiểm gói trước khi trình',
+}
+
+const REVIEW_PARTS = {
+  doc_to_khai: 'giay-to',
+  phac_quy_trinh: 'quy-trinh',
+  sua_quy_trinh: 'quy-trinh',
+  tu_sua_cau_truc: 'quy-trinh',
+  de_xuat_quy_tac: 'quy-tac',
+}
+
+const NO_FILE = {
+  trich_can_cu: 'Không có tệp quyết định công bố',
+  doc_to_khai: 'Không có tệp mẫu tờ khai',
+  phac_quy_trinh: 'Không có tệp quy trình nội bộ',
+}
+
+const REASONS = {
+  'da-co': 'Phần này đã có, bạn chọn làm phần còn thiếu',
+  'khong-co-can-cu': 'Chưa tìm thấy căn cứ pháp lý',
+  'khong-co-quy-trinh': 'Chưa có quy trình để kiểm',
+}
+
+// What the server writes on such a step when a retry starts, so its card reads the same before and after.
+const INTERRUPTED = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: 'Bấm «Thử lại» để làm lại việc này.' }
+
+const ENDINGS = { 'run.done': 'xong', 'run.error': 'loi', 'run.cancel': 'huy' }
+
+export const RUN_IDLE = {
+  status: 'idle', model: null, provider: null, files: [], lastSeq: 0, startedAt: null,
+  items: [], steps: {}, passes: [], todo: null,
+}
+
+const newRun = (id, fields) => ({
+  id, tool: null, skills: [], state: 'chay', startAt: null, endAt: null, ms: null, summary: null,
+  data: null, sources: [], fix: null, error: null, because: null, progress: null, ...fields,
+})
+
+const addStep = (state, seq, run) => ({
+  ...state,
+  steps: { ...state.steps, [run.id]: run },
+  items: [...state.items, { kind: 'step', seq, step: run.id, run }],
+})
+
+// An event of a step belongs to its latest run: the cards of the earlier passes keep what they showed.
+function patchStep(state, id, patch) {
+  const old = state.steps[id]
+  if (!old) return state
+  const run = { ...old, ...patch }
+  return {
+    ...state,
+    steps: { ...state.steps, [id]: run },
+    items: state.items.map((item) => (item.run === old ? { ...item, run } : item)),
+  }
+}
+
+const closeRunning = (state, patch) => Object.values(state.steps)
+  .filter((run) => run.state === 'chay')
+  .reduce((next, run) => patchStep(next, run.id, patch), state)
+
+function addPass(state, seq, at, label, text) {
+  const pass = { seq, label, text }
+  return { ...state, passes: [...state.passes, pass], items: [...state.items, { kind: 'pass', at, ...pass }] }
+}
+
+function apply(state, { seq, at, type, data }) {
+  const addItem = (next, item) => ({ ...next, items: [...next.items, { ...item, seq, at }] })
+  switch (type) {
+    case 'run.start': {
+      const { agent, model, provider, files = [] } = data
+      return addItem({ ...state, status: 'chay', model, provider, files, startedAt: at }, { kind: 'start', agent, model, provider, files })
+    }
+    case 'say':
+      return addItem(state, { kind: 'say', key: data.key, text: data.text })
+    case 'step.start': {
+      // The server marks no retry, but only a retry starts a step on an ended run without a message or an answer first.
+      const base = ['xong', 'loi'].includes(state.status) ? addPass(state, seq, at, 'retry', '') : state
+      const run = newRun(data.step, { tool: data.tool, skills: data.skills ?? [], startAt: at })
+      return addStep({ ...base, status: 'chay' }, seq, run)
+    }
+    case 'step.skip':
+      return addStep(state, seq, newRun(data.step, { state: 'bo-qua', because: data.because, startAt: at, endAt: at }))
+    case 'step.progress':
+      return patchStep(state, data.step, { progress: data.text })
+    case 'step.done': {
+      const { summary, data: result, sources = [], fix = null, ms } = data
+      return patchStep(state, data.step, { state: 'xong', endAt: at, ms, summary, data: result, sources, fix })
+    }
+    case 'step.error': {
+      const { step, ...error } = data
+      return patchStep(state, step, { state: 'loi', endAt: at, error })
+    }
+    case 'ask':
+      return addItem({ ...state, status: 'cho' }, { kind: 'ask', id: data.id, question: data.question, choices: data.choices })
+    case 'answer': {
+      const message = data.id === 'message'
+      const asked = state.items.findLast((item) => item.kind === 'ask' && item.id === data.id)
+      const text = message ? data.prompt : asked?.choices.find((c) => c.id === data.choice)?.label ?? data.choice
+      const next = addPass({ ...state, status: 'chay' }, seq, at, message ? 'message' : 'answer', text)
+      return addItem(next, { kind: 'answer', ...(message ? { prompt: data.prompt } : { choice: data.choice }) })
+    }
+    case 'run.done':
+    case 'run.error':
+    case 'run.cancel': {
+      const status = ENDINGS[type]
+      const todo = type === 'run.done' ? data.todo : state.todo
+      // A restart of the server writes run.error without closing its steps, which would stay busy for good.
+      const left = type === 'run.cancel' ? { state: 'dung', endAt: at } : { state: 'loi', endAt: at, error: INTERRUPTED }
+      const closed = type === 'run.done' ? state : closeRunning(state, left)
+      return addItem({ ...closed, status, todo }, {
+        kind: 'end', status, todo: type === 'run.done' ? data.todo : null, error: type === 'run.error' ? data : null,
+      })
+    }
+    default:
+      return state
+  }
+}
+
+/** Folds one event of a run into what the chat and the trace show; the state given in is left as it was. */
+export const runReducer = (state, event) => ({ ...apply(state, event), lastSeq: event.seq })
+
+/** The parts some running step is working on. */
+export const busyParts = (state) => new Set(
+  Object.values(state.steps).filter((run) => run.state === 'chay').flatMap((run) => PART_OF_STEP[run.id] ?? []),
+)
+
+/** The part a finished step leaves something to review in, or null. */
+export const reviewPart = (stepId) => REVIEW_PARTS[stepId] ?? null
+
+/** Why a step was left out: `because` is a reason of the server, or the step before it that did not go through. */
+export function skipText(step, because, titleOf = (id) => STEP_TITLES[id]) {
+  if (Object.hasOwn(STEP_TITLES, because)) return `Vì việc «${titleOf(because)}» không xong`
+  const reasons = because === 'khong-co-tep' ? NO_FILE : REASONS
+  const key = because === 'khong-co-tep' ? step : because
+  return Object.hasOwn(reasons, key) ? reasons[key] : ''
+}
+
+export const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace('.', ',')} s`)
