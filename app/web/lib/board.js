@@ -30,8 +30,6 @@ export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
 
-const PAPERS_REVIEW = { tone: 'review', text: 'AI đã điền, cần rà' }
-
 // The server names the part of each line and flags `pending` what the AI left open; a part with only those is to review.
 const warning = (mine) => (mine.some((b) => !b.pending) ? { tone: 'warn', text: mine[0].message, lines: mine.map((b) => b.message) } : null)
 
@@ -46,11 +44,9 @@ const RULES = {
     return { tone: 'done', text: 'Đã rà' }
   },
   'giay-to': ({ service, reading }, mine) => {
-    // The open reader is what the officer is looking at now, so it comes before the saved draft's lines.
-    if (reading === 'form') return PAPERS_REVIEW
     const warn = warning(mine)
     if (warn) return warn
-    if (mine.length > 0) return PAPERS_REVIEW
+    if (reading === 'form' || mine.length > 0) return { tone: 'review', text: 'AI đã điền, cần rà' }
     if (empty(service?.documentsRequired) || empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' }
     return { tone: 'done', text: 'Đã rà' }
   },

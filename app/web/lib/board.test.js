@@ -98,11 +98,11 @@ test('giay-to: review, todo, done', () => {
   assert.deepEqual(st('giay-to'), { tone: 'done', text: 'Đã rà' })
 })
 
-// The open reader is what the officer is looking at; the server's lines are still listed and counted on their own.
-test('giay-to: an open reader reads as review even with a blocker', () => {
+// DESIGN.md, Card states: when several states hold at once, «Cần sửa» is shown before «AI đã điền, cần rà».
+test('giay-to: a blocker is shown ahead of an open reader', () => {
   const o = { reading: 'form', blockers: [blocker('giay-to', 'Thiếu giấy tờ')] }
-  assert.equal(st('giay-to', o).tone, 'review')
-  assert.equal(todoCount(ctx(o)), 2)
+  assert.equal(st('giay-to', o).tone, 'warn')
+  assert.equal(todoCount(ctx(o)), 1)
 })
 
 test('a pending blocker reads as review, a plain one as warn', () => {

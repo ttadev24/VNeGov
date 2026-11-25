@@ -671,7 +671,8 @@ test('a code outside the catalog asks its name on the start screen and runs all 
   await page.getByRole('button', { name: 'Phác với thông tin này' }).click()
   const cards = page.getByRole('list', { name: 'Các phần của thủ tục' })
   await expect(cards).toBeVisible()
-  await expect(cardState(page, 'Giấy tờ và tờ khai')).toHaveText('AI đã điền, cần rà')
+  // The draft typed here names no paper, so the server's line comes before the reading left to review.
+  await expect(card(page, 'Giấy tờ và tờ khai')).toContainText('Cần ít nhất một giấy tờ bắt buộc')
   await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
   await expect(cards).not.toContainText(/chặn|Cần tên thủ tục/)
   await toStart(page)
