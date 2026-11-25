@@ -46,16 +46,17 @@ function nextTask(id, state, { ctx, counts }) {
 /**
  * The five cards of the board, one column. Each has an h3, its state (icon and words), one next task and one button: the
  * card "Thông tin" opens in place (`info` is its content), the others go to the screen of their part. A card whose sketch
- * failed also offers «Thử lại». `ctx` is what cardState reads; `counts` the rules and workflow steps each part holds.
+ * failed also offers «Thử lại». `ctx` is what cardState reads; `jobs` those of the sketch; `counts` the rules and workflow
+ * steps each part holds.
  */
-export default function Board({ ctx, counts, infoOpen, onInfo, onOpen, onRetry, onMore, readOnly, busy, children }) {
+export default function Board({ ctx, jobs, counts, infoOpen, onInfo, onOpen, onRetry, onMore, readOnly, busy, children }) {
   return (
     <>
       <ul className="xb-cards" aria-label="Các phần của thủ tục">
         {CARDS.map(({ id, label }) => {
           const state = cardState(id, ctx)
           const Icon = ICONS[state.tone]
-          const failed = readOnly ? [] : failedJobs(id, ctx.jobs)
+          const failed = readOnly ? [] : failedJobs(id, jobs)
           const info = id === 'thong-tin'
           return (
             <li key={id} className="card xb-card" data-tone={state.tone}>
@@ -63,6 +64,8 @@ export default function Board({ ctx, counts, infoOpen, onInfo, onOpen, onRetry, 
                 <div className="xb-card-body">
                   <h3 id={`xb-h-${id}`} tabIndex={-1}>{label}</h3>
                   <p className="xb-state" data-tone={state.tone}><Icon aria-hidden="true" className={state.tone === 'busy' ? 'xs-spin' : undefined} /><span>{state.text}</span></p>
+                  {/* The state line holds the first reason of a part; the others follow it. */}
+                  {state.lines?.slice(1).map((line, i) => <p key={i} className="xb-next">{line}</p>)}
                   <p className="xb-next">{nextTask(id, state, { ctx, counts })}</p>
                 </div>
                 <div className="xb-card-actions">

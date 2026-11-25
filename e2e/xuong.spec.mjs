@@ -355,7 +355,7 @@ test('one press sketches a new procedure from its code and two labelled files', 
   await toBoard(page)
   await expect(cardState(page, 'Giấy tờ và tờ khai')).toHaveText('AI đã điền, cần rà')
   await expect(cardState(page, 'Quy tắc')).toHaveText('Còn 1 đề xuất cần rà')
-  await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+  await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
   // Nothing is applied for the officer: the form cards wait in the open reader, the rule suggestion waits in its box.
   const row = (await staffApi('cv', '/designer/services')).find((r) => r.code === code)
   expect(row.draft['x:fields'] ?? []).toEqual([])
@@ -628,7 +628,7 @@ test('the sketch keeps running while the officer opens a part', async ({ page })
   await expect(page.getByRole('heading', { name: 'Giấy tờ và tờ khai', level: 2, exact: true })).toBeVisible()
   await toBoard(page)
   // The sketched steps wait for «Giữ»: the card counts them, as a review or, once the server has checked the saved draft, a blocker.
-  await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+  await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
 })
 
 
@@ -672,7 +672,7 @@ test('a code outside the catalog asks its name on the start screen and runs all 
   const cards = page.getByRole('list', { name: 'Các phần của thủ tục' })
   await expect(cards).toBeVisible()
   await expect(cardState(page, 'Giấy tờ và tờ khai')).toHaveText('AI đã điền, cần rà')
-  await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+  await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
   await expect(cards).not.toContainText(/chặn|Cần tên thủ tục/)
   await toStart(page)
   for (const label of ['Tờ khai', 'Quy trình', 'Quy tắc']) await expect(jobLine(page, label)).not.toContainText('Cần tên thủ tục')
@@ -695,7 +695,7 @@ test.describe('the sample', () => {
     await page.goto('/thiet-ke')
     await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
     await expect(cardState(page, 'Quy trình')).toHaveText('Đang phác…')
-    await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+    await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
     await page.goto('/thiet-ke')
     await page.getByRole('button', { name: 'Thử với tài liệu mẫu' }).click()
     const ask = page.getByRole('alertdialog', { name: `Đã có bản nháp mẫu ${SAMPLE}.` })
@@ -708,7 +708,7 @@ test.describe('the sample', () => {
     await ask.getByRole('button', { name: 'Làm lại từ đầu' }).click()
     await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
     await expect(cardState(page, 'Quy trình')).toHaveText('Đang phác…')
-    await expect(cardState(page, 'Quy trình')).toHaveText(/Còn 3 bước/)
+    await expect(card(page, 'Quy trình')).toContainText(/Còn 3 bước/)
   })
 })
 

@@ -21,7 +21,7 @@
 import { useEffect, useRef } from 'react'
 import { ArrowClockwise, ArrowUUpLeft, PaperPlaneTilt, Warning } from '@phosphor-icons/react'
 import { CitationWarnings } from './FormParts.js'
-import { blockerStep, nothingChanged } from '../../../lib/wizard.js'
+import { nothingChanged } from '../../../lib/wizard.js'
 
 /** The save status: a failed save is an alert with «Thử lại», anything else one polite line. status: { text, alert, retry }. */
 export function SaveLine({ status }) {
@@ -96,7 +96,7 @@ export default function BoardHeader({ service, code, state, savedLine, returnRea
           <p id="xb-blockers"><strong>Cần sửa trước khi trình</strong></p>
           <ul>
             {blockers.map((b, i) => (
-              <li key={i}><button type="button" className="btn btn-ghost" onClick={() => onGo(blockerStep(b.kind))}>{b.message}</button></li>
+              <li key={i}><button type="button" className="btn btn-ghost" onClick={() => onGo(b.part)}>{b.message}</button></li>
             ))}
           </ul>
         </div>

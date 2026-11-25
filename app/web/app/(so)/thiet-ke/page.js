@@ -27,9 +27,9 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { canStart, sketchArticles } from '../../../lib/sketchStart.js'
+import { canStart, jobParts, sketchArticles } from '../../../lib/sketchStart.js'
 import { autosaveReady, effectiveText, nothingChanged, submitText, unsavedStep } from '../../../lib/wizard.js'
-import { CARDS, LIST_STATES, cardState, screenFromUrl, todoCount, todoLines, urlFor } from '../../../lib/board.js'
+import { CARDS, LIST_STATES, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
 import { trialWarning } from '../../../lib/trialView.js'
 import { blank, citationWarnings, discardQuestion, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
@@ -988,10 +988,12 @@ export default function DesignerPage() {
         action: <button type="button" className={`btn ${asking === 'sample-reset' && !asked?.waiting ? 'btn-danger' : 'btn-primary'}`} {...off} onClick={idle(lookupGo)}>{lookupAsk.go}</button> }
         : null
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the jobs of the sketch.
-  const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, jobs }
-  const todo = s ? todoCount(ctx) : 0
-  // A card that a blocker holds is named in the list of blockers, with every reason the server gave.
-  const lines = s ? todoLines(ctx).filter((l) => cardState(l.id, ctx).tone !== 'warn') : []
+  const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial,
+    busy: jobParts(jobs, 'busy', 'wait'), failed: jobParts(jobs, 'error') }
+  const items = s ? todoItems(ctx) : []
+  const todo = items.length
+  // The blockers, which todoItems lists first, have a list of their own in the head: these lines are the parts left to review.
+  const lines = items.slice(check.blockers.length).map(({ part, text }) => ({ id: part, text }))
   const shownState = isNew ? 'Chưa lưu' : LIST_STATES[listed?.state] ?? LIST_STATES.nhap
   // Why «Trình duyệt» is shut once nothing is left to do on the cards (waiting: whatever is left).
   const cannotSubmit = waiting ? 'Đang chờ Lãnh đạo Sở duyệt.'
@@ -1043,7 +1045,7 @@ export default function DesignerPage() {
                     todo={todo} lines={lines} blockers={check.blockers} question={boardAsks ? question : null} busy={busy} readOnly={readOnly}
                     warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                     cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={goTo} onList={back} />
-                  <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)}
+                  <Board ctx={ctx} jobs={jobs} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)}
                     onOpen={goTo} onRetry={retryJob} onMore={startOpen ? () => goTo('bat-dau') : null} readOnly={readOnly} busy={busy}>
                     <Locked locked={locked}>
                       <fieldset>

@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { JOB_STEPS } from './sketchStart.js'
-
 export const CARDS = [
   { id: 'thong-tin', label: 'Thông tin' },
   { id: 'giay-to', label: 'Giấy tờ và tờ khai' },
@@ -29,37 +27,46 @@ export const CARDS = [
 
 export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
 
-const jobsOf = (id) => Object.keys(JOB_STEPS).filter((j) => JOB_STEPS[j].includes(id))
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
 
-// Each rule returns a state or null; the first state a card yields wins.
+const PAPERS_REVIEW = { tone: 'review', text: 'AI đã điền, cần rà' }
+
+// The server names the part of each line and flags `pending` what the AI left open; a part with only those is to review.
+const warning = (mine) => (mine.some((b) => !b.pending) ? { tone: 'warn', text: mine[0].message, lines: mine.map((b) => b.message) } : null)
+
+// Each rule returns the first state that holds for its card. `mine` are the blockers of that part.
 const RULES = {
-  'thong-tin': ({ service, blockers }) => {
-    const warn = blockers.find((b) => b.kind === 'thu-tuc' && !b.pending)
-    if (warn) return { tone: 'warn', text: warn.message }
+  'thong-tin': ({ service }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
     if (blank(service?.name) || blank(service?.processingTime) || blank(service?.offers?.price)) {
       return { tone: 'todo', text: 'Thiếu tên, thời hạn hoặc lệ phí' }
     }
     return { tone: 'done', text: 'Đã rà' }
   },
-  'giay-to': ({ service, blockers, reading }) => {
-    if (reading === 'form' || blockers.some((b) => b.kind === 'thu-tuc' && b.pending)) return { tone: 'review', text: 'AI đã điền, cần rà' }
+  'giay-to': ({ service, reading }, mine) => {
+    // The open reader is what the officer is looking at now, so it comes before the saved draft's lines.
+    if (reading === 'form') return PAPERS_REVIEW
+    const warn = warning(mine)
+    if (warn) return warn
+    if (mine.length > 0) return PAPERS_REVIEW
     if (empty(service?.documentsRequired) || empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' }
     return { tone: 'done', text: 'Đã rà' }
   },
-  'quy-tac': ({ blockers, rules }) => {
-    const warn = blockers.find((b) => b.kind === 'quy-tac' && !b.pending)
-    if (warn) return { tone: 'warn', text: warn.message }
-    const pending = Math.max(rules?.pending ?? 0, blockers.filter((b) => b.kind === 'quy-tac' && b.pending).length)
+  'quy-tac': ({ rules }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
+    const pending = Math.max(rules?.pending ?? 0, mine.length)
     if (pending > 0) return { tone: 'review', text: `Còn ${pending} đề xuất cần rà` }
     if (!rules?.has) return { tone: 'todo', text: 'Chưa có quy tắc' }
     return { tone: 'done', text: `${rules.count} quy tắc, đã rà` }
   },
-  'quy-trinh': ({ blockers, workflow }) => {
-    const warn = blockers.find((b) => b.kind === 'quy-trinh')
-    if (warn) return { tone: 'warn', text: warn.message }
+  'quy-trinh': ({ workflow }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
     if ((workflow?.review ?? 0) > 0) return { tone: 'review', text: `Còn ${workflow.review} bước cần rà` }
+    if (mine.length > 0) return { tone: 'review', text: mine[0].message }
     if (!workflow?.has) return { tone: 'todo', text: 'Chưa có quy trình' }
     return { tone: 'done', text: `${workflow.count} bước, đã rà` }
   },
@@ -67,24 +74,29 @@ const RULES = {
 }
 
 export function cardState(id, ctx) {
-  const jobs = jobsOf(id).map((j) => ctx.jobs?.[j]).filter(Boolean)
-  if (jobs.some((j) => j.status === 'busy' || j.status === 'wait')) return { tone: 'busy', text: 'Đang phác…' }
-  const failed = jobs.find((j) => j.status === 'error')
-  if (failed) return { tone: 'error', text: failed.text ?? 'Phác không thành' }
-  return RULES[id]({ ...ctx, blockers: ctx.blockers ?? [] })
+  if (ctx.busy?.has(id)) return { tone: 'busy', text: 'Đang phác…' }
+  if (ctx.failed?.has(id)) return { tone: 'error', text: 'Trợ lý chưa làm xong phần này' }
+  return RULES[id](ctx, (ctx.blockers ?? []).filter((b) => b.part === id))
 }
 
-// Work left is what the officer must still settle: a sketch running or failed, a reason the server gives, AI output not yet
-// reviewed. A part that only lacks something ("Chưa có quy tắc") is optional: the server takes the procedure without it.
-const WORK = ['busy', 'error', 'warn', 'review']
-const todoCards = (ctx) =>
-  CARDS.filter((c) => c.id !== 'chay-thu')
-    .map((c) => ({ ...c, state: cardState(c.id, ctx) }))
-    .filter((c) => WORK.includes(c.state.tone))
+// Work left is what the officer must still settle: each reason the server gives, and each part whose AI output is not yet
+// reviewed and that no pending reason already names. A part that only lacks something ("Chưa có quy tắc") is optional: the
+// server takes the procedure without it. The reasons come first, those of no part ahead of the rest.
+export function todoItems(ctx) {
+  const blockers = ctx.blockers ?? []
+  const lines = blockers.map((b) => ({ part: b.part ?? null, text: b.message }))
+  const reviews = CARDS.filter(({ id }) => !blockers.some((b) => b.part === id && b.pending)).flatMap(({ id, label }) => {
+    const state = cardState(id, ctx)
+    return state.tone === 'review' ? [{ part: id, text: `${label}: ${state.text}` }] : []
+  })
+  return [...lines.filter((l) => l.part === null), ...lines.filter((l) => l.part !== null), ...reviews]
+}
 
-export const todoCount = (ctx) => todoCards(ctx).length
+export const todoCount = (ctx) => todoItems(ctx).length
 
-export const todoLines = (ctx) => todoCards(ctx).map((c) => ({ id: c.id, text: `${c.label}: ${c.state.text}` }))
+/** A procedure with nothing in it yet: no name, no paper, no rule, no workflow. A part that has not reported holds none. */
+export const emptyProcedure = ({ service, rules, workflow }) =>
+  blank(service?.name) && !service?.documentsRequired?.some((d) => d?.name) && !rules?.has && !workflow?.has
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 

@@ -28,6 +28,11 @@ export const JOBS = [
 
 export const JOB_STEPS = { 'thong-tin': ['thong-tin', 'giay-to'], 'to-khai': ['giay-to'], 'quy-trinh': ['quy-trinh'], 'quy-tac': ['quy-tac'] }
 
+/** The parts of the procedure worked on by the jobs whose status is one of `statuses`. */
+export const jobParts = (jobs, ...statuses) => new Set(
+  Object.entries(JOB_STEPS).filter(([id]) => statuses.includes(jobs[id]?.status)).flatMap(([, parts]) => parts),
+)
+
 export function sketchArticles(citations, legislation, max = 3) {
   const ok = new Set(citations.filter((c) => c.status === 'ok').map((c) => c.id))
   return legislation.filter((id) => ok.has(id)).slice(0, max)

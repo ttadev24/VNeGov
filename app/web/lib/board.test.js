@@ -19,12 +19,15 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CARDS, PART_SCREENS, cardState, todoCount, todoLines, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
+import { RUN_25_11 } from './agentFixtures.js'
+import { CARDS, PART_SCREENS, cardState, todoCount, todoItems, emptyProcedure, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
+import { blank as blankDraft } from './workshop.js'
 
 const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
 const ctx = (o = {}) => ({
   service: full,
-  jobs: {},
+  busy: new Set(),
+  failed: new Set(),
   blockers: [],
   rules: { has: true, count: 3, pending: 0 },
   workflow: { has: true, count: 4, review: 0 },
@@ -39,28 +42,27 @@ test('the cards and the part screens are fixed', () => {
   assert.deepEqual(PART_SCREENS, ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu'])
 })
 
-test('a running job wins over every other state', () => {
-  const o = { jobs: { 'quy-trinh': { status: 'busy' } }, blockers: [{ kind: 'quy-trinh', message: 'x' }] }
+const blocker = (part, message, extra = {}) => ({ kind: part === 'quy-tac' || part === 'quy-trinh' ? part : 'thu-tuc', part, message, ...extra })
+
+test('a busy part wins over every other state', () => {
+  const o = { busy: new Set(['quy-trinh']), failed: new Set(['quy-trinh']), blockers: [blocker('quy-trinh', 'x')] }
   assert.deepEqual(st('quy-trinh', o), { tone: 'busy', text: 'Đang phác…' })
-  assert.equal(st('quy-trinh', { ...o, jobs: { 'quy-trinh': { status: 'wait' } } }).tone, 'busy')
 })
 
-test('a job of another card does not touch this card', () => {
-  assert.equal(st('quy-tac', { jobs: { 'quy-trinh': { status: 'busy' } } }).tone, 'done')
+test('a busy part says Đang phác', () => {
+  assert.equal(st('quy-trinh', { busy: new Set(['quy-trinh']) }).text, 'Đang phác…')
 })
 
-test('the info job also busies the papers card, the form job busies it too', () => {
-  assert.equal(st('giay-to', { jobs: { 'thong-tin': { status: 'busy' } } }).tone, 'busy')
-  assert.equal(st('giay-to', { jobs: { 'to-khai': { status: 'wait' } } }).tone, 'busy')
-  assert.equal(st('thong-tin', { jobs: { 'to-khai': { status: 'busy' } } }).tone, 'done')
+test('a busy part does not touch another card', () => {
+  assert.equal(st('quy-tac', { busy: new Set(['quy-trinh']) }).tone, 'done')
 })
 
-test('a failed job shows its own text', () => {
-  assert.deepEqual(st('quy-tac', { jobs: { 'quy-tac': { status: 'error', text: 'Hết hạn' } } }), { tone: 'error', text: 'Hết hạn' })
+test('a failed part says the assistant did not finish it', () => {
+  assert.deepEqual(st('quy-tac', { failed: new Set(['quy-tac']), blockers: [blocker('quy-tac', 'x')] }), { tone: 'error', text: 'Trợ lý chưa làm xong phần này' })
 })
 
 test('thong-tin: warn, todo, done', () => {
-  assert.deepEqual(st('thong-tin', { blockers: [{ kind: 'thu-tuc', message: 'Thiếu lệ phí' }, { kind: 'thu-tuc', message: 'khác' }] }), { tone: 'warn', text: 'Thiếu lệ phí' })
+  assert.deepEqual(st('thong-tin', { blockers: [blocker('thong-tin', 'Thiếu lệ phí')] }), { tone: 'warn', text: 'Thiếu lệ phí', lines: ['Thiếu lệ phí'] })
   assert.deepEqual(st('thong-tin', { service: { ...full, name: '' } }), { tone: 'todo', text: 'Thiếu tên, thời hạn hoặc lệ phí' })
   assert.equal(st('thong-tin', { service: { ...full, processingTime: undefined } }).tone, 'todo')
   assert.equal(st('thong-tin', { service: { ...full, offers: {} } }).tone, 'todo')
@@ -71,23 +73,48 @@ test('thong-tin: a free procedure (price 0) is complete', () => {
   assert.equal(st('thong-tin', { service: { ...full, offers: { price: 0 } } }).tone, 'done')
 })
 
+test('a paper blocker goes to Giấy tờ, not Thông tin', () => {
+  const o = { blockers: [blocker('giay-to', '«Giấy tờ»: thiếu giấy tờ bắt buộc')] }
+  assert.equal(st('giay-to', o).tone, 'warn')
+  assert.equal(st('thong-tin', o).tone, 'done')
+})
+
+test('every line of a part is shown', () => {
+  const o = { blockers: [blocker('thong-tin', 'Thiếu lệ phí'), blocker('quy-tac', 'khác phần'), blocker('thong-tin', 'Thiếu nơi nộp')] }
+  assert.equal(st('thong-tin', o).lines.length, 2)
+  assert.deepEqual(st('thong-tin', o).lines, ['Thiếu lệ phí', 'Thiếu nơi nộp'])
+})
+
+test('a warning lists the pending lines of its part too', () => {
+  const o = { blockers: [blocker('quy-tac', 'Còn đề xuất', { pending: true }), blocker('quy-tac', 'Thiếu căn cứ')] }
+  assert.deepEqual(st('quy-tac', o), { tone: 'warn', text: 'Còn đề xuất', lines: ['Còn đề xuất', 'Thiếu căn cứ'] })
+})
+
 test('giay-to: review, todo, done', () => {
   assert.deepEqual(st('giay-to', { reading: 'form' }), { tone: 'review', text: 'AI đã điền, cần rà' })
-  assert.equal(st('giay-to', { blockers: [{ kind: 'thu-tuc', message: 'x', pending: true }] }).tone, 'review')
+  assert.equal(st('giay-to', { blockers: [blocker('giay-to', 'x', { pending: true })] }).tone, 'review')
   assert.deepEqual(st('giay-to', { service: { ...full, documentsRequired: [] } }), { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' })
   assert.equal(st('giay-to', { service: { ...full, 'x:fields': undefined } }).tone, 'todo')
   assert.deepEqual(st('giay-to'), { tone: 'done', text: 'Đã rà' })
 })
 
+// The open reader is what the officer is looking at; the server's lines are still listed and counted on their own.
+test('giay-to: an open reader reads as review even with a blocker', () => {
+  const o = { reading: 'form', blockers: [blocker('giay-to', 'Thiếu giấy tờ')] }
+  assert.equal(st('giay-to', o).tone, 'review')
+  assert.equal(todoCount(ctx(o)), 2)
+})
+
 test('a pending blocker reads as review, a plain one as warn', () => {
-  const b = { kind: 'quy-tac', message: 'x', pending: true }
-  assert.equal(st('quy-tac', { blockers: [b] }).tone, 'review')
-  assert.equal(st('quy-tac', { blockers: [{ kind: 'quy-tac', message: 'x' }] }).tone, 'warn')
-  assert.equal(st('thong-tin', { blockers: [{ kind: 'thu-tuc', message: 'x', pending: true }] }).tone, 'done')
+  for (const part of ['giay-to', 'quy-tac', 'quy-trinh']) {
+    assert.equal(st(part, { blockers: [blocker(part, 'x', { pending: true })] }).tone, 'review', part)
+    assert.equal(st(part, { blockers: [blocker(part, 'x')] }).tone, 'warn', part)
+  }
+  assert.equal(st('thong-tin', { blockers: [blocker('giay-to', 'x', { pending: true })] }).tone, 'done')
 })
 
 test('quy-tac: warn shows the message, review counts proposals, todo, done', () => {
-  assert.deepEqual(st('quy-tac', { blockers: [{ kind: 'quy-tac', message: 'Thiếu căn cứ' }] }), { tone: 'warn', text: 'Thiếu căn cứ' })
+  assert.deepEqual(st('quy-tac', { blockers: [blocker('quy-tac', 'Thiếu căn cứ')] }), { tone: 'warn', text: 'Thiếu căn cứ', lines: ['Thiếu căn cứ'] })
   assert.deepEqual(st('quy-tac', { rules: { has: true, count: 5, pending: 2 } }), { tone: 'review', text: 'Còn 2 đề xuất cần rà' })
   assert.deepEqual(st('quy-tac', { rules: { has: false, count: 0, pending: 0 } }), { tone: 'todo', text: 'Chưa có quy tắc' })
   assert.deepEqual(st('quy-tac'), { tone: 'done', text: '3 quy tắc, đã rà' })
@@ -99,8 +126,9 @@ test('quy-tac: missing pending fields read as none', () => {
 })
 
 test('quy-trinh: warn, review, todo, done', () => {
-  assert.deepEqual(st('quy-trinh', { blockers: [{ kind: 'quy-trinh', message: 'Thiếu bước' }] }), { tone: 'warn', text: 'Thiếu bước' })
+  assert.deepEqual(st('quy-trinh', { blockers: [blocker('quy-trinh', 'Thiếu bước')] }), { tone: 'warn', text: 'Thiếu bước', lines: ['Thiếu bước'] })
   assert.deepEqual(st('quy-trinh', { workflow: { has: true, count: 4, review: 2 } }), { tone: 'review', text: 'Còn 2 bước cần rà' })
+  assert.deepEqual(st('quy-trinh', { blockers: [blocker('quy-trinh', 'Còn 7 bước chưa giữ', { pending: true })] }), { tone: 'review', text: 'Còn 7 bước chưa giữ' })
   assert.deepEqual(st('quy-trinh', { workflow: { has: false, count: 0, review: 0 } }), { tone: 'todo', text: 'Chưa có quy trình' })
   assert.deepEqual(st('quy-trinh'), { tone: 'done', text: '4 bước, đã rà' })
 })
@@ -113,19 +141,43 @@ test('chay-thu is optional until a trial matches', () => {
 
 test('the trial run never counts as work left', () => {
   assert.equal(todoCount(ctx()), 0)
-  assert.deepEqual(todoLines(ctx()), [])
+  assert.deepEqual(todoItems(ctx()), [])
 })
 
-test('todoCount and todoLines list each card that holds work, once', () => {
-  const c = ctx({ jobs: { 'quy-tac': { status: 'error', text: 'Hết hạn' } }, reading: 'form', workflow: { has: true, count: 4, review: 2 }, blockers: [{ kind: 'thu-tuc', message: 'Lệ phí chưa có căn cứ.' }] })
+test('three todo items for the run of 25/11', () => {
+  const c = ctx({ blockers: RUN_25_11.at(-1).data.todo })
+  assert.equal(todoCount(c), 3)
+  assert.deepEqual(todoItems(c).map((i) => i.part), ['giay-to', 'quy-tac', 'quy-trinh'])
+})
+
+test('each blocker line is one item, even two of the same part', () => {
+  const c = ctx({ blockers: [blocker('thong-tin', 'Thiếu lệ phí'), blocker('thong-tin', 'Thiếu nơi nộp')] })
+  assert.deepEqual(todoItems(c), [{ part: 'thong-tin', text: 'Thiếu lệ phí' }, { part: 'thong-tin', text: 'Thiếu nơi nộp' }])
+})
+
+test('a line without part comes first', () => {
+  const c = ctx({ blockers: [blocker('quy-tac', 'a'), { kind: 'thu-tuc', message: 'x' }] })
+  assert.deepEqual(todoItems(c), [{ part: null, text: 'x' }, { part: 'quy-tac', text: 'a' }])
+})
+
+test('each part left to review adds one item after the blockers', () => {
+  const c = ctx({ reading: 'form', rules: { has: true, count: 3, pending: 2 }, workflow: { has: true, count: 4, review: 2 }, blockers: [blocker('thong-tin', 'Lệ phí chưa có căn cứ.')] })
   assert.equal(todoCount(c), 4)
-  assert.deepEqual(todoLines(c), [
-    { id: 'thong-tin', text: 'Thông tin: Lệ phí chưa có căn cứ.' },
-    { id: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà' },
-    { id: 'quy-tac', text: 'Quy tắc: Hết hạn' },
-    { id: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà' },
+  assert.deepEqual(todoItems(c), [
+    { part: 'thong-tin', text: 'Lệ phí chưa có căn cứ.' },
+    { part: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà' },
+    { part: 'quy-tac', text: 'Quy tắc: Còn 2 đề xuất cần rà' },
+    { part: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà' },
   ])
-  assert.equal(todoCount(ctx({ jobs: { 'quy-trinh': { status: 'busy' } } })), 1)
+})
+
+test('a part with a pending line is not counted twice', () => {
+  const c = ctx({ rules: { has: true, count: 3, pending: 2 }, blockers: [blocker('quy-tac', 'Còn 2 đề xuất', { pending: true })] })
+  assert.equal(todoCount(c), 1)
+})
+
+test('a busy or failed part is not an item of its own', () => {
+  assert.equal(todoCount(ctx({ busy: new Set(['quy-trinh']), failed: new Set(['quy-tac']) })), 0)
 })
 
 // The server takes a procedure without rules, a workflow or papers, as it did before the board: a card that only lacks
@@ -134,7 +186,22 @@ test('a card that only lacks something is not work left', () => {
   const c = ctx({ service: { ...full, name: '', documentsRequired: [] }, rules: { has: false, count: 0, pending: 0 }, workflow: { has: false, count: 0, review: 0 } })
   assert.deepEqual(['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh'].map((id) => cardState(id, c).tone), ['todo', 'todo', 'todo', 'todo'])
   assert.equal(todoCount(c), 0)
-  assert.deepEqual(todoLines(c), [])
+  assert.deepEqual(todoItems(c), [])
+})
+
+test('an empty procedure', () => {
+  const none = { has: false, count: 0 }
+  assert.equal(emptyProcedure(ctx({ service: {}, rules: none, workflow: none })), true)
+  // A new draft holds one blank document line, and its parts have not reported yet.
+  assert.equal(emptyProcedure(ctx({ service: blankDraft(), rules: undefined, workflow: undefined })), true)
+})
+
+test('a procedure with a name, a paper, rules or a workflow is not empty', () => {
+  const none = { has: false, count: 0 }
+  const bare = { service: {}, rules: none, workflow: none }
+  for (const o of [{ service: { name: 'A' } }, { service: { documentsRequired: [{ name: 'Căn cước' }] } }, { rules: { has: true } }, { workflow: { has: true } }]) {
+    assert.equal(emptyProcedure(ctx({ ...bare, ...o })), false, JSON.stringify(o))
+  }
 })
 
 test('search ignores marks and case', () => {

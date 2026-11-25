@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStart, jobLines, sketchArticles } from './sketchStart.js'
+import { canStart, jobLines, jobParts, sketchArticles } from './sketchStart.js'
 
 test('sketchArticles keeps articles in force, in the legislation order, at most three', () => {
   const c = [{ id: 'a', status: 'ok' }, { id: 'b', status: 'pending' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'missing' }, { id: 'e', status: 'ok' }, { id: 'f', status: 'ok' }, { id: 'g', status: 'replaced' }, { id: 'h', status: 'expired' }]
@@ -35,4 +35,15 @@ test('canStart refuses a job that is running or waiting', () => {
   assert.equal(canStart({ 'to-khai': { status: 'busy' } }, 'to-khai'), false)
   assert.equal(canStart({ 'thong-tin': { status: 'wait' } }, 'thong-tin'), false)
   assert.equal(canStart({ 'to-khai': { status: 'error' } }, 'to-khai'), true)
+})
+
+test('the info job also takes the papers part, the form job takes it too', () => {
+  assert.deepEqual(jobParts({ 'thong-tin': { status: 'busy' } }, 'busy', 'wait'), new Set(['thong-tin', 'giay-to']))
+  assert.deepEqual(jobParts({ 'to-khai': { status: 'wait' } }, 'busy', 'wait'), new Set(['giay-to']))
+})
+
+test('only jobs in an asked status give their parts', () => {
+  const jobs = { 'quy-trinh': { status: 'error' }, 'quy-tac': { status: 'done' } }
+  assert.deepEqual(jobParts(jobs, 'error'), new Set(['quy-trinh']))
+  assert.deepEqual(jobParts(jobs, 'busy', 'wait'), new Set())
 })

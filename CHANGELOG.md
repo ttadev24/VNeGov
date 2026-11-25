@@ -202,6 +202,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Màn soạn trả lời và màn sửa bản cập nhật tri thức có «Thêm căn cứ»: tìm và thêm một điều luật hoặc chọn một thủ tục đang công bố. Trước đây chỉ bỏ được căn cứ, nên câu hỏi mà AI không tìm được nguồn (đúng loại câu gửi lên Sở) không bao giờ trình duyệt được.
 - Các trang của người dân vẫn mở và hỏi đáp được khi không kết nối được dịch vụ đăng nhập (trước đây mọi trang trắng); nút «Cán bộ Sở» vẫn là lối đăng nhập. Chỉ các trang của Sở báo «Không kết nối được dịch vụ đăng nhập», sau tối đa 15 giây chờ.
 - Câu trả lời chỉ trích mục tri thức khác không còn qua phép kiểm căn cứ, và việc duyệt từ chối câu trả lời không còn điều luật hay thủ tục nào làm căn cứ (HTTP 422), nên không còn mục tri thức được duyệt mà không có căn cứ.
+- Xưởng: mỗi lỗi chặn hiện đúng ở phần máy chủ chỉ ra, mỗi phần hiện đủ các dòng, và «Còn N việc» đếm đúng số dòng.
 
 ### Added
 - Hỏi cán bộ phía người dân: gửi câu hỏi cho Sở không cần tài khoản (`POST /public/questions`), nhận mã `HD-xxxx-xxxx` và theo dõi ở trang `/theo-doi` (tiến độ bốn bước, lời hỏi thêm của Sở và ô trả lời có micro, câu trả lời mang dấu «Đã được Lãnh đạo Sở duyệt» với căn cứ, nghe đọc và nút Tính hồ sơ; tự làm mới mỗi 30 giây). Câu hỏi khởi động quy trình Flowable `vong-tra-loi` (cùng `duyet-ban-thao`), được triển khai khi khởi động và thử lại mỗi 30 giây nếu Flowable chưa sẵn sàng. Hạn trả lời cấu hình bằng `ANSWER_DUE_DAYS` (mặc định 2 ngày lịch).
