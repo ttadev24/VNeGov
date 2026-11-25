@@ -209,6 +209,89 @@ test('replayAndFollow stops following when reading or sending the past events fa
   assert.equal(watched.open.size, 0)
 })
 
+/** Two ways a send fails; a socket write may do either. */
+const failing = {
+  throws: (e) => { throw new Error(`socket gone at ${e.seq}`) },
+  rejects: async (e) => { throw new Error(`socket gone at ${e.seq}`) },
+}
+
+for (const [how, fail] of Object.entries(failing)) {
+  test(`replayAndFollow rejects and stops following when send ${how} on a past event`, async () => {
+    const { store } = setup({ events: [event('r1', 1), event('r1', 2)] })
+    const watched = counted(store)
+    const tried = []
+    await assert.rejects(replayAndFollow(watched, 'r1', 0, (e) => { tried.push(e.seq); return fail(e) }), /socket gone at 1/)
+    assert.deepEqual([tried, watched.open.size], [[1], 0])
+  })
+
+  test(`replayAndFollow rejects and stops following when send ${how} on a held event`, async () => {
+    const { db, store } = setup({ events: [event('r1', 1)] })
+    let appended
+    db.onRead = async (rows) => { appended = await store.append('r1', 'say'); return rows }
+    const watched = counted(store)
+    await assert.rejects(replayAndFollow(watched, 'r1', 0, (e) => (e.seq === 2 ? fail(e) : undefined)), /socket gone at 2/)
+    assert.deepEqual([appended.seq, watched.open.size], [2, 0])
+  })
+
+  test(`a follower whose send ${how} on a live event stops following, and nothing else is touched`, async () => {
+    const { store, logged } = setup()
+    const watched = counted(store)
+    const tried = []
+    const heard = []
+    await replayAndFollow(watched, 'r1', 0, (e) => { tried.push(e.seq); return fail(e) })
+    store.subscribe('r1', (e) => heard.push(e.seq))
+    assert.equal((await store.append('r1', 'say')).seq, 1)
+    await sleep(0)
+    assert.equal((await store.append('r1', 'say')).seq, 2)
+    await sleep(0)
+    assert.deepEqual([tried, heard, watched.open.size], [[1], [1, 2], 0])
+    assert.deepEqual(logged.map(([o]) => o.errName), ['Error'])
+  })
+}
+
+test('an async send is given one event at a time, in order, and nothing waiting goes out after a stop', async () => {
+  const { db, store } = setup({ events: [event('r1', 1), event('r1', 2)] })
+  db.onRead = async (rows) => { await store.append('r1', 'say'); return rows }
+  const sent = []
+  // The earlier the event, the slower its send, so sends running side by side would finish out of order.
+  const stop = await replayAndFollow(store, 'r1', 0, async (e) => { await sleep(40 - e.seq * 5); sent.push(e.seq) })
+  assert.deepEqual(sent, [1, 2, 3])
+  await store.append('r1', 'say')
+  await store.append('r1', 'say')
+  await sleep(80)
+  assert.deepEqual(sent, [1, 2, 3, 4, 5])
+  await store.append('r1', 'say')
+  await store.append('r1', 'say')
+  stop()
+  await sleep(40)
+  assert.deepEqual(sent, [1, 2, 3, 4, 5, 6], 'the send under way ends, the waiting one is dropped')
+})
+
+test('events waiting behind a send that fails are never sent', async () => {
+  const { store, logged } = setup()
+  const tried = []
+  await replayAndFollow(store, 'r1', 0, async (e) => { tried.push(e.seq); await sleep(10); throw new Error('socket gone') })
+  for (let i = 0; i < 3; i++) await store.append('r1', 'say')
+  await sleep(30)
+  assert.deepEqual(tried, [1])
+  assert.ok(logged.length)
+})
+
+test('replayAndFollow takes anything but a seq as the start, as events does', async () => {
+  const { store } = setup({ events: [event('r1', 1), event('r1', 2)] })
+  for (const bad of [Infinity, 1e20, 2 ** 53, 1.5, -1, 'abc', undefined]) {
+    const sent = []
+    const stop = await replayAndFollow(store, 'r1', bad, (e) => sent.push(e.seq))
+    stop()
+    assert.deepEqual(sent, [1, 2], String(bad))
+  }
+  const sent = []
+  const stop = await replayAndFollow(store, 'r1', Infinity, (e) => sent.push(e.seq))
+  await store.append('r1', 'say')
+  assert.deepEqual(sent, [1, 2, 3])
+  stop()
+})
+
 test('setStatus sets ended_at for a finished run and clears it for a run that goes on', async () => {
   const { db, store } = setup({ runs: [{ id: 'r1' }] }, { now: () => new Date('2026-11-25T01:02:03Z') })
   for (const status of ['xong', 'loi', 'huy', 'chay', 'cho']) await store.setStatus('r1', status)

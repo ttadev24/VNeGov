@@ -153,20 +153,48 @@ export function createRunStore({ gw, bffToken, log = console, now = () => new Da
 
 /**
  * Sends the events of a run after `lastSeq`, then each new one, every seq once and in order. It listens before it reads,
- * holding what arrives meanwhile, so nothing falls between the two. Resolves to a function that stops following.
+ * holding what arrives meanwhile, so nothing falls between the two. A send that returns a promise is waited for before
+ * the next one. A send that fails ends the following: before the returned promise settles it rejects it, later the error
+ * goes to the store's listener handling. Resolves to a function that stops following.
  */
 export async function replayAndFollow(store, runId, lastSeq, send) {
-  let sent = Number(lastSeq) || 0
+  let sent = wholeFrom(lastSeq, 0, 0)
   let held = []
-  const forward = (event) => {
-    if (event.seq <= sent) return
-    sent = event.seq
-    send(event)
+  let sending = null
+  let stopped = false
+  const stop = () => {
+    stopped = true
+    unsubscribe()
   }
-  const stop = store.subscribe(runId, (event) => (held ? held.push(event) : forward(event)))
+  const fail = (err) => {
+    stop()
+    throw err
+  }
+  const pass = (event) => {
+    if (stopped || event.seq <= sent) return
+    sent = event.seq
+    return send(event)
+  }
+  // Gives back a promise only when there is one to wait for, so a plain send goes out as the event arrives.
+  const forward = (event) => {
+    let result
+    try {
+      result = sending ? sending.then(() => pass(event)) : pass(event)
+    } catch (err) {
+      fail(err)
+    }
+    if (typeof result?.then !== 'function') return
+    const mine = Promise.resolve(result).then(() => {
+      if (sending === mine) sending = null
+    }, fail)
+    sending = mine
+    return mine
+  }
+  const unsubscribe = store.subscribe(runId, (event) => (held ? void held.push(event) : forward(event)))
   try {
-    for (const event of await store.events(runId, sent)) forward(event)
-    for (const event of held) forward(event)
+    for (const event of await store.events(runId, sent)) await forward(event)
+    // Events that arrive while these are sent join the end of the list and are sent by the same loop.
+    for (const event of held) await forward(event)
     held = null
   } catch (err) {
     stop()
