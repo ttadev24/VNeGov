@@ -62,7 +62,7 @@ check "the specialist is not a leader" 0 "$(call chuyenvien.an /me | jq '[.roles
 check "the leader is not a specialist" 0 "$(call lanhdao.so /me | jq '[.roles[] | select(. == "chuyen-vien-so")] | length')"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
-check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/designer/services/1.004873/readings")"
+check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/designer/services/1.004873/workflow/sources")"
 check "a leader cannot classify a question" 403 "$(code lanhdao.so /questions/00000000-0000-0000-0000-000000000000/classify -X POST -d '{"action":"draft"}')"
 check "a specialist cannot approve" 403 "$(code chuyenvien.an /questions/00000000-0000-0000-0000-000000000000/approve -X POST -d '{}')"
 gone=$(code chuyenvien.an /designer/services/1.004873/publish -X POST -d '{}')
@@ -373,19 +373,13 @@ check "dashboard: a leader reads it" 200 "$(code lanhdao.so /dashboard)"
 check "rules: no login, no rules" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/rules/1.004873")"
 
 # Workflow sketch: no model on this path. The sources are uploaded for real and the sketch is built by hand from the fixture's own lines,
-# as an officer's kept steps would be; the model call of POST .../workflow/sketch is measured by app/eval/workflow-sketch.mjs, not here.
+# as an officer's kept steps would be; the model's sketching is measured by app/eval/workflow-sketch.mjs, not here.
 WF_SERVICE=1.004873
 DOCX_MIME=application/vnd.openxmlformats-officedocument.wordprocessingml.document
 src=$(curl -s -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H "Content-Type: $DOCX_MIME" -H 'X-File-Name: QT-cap-ban-sao.docx' \
   --data-binary @app/test-fixtures/qt-cap-ban-sao.docx "$APP/designer/services/$WF_SERVICE/workflow/sources")
 sha=$(jq -r '.sha256 // empty' <<<"$src")
 check "workflow: the fixture is stored as a source" true "$([ -n "$sha" ] && echo true || echo false)"
-# The route is called for real (the stack has the model), but only the shape of the stream is checked, never its content.
-nd=$(curl -sN --max-time 300 -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg s "$sha" '{prompt: "Tạo quy trình cấp bản sao từ sổ gốc", sources: [$s]}')" "$APP/designer/services/$WF_SERVICE/workflow/sketch")
-check "workflow sketch: the stream starts with start" start "$(head -n1 <<<"$nd" | jq -r .t)"
-check "workflow sketch: the stream ends with done or error" true "$(tail -n1 <<<"$nd" | jq '.t == "done" or .t == "error"')"
-check "workflow sketch: every step line has an id" true "$(jq -s '[.[] | select(.t == "step")] | all(.step.id | type == "string")' <<<"$nd")"
 src_lines=$(call chuyenvien.an "/designer/workflow/sources/$sha")
 # Steps 1, 2 and the last one, each quoting the first two cells of its stored line.
 cell() { jq -r --argjson n "$1" '.lines[] | select(.n == $n) | .text | split(" | ")[0:2] | join(" | ")' <<<"$src_lines"; } # line-number

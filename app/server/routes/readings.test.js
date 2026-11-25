@@ -21,21 +21,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { request } from 'node:http'
-import { Writable } from 'node:stream'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { readerConfig } from '../readerLlm.js'
 import { ReadError } from '../readErrors.js'
+import { fileName, readForm } from './readings.js'
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const PDF = 'application/pdf'
 const sample = (name) => readFileSync(new URL(`../../eval/docs/${name}`, import.meta.url))
 const QT5 = sample('qt5-khai-sinh-o-gop.docx')
 const SCAN = sample('edge-scan.pdf')
-const ndjson = (body) => body.trim().split('\n').map((l) => JSON.parse(l))
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
-const URL_FORM = '/api/designer/services/2.000528/readings?kind=form'
 
 // Fields read from qt5-khai-sinh-o-gop.docx (any Word file will do: the model is faked), quoted word for word from its table.
 const FIELDS = [
@@ -47,31 +43,20 @@ const FIELDS = [
   { id: 'traKetQua', label: 'Trả kết quả', type: 'text', required: false, quote: 'Trả kết quả, thu phí cấp bản sao (nếu có)' },
 ]
 const GOOD = JSON.stringify({ fields: FIELDS })
-const abortError = () => new DOMException('Aborted', 'AbortError')
-
 /**
- * A readerChat that streams `answer` in small chunks, like the real one. A behaviour per call (else the last one):
- * { answer, gate, throwAfter }. `gate` is awaited before streaming; an aborted signal rejects with AbortError.
+ * A reader chat that streams `answer` in small chunks, like the real one. A behaviour per call (else the last one):
+ * { answer, throwAfter }.
  */
 function fakeChat(behaviours = [{ answer: GOOD }]) {
   const calls = []
-  let called
-  const firstCall = new Promise((resolve) => { called = resolve })
-  const chat = async (messages, { signal, onContent }) => {
+  const chat = async (messages, { onContent }) => {
     const b = behaviours[Math.min(calls.length, behaviours.length - 1)]
-    const call = { messages, signal }
-    calls.push(call)
-    called(call)
-    if (b.gate) await Promise.race([b.gate, new Promise((_, reject) => signal.addEventListener('abort', () => reject(abortError()), { once: true }))])
-    for (let i = 0; i < b.answer.length; i += 7) {
-      if (signal?.aborted) throw abortError()
-      onContent(b.answer.slice(i, i + 7))
-      await new Promise(setImmediate)
-    }
+    calls.push({ messages })
+    for (let i = 0; i < b.answer.length; i += 7) onContent(b.answer.slice(i, i + 7))
     if (b.throwAfter) throw b.throwAfter
     return { content: b.answer, model: 'fake-model', seconds: 1.5, promptTokens: 321, evalTokens: 99, doneReason: 'stop' }
   }
-  return { chat, calls, firstCall }
+  return { chat, calls }
 }
 
 // PostgREST's select: plain columns and `alias:col->N->>key`, the only JSON path the routes use.
@@ -107,68 +92,57 @@ function fakeGateway(tables, { failPost = false } = {}) {
   return gw
 }
 
-// The bearer token is the username; "dan" has no department role, everyone else is a chuyên viên.
-async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false, logger = false } = {}) {
+// The bearer token is the username; "dan" has no department role, everyone else is a chuyên viên. `read` stores a
+// reading the way the agent's form tool does, in the same tables and files the routes read.
+async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false } = {}) {
   const tables = { service_readings: [] }
   const files = new Map()
+  const gw = fakeGateway(tables, { failPost })
+  const putFile = async (key, body, type) => { files.set(key, { body, type }) }
   const app = await buildApp({
-    logger,
+    logger: false,
     verifyUser: async (header) => {
       if (!header) throw new HttpError(401, 'Chưa đăng nhập')
       const username = header.replace('Bearer ', '')
       return { username, roles: username === 'dan' ? [] : ['chuyen-vien-so'], token: 'user' }
     },
     bffToken: async () => 'service',
-    gw: fakeGateway(tables, { failPost }),
-    putFile: async (key, body, type) => { files.set(key, { body, type }) },
+    gw,
+    putFile,
     getFile: async (key) => {
       if (!files.has(key)) throw new HttpError(404, 'Không tìm thấy tệp')
       return new Response(files.get(key).body)
     },
-    readerChat: chat,
-    readerConfig: { ...readerConfig({}), ...config },
   })
   t.after(() => app.close())
-  const read = ({ user = 'quantri', url = URL_FORM, body = QT5, type = DOCX, headers = {} } = {}) =>
-    app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${user}`, 'content-type': type, ...headers }, payload: body })
+  const read = ({ name = 'to-khai.docx', body = QT5, docKind = 'docx', ...rest } = {}) => readForm({
+    gw, token: async () => 'service', putFile, chat, config: { ...readerConfig({}), ...config }, code: '2.000528',
+    user: { username: 'quantri' }, name, body, docKind, ...rest,
+  })
   return { app, read, rows: tables.service_readings, files }
 }
 
-test('a Word form streams its text first, then each item, then done, and records the reading', async (t) => {
+test('a reading stores the file and one row with its lines and each item as it was last sent', async (t) => {
   const { read, rows } = await setup(t)
-  const res = await read({ headers: { 'x-file-name': encodeURIComponent('Quy\u0007 trình khai sinh.docx') } })
-  assert.equal(res.statusCode, 200)
-  assert.match(res.headers['content-type'], /^application\/x-ndjson/)
-  assert.equal(res.headers['cache-control'], 'no-store')
-  assert.equal(res.headers['x-accel-buffering'], 'no')
-  const events = ndjson(res.body)
-  const [text, ...rest] = events
-  const done = rest.pop()
-  assert.equal(text.t, 'text')
-  assert.match(text.id, /^[0-9a-f-]{36}$/)
-  assert.equal(text.name, 'Quy trình khai sinh.docx')
-  assert.equal(text.pages, 1)
-  assert.ok(text.lines.some((l) => l.text.startsWith('5 | Ký Giấy khai sinh')))
-  assert.equal(text.chars, text.lines.map((l) => l.text).join('\n').length)
-  assert.ok(rest.length >= FIELDS.length && rest.every((e) => e.t === 'item'))
-  assert.deepEqual(done, { t: 'done', model: 'fake-model', seconds: 1.5, promptTokens: 321, count: FIELDS.length })
-
+  const sent = []
+  const result = await read({ onItem: (item) => sent.push(item) })
   assert.equal(rows.length, 1)
   const [row] = rows
-  assert.equal(row.id, text.id)
+  assert.equal(row.id, result.id)
   assert.match(row.file_sha256, /^[0-9a-f]{64}$/)
-  assert.deepEqual([row.service_code, row.kind, row.created_by, row.model, row.file_name, row.file_bytes, row.pages, row.chars],
-    ['2.000528', 'form', 'quantri', 'fake-model', 'Quy trình khai sinh.docx', QT5.length, 1, text.chars])
-  assert.deepEqual(row.lines, text.lines)
-  // The row keeps each item as it was last sent.
-  const last = new Map(rest.map(({ t: _, ...item }) => [item.key, item]))
-  assert.deepEqual(row.items, [...last.values()])
+  assert.equal(result.sha256, row.file_sha256)
+  assert.deepEqual([row.service_code, row.kind, row.created_by, row.model, row.file_name, row.file_bytes, row.pages],
+    ['2.000528', 'form', 'quantri', 'fake-model', 'to-khai.docx', QT5.length, 1])
+  assert.ok(row.lines.some((l) => l.text.startsWith('5 | Ký Giấy khai sinh')))
+  assert.equal(row.chars, row.lines.map((l) => l.text).join('\n').length)
+  assert.ok(sent.length >= FIELDS.length)
+  assert.deepEqual(row.items, [...new Map(sent.map((item) => [item.key, item])).values()])
+  assert.deepEqual(result.items, row.items)
 })
 
 test('source file is stored under its sha256 and downloads for any department user', async (t) => {
   const { app, read, rows, files } = await setup(t)
-  const res = await read({ headers: { 'x-file-name': encodeURIComponent('Quy trình.docx') } })
-  assert.equal(res.statusCode, 200)
+  await read({ name: 'Quy trình.docx' })
   const [row] = rows
   assert.deepEqual([...files.keys()], [`nguon/${row.file_sha256}.docx`])
   assert.equal(files.get(`nguon/${row.file_sha256}.docx`).type, DOCX)
@@ -187,7 +161,7 @@ test('source file is stored under its sha256 and downloads for any department us
 
 test('a source download without an extension in its name is named tai-lieu.<kind>', async (t) => {
   const { app, read, rows } = await setup(t)
-  await read({ headers: { 'x-file-name': encodeURIComponent('Quy trình') } })
+  await read({ name: 'Quy trình' })
   const res = await app.inject({ method: 'GET', url: `/api/readings/${rows[0].id}/source`, headers: { authorization: 'Bearer quantri' } })
   assert.equal(res.statusCode, 200)
   assert.match(res.headers['content-disposition'], /filename\*=UTF-8''tai-lieu\.docx$/)
@@ -201,106 +175,61 @@ test('a reading whose stored file is gone answers 404 instead of an empty downlo
   assert.equal(res.statusCode, 404)
 })
 
-test('a file name header is optional and never longer than 120 characters', async (t) => {
-  const { read } = await setup(t)
-  assert.equal(ndjson((await read()).body)[0].name, 'tai-lieu')
+test('a file name header is optional and never longer than 120 characters', () => {
+  assert.equal(fileName(undefined), 'tai-lieu')
   // A malformed escape keeps the raw header.
   const raw = `%ZZ${'a'.repeat(200)}`
-  assert.equal(ndjson((await read({ headers: { 'x-file-name': raw } })).body)[0].name, raw.slice(0, 120))
-  assert.equal(ndjson((await read({ headers: { 'x-file-name': encodeURIComponent('\u0001\u0002') } })).body)[0].name, 'tai-lieu')
+  assert.equal(fileName(raw), raw.slice(0, 120))
+  assert.equal(fileName(encodeURIComponent('\u0001\u0002')), 'tai-lieu')
 })
 
-test('a scanned PDF answers 200 with one no-text error and records nothing', async (t) => {
+test('a file name loses control and format characters such as bidi overrides and zero-width spaces', () => {
+  assert.equal(fileName(encodeURIComponent('Quy\u0007 trình khai sinh.docx')), 'Quy trình khai sinh.docx')
+  assert.equal(fileName(encodeURIComponent('hoa-don\u202Excod\u200B.docx')), 'hoa-donxcod.docx')
+})
+
+test('a scanned PDF is refused as no-text and records nothing', async (t) => {
   const { chat, calls } = fakeChat()
-  const { read, rows } = await setup(t, { chat })
-  const res = await read({ body: SCAN, type: PDF })
-  assert.equal(res.statusCode, 200)
-  const events = ndjson(res.body)
-  assert.equal(events.length, 1)
-  assert.equal(events[0].t, 'error')
-  assert.equal(events[0].code, 'no-text')
-  assert.equal(events[0].message, new ReadError('no-text').message)
-  assert.deepEqual([rows.length, calls.length], [0, 0])
+  const { read, rows, files } = await setup(t, { chat })
+  await assert.rejects(read({ body: SCAN, docKind: 'pdf' }), { code: 'no-text' })
+  assert.deepEqual([rows.length, files.size, calls.length], [0, 0, 0])
 })
 
-test('text longer than READER_MAX_CHARS is refused after the text line, without calling the model', async (t) => {
+test('text longer than READER_MAX_CHARS is refused without calling the model', async (t) => {
   const { chat, calls } = fakeChat()
-  const { read, rows } = await setup(t, { chat, config: { maxChars: 100 } })
-  const events = ndjson((await read()).body)
-  assert.deepEqual(events.map((e) => e.t), ['text', 'error'])
-  assert.equal(events[1].code, 'too-long')
-  assert.equal(events[1].message, new ReadError('too-long', { chars: events[0].chars, max: 100 }).message)
-  assert.deepEqual([rows.length, calls.length], [0, 0])
+  const { read, rows, files } = await setup(t, { chat, config: { maxChars: 100 } })
+  await assert.rejects(read(), (e) => e instanceof ReadError && e.code === 'too-long' && e.message.includes('tối đa 100'))
+  assert.deepEqual([rows.length, files.size, calls.length], [0, 0, 0])
 })
 
-test('a model overflow after two items ends with an error, no done and no row', async (t) => {
+test('a model that fails midway, or a row that cannot be written, leaves no row', async (t) => {
   const prefix = `{"fields":[${JSON.stringify(FIELDS[0])},${JSON.stringify(FIELDS[1])},{"id":`
-  const { chat } = fakeChat([{ answer: prefix, throwAfter: new ReadError('too-long') }])
-  const { read, rows } = await setup(t, { chat })
-  const events = ndjson((await read()).body)
-  assert.equal(events[0].t, 'text')
-  assert.ok(events.filter((e) => e.t === 'item').length >= 2)
-  assert.deepEqual(events.at(-1), { t: 'error', code: 'too-long', message: new ReadError('too-long').message })
-  assert.ok(!events.some((e) => e.t === 'done'))
-  assert.equal(rows.length, 0)
+  const overflow = await setup(t, { chat: fakeChat([{ answer: prefix, throwAfter: new ReadError('too-long') }]).chat })
+  await assert.rejects(overflow.read(), { code: 'too-long' })
+  assert.deepEqual([overflow.rows.length, overflow.files.size], [0, 0])
+  const refused = await setup(t, { failPost: true })
+  await assert.rejects(refused.read(), { status: 502 })
+  assert.equal(refused.rows.length, 0)
 })
 
-test('an unknown failure gets the neutral reading-failed, and the log has neither its message nor the document', async (t) => {
-  const logged = []
-  const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
-  const { chat } = fakeChat([{ answer: GOOD.slice(0, 40), throwAfter: new Error('Tiếp nhận, kiểm tra hồ sơ') }])
-  const { read, rows } = await setup(t, { chat, logger: { level: 'error', stream } })
-  const events = ndjson((await read()).body)
-  assert.deepEqual(events.at(-1), { t: 'error', code: 'reading-failed', message: new ReadError('reading-failed').message })
-  assert.equal(rows.length, 0)
-  assert.ok(logged.length > 0)
-  assert.ok(!logged.join('').includes('Tiếp nhận'))
+test('a bad first answer is read again, and the caller is told to start over', async (t) => {
+  const { read, rows } = await setup(t, { chat: fakeChat([{ answer: 'không phải JSON' }, { answer: GOOD }]).chat })
+  const events = []
+  await read({ onItem: () => events.push('item'), onReset: () => events.push('reset') })
+  const at = events.indexOf('reset')
+  assert.ok(at >= 0, JSON.stringify(events))
+  assert.ok(events.slice(at + 1).includes('item'))
+  assert.equal(rows.length, 1)
 })
 
-test('an AI that is down or lacks the model is logged by code and HTTP status only', async (t) => {
-  const logged = []
-  const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
-  const down = (code, status) => Object.assign(new ReadError(code), { cause: Object.assign(new Error('Tiếp nhận, kiểm tra hồ sơ'), { status }) })
-  const { chat } = fakeChat([{ answer: '', throwAfter: down('ai-no-model', 404) }, { answer: '', throwAfter: down('ai-unavailable', 502) }])
-  const { read } = await setup(t, { chat, logger: { level: 'error', stream } })
-  assert.deepEqual(ndjson((await read()).body).at(-1), { t: 'error', code: 'ai-no-model', message: new ReadError('ai-no-model').message })
-  assert.equal(ndjson((await read()).body).at(-1).code, 'ai-unavailable')
-  const lines = logged.map((l) => JSON.parse(l))
-  assert.deepEqual(lines.map((l) => [l.code, l.status]), [['ai-no-model', 404], ['ai-unavailable', 502]])
-  assert.ok(!logged.join('').includes('Tiếp nhận'))
-})
-
-test('a failed audit insert sends reading-failed, which does not blame the model, instead of done', async (t) => {
-  const { read, rows } = await setup(t, { failPost: true })
-  const events = ndjson((await read()).body)
-  assert.equal(events.at(-1).code, 'reading-failed')
-  assert.equal(events.at(-1).message, 'Chưa đọc xong tài liệu vì lỗi của hệ thống. Thử lại sau ít phút; nếu vẫn lỗi, hãy báo quản trị viên.')
-  assert.ok(!events.some((e) => e.t === 'done'))
-  assert.equal(rows.length, 0)
-})
-
-test('requests that cannot be read are refused with an HTTP status before the stream starts', async (t) => {
-  const { read } = await setup(t)
-  const cases = [
-    [{ user: 'dan' }, 403],
-    [{ url: '/api/designer/services/XY/readings?kind=form' }, 404],
-    [{ url: '/api/designer/services/2.000528/readings?kind=flow' }, 400],
-    [{ url: '/api/designer/services/2.000528/readings?kind=abc' }, 400],
-    [{ url: '/api/designer/services/2.000528/readings' }, 400],
-    [{ body: { a: 1 }, type: 'application/json' }, 415],
-    [{ body: 'văn bản', type: 'text/plain' }, 415],
-    [{ body: Buffer.from('%PDF-1.7 giả'), type: DOCX }, 415],
-    [{ body: QT5, type: PDF }, 415],
-    [{ body: Buffer.alloc(0), type: PDF }, 400],
-    [{ body: Buffer.alloc(10 * 1024 * 1024 + 1), type: PDF }, 413],
-    [{ body: Buffer.alloc(10 * 1024 * 1024 + 1), type: DOCX }, 413],
-  ]
-  // A designer per case, so the six-a-minute limit is not what answers.
-  for (const [i, [opts, status]] of cases.entries()) {
-    const res = await read({ user: `thiet-ke-${i}`, ...opts })
-    assert.equal(res.statusCode, status, `${JSON.stringify({ ...opts, body: undefined })} -> ${res.body}`)
-    assert.equal(typeof res.json().message, 'string')
-  }
+test('a signal aborted during extraction calls no model and records nothing', async (t) => {
+  const { chat, calls } = fakeChat()
+  const { read, rows, files } = await setup(t, { chat })
+  const leave = new AbortController()
+  const reading = read({ signal: leave.signal })
+  leave.abort()
+  await assert.rejects(reading, { name: 'AbortError' })
+  assert.deepEqual([calls.length, rows.length, files.size], [0, 0, 0])
 })
 
 test('the citizen paper-reading route does not take Word files', async (t) => {
@@ -309,123 +238,12 @@ test('the citizen paper-reading route does not take Word files', async (t) => {
   assert.equal(res.statusCode, 415)
 })
 
-test('one reading at a time per designer: a second one is 409, another designer still reads', async (t) => {
-  let open
-  const gate = new Promise((resolve) => { open = resolve })
-  const { chat, firstCall } = fakeChat([{ answer: GOOD, gate }, { answer: GOOD }])
-  const { read } = await setup(t, { chat })
-  const first = read()
-  await Promise.race([firstCall, first])
-  const second = await read()
-  assert.equal(second.statusCode, 409)
-  assert.equal(second.json().message, 'Đang đọc một tài liệu')
-  assert.equal((await read({ user: 'other' })).statusCode, 200)
-  open()
-  const done = await first
-  assert.equal(ndjson(done.body).at(-1).t, 'done')
-  // Released once the first reading ended.
-  assert.equal((await read()).statusCode, 200)
-})
-
-test('a designer may start six readings a minute', async (t) => {
-  const { read } = await setup(t)
-  for (let i = 0; i < 6; i++) assert.equal((await read()).statusCode, 200)
-  assert.equal((await read()).statusCode, 429)
-  assert.equal((await read({ user: 'other' })).statusCode, 200)
-})
-
-test('leaving the page aborts the model call, records nothing and frees the designer at once', async (t) => {
-  const { chat, calls, firstCall } = fakeChat([{ answer: GOOD, gate: new Promise(() => {}) }, { answer: GOOD }])
-  const { app, read, rows } = await setup(t, { chat })
-  const base = await app.listen({ port: 0, host: '127.0.0.1' })
-  const leave = new AbortController()
-  const res = await fetch(base + URL_FORM, { method: 'POST', headers: { authorization: 'Bearer quantri', 'content-type': DOCX }, body: QT5, signal: leave.signal })
-  assert.equal(res.status, 200)
-  const reader = res.body.getReader()
-  let got = ''
-  while (!got.includes('\n')) {
-    const { done, value } = await reader.read()
-    if (done) break
-    got += new TextDecoder().decode(value)
-  }
-  assert.equal(JSON.parse(got.split('\n')[0]).t, 'text')
-  await firstCall
-  leave.abort()
-  await new Promise((resolve) => { calls[0].signal.aborted ? resolve() : calls[0].signal.addEventListener('abort', resolve) })
-  await pause(20)
-  assert.equal(rows.length, 0)
-  const again = await read()
-  assert.equal(again.statusCode, 200)
-  assert.equal(ndjson(again.body).at(-1).t, 'done')
-  assert.equal(rows.length, 1)
-})
-
-test('a file name loses format characters such as bidi overrides and zero-width spaces', async (t) => {
-  const { read } = await setup(t)
-  const res = await read({ headers: { 'x-file-name': encodeURIComponent('hoa-don‮xcod​.docx') } })
-  assert.equal(ndjson(res.body)[0].name, 'hoa-donxcod.docx')
-})
-
-test('a reset from the reader is passed to the page before the second attempt', async (t) => {
-  const { read } = await setup(t, { chat: fakeChat([{ answer: 'không phải JSON' }, { answer: GOOD }]).chat })
-  const events = ndjson((await read()).body)
-  const at = events.findIndex((e) => e.t === 'reset')
-  assert.ok(at > 0, JSON.stringify(events.map((e) => e.t)))
-  assert.equal(events[0].t, 'text')
-  assert.ok(events.slice(at + 1).some((e) => e.t === 'item'))
-  assert.equal(events.at(-1).t, 'done')
-})
-
-/** Starts a reading on a listening app and leaves as soon as its first line arrives. */
-async function leaveAfterFirstLine(base) {
-  const leave = new AbortController()
-  const res = await fetch(base + URL_FORM, { method: 'POST', headers: { authorization: 'Bearer quantri', 'content-type': DOCX }, body: QT5, signal: leave.signal })
-  assert.equal(res.status, 200)
-  leave.abort()
-}
-
-test('leaving during extraction calls no model, records nothing and frees the designer', async (t) => {
-  const { chat, calls } = fakeChat()
-  const { app, read, rows } = await setup(t, { chat })
-  const base = new URL(await app.listen({ port: 0, host: '127.0.0.1' }))
-  // Headers wait for the first line, so the socket is closed once the body is sent, while the text is still being extracted.
-  await new Promise((resolve) => {
-    const req = request({ host: base.hostname, port: base.port, path: URL_FORM, method: 'POST', headers: { authorization: 'Bearer quantri', 'content-type': DOCX } })
-    req.on('error', resolve)
-    req.end(QT5, () => setTimeout(() => { req.destroy(); resolve() }, 20))
-  })
-  await pause(1000)
-  assert.deepEqual([calls.length, rows.length], [0, 0])
-  const again = await read()
-  assert.equal(ndjson(again.body).at(-1).t, 'done')
-})
-
-test('a failure after the designer left is still logged by kind, an abort is not', async (t) => {
-  const logged = []
-  const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
-  let calls = 0
-  // Each call waits for its own page to leave, then fails: first with a plain error, then with an abort.
-  const chat = async (_messages, { signal }) => {
-    await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
-    throw calls++ === 0 ? new Error('Tiếp nhận, kiểm tra hồ sơ') : abortError()
-  }
-  const { app } = await setup(t, { chat, logger: { level: 'error', stream } })
-  const base = await app.listen({ port: 0, host: '127.0.0.1' })
-  await leaveAfterFirstLine(base)
-  await pause(100)
-  assert.equal(logged.filter((l) => l.includes('document reading failed')).length, 1)
-  assert.ok(!logged.join('').includes('Tiếp nhận'))
-  await leaveAfterFirstLine(base)
-  await pause(100)
-  assert.equal(logged.filter((l) => l.includes('document reading failed')).length, 1)
-})
-
 const BASE = '/api/designer/services/2.000528/readings'
 const call = (app, method, url, { user = 'quantri', body } = {}) =>
   app.inject({ method, url, headers: { authorization: `Bearer ${user}` }, ...(body === undefined ? {} : { payload: body }) })
 const fieldItem = (i, value) => ({ key: `f${i + 1}`, kind: 'field', value, quote: '', span: null, quoteStatus: 'missing', flags: [] })
 
-/** A stored reading, as the reading route leaves it. */
+/** A stored reading, as readForm leaves it. */
 function seed(rows, { kind = 'form', items, by = 'quantri', code = '2.000528', applied_at = null, dismissed_at = null }) {
   const id = randomUUID()
   rows.push({ id, service_code: code, kind, file_name: 'to-khai.docx', pages: 1, chars: 100, model: 'fake-model', lines: [], items, created_by: by, created_at: new Date().toISOString(), applied: null, applied_at, dismissed_at })
@@ -443,9 +261,9 @@ const formContext = (more = {}) => ({ fields: [{ id: 'hoTen', label: 'Họ và t
 
 test('accepting every field rebuilds the list, records who applied it and lists the reading', async (t) => {
   const { app, read, rows } = await setup(t)
-  const text = ndjson((await read()).body)[0]
+  const { id } = await read({ name: 'tai-lieu' })
   const [row] = rows
-  const res = await call(app, 'POST', `${BASE}/${text.id}/apply`, { body: { items: accepted(row.items), context: { fields: [] } } })
+  const res = await call(app, 'POST', `${BASE}/${id}/apply`, { body: { items: accepted(row.items), context: { fields: [] } } })
   assert.equal(res.statusCode, 200, res.body)
   const out = res.json()
   assert.equal(out.kind, 'form')
@@ -456,7 +274,7 @@ test('accepting every field rebuilds the list, records who applied it and lists 
   assert.deepEqual(row.applied.map((a) => a.after), out.fields)
   assert.equal(row.applied_at, out.appliedAt)
   const list = (await call(app, 'GET', BASE)).json()
-  assert.deepEqual([list[0].id, list[0].applied_by], [text.id, 'quantri'])
+  assert.deepEqual([list[0].id, list[0].applied_by], [id, 'quantri'])
 })
 
 test('every stored item needs exactly one known action', async (t) => {
@@ -670,7 +488,8 @@ test('a new reading dismisses the older open ones', async (t) => {
   const applied = seed(rows, { items: formItems(), applied_at: new Date().toISOString() })
   const otherUser = seed(rows, { items: formItems(), by: 'nguoi-khac' })
   const otherService = seed(rows, { items: formItems(), code: '1.000001' })
-  const [first, second] = [ndjson((await read()).body)[0].id, ndjson((await read()).body)[0].id]
+  const first = (await read()).id
+  const second = (await read()).id
   const byId = (id) => rows.find((r) => r.id === id)
   assert.ok(byId(first).dismissed_at)
   assert.equal(byId(second).dismissed_at ?? null, null)

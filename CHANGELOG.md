@@ -149,6 +149,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `POST /public/questions` kèm email (khi máy chủ có SMTP) tính thêm vào giới hạn riêng 5 câu mỗi giờ mỗi IP, như khi đặt địa chỉ trên trang theo dõi; câu thứ 6 trả 429 «Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ» trước khi lưu gì, nên một địa chỉ IP không dùng hết hạn mức thư trong ngày. Câu hỏi không kèm email vẫn chỉ theo giới hạn 5 câu mỗi phút và không bị tính vào giới hạn mới.
 
 ### Đã bỏ
+- Các đường phác quy trình và đọc tờ khai dạng dòng của giao diện cũ (`/workflow/sketch`, `/workflow/revise`, `/readings?kind=form`); trợ lý dùng thẳng các hàm đó.
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.
 - Vai `designer`, `designer-bo`, `citizen` và các tài khoản thử cũ (`dan.*`, `motcua.*`, `congchuc.*`, `lanhdao.saigon`, `lanhdao.phucuong`, `quantri`, `quantri.bo`); claim `ward_code`, `chuc_vu`; `scripts/upgrade-roles.sh`.
 - Nộp và xử lý hồ sơ: người dân không còn nộp hồ sơ, theo dõi tiến độ hay bổ sung hồ sơ; không còn hàng đợi, đồng hồ hạn, ghi chú của trợ lý AI và các trang `/ho-so`, `/can-bo`.
