@@ -78,9 +78,11 @@ function Result({ tool, data, lawLabels }) {
   if (tool === 'kiem_goi' && data.blockers) {
     return (
       <ul className="ag-result" aria-label="Việc còn chặn">
-        {data.blockers.map(({ part, message }, i) => (
-          <li key={`${i}-${message}`}><span className="chip">{CARDS.find((card) => card.id === part)?.label ?? part}</span> {message}</li>
-        ))}
+        {data.blockers.map(({ part, message }, i) => {
+          // A reason of the whole procedure names no part.
+          const label = CARDS.find((card) => card.id === part)?.label
+          return <li key={`${i}-${message}`}>{label && <><span className="chip">{label}</span> </>}{message}</li>
+        })}
       </ul>
     )
   }

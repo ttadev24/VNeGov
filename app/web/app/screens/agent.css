@@ -29,7 +29,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .ag-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
   .ag-head .ag-fold { margin-right: auto; }
-  .ag-fold svg { transition: transform var(--fast) var(--ease); }
   .ag-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
   /* The tools and skills of the assistant: it scrolls by itself, so it never squeezes the log out of the chat. */
   .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: 50vh; overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
@@ -154,6 +153,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* DESIGN.md Motion: each new message or card comes in once, the words of the assistant one after the other, and a band of
      light crosses a running card. */
   @media (prefers-reduced-motion: no-preference) {
+    .ag-fold svg { transition: transform var(--fast) var(--ease); }
     .ag-item { animation: ag-in var(--reveal) var(--ease) backwards; }
     .ag-word { animation: ag-word var(--base) var(--ease) calc(var(--i) * 30ms) backwards; }
     .ag-tool[data-state='chay']::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--info-soft), transparent); opacity: 0.6; pointer-events: none; animation: ag-band 1.6s linear infinite; }
