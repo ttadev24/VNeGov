@@ -28,10 +28,10 @@ import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { autosaveReady, effectiveText, nothingChanged, submitText, unsavedStep } from '../../../lib/wizard.js'
 import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
-import { PART_OF_STEP, busyParts, failedParts } from '../../../lib/agentRun.js'
+import { busyParts, draftHeld, failedParts, reloadsFor } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
-import { blank, discardQuestion, linkedCode, lookupCode, lookupQuestion, withOptional, withServerParts } from '../../../lib/workshop.js'
-import { JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
+import { blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
+import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ResumeReading, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
 import Board from './Board.js'
@@ -50,9 +50,10 @@ import { useLawLabels } from '../../../lib/useLawLabels.js'
 const SAMPLE = '2.000635' // the code «Thử với tài liệu mẫu» opens, with the two sample files of ServiceList
 const SAMPLE_ASK = 'Dựng thủ tục từ hai tệp mẫu này'
 const NO_CHECK = { parts: [], blockers: [], returnReason: null }
-// The parts whose data sits in the draft of the procedure; the others read their own drafts.
-const DRAFT_PARTS = ['thong-tin', 'giay-to']
-const TAB_PARTS = ['quy-tac', 'quy-trinh']
+// Said while the page keeps its writes back because the assistant may be writing the same draft.
+const HELD_SAVE = 'Chưa lưu: trợ lý đang ghi phần này, bản của bạn lưu sau khi xong.'
+const HELD_APPLY = 'Trợ lý đang ghi thủ tục này; bạn áp dụng được khi việc đó xong.'
+const BUSY_PART = 'Trợ lý đang làm phần này; bạn sửa được khi việc xong.'
 const hhmm = (d) => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 
 // The Bộ role reads only: every box of a step is disabled at once, since the server refuses what it would save.
@@ -95,6 +96,10 @@ export default function DesignerPage() {
   const draftAsk = useRef(0) // the reload of the draft after a step of the assistant; an older one never lands
   const draftParts = useRef(new Set()) // the parts the reloads not landed yet are for, so the one that lands takes them all
   const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
+  const [reloadError, setReloadError] = useState('') // why reading back what the assistant wrote failed
+  const [citations, setCitations] = useState([]) // the status of each article the procedure cites, on the day viewed
+  const citeAsk = useRef(0)
+  const holdRef = useRef(false) // the page must not write the draft now (draftHeld), readable from save()
   const [part, setPart] = useState(null) // the screen on show: null is the board, else a part or the board alone (?phan= in the address)
   const [infoOpen, setInfoOpen] = useState(false) // the card «Thông tin» is open on the board
   const [loads, setLoads] = useState({ 'quy-tac': 0, 'quy-trinh': 0 }) // counts the steps of the assistant that wrote each of these parts
@@ -153,6 +158,9 @@ export default function DesignerPage() {
     )
   }
 
+  const rememberCitations = (lookup) => setArticleLabels((labels) => new Map([
+    ...labels, ...(Array.isArray(lookup.citations) ? lookup.citations : []).filter((c) => typeof c?.label === 'string').map((c) => [c.id, c.label]),
+  ]))
   const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law}, ${a.article}. ${a.title}`])]))
 
   // The address of a screen: the code once the procedure has one, and the part on show.
@@ -169,6 +177,8 @@ export default function DesignerPage() {
     setFocusNext(null)
     setKids({})
     setPrefill(fill)
+    setReloadError('')
+    setCitations([])
     const service = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : { ...blank(), identifier: code ?? '' } // a deep copy: the list rows stay as loaded
     setS(service)
     setIsNew(!row)
@@ -201,6 +211,8 @@ export default function DesignerPage() {
 
   // Takes the draft to save, so a caller that has just built it never saves the state of the previous render.
   async function save(service = s) {
+    // Every write of the draft passes here: none may land over what the assistant is writing.
+    if (holdRef.current) throw new Error(HELD_SAVE)
     const body = { ...service, identifier: service.identifier.trim() }
     if (body.identifier !== service.identifier) setS(body)
     // Read when sent, not from the render that made this function: a save started earlier may have created the service.
@@ -234,8 +246,9 @@ export default function DesignerPage() {
   // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, the code is not
   // valid yet, or the assistant is writing a part of the draft: a save then would put the draft on screen over what it wrote.
   // It waits too until the page has read back what a step wrote: a step leaves the busy parts before that answer is here.
-  const assistantWrites = DRAFT_PARTS.some((id) => agentBusy.has(id)) || stale
-  const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && !assistantWrites, dirty, save: (v) => save(v) })
+  const holdWrites = draftHeld({ busy: agentBusy, stale, fresh: isNew, going: runGoing })
+  holdRef.current = holdWrites
+  const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && !holdWrites, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
@@ -245,6 +258,8 @@ export default function DesignerPage() {
     shownDay.current = viewing
     setFound(null)
   }, [viewing])
+  useEffect(() => { loadCitations() }, [s?.identifier, viewing])
+  const pendingWarnings = s ? citationWarnings(pendingCitations(citations, s.legislation), articleLabels) : []
   // Every autosave settles before the bundle is checked or sent: what the officer sees is what goes.
   const flushAll = () => Promise.all([auto.flush(), ...Object.values(kids).map((k) => k?.flush())])
   // The check of the whole procedure (what changed, what blocks, why a part came back), asked again on coming back to the
@@ -289,39 +304,65 @@ export default function DesignerPage() {
    * before the procedure is drawn and in bursts, so each reload works from the page as it is when its answer lands.
    */
   function stepDone(step) {
-    const parts = PART_OF_STEP[step] ?? []
-    const draft = parts.filter((id) => DRAFT_PARTS.includes(id))
-    const tabs = parts.filter((id) => TAB_PARTS.includes(id))
+    const { draft, tabs, citations: cited } = reloadsFor(step)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
-    ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(loadCheck)
+    ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(() => {
+      loadCheck()
+      if (cited) loadCitations()
+    })
   }
   // The draft as the server holds it now, for the parts the assistant wrote; what the officer typed elsewhere stays.
   async function reloadDraft(parts) {
     const code = lookupCode(latest.current.s?.identifier)
     if (!code) return
     for (const id of parts) draftParts.current.add(id)
-    // Until the reload lands the autosave waits; a failed one keeps it waiting, and «Thử lại» reads again.
+    // Until the reload lands the page writes nothing into the draft; a failed one keeps it so, and «Thử lại» in the save
+    // status reads again. It runs beside the officer's own actions, so it never clears their errors or notices.
     setStale(true)
+    setReloadError('')
     const ask = ++draftAsk.current
-    await run('Đang tải lại thủ tục…', async () => {
-      const list = await api('/designer/services')
-      if (ask !== draftAsk.current || latest.current.s?.identifier !== code) return
-      setRows(list)
-      const row = list.find((r) => r.code === code)
-      const written = [...draftParts.current]
-      draftParts.current = new Set()
-      setStale(false)
-      // No draft on the server yet: nothing was written there for a save to overwrite.
-      if (!row) return
-      const server = row.draft ?? row.jsonld
-      setS(withServerParts(latest.current.s, server, written))
-      markSaved(JSON.stringify(server))
-      // The assistant saved a new procedure: from here it is saved like any other.
-      latest.current.isNew = false
-      setIsNew(false)
-      // A form the assistant read waits under «Rà tiếp».
-      if (written.includes('giay-to')) loadReadings(code)
-    }, 'reload')
+    let list
+    try {
+      list = await api('/designer/services')
+    } catch (e) {
+      if (ask === draftAsk.current) setReloadError(e.message)
+      return
+    }
+    if (ask !== draftAsk.current) return
+    const written = [...draftParts.current]
+    draftParts.current = new Set()
+    setStale(false)
+    // Another procedure is on screen now, opened with nothing pending.
+    if (latest.current.s?.identifier !== code) return
+    setRows(list)
+    const row = list.find((r) => r.code === code)
+    // No draft on the server yet: nothing was written there for a save to overwrite.
+    if (!row) return
+    const server = row.draft ?? row.jsonld
+    setS(withServerParts(latest.current.s, server, written, savedNow.current ? JSON.parse(savedNow.current) : null))
+    markSaved(JSON.stringify(server))
+    // The assistant saved a new procedure: from here it is saved like any other.
+    latest.current.isNew = false
+    setIsNew(false)
+    // A form the assistant read waits under «Rà tiếp».
+    if (written.includes('giay-to')) loadReadings(code)
+  }
+  // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
+  // that write the legislation: a step copies the articles without their status, and the officer is warned before submitting.
+  async function loadCitations() {
+    const code = lookupCode(latest.current.s?.identifier)
+    const ask = ++citeAsk.current
+    if (!code) return setCitations([])
+    try {
+      const lookup = await api(`/designer/lookup/${encodeURIComponent(code)}`)
+      if (ask !== citeAsk.current) return
+      setCitations(Array.isArray(lookup.citations) ? lookup.citations : [])
+      rememberCitations(lookup)
+    } catch (e) {
+      // A code with neither a row nor a snapshot cites nothing to warn about. On any other failure the last warning stays:
+      // it is a hint, and the next opening or step asks again.
+      if (ask === citeAsk.current && e?.status === 404) setCitations([])
+    }
   }
   // The chat started a run for the code of a new procedure: the page takes it, and its address already says it.
   const takeCode = (code) => {
@@ -580,7 +621,6 @@ export default function DesignerPage() {
     search,
     save: () => saveDraft(),
     submit: submitNow,
-    reload: () => reloadDraft([]),
   }
 
   // --- the board and the screens of the parts ---
@@ -627,11 +667,14 @@ export default function DesignerPage() {
     }
   }, [savedAt])
   let status = { text: '' }
-  if (failed) status = { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed.retry }
+  // A retry of the page's own save would only be refused while it holds its writes; the autosave tries again once it may.
+  if (failed) status = { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed === auto && holdWrites ? null : failed.retry }
+  else if (reloadError) status = { alert: true, text: `Chưa đọc lại được phần trợ lý vừa ghi, nên bản nháp chưa tự lưu. ${reloadError}`, retry: () => reloadDraft([]) }
   else if (busy) status = { text: busy }
   else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
   else if (notice) status = { text: notice }
   else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
+  else if (!readOnly && ((dirty && holdWrites) || kids[part]?.held)) status = { text: HELD_SAVE }
   else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
   else if (kids[part]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
   else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
@@ -670,7 +713,10 @@ export default function DesignerPage() {
           : null
   const panel = (id, children, props = {}) => (
     <section id={`xs-panel-${id}`} className="xs-panel sheet" aria-labelledby={`xs-h-${id}`} hidden={part !== id} {...props}>
-      <PartScreen id={id} label={labelOf(id)} todo={todo} empty={empty} savedLine={part === id ? status : null} onBack={toBoard}>{children}</PartScreen>
+      <PartScreen id={id} label={labelOf(id)} todo={todo} empty={empty} savedLine={part === id ? status : null} onBack={toBoard}>
+        {agentBusy.has(id) && <p className="rule-note" role="status">{BUSY_PART}</p>}
+        {children}
+      </PartScreen>
     </section>
   )
   // A part the assistant is writing is shut until its step ends.
@@ -707,7 +753,7 @@ export default function DesignerPage() {
               {(part === null || part === BOARD_SCREEN) && (
                 <BoardHeader service={{ name: isNew ? '' : s.name }} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason}
                   todo={todo} empty={empty} lines={lines} blockers={check.blockers} question={question} busy={busy} readOnly={readOnly}
-                  warnings={{ citations: [], untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
+                  warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                   cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={openPart} onList={back} />
               )}
               <AgentScreen part={part} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} onLayout={(on) => { two.current = on }}
@@ -717,6 +763,7 @@ export default function DesignerPage() {
                   <div className="xb">
                     <Board ctx={ctx} counts={{ 'quy-tac': kids['quy-tac']?.count, 'quy-trinh': kids['quy-trinh']?.count }} returned={Boolean(check.returnReason)}
                       infoOpen={infoOpen} onInfo={() => setInfoOpen((o) => !o)} onOpen={goTo}>
+                      {agentBusy.has('thong-tin') && <p className="rule-note" role="status">{BUSY_PART}</p>}
                       <Locked locked={shut('thong-tin')}>
                         <fieldset>
                           <legend>Thông tin chung</legend>
@@ -769,6 +816,7 @@ export default function DesignerPage() {
                               </li>
                             ))}
                           </ul>
+                          <CitationWarnings lines={pendingWarnings} />
                           {!readOnly && <div className="field">
                             <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
                             <div className="ask-line">
@@ -804,26 +852,28 @@ export default function DesignerPage() {
                       </Locked>
                       {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
                       {!readOnly && (
-                        <Slot title="Mẫu tờ khai">
-                          {reading === null && openReading(readings.rows) && (
-                            <ResumeReading row={openReading(readings.rows)} onResume={(row) => { openReader('form'); setResume(row.id) }}
-                              onDismiss={async (row) => { await api(`/designer/services/${encodeURIComponent(s.identifier)}/readings/${row.id}/dismiss`, { method: 'POST' }); loadReadings(s.identifier) }} />
-                          )}
-                          {applied && <Applied applied={applied} box={appliedBox} />}
-                          <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
-                        </Slot>
+                        <Locked locked={shut('giay-to')}>
+                          <Slot title="Mẫu tờ khai">
+                            {reading === null && openReading(readings.rows) && (
+                              <ResumeReading row={openReading(readings.rows)} onResume={(row) => { openReader('form'); setResume(row.id) }}
+                                onDismiss={async (row) => { await api(`/designer/services/${encodeURIComponent(s.identifier)}/readings/${row.id}/dismiss`, { method: 'POST' }); loadReadings(s.identifier) }} />
+                            )}
+                            {applied && <Applied applied={applied} box={appliedBox} />}
+                            <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
+                          </Slot>
+                        </Locked>
                       )}
                     </div>
-                    {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, resume)}</div>}
+                    {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, resume, holdWrites ? HELD_APPLY : null)}</div>}
                   </>
                 ), { className: 'xs-panel sheet workshop', 'data-reading': reading ?? undefined })}
                 {panel('quy-tac', isNew ? notSaved('Quy tắc') : (
-                  <RulesTab key={`${s.identifier}-${submits}-${loads['quy-tac']}`} code={s.identifier} service={s} readOnly={readOnly || agentBusy.has('quy-tac')} onStatus={kidStatus('quy-tac')} />
+                  <RulesTab key={`${s.identifier}-${submits}`} code={s.identifier} service={s} readOnly={readOnly || agentBusy.has('quy-tac')} suggestions={loads['quy-tac']} onStatus={kidStatus('quy-tac')} />
                 ))}
                 {panel('quy-trinh', (
                   <>
                     {isNew ? notSaved('Quy trình') : (
-                      <WorkflowTab key={`${s.identifier}-${submits}-${loads['quy-trinh']}`} code={s.identifier} name={s.name} readOnly={readOnly || agentBusy.has('quy-trinh')} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
+                      <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly || agentBusy.has('quy-trinh')} reload={loads['quy-trinh']} hold={runGoing} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
                     )}
                     <Locked locked={shut('quy-trinh')}>
                       <StepList s={s} locked={shut('quy-trinh')} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />

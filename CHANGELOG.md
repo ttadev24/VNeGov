@@ -89,6 +89,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã đổi
 - Xưởng: màn một thủ tục thành màn trợ lý: bạn gõ mã hoặc thả tài liệu vào khung chat, «Trợ lý dựng thủ tục» hỏi phần còn thiếu rồi làm từng việc ngay trên màn, mỗi việc là một thẻ ghi công cụ, kỹ năng, kết quả và thời gian. Màn Bắt đầu, bốn dòng tiến độ và các nút phác riêng trong từng phần không còn; mọi việc AI làm đi qua trợ lý. Màn rộng tới 1640px và chia hai cột từ cửa sổ khoảng 1410px.
+- Xưởng: cảnh báo Điều luật chưa có hiệu lực hay đã hết hiệu lực ở Căn cứ pháp lý và ở đầu bảng rà được đọc lại mỗi lần mở thủ tục, khi đổi ngày xem và sau mỗi việc trợ lý ghi căn cứ, không chỉ sau khi tra mã.
 - Xưởng: tra mã chưa có trong danh mục quốc gia giờ báo «Mã … chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên thủ tục và nơi nộp ở dưới.» thay cho câu «không có trong ảnh chụp đi kèm».
 - Xưởng: bảng rà một cột thay thanh 7 bước; nút Trình duyệt ở đầu bảng; mỗi phần có trạng thái bằng chữ và việc kế tiếp.
 - Xưởng: mã đã có giữ các tệp vừa thả và hỏi trước khi phác thêm; mã ngoài danh mục hỏi tên và nơi nộp ngay ở màn Bắt đầu; tài liệu mẫu hỏi trước khi làm lại. Bấm «Phác thủ tục» là vào bảng rà; bản đang chờ duyệt chỉ đọc; thủ tục mới lưu lần đầu có địa chỉ riêng (`?ma=`), tải lại trang mở lại đúng thủ tục.
