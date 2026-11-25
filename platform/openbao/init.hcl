@@ -28,49 +28,6 @@ initialize "mounts" {
   }
 }
 
-# The system secrets the app reads at start-up instead of getting them in its container environment (ADR 0014).
-initialize "secrets" {
-  when = {
-    eval_source = "env"
-    eval_type   = "bool"
-    env_var     = "OPENBAO_APP_SECRETS"
-  }
-
-  request "app" {
-    operation = "update"
-    path      = "kv/data/app"
-    data = {
-      data = {
-        bff_client_secret = {
-          eval_source     = "env"
-          eval_type       = "string"
-          env_var         = "BFF_CLIENT_SECRET"
-          require_present = true
-        }
-        s3_access_key = {
-          eval_source     = "env"
-          eval_type       = "string"
-          env_var         = "S3_ACCESS_KEY"
-          require_present = true
-        }
-        s3_secret_key = {
-          eval_source     = "env"
-          eval_type       = "string"
-          env_var         = "S3_SECRET_KEY"
-          require_present = true
-        }
-        # Secret of the vnegov-guest client, which manages the MCP accounts; a machine set up before it gets it from scripts/upgrade-mcp.sh.
-        guest_client_secret = {
-          eval_source     = "env"
-          eval_type       = "string"
-          env_var         = "GUEST_CLIENT_SECRET"
-          require_present = true
-        }
-      }
-    }
-  }
-}
-
 initialize "approle" {
   request "enable" {
     operation = "update"
@@ -118,6 +75,51 @@ initialize "approle" {
         eval_type       = "string"
         env_var         = "BAO_APP_SECRET_ID"
         require_present = true
+      }
+    }
+  }
+}
+
+# The system secrets the app reads at start-up instead of getting them in its container environment (ADR 0014).
+# After "approle" on purpose: a new KV v2 mount upgrades in the background and refuses requests until it is done, and a
+# write that comes too early fails the first start for good ("refusing to unseal"). Keep this block last.
+initialize "secrets" {
+  when = {
+    eval_source = "env"
+    eval_type   = "bool"
+    env_var     = "OPENBAO_APP_SECRETS"
+  }
+
+  request "app" {
+    operation = "update"
+    path      = "kv/data/app"
+    data = {
+      data = {
+        bff_client_secret = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "BFF_CLIENT_SECRET"
+          require_present = true
+        }
+        s3_access_key = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "S3_ACCESS_KEY"
+          require_present = true
+        }
+        s3_secret_key = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "S3_SECRET_KEY"
+          require_present = true
+        }
+        # Secret of the vnegov-guest client, which manages the MCP accounts; a machine set up before it gets it from scripts/upgrade-mcp.sh.
+        guest_client_secret = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "GUEST_CLIENT_SECRET"
+          require_present = true
+        }
       }
     }
   }

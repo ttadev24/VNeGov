@@ -191,6 +191,21 @@ Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một l
 Máy cài trước khi có MCP: khi bật `compose.mcp.yml`, sau `docker compose up -d` chạy `./scripts/upgrade-mcp.sh` (thêm client `vnegov-guest` vào Keycloak, `guest_client_secret` vào OpenBao và các đối tượng MCP, giữ nguyên người dùng; chạy lại bao nhiêu lần cũng được). `scripts/deploy-prod.sh` tự chạy `init-env.sh`, rồi chạy script này khi MCP bật.
 Máy đã cài bản trước luồng mới (nộp hồ sơ, ba vai ở phường): không có migration. Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống, nên hai vai `chuyen-vien-so`, `lanh-dao-so` và ba tài khoản thử mới không tự xuất hiện; xoá volume như dưới đây rồi chạy lại `docker compose up -d`. Hồ sơ, giấy đã cấp và gói thủ tục của bản cũ không được hỗ trợ và mất theo volume.
 
+**OpenBao dừng ngay ở lần cài đầu** (dịch vụ `openbao` thoát, ứng dụng không dùng được): mã nguồn cũ đôi khi ghi bí mật khi kho `kv` mới chưa sẵn sàng. Cập nhật mã nguồn, rồi kiểm tra:
+
+```bash
+docker compose logs openbao | grep -E 'initialize\.\[|refusing to unseal'
+```
+
+Chỉ khi lệnh trên in ra dòng khớp, tức két chưa khởi tạo thành công lần nào, mới xoá volume của riêng OpenBao và dựng lại (bí mật được ghi lại từ `.env`, các volume khác giữ nguyên). **Không xoá volume này trên máy đã chạy được:** mọi bí mật trong két sẽ mất.
+
+```bash
+vol=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/openbao/file"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps -aq openbao)")
+docker compose rm -sf openbao
+docker volume rm "$vol"
+docker compose up -d
+```
+
 | Địa chỉ | Dùng để |
 |---|---|
 | http://localhost:8000 | Ứng dụng: trang chủ (ô hỏi, phiếu xem trước, thủ tục có sẵn), hỏi đáp (`/hoi-dap`), thủ tục (`/thu-tuc`), phiếu (`/phieu`), theo dõi câu hỏi (`/theo-doi`), khu Sở (`/so/...`, `/thiet-ke`, `/truy-cap-mcp`), đồ thị (`/do-thi`) |
