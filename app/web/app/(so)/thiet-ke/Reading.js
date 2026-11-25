@@ -34,8 +34,9 @@ export function Slot({ title, children }) {
   )
 }
 
-export function readerFor(kind, s, onClose, onApply, resume) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} />
+// `wait` is why applying must wait now, or null.
+export function readerFor(kind, s, onClose, onApply, resume, wait) {
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} wait={wait} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }

@@ -56,9 +56,10 @@ function Tabs({ tab, setTab }) {
 
 /**
  * A reading of the form kept under `resume` (its id), the one «Rà tiếp» reopens: its text beside the fields read from it, for
- * the officer to confirm and apply. Reading a new file is the assistant's job, so this screen never starts one.
+ * the officer to confirm and apply. Reading a new file is the assistant's job, so this screen never starts one. `wait` is why
+ * applying must wait (the assistant is writing the procedure), or null.
  */
-export default function DocReader({ code, context, onClose, onApply, resume }) {
+export default function DocReader({ code, context, onClose, onApply, resume, wait = null }) {
   const heading = useRef(null)
   // Two readers could be on one page, so the hint's id is made per screen.
   const keysId = `${useId()}-keys`
@@ -201,6 +202,7 @@ export default function DocReader({ code, context, onClose, onApply, resume }) {
   const keptCount = keptFields(state.items, decisions).length
   const gate = applying
     ? { ok: false, reason: 'Đang áp dụng…' }
+    : wait ? { ok: false, reason: wait }
     : canApply({ state, decisions, held: held.size })
 
   function confirmAll() {
