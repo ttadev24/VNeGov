@@ -17,9 +17,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { followRun, isRefusal, splitFrames } from './agentEvents.js'
+import { followRun, isRefusal, splitFrames, troubleOf } from './agentEvents.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 
 const frameOf = (event) => ({ id: String(event.seq), event: event.type, data: JSON.stringify(event) })
@@ -194,4 +194,16 @@ test('an open that fails because of the abort is not retried', async () => {
 test('a refusal is a 4xx answer other than 429, not a fault of the page or of the line', () => {
   assert.deepEqual([400, 403, 404, 409].map((status) => isRefusal({ status })), [true, true, true, true])
   assert.deepEqual([{ status: 429 }, { status: 503 }, new TypeError('x'), { code: 'lost' }].map(isRefusal), [false, false, false, false])
+})
+
+test('a failed read of a run is a refusal, a lost connection, or a fault of the page that is logged and never thrown', (t) => {
+  const logged = mock.method(console, 'error', () => {})
+  t.after(() => logged.mock.restore())
+  assert.deepEqual(troubleOf(Object.assign(new Error('Không tìm thấy lượt chạy'), { status: 404 })), { error: 'Không tìm thấy lượt chạy' })
+  assert.deepEqual(troubleOf(Object.assign(new Error('Mất kết nối'), { code: 'lost' })), { lost: true })
+  assert.equal(logged.mock.callCount(), 0)
+  const bug = new TypeError('page bug')
+  assert.deepEqual(troubleOf(bug), { fault: true })
+  assert.equal(logged.mock.callCount(), 1)
+  assert.equal(logged.mock.calls[0].arguments.at(-1), bug)
 })

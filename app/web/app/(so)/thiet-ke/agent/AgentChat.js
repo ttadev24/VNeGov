@@ -33,6 +33,7 @@ import ToolCard from './ToolCard.js'
 import { useEarlierRun } from './useAgentRun.js'
 
 const NO_DRAFT = { text: '', files: [] }
+const FAULT = 'Trang gặp lỗi khi đọc lượt chạy.'
 
 const labelText = (id) => LABELS.find((label) => label.id === id)?.text ?? id
 
@@ -69,8 +70,8 @@ function EarlierEvents({ row, entry }) {
       {!trouble && !view.items.length && <span className="skeleton" aria-hidden="true" />}
       {trouble && (
         <div className="error-block" role="alert">
-          <p>{trouble.error ?? 'Mất kết nối với trợ lý.'}</p>
-          <button type="button" className="btn" onClick={reconnect}>{trouble.error ? 'Thử lại' : 'Thử kết nối lại'}</button>
+          <p>{trouble.error ?? (trouble.fault ? FAULT : 'Mất kết nối với trợ lý.')}</p>
+          <button type="button" className="btn" onClick={reconnect}>{trouble.lost ? 'Thử kết nối lại' : 'Thử lại'}</button>
         </div>
       )}
     </div>
@@ -139,7 +140,8 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   const officer = role === 'cv'
   const mine = officer && agent.mine
   const loaded = code === null || agent.listed
-  const talking = officer && (fresh || (!run && loaded && !agent.lost && !agent.error))
+  const trouble = agent.lost || agent.error || agent.fault
+  const talking = officer && (fresh || (!run && loaded && !trouble))
   const opening = talk ?? intakeStart({ code, name })
   const uploading = busy && opening.phase === 'ready'
 
@@ -450,7 +452,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     }
   }
 
-  const reading = !agent.lost && !agent.error && (!loaded || (run && !view.items.length))
+  const reading = !trouble && (!loaded || (run && !view.items.length))
   const turns = talking ? transcript(opening) : []
 
   return (
@@ -505,7 +507,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
         ))}
         {run && view.items.map((item) => <div key={`${run.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item, current)}</div>)}
         {reading && <span className="skeleton" aria-hidden="true" />}
-        {!officer && loaded && !run && !agent.lost && !agent.error && <p className="ag-note">Chưa có lượt chạy nào của trợ lý.</p>}
+        {!officer && loaded && !run && !trouble && <p className="ag-note">Chưa có lượt chạy nào của trợ lý.</p>}
         {turns.map((t, i) => (
           <div key={`talk-${i}`} className="ag-item">
             {t.me ? <Mine who="Bạn" text={t.text} files={t.files} uploading={uploading} /> : <Said><Words text={t.text} /></Said>}
@@ -528,9 +530,9 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           <button type="button" className="btn" onClick={agent.reconnect}>Thử kết nối lại</button>
         </div>
       )}
-      {agent.error && (
+      {(agent.error || agent.fault) && (
         <div className="error-block" role="alert">
-          <p>{agent.error}</p>
+          <p>{agent.error || FAULT}</p>
           <button type="button" className="btn" onClick={agent.reconnect}>Thử lại</button>
         </div>
       )}

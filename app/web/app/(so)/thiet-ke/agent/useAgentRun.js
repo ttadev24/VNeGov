@@ -19,26 +19,19 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
+import { followRun, isRefusal, troubleOf } from '../../../../lib/agentEvents.js'
 import { REREAD_MS, RUN_IDLE, earlierRuns, newsLine, runReducer, watchesWaiting } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 import { latestRevision } from '../../../../lib/stepDiff.js'
 
 const enc = encodeURIComponent
-const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, news: null, retried: null, sent: [], reviewed: [] }
+const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, fault: false, news: null, retried: null, sent: [], reviewed: [] }
 const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
 
 const readEvents = (id, signal) => (after, onFrame) => apiEvents(`/designer/agent/runs/${enc(id)}/events`, { after, signal }, onFrame)
-
-// A dropped connection can be tried again and a refusal has words for the officer; anything else is a fault of the page.
-function troubleOf(err) {
-  if (isRefusal(err)) return { error: err.message }
-  if (err.code === 'lost') return { lost: true }
-  throw err
-}
 
 const upload = ({ file, name, label }) => api('/designer/agent/files', {
   method: 'POST', body: file, headers: { 'Content-Type': docType({ name, type: file.type }), 'x-file-label': label, 'x-file-name': enc(name) },
@@ -49,8 +42,9 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * the officer's commands, which reject with the error of api(). onStepDone(stepId, event) hears each step that ends while
  * its run is followed live: after a command of this page, or in a run that was still running when it was opened.
  * `live` says the same to the chat, and `news` ({ seq, text }, newsLine() of the latest such event that has words) to the
- * status region: the view of a run read again passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
- * `error` the sentence of a read the server refused. `retried` ({ step, after }) is the retry this page last sent for the
+ * status region: the view of a run read again passes through states that are not news. `listed` turns true once the
+ * runs are known. `lost` is a dropped connection, `error` the sentence of a read the server refused, `fault` a fault of
+ * the page while it read the run (troubleOf()). `retried` ({ step, after }) is the retry this page last sent for the
  * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
  * right before each message and each retry of a revise this page sent for that run (steps null when there was none).
  * `highlight` is the Set of the steps its latest revise added or changed, less those handed to review(stepId).
@@ -84,7 +78,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   function follow(wake = false) {
     const signal = takeOver()
     const { id, view, lastType } = box.current
-    put({ lost: false, error: null })
+    put({ lost: false, error: null, fault: false })
     followRun({
       open: readEvents(id, signal),
       after: view.lastSeq,
@@ -121,7 +115,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     const signal = takeOver()
     const pick = ++picks.current
     const stale = () => signal.aborted || picks.current !== pick
-    put({ lost: false, error: null })
+    put({ lost: false, error: null, fault: false })
     listRuns(box.current.code, signal).then(
       (runs) => {
         if (stale()) return
@@ -245,6 +239,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     mine,
     lost: shown.lost,
     error: shown.error,
+    fault: shown.fault,
     start,
     answer: (choice) => command('answer', { choice }),
     retry,
@@ -262,7 +257,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
 /**
  * The events of one earlier run, followed on their own from the first. It only reads: no step of it is told to the page,
  * and the run on show stays the current one. Returns { view, trouble, reconnect }, where `trouble` is null or the
- * `lost` or `error` that useAgentRun() tells for the run on show.
+ * `lost`, `error` or `fault` that useAgentRun() tells for the run on show.
  */
 export function useEarlierRun(id) {
   const [state, setState] = useState({ view: RUN_IDLE, trouble: null })

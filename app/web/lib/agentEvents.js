@@ -47,6 +47,17 @@ export function splitFrames(text) {
 // A refusal stays a refusal however often it is asked again; only «too many requests» passes with time.
 export const isRefusal = (err) => err.status >= 400 && err.status < 500 && err.status !== 429
 
+/**
+ * What a failed read of a run tells the page: `error`, the words of a refusal; `lost`, a connection that dropped for good;
+ * or `fault`, a fault of the page itself (a bad event, a fault of the reducer), logged here so it is never silent.
+ */
+export function troubleOf(err) {
+  if (isRefusal(err)) return { error: err.message }
+  if (err.code === 'lost') return { lost: true }
+  console.error('The events of the assistant run could not be followed', err)
+  return { fault: true }
+}
+
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   const stop = () => {
     clearTimeout(timer)
