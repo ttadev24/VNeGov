@@ -188,6 +188,9 @@ test('an edit to the fee is saved on its own and survives a reload', async ({ pa
 })
 
 test('an existing procedure opens on the board', async ({ page }) => {
+  // The tests above put OTHER's values back, which leaves a draft equal to the procedure in force: the board would then say
+  // nothing changed. Thrown away first, so the run does not depend on what ran before.
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   await expect(page.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(5)
   await expect(page.locator('#xb-todo')).toHaveText(/^Còn \d+ việc trước khi trình$|^Không còn việc nào trước khi trình$/)
