@@ -420,7 +420,7 @@ test('a new procedure starts from the chat with a code and two files', async ({ 
   await send(page, `${SERVICE} dựng từ hai tệp này`)
 
   // The stream stops after the sketched workflow: the status line tells the last step that ended.
-  await expect(chat.getByRole('status').filter({ hasText: 'Xong:' })).toHaveText('Xong: Phác quy trình')
+  await expect(page.getByRole('status').filter({ hasText: 'Xong:' })).toHaveText('Xong: Phác quy trình')
   expect(started).toEqual({ prompt: 'dựng từ hai tệp này', files: [{ id: 'file-1' }, { id: 'file-2' }] })
   expect(agent.calls.files.map((f) => `${f.name} ${f.label}`)).toEqual(['to-khai-mau.docx to-khai', 'qt-cap-ban-sao.docx quy-trinh'])
   await expect.poll(() => new URL(page.url()).searchParams.get('ma')).toBe(SERVICE)
@@ -527,6 +527,21 @@ test('an ask card waits for the officer', async ({ page }) => {
   agent.add([ev(3, 'answer', { id: 'da-co', choice: 'thieu' }), ev(4, 'run.done', { todo: [] })])
   await expect(ask.getByRole('button')).toHaveCount(0)
   await expect(page.getByText('Trợ lý đang chờ bạn', { exact: true })).toHaveCount(0)
+})
+
+// The status region stays in the page with a part open and the chat folded: a question of the run is still told.
+test('a question of the run is told while a part hides the chat', async ({ page }) => {
+  const events = [
+    began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'),
+    ev(4, 'ask', { id: 'mode', question: 'Thủ tục đã có quy trình. Bạn muốn làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }] }),
+  ]
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events, upTo: 3 })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(toolState(page, 'Phác quy trình')).toHaveText('Xong')
+  await openPart(page, 'Giấy tờ và tờ khai')
+  await expect(messageBox(page)).toBeHidden()
+  agent.serve(4)
+  await expect(page.getByRole('status').filter({ hasText: 'Trợ lý đang chờ bạn:' })).toHaveText('Trợ lý đang chờ bạn: Thủ tục đã có quy trình. Bạn muốn làm gì?')
 })
 
 test('a reload in the middle of a run shows the same cards', async ({ page }) => {

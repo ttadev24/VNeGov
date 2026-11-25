@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PART_OF_STEP, REREAD_MS, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs,
-  reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
+  newsLine, reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 import { fmtDateTime } from './helpers.js'
@@ -374,4 +374,25 @@ test('the earlier runs are those besides the one on show, the oldest first', () 
   assert.deepEqual(earlierRuns(runs, 'b').map((r) => r.id), ['a', 'c'])
   assert.deepEqual(earlierRuns([{ id: 'c' }], 'c'), [])
   assert.deepEqual(earlierRuns([], null), [])
+})
+
+test('the status region tells a step that ends or fails, a question and the end of the run', () => {
+  const tell = (events, mine = true, who = 'chuyenvien.an') => {
+    const view = fold(events)
+    return newsLine(view, events.at(-1), mine, who)
+  }
+  const begun = [ev(1, 'run.start', { agent: 'dung-thu-tuc', model: 'm', provider: 'local', files: [] }), ev(2, 'step.start', { step: 'phac_quy_trinh', tool: 'phac_quy_trinh', skills: [] })]
+  assert.equal(tell([...begun, ev(3, 'step.done', { step: 'phac_quy_trinh', summary: 'Đã phác 7 bước.', data: {}, sources: [], ms: 1 })]), 'Xong: Phác quy trình')
+  assert.equal(tell([...begun, ev(3, 'step.error', { step: 'phac_quy_trinh', code: 'internal', message: 'Hệ thống gặp sự cố.' })]), 'Lỗi: Phác quy trình. Hệ thống gặp sự cố.')
+  const ask = ev(3, 'ask', { id: 'mode', question: 'Bạn muốn làm gì?', choices: [] })
+  assert.equal(tell([...begun, ask]), 'Trợ lý đang chờ bạn: Bạn muốn làm gì?')
+  assert.equal(tell([...begun, ask], false, 'chuyenvien.khac'), 'Trợ lý đang chờ chuyenvien.khac trả lời: Bạn muốn làm gì?')
+  const left = [{ kind: 'quy-tac', part: 'quy-tac', message: 'Còn đề xuất chưa rà.' }]
+  assert.equal(tell([...begun, ev(3, 'run.done', { todo: left })]), 'Còn 1 việc trước khi trình')
+  assert.equal(tell([...begun, ev(3, 'run.cancel', {})]), 'Đã dừng')
+  assert.equal(tell([...begun, ev(3, 'run.error', { code: 'bff-restart' })], false), 'Lượt chạy bị ngắt vì máy chủ khởi động lại.')
+  // Everything else is in the log only.
+  for (const event of [begun[1], ev(3, 'say', { key: 'x', text: 'Chào bạn' }), ev(3, 'step.progress', { step: 'phac_quy_trinh', text: '…' })]) {
+    assert.equal(newsLine(fold([...begun.slice(0, 1), event]), event, true, 'x'), null)
+  }
 })

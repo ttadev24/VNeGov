@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CaretDown, CaretRight, Plus, Robot, Stop } from '@phosphor-icons/react'
-import { STEP_TITLES, canAnswer, canRetry, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
+import { canAnswer, canRetry, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
 import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { api } from '../../../../lib/api.js'
@@ -33,8 +33,6 @@ import ToolCard from './ToolCard.js'
 import { useEarlierRun } from './useAgentRun.js'
 
 const NO_DRAFT = { text: '', files: [] }
-// A reload of a running run brings its finished steps in one burst, of which only the last is told.
-const TELL_MS = 300
 
 const labelText = (id) => LABELS.find((label) => label.id === id)?.text ?? id
 
@@ -116,7 +114,6 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('') // why a command was refused
   const [going, setGoing] = useState(null) // the code whose going run refused a start
-  const [told, setTold] = useState(null) // { text, seq }: the step that ended last
   const [over, setOver] = useState(false)
   const held = useRef(NO_DRAFT) // the draft as it is now: two drops in a row must each add to what the other left
   const turn = useRef(0) // renewed when the talk is left, so a late answer for it is dropped
@@ -130,7 +127,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
   const info = useAgentInfo()
   const [unfolded, setUnfolded] = useState(false) // the fold of the head with the tools and skills
 
-  const { run, view, lastDone } = agent
+  const { run, view } = agent
   const officer = role === 'cv'
   const mine = officer && agent.mine
   const loaded = code === null || agent.listed
@@ -176,12 +173,6 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     setSaid([])
     edit(() => ({ text: prefill.text ?? '', files: prefill.files ?? [] }))
   }, [prefill])
-
-  useEffect(() => {
-    if (!lastDone) return undefined
-    const timer = setTimeout(() => setTold({ text: `Xong: ${STEP_TITLES[lastDone.step] ?? lastDone.step}`, seq: lastDone.seq }), TELL_MS)
-    return () => clearTimeout(timer)
-  }, [lastDone])
 
   useEffect(() => { atEnd.current = true }, [run?.id])
   // Newest at the bottom: the log follows what arrives unless the officer has scrolled up to read.
@@ -487,7 +478,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
             )
             : <span className="skeleton" aria-hidden="true" />)}
       </div>
-      {/* Not read aloud line by line: the status region below tells each step that ends. */}
+      {/* Not read aloud line by line: the status region of the screen (AgentScreen) tells what needs telling. */}
       <div
         ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}
         onScroll={(e) => { atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80 }}
@@ -515,8 +506,6 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           </div>
         )}
       </div>
-      {/* A new node each time: the check of the package ends every pass, and the same words again would not be told. */}
-      <p className="sr-only" role="status">{told && <span key={told.seq}>{told.text}</span>}</p>
       {agent.lost && (
         <div className="error-block" role="alert">
           <p>Mất kết nối với trợ lý.</p>
@@ -531,7 +520,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       )}
       {problem && <div className="error-block" role="alert"><p>{problem}</p></div>}
       {/* Outside the box: a file dropped on a chat without one still gets its answer. */}
-      <ul className="ag-said" role="status">{said.map((sentence, i) => <li key={`${i}-${sentence}`}>{sentence}</li>)}</ul>
+      <div className="ag-said" role="status">{said.length > 0 && <ul>{said.map((sentence, i) => <li key={`${i}-${sentence}`}>{sentence}</li>)}</ul>}</div>
       {foot()}
     </section>
   )

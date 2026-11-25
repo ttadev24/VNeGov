@@ -20,13 +20,13 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
-import { REREAD_MS, RUN_IDLE, earlierRuns, runReducer, watchesWaiting } from '../../../../lib/agentRun.js'
+import { REREAD_MS, RUN_IDLE, earlierRuns, newsLine, runReducer, watchesWaiting } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 import { latestRevision } from '../../../../lib/stepDiff.js'
 
 const enc = encodeURIComponent
-const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, lastDone: null, retried: null, sent: [], reviewed: [] }
+const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, lastType: null, live: false, lost: false, error: null, news: null, retried: null, sent: [], reviewed: [] }
 const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
@@ -48,8 +48,8 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * The agent runs of the procedure `code` (null for one without a code yet): lists them, follows the one on show and sends
  * the officer's commands, which reject with the error of api(). onStepDone(stepId, event) hears each step that ends while
  * its run is followed live: after a command of this page, or in a run that was still running when it was opened.
- * `live` and `lastDone` ({ step, seq }, the latest such step) say the same to the chat: the view of a run read again
- * passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
+ * `live` says the same to the chat, and `news` ({ seq, text }, newsLine() of the latest such event that has words) to the
+ * status region: the view of a run read again passes through states that are not news. `listed` turns true once the runs are known. `lost` is a dropped connection,
  * `error` the sentence of a read the server refused. `retried` ({ step, after }) is the retry this page last sent for the
  * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
  * right before each message and each retry of a revise this page sent for that run (steps null when there was none).
@@ -100,7 +100,9 @@ export function useAgentRun(code, { viewer, onStepDone }) {
         const { live } = box.current
         const runs = live ? box.current.runs.map((row) => (row.id === id ? { ...row, status: next.status } : row)) : box.current.runs
         const done = live && event.type === 'step.done'
-        put({ view: next, lastType: event.type, runs, ...(done && { lastDone: { step: event.data.step, seq: event.seq } }) })
+        const who = box.current.runs.find((row) => row.id === id)?.created_by
+        const text = live ? newsLine(next, event, who === viewer, who) : null
+        put({ view: next, lastType: event.type, runs, ...(text && { news: { seq: event.seq, text } }) })
         if (done) stepDone.current(event.data.step, event)
       },
     }).catch((err) => {
@@ -111,7 +113,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   function show(runs, row) {
     // The stream does not say where the old events end. A running run counts as live from its first event: a step that
     // ended while the page was loading must not be missed, and reading a part once more does no harm.
-    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', lastDone: null, retried: null, sent: [], reviewed: [] })
+    put({ runs, listed: true, id: row.id, view: RUN_IDLE, lastType: null, live: row.status === 'chay', news: null, retried: null, sent: [], reviewed: [] })
     follow()
   }
 
@@ -235,7 +237,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     earlier: earlierRuns(shown.runs, shown.id).map((row) => ({ ...row, mine: row.created_by === viewer })),
     listed: shown.listed,
     live: shown.live,
-    lastDone: shown.lastDone,
+    news: shown.news,
     retried: shown.retried,
     sent: shown.sent,
     highlight: new Set(marked?.ids.filter((stepId) => !shown.reviewed.includes(`${marked.seq}:${stepId}`))),

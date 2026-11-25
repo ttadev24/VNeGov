@@ -771,7 +771,7 @@ export default function DesignerPage() {
                   warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                   cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={openPart} onList={back} />
               )}
-              <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} mine={agent.mine} onLayout={(on) => { two.current = on }}
+              <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} mine={agent.mine} news={agent.news} onLayout={(on) => { two.current = on }}
                 onBoard={(on) => { show(on ? BOARD_SCREEN : null); setFocusNext('h-procedure') }}
                 chat={<AgentChat code={chatCode} name={isNew ? null : s.name} agent={agent} role={role} locked={waiting} onOpenPart={openPart} prefill={prefill} onCode={takeCode} />}
                 right={{ dauVet: <TraceTab view={agent.view} live={agent.live} retried={agent.retried} />, thuTuc: (

@@ -104,7 +104,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   .ag-closed { display: grid; justify-items: start; gap: 8px; }
   .ag-composer { display: grid; gap: 8px; }
-  .ag-said { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--accent-ink); font-size: 13px; }
+  .ag-said { color: var(--accent-ink); font-size: 13px; }
+  .ag-said ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
   /* The status region stays in the page while empty, and takes no room then. */
   .ag-said:empty { position: absolute; }
   .ag-files { display: grid; gap: 8px; max-height: 12rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }

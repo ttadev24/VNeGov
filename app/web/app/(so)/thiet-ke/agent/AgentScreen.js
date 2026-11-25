@@ -24,6 +24,8 @@ import { BOARD_SCREEN } from '../../../../lib/board.js'
 
 // The content width from which the chat and the cards stand side by side (DESIGN.md, Breakpoints).
 const TWO_FROM = 1100
+// A reload of a running run brings its finished steps in one burst, of which only the last is told.
+const TELL_MS = 300
 const TABS = [['thu-tuc', 'Thủ tục'], ['dau-vet', 'Dấu vết']]
 
 // Read from the box itself, as the container query does, so the sidebar and «Chữ lớn» count.
@@ -58,6 +60,18 @@ function Tabs({ tab, setTab }) {
   )
 }
 
+// The status region of the run on show. It stays mounted whatever column is hidden, so a part on screen still hears that the
+// run waits for an answer or failed. A new node each time: the same words again would not be told.
+function RunNews({ news }) {
+  const [told, setTold] = useState(null)
+  useEffect(() => {
+    if (!news) return undefined
+    const timer = setTimeout(() => setTold(news), TELL_MS)
+    return () => clearTimeout(timer)
+  }, [news])
+  return <p className="sr-only" role="status">{told && <span key={told.seq}>{told.text}</span>}</p>
+}
+
 /**
  * The body of the screen of one procedure. From a 1100px content width: the chat left and the cards right (`right.thuTuc`,
  * with `right.dauVet` as a second tab when there is one). With a part open (`part`, its screens are `children`) the part
@@ -67,8 +81,9 @@ function Tabs({ tab, setTab }) {
  * `waiting` are the state of the run, told on the strip, and `mine` says the run is the reader's own; `onLayout(two)` hears whether the two columns stand. `tab` is the
  * tab of the right column, held by the page, which turns back to the cards when it sends the officer to one. While both
  * tabs stand beside the chat, a tool card opens the trace at its step; `runId` says which run that choice belongs to.
+ * `news` is what the status region tells (useAgentRun().news).
  */
-export default function AgentScreen({ chat, right, part, tab, onTab, runId, running, waiting, mine, onBoard, onLayout, children }) {
+export default function AgentScreen({ chat, right, part, tab, onTab, runId, running, waiting, mine, news, onBoard, onLayout, children }) {
   const box = useRef(null)
   const strip = useRef(null)
   const closer = useRef(null)
@@ -96,6 +111,7 @@ export default function AgentScreen({ chat, right, part, tab, onTab, runId, runn
   const toTrace = traced && !partOpen ? (seq) => { select(seq); onTab('dau-vet') } : undefined
   return (
     <div ref={box} className="ag-screen">
+      <RunNews news={news} />
       {!two && part === null && <p className="ag-whole"><button type="button" className="btn" onClick={() => onBoard(true)}>Xem toàn bộ thủ tục</button></p>}
       {boardAlone && <p className="ag-whole"><button type="button" className="btn btn-ghost" onClick={() => onBoard(false)}><ArrowLeft aria-hidden="true" />Về khung trợ lý</button></p>}
       <div className="ag-body" data-two={two || undefined} data-part={folded || undefined}>

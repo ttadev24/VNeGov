@@ -237,6 +237,21 @@ export function endLine({ status, todo, error }, mine) {
   return { text, todo }
 }
 
+/**
+ * What the status region of the page tells of `event`, the latest of `view`, for the officer who ran it (`mine`) or
+ * someone else, `who` being the officer of the run: a step that ends or fails, a question, the end of the run. Null for
+ * every other event, which only the log shows.
+ */
+export function newsLine(view, event, mine, who) {
+  const { type, data } = event
+  if (type === 'step.done') return `Xong: ${STEP_TITLES[data.step] ?? data.step}`
+  if (type === 'step.error') return [`Lỗi: ${STEP_TITLES[data.step] ?? data.step}.`, data.message].filter(Boolean).join(' ')
+  if (type === 'ask') return mine ? `Trợ lý đang chờ bạn: ${data.question}` : `Trợ lý đang chờ ${who} trả lời: ${data.question}`
+  if (!Object.hasOwn(ENDINGS, type)) return null
+  const end = view.items.findLast((item) => item.kind === 'end')
+  return end ? endLine(end, mine).text : null
+}
+
 const RUN_STATES = { chay: 'Đang chạy', cho: 'Chờ bạn', xong: 'Xong', loi: 'Lỗi', huy: 'Đã dừng' }
 
 /** The fold line of an earlier run, from its row in the list of runs; `mine` says the run is the reader's own. */
