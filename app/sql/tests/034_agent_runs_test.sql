@@ -61,6 +61,13 @@ DO $$ BEGIN
   ASSERT EXISTS (SELECT 1 FROM api.agent_runs WHERE id = '00000000-0000-4000-8000-000000000d04'), 'a recent run is kept';
 END $$;
 
+DO $$ BEGIN
+  BEGIN PERFORM api.prune_agent_runs(0); ASSERT false, 'a retention of 0 days is refused';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM api.prune_agent_runs(NULL); ASSERT false, 'a missing retention is refused';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END $$;
+
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
   BEGIN PERFORM 1 FROM api.agent_runs; ASSERT false, 'agent runs are BFF-only';

@@ -52,13 +52,19 @@ GRANT SELECT, INSERT, UPDATE ON api.agent_runs TO app_service;
 GRANT SELECT, INSERT ON api.agent_events TO app_service;
 
 -- Retention: runs older than p_days go away with their events, except those tied to a submitted bundle.
+-- Errors: 22023 p_days is missing or below 1, which would otherwise delete every run without a bundle or silently nothing.
 CREATE OR REPLACE FUNCTION api.prune_agent_runs(p_days int) RETURNS int
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  WITH gone AS (
-    DELETE FROM api.agent_runs r WHERE r.bundle IS NULL AND r.started_at < now() - make_interval(days => p_days) RETURNING 1
-  )
-  SELECT count(*)::int FROM gone
-$$;
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  n int;
+BEGIN
+  IF p_days IS NULL OR p_days < 1 THEN
+    RAISE EXCEPTION 'Số ngày giữ lượt chạy phải từ 1 trở lên' USING ERRCODE = '22023';
+  END IF;
+  DELETE FROM api.agent_runs r WHERE r.bundle IS NULL AND r.started_at < now() - make_interval(days => p_days);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
 COMMENT ON FUNCTION api.prune_agent_runs(int) IS 'Xoá lượt chạy cũ hơn p_days ngày không gắn gói đã trình, kèm sự kiện; trả số lượt đã xoá';
 
 REVOKE EXECUTE ON FUNCTION api.prune_agent_runs(int) FROM PUBLIC;
