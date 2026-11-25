@@ -37,6 +37,9 @@ BEGIN
     RAISE EXCEPTION 'Thủ tục % có phần đang chờ duyệt', p_code USING ERRCODE = 'P0409';
   END IF;
   DELETE FROM api.drafts d WHERE d.ref = p_code AND d.kind IN ('thu-tuc', 'quy-tac', 'quy-trinh') AND d.status IN ('nhap', 'tra-ve');
+  -- AI output nobody has reviewed belongs to the thrown-away work. A reading is a record, so it is only marked dismissed.
+  DELETE FROM api.rule_suggestions WHERE service_code = p_code;
+  UPDATE api.service_readings SET dismissed_at = now() WHERE service_code = p_code AND applied_at IS NULL AND dismissed_at IS NULL;
   IF s.status <> 'nhap' THEN
     UPDATE api.services x SET draft = NULL WHERE x.code = p_code;
     RETURN;
@@ -49,7 +52,7 @@ BEGIN
     UPDATE api.services x SET draft = NULL WHERE x.code = p_code;
   END;
 END $$;
-COMMENT ON FUNCTION api.reset_service_draft(text) IS 'Bỏ bản đang soạn của một thủ tục (bản nháp thủ tục, các bản thảo nhap và tra-ve); thủ tục chưa xuất bản và chưa có gì tham chiếu thì xoá luôn';
+COMMENT ON FUNCTION api.reset_service_draft(text) IS 'Bỏ bản đang soạn của một thủ tục (bản nháp thủ tục, các bản thảo nhap và tra-ve, đề xuất quy tắc của AI; lần đọc chưa áp dụng được đánh dấu bỏ); thủ tục chưa xuất bản và chưa có gì tham chiếu thì xoá luôn';
 
 REVOKE EXECUTE ON FUNCTION api.reset_service_draft(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.reset_service_draft(text) TO app_service;
