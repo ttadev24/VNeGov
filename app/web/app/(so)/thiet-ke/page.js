@@ -94,6 +94,7 @@ export default function DesignerPage() {
   const readingsAsk = useRef(0)
   const draftAsk = useRef(0) // the reload of the draft after a step of the assistant; an older one never lands
   const draftParts = useRef(new Set()) // the parts the reloads not landed yet are for, so the one that lands takes them all
+  const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
   const [part, setPart] = useState(null) // the screen on show: null is the board, else a part or the board alone (?phan= in the address)
   const [infoOpen, setInfoOpen] = useState(false) // the card «Thông tin» is open on the board
   const [loads, setLoads] = useState({ 'quy-tac': 0, 'quy-trinh': 0 }) // counts the steps of the assistant that wrote each of these parts
@@ -161,6 +162,7 @@ export default function DesignerPage() {
   const edit = (row, { part: at = null, code = null, fill = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     draftParts.current = new Set()
+    setStale(false)
     setEffective('')
     // A reveal left over would pick its step and focus.
     setReveal(null)
@@ -231,7 +233,8 @@ export default function DesignerPage() {
   const locked = readOnly || waiting
   // Saves the draft by itself a moment after the last edit; never while a reader is open, a role only reads, the code is not
   // valid yet, or the assistant is writing a part of the draft: a save then would put the draft on screen over what it wrote.
-  const assistantWrites = DRAFT_PARTS.some((id) => agentBusy.has(id))
+  // It waits too until the page has read back what a step wrote: a step leaves the busy parts before that answer is here.
+  const assistantWrites = DRAFT_PARTS.some((id) => agentBusy.has(id)) || stale
   const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && !assistantWrites, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
@@ -297,15 +300,19 @@ export default function DesignerPage() {
     const code = lookupCode(latest.current.s?.identifier)
     if (!code) return
     for (const id of parts) draftParts.current.add(id)
+    // Until the reload lands the autosave waits; a failed one keeps it waiting, and «Thử lại» reads again.
+    setStale(true)
     const ask = ++draftAsk.current
     await run('Đang tải lại thủ tục…', async () => {
       const list = await api('/designer/services')
       if (ask !== draftAsk.current || latest.current.s?.identifier !== code) return
       setRows(list)
       const row = list.find((r) => r.code === code)
-      if (!row) return
       const written = [...draftParts.current]
       draftParts.current = new Set()
+      setStale(false)
+      // No draft on the server yet: nothing was written there for a save to overwrite.
+      if (!row) return
       const server = row.draft ?? row.jsonld
       setS(withServerParts(latest.current.s, server, written))
       markSaved(JSON.stringify(server))
@@ -314,7 +321,7 @@ export default function DesignerPage() {
       setIsNew(false)
       // A form the assistant read waits under «Rà tiếp».
       if (written.includes('giay-to')) loadReadings(code)
-    })
+    }, 'reload')
   }
   // The chat started a run for the code of a new procedure: the page takes it, and its address already says it.
   const takeCode = (code) => {
@@ -414,6 +421,7 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     draftParts.current = new Set()
+    setStale(false)
     setReveal(null)
     listFocus.current = s?.identifier ?? ''
     setS(null)
@@ -572,6 +580,7 @@ export default function DesignerPage() {
     search,
     save: () => saveDraft(),
     submit: submitNow,
+    reload: () => reloadDraft([]),
   }
 
   // --- the board and the screens of the parts ---
