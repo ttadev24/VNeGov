@@ -29,9 +29,11 @@ tools: [kiem_cau_truc, tu_sua_cau_truc]
 Chỉ sửa khi phép kiểm cấu trúc báo lỗi tương ứng, theo đúng thứ tự dưới đây. Bước được sửa vẫn là đề xuất chưa xem: cán bộ phải giữ như mọi bước khác.
 
 1. `mui-ten-hong`: mũi tên trỏ tới bước không tồn tại thì bỏ mũi tên đó.
-2. `thieu-bat-dau`: chưa có bước bắt đầu thì đổi bước đầu tiên không có mũi tên nào đi vào thành bước bắt đầu.
-3. `thieu-ket-thuc-mot`: chưa có bước kết thúc và đúng một bước không nối đi đâu thì đổi bước đó thành bước kết thúc.
-4. `thieu-ket-thuc-nhieu`: chưa có bước kết thúc và nhiều bước không nối đi đâu thì thêm bước «Kết thúc» và nối các bước đó vào.
+2. `thieu-bat-dau`: chưa có bước bắt đầu thì đổi bước đầu tiên không có mũi tên nào đi vào thành bước bắt đầu. Chỉ xét đúng bước đó: nếu nó là bước AI, bước kết thúc, cổng người chốt hay bước rẽ nhánh thì không đổi gì, và không tìm bước khác.
+3. `thieu-ket-thuc-mot`: chưa có bước kết thúc nào và đúng một bước không nối đi đâu thì đổi bước đó thành bước kết thúc. Không đổi khi bước đó là bước bắt đầu, bước AI, hay cổng người chốt mà một bước AI dẫn thẳng tới.
+4. `thieu-ket-thuc-nhieu`: chưa có bước kết thúc nào và nhiều bước không nối đi đâu thì thêm bước «Kết thúc» và nối các bước đó vào. Bước mới lấy số kế tiếp (`b` cộng số lớn nhất đang có) và làn của bước cuối cùng không thuộc làn «Trợ lý AI». Quy trình đã đủ 40 bước thì không thêm.
+
+Sửa xong một lỗi vẫn có thể còn hoặc sinh lỗi khác (ví dụ bỏ mũi tên hỏng làm một bước rẽ nhánh chỉ còn một nhánh); lần kiểm cấu trúc thứ hai báo các lỗi đó cho cán bộ.
 
 ## Câu mẫu
 

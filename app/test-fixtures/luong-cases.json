@@ -825,6 +825,89 @@
     ]
   },
   {
+    "name": "không sửa: bước đầu tiên là bước rẽ nhánh thì không đổi thành bắt đầu",
+    "luong": {
+      "lanes": [
+        {
+          "id": "mot-cua",
+          "name": "Bộ phận Một cửa",
+          "color": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "b1",
+          "kind": "decision",
+          "title": "Hồ sơ đủ chưa?",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [
+            {
+              "to": "b2",
+              "label": "Đủ"
+            },
+            {
+              "to": "b3",
+              "label": "Thiếu"
+            }
+          ],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b2",
+          "kind": "end",
+          "title": "Trả kết quả",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        },
+        {
+          "id": "b3",
+          "kind": "end",
+          "title": "Trả lại hồ sơ",
+          "lane": "mot-cua",
+          "time": {
+            "text": null,
+            "hours": null,
+            "days": null
+          },
+          "next": [],
+          "src": {
+            "source": null,
+            "from": null,
+            "to": null,
+            "quote": ""
+          },
+          "status": "ai"
+        }
+      ]
+    },
+    "errors": [
+      "Cần đúng một bước bắt đầu, hiện có 0."
+    ]
+  },
+  {
     "name": "không sửa: cổng chốt việc của AI không đổi thành kết thúc",
     "luong": {
       "lanes": [

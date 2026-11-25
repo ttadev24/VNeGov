@@ -29,8 +29,10 @@ const reopened = (s) => ({ status: s.status === 'unsourced' ? 'unsourced' : 'ai'
  * Applies the four rules of the skill «tu-sua-cau-truc», in its order, each one only where structureErrors reports the
  * matching problem. The input is not changed. A changed step must be reviewed again (`ai`); an `unsourced` one stays so,
  * because a repaired arrow gives it no source. One that was `edited` is marked `wasEdited`, so «Giữ» makes it `edited`
- * again: its time was typed by the officer and must not be compared with the source line. A rule that would trade one
- * error for another does nothing.
+ * again: its time was typed by the officer and must not be compared with the source line. Some steps are never given a
+ * kind that breaks the rule of their own kind: no start is made of an AI step, an end, a gate or a decision; no end of
+ * the start, an AI step or a gate right after an AI step; no «Kết thúc» is added at MAX_STEPS steps. A fix may still
+ * leave another error, for the second check to report.
  * @param {object} luong
  * @returns {{ luong: object, fixes: { rule: string, stepId: string, before: object|null, after: object }[] }}
  */
@@ -54,8 +56,9 @@ export function autoFix(luong) {
   if (!steps.some((s) => s.kind === 'start')) {
     const targets = new Set(steps.flatMap((s) => edgesOf(s.next).map((e) => e.to)))
     const first = steps.find((s) => !targets.has(s.id))
-    // As the start, an AI step, an end or a gate would break the rules about its own kind.
-    if (first && !['ai', 'end', 'gate'].includes(first.kind)) change('thieu-bat-dau', first, { kind: 'start' })
+    // As the start, an AI step, an end, a gate or a decision would lose what its own kind does: the AI work, the end of
+    // the flow, the human gate or the labelled branches.
+    if (first && !['ai', 'end', 'gate', 'decision'].includes(first.kind)) change('thieu-bat-dau', first, { kind: 'start' })
   }
 
   if (steps.some((s) => s.kind === 'end')) return { luong: out, fixes }
