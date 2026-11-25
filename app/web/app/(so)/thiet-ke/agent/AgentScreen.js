@@ -64,11 +64,11 @@ function Tabs({ tab, setTab }) {
  * takes the width and the chat folds into a 56px strip that opens it as a drawer. Narrower: the chat alone, with
  * «Xem toàn bộ thủ tục» that opens the cards as their own screen (`onBoard(true)`; `part` is then 'bang-ra'). The chat is
  * drawn once and only hidden, so what the officer typed and the run on show stay whatever the screen. `running` and
- * `waiting` are the state of the run, told on the strip; `onLayout(two)` hears whether the two columns stand. `tab` is the
+ * `waiting` are the state of the run, told on the strip, and `mine` says the run is the reader's own; `onLayout(two)` hears whether the two columns stand. `tab` is the
  * tab of the right column, held by the page, which turns back to the cards when it sends the officer to one. While both
  * tabs stand beside the chat, a tool card opens the trace at its step; `runId` says which run that choice belongs to.
  */
-export default function AgentScreen({ chat, right, part, tab, onTab, runId, running, waiting, onBoard, onLayout, children }) {
+export default function AgentScreen({ chat, right, part, tab, onTab, runId, running, waiting, mine, onBoard, onLayout, children }) {
   const box = useRef(null)
   const strip = useRef(null)
   const closer = useRef(null)
@@ -105,7 +105,7 @@ export default function AgentScreen({ chat, right, part, tab, onTab, runId, runn
               <Robot aria-hidden="true" />
               {(running || waiting) && <span className="ag-dot" data-wait={waiting || undefined} aria-hidden="true" />}
             </button>
-            {(running || waiting) && <span className="sr-only">{waiting ? 'Trợ lý đang chờ bạn' : 'Trợ lý đang chạy'}</span>}
+            {(running || waiting) && <span className="sr-only">{waiting ? (mine ? 'Trợ lý đang chờ bạn' : 'Trợ lý đang chờ câu trả lời') : 'Trợ lý đang chạy'}</span>}
           </div>
         )}
         <div id="ag-chat-col" className="ag-col" data-drawer={(folded && drawer) || undefined} hidden={!chatShown}

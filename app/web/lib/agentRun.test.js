@@ -20,8 +20,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs, reviewPart,
-  runLine, runReducer, skipText,
+  PART_OF_STEP, REREAD_MS, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs,
+  reviewPart, runHolds, runLine, runReducer, skipText, submitShut, watchesWaiting,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
 import { fmtDateTime } from './helpers.js'
@@ -327,12 +327,43 @@ test('the card of an auto-fix gets the sentences said about it, and only those o
 })
 
 test('the line of an earlier run says when, whose and its state in words', () => {
-  const row = { id: 'r1', created_by: 'chuyenvien.an', started_at: '2026-11-24T02:05:00.000Z' }
+  const row = { id: 'r1', created_by: 'chuyenvien.an', started_at: '2026-11-24T02:05:00.000Z', mine: true }
   const words = { chay: 'Đang chạy', cho: 'Chờ bạn', xong: 'Xong', loi: 'Lỗi', huy: 'Đã dừng' }
   for (const [status, text] of Object.entries(words)) {
     assert.equal(runLine({ ...row, status }), `${fmtDateTime(row.started_at)} · chuyenvien.an · ${text}`)
   }
   assert.notEqual(fmtDateTime(row.started_at), '')
+})
+
+test('a waiting run of someone else waits for its own officer, not for the one who reads the line', () => {
+  const row = { id: 'r1', created_by: 'chuyenvien.khac', started_at: '2026-11-24T02:05:00.000Z', status: 'cho', mine: false }
+  assert.equal(runLine(row), `${fmtDateTime(row.started_at)} · chuyenvien.khac · Chờ trả lời`)
+})
+
+test('only a step that runs, or a wait of the officer\'s own run, holds the page back', () => {
+  assert.equal(runHolds({ status: 'chay', mine: true }), true)
+  assert.equal(runHolds({ status: 'chay', mine: false }), true)
+  assert.equal(runHolds({ status: 'cho', mine: true }), true)
+  // Another officer's question, or the Lãnh đạo's view of one: nothing writes until its own officer answers.
+  assert.equal(runHolds({ status: 'cho', mine: false }), false)
+  for (const status of ['idle', 'xong', 'loi', 'huy']) assert.equal(runHolds({ status, mine: true }), false)
+})
+
+test('the sentence that shuts «Trình duyệt» while a run goes says what the reader can do', () => {
+  assert.equal(submitShut({ status: 'chay', mine: true, by: 'chuyenvien.an' }), 'Trợ lý chưa xong lượt chạy: chờ xong hoặc dừng lượt rồi mới trình duyệt.')
+  assert.equal(submitShut({ status: 'cho', mine: true, by: 'chuyenvien.an' }), 'Trợ lý đang chờ bạn trả lời: trả lời hoặc dừng lượt rồi mới trình duyệt.')
+  // The reader cannot stop someone else's run, and the page opens again once it waits or ends.
+  assert.equal(submitShut({ status: 'chay', mine: false, by: 'chuyenvien.khac' }), 'Trợ lý đang làm lượt của chuyenvien.khac: chờ việc đang chạy xong rồi mới trình duyệt.')
+  assert.equal(submitShut({ status: 'cho', mine: false, by: 'chuyenvien.khac' }), null)
+  for (const status of ['idle', 'xong', 'loi', 'huy']) assert.equal(submitShut({ status, mine: true, by: 'x' }), null)
+})
+
+test('a run waiting on someone else is read again now and then, no more than once in 10 s', () => {
+  assert.equal(watchesWaiting({ status: 'cho', mine: false }), true)
+  // The officer's own wait moves on with their own answer, which opens the stream again.
+  assert.equal(watchesWaiting({ status: 'cho', mine: true }), false)
+  for (const status of ['idle', 'chay', 'xong', 'loi', 'huy']) assert.equal(watchesWaiting({ status, mine: false }), false)
+  assert.ok(REREAD_MS >= 10000)
 })
 
 test('the earlier runs are those besides the one on show, the oldest first', () => {

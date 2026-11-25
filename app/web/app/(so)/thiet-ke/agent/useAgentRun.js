@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
-import { RUN_IDLE, earlierRuns, runReducer } from '../../../../lib/agentRun.js'
+import { REREAD_MS, RUN_IDLE, earlierRuns, runReducer, watchesWaiting } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 import { latestRevision } from '../../../../lib/stepDiff.js'
@@ -54,6 +54,7 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
  * right before each message and each retry of a revise this page sent for that run (steps null when there was none).
  * `highlight` is the Set of the steps its latest revise added or changed, less those handed to review(stepId).
+ * A run on show that waits for another officer's answer is read again every REREAD_MS, its new events then live.
  * `earlier` are the rows of the other runs listed, the oldest first, each with `mine`; useEarlierRun() reads one of them.
  * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
  * file that cannot be uploaded rejects it with that File as `upload` on the error.
@@ -213,6 +214,20 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   const shown = code === null || state.code === code ? state : EMPTY
   const run = shown.runs.find((r) => r.id === shown.id) ?? null
   const marked = latestRevision(shown.view, shown.sent)
+  const mine = run !== null && run.created_by === viewer
+
+  // The stream of a run ends at its question. Only its own officer's answer opens it again, on that officer's page, so the
+  // others read it again now and then; whatever it brings then is news to them.
+  const watched = watchesWaiting({ status: shown.view.status, mine }) ? shown.id : null
+  useEffect(() => {
+    if (!watched) return undefined
+    const timer = setInterval(() => {
+      if (box.current.id !== watched) return
+      put({ live: true })
+      follow()
+    }, REREAD_MS)
+    return () => clearInterval(timer)
+  }, [watched])
 
   return {
     run,
@@ -225,7 +240,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     sent: shown.sent,
     highlight: new Set(marked?.ids.filter((stepId) => !shown.reviewed.includes(`${marked.seq}:${stepId}`))),
     review,
-    mine: run !== null && run.created_by === viewer,
+    mine,
     lost: shown.lost,
     error: shown.error,
     start,

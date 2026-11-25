@@ -28,7 +28,7 @@ import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { HELD_LINE, autosaveReady, effectiveText, nothingChanged, saveStatus, submitText, unsavedStep } from '../../../lib/wizard.js'
 import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
-import { busyParts, draftHeld, failedParts, reloadsFor } from '../../../lib/agentRun.js'
+import { busyParts, draftHeld, failedParts, reloadsFor, runHolds, submitShut } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
 import { adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
 import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
@@ -120,7 +120,9 @@ export default function DesignerPage() {
   const agent = useAgentRun(chatCode, { viewer: kc.tokenParsed?.preferred_username, onStepDone: stepDone })
   const agentBusy = busyParts(agent.view)
   const agentFailed = failedParts(agent.view)
-  const runGoing = agent.view.status === 'chay' || agent.view.status === 'cho'
+  const runOnShow = { status: agent.view.status, mine: agent.mine, by: agent.run?.created_by }
+  // Another officer's run that waits for their answer writes nothing: it holds neither the saves nor «Trình duyệt».
+  const runGoing = runHolds(runOnShow)
 
   const dirty = !!s && JSON.stringify(s) !== saved
   const run = (label, fn, retry = null) => {
@@ -688,7 +690,7 @@ export default function DesignerPage() {
     // A part reports no retry while it holds its own saves.
     failed: failed && { retry: failed === auto && holdWrites ? null : failed.retry },
     busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty, reading: reading !== null,
-    behind: kids[part]?.behind, held: (dirty && holdWrites) || kids[part]?.held, ready: autosaveReady(s), blocked: kids[part]?.blocked,
+    behind: kids[part]?.behind, held: (dirty && holdWrites) || kids[part]?.held, waits: runGoing && agent.view.status === 'cho', ready: autosaveReady(s), blocked: kids[part]?.blocked,
     saved: savedAt ? hhmm(savedAt) : null,
   })
 
@@ -719,7 +721,7 @@ export default function DesignerPage() {
   const shownState = isNew ? 'Chưa lưu' : LIST_STATES[listed?.state] ?? LIST_STATES.nhap
   // Why «Trình duyệt» is shut once nothing is left to do on the cards (waiting: whatever is left).
   const cannotSubmit = waiting ? 'Đang chờ Lãnh đạo Sở duyệt.'
-    : runGoing ? 'Trợ lý chưa xong lượt chạy: chờ xong hoặc dừng lượt rồi mới trình duyệt.'
+    : runGoing ? submitShut(runOnShow)
     : isNew ? 'Thủ tục chưa được lưu lần nào.'
       : check.blockers.length > 0 ? `Còn ${check.blockers.length} điều cần sửa trước khi trình.`
         : nothingChanged(check.parts) ? 'Chưa có thay đổi nào để trình.'
@@ -769,7 +771,7 @@ export default function DesignerPage() {
                   warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                   cannotSubmit={cannotSubmit} waiting={waiting} onSubmit={askSubmit} onGo={openPart} onList={back} />
               )}
-              <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} onLayout={(on) => { two.current = on }}
+              <AgentScreen part={part} tab={tab} onTab={setTab} runId={agent.run?.id ?? null} running={agent.view.status === 'chay'} waiting={agent.view.status === 'cho'} mine={agent.mine} onLayout={(on) => { two.current = on }}
                 onBoard={(on) => { show(on ? BOARD_SCREEN : null); setFocusNext('h-procedure') }}
                 chat={<AgentChat code={chatCode} name={isNew ? null : s.name} agent={agent} role={role} locked={waiting} onOpenPart={openPart} prefill={prefill} onCode={takeCode} />}
                 right={{ dauVet: <TraceTab view={agent.view} live={agent.live} retried={agent.retried} />, thuTuc: (

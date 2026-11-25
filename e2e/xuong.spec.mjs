@@ -697,6 +697,25 @@ test("another officer's run has no controls", async ({ page }) => {
   expect(agent.calls.commands).toEqual([])
 })
 
+// The stream ends at the question, and only its own officer can answer it: the page of anyone else reads the run again now and
+// then (every 10 s), so it sees the run move on without a reload.
+test("another officer's waiting run moves on in the view without a reload", async ({ page }) => {
+  const asked = [
+    began(),
+    ev(2, 'ask', { id: 'mode', question: 'Thủ tục đã có quy trình. Bạn muốn làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }] }),
+  ]
+  const agent = await mockAgent(page, { code: OTHER, runs: [{ ...runRow('cho'), created_by: 'chuyenvien.khac' }], events: asked })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const chat = chatOf(page)
+  await expect(chat.locator('.ag-ask')).toContainText('Thủ tục đã có quy trình.')
+  await expect(chat.locator('.ag-ask').getByRole('button')).toHaveCount(0)
+  agent.add([ev(3, 'answer', { id: 'mode', choice: 'missing' }), ev(4, 'run.done', { todo: [] })])
+  await expect(chat.locator('.ag-end').getByText('Lúc lượt chạy xong, không còn việc nào', { exact: true })).toBeVisible({ timeout: 15000 })
+  // Read again from the question on, not from the first event.
+  expect(agent.calls.streams).toContain(2)
+  expect(agent.calls.commands).toEqual([])
+})
+
 test.describe('under 1100px', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 

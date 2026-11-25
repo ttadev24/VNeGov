@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BEHIND_LINE, HELD_LINE, autosaveReady, nextSave, reviewLine, saveStatus, submitText, nothingChanged, unsavedStep } from './wizard.js'
+import { BEHIND_LINE, HELD_LINE, HELD_WAIT_LINE, autosaveReady, nextSave, reviewLine, saveStatus, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
@@ -78,6 +78,9 @@ test('the save status puts a failed reload and its retry ahead of a failed save'
 test('a part behind the assistant names the choice; a held one says it saves later', () => {
   assert.deepEqual(saveStatus({ behind: true, held: true, dirty: true }), { text: BEHIND_LINE })
   assert.deepEqual(saveStatus({ held: true, dirty: true }), { text: HELD_LINE })
+  // The officer's own run waits for their answer: nothing writes, the save waits for the end of the run.
+  assert.deepEqual(saveStatus({ held: true, dirty: true, waits: true }), { text: HELD_WAIT_LINE })
+  assert.equal(HELD_WAIT_LINE, 'Chưa lưu: trợ lý đang chờ bạn trả lời, bản của bạn lưu sau khi lượt chạy xong.')
   assert.match(BEHIND_LINE, /«Mở bản đang mở»/)
   // The Bộ role edits nothing, so nothing of its is held.
   assert.deepEqual(saveStatus({ readOnly: true, held: true, behind: true, saved: '10:05' }), { text: 'Đã tự lưu 10:05' })

@@ -239,8 +239,34 @@ export function endLine({ status, todo, error }, mine) {
 
 const RUN_STATES = { chay: 'Đang chạy', cho: 'Chờ bạn', xong: 'Xong', loi: 'Lỗi', huy: 'Đã dừng' }
 
-/** The fold line of an earlier run, from its row in the list of runs. */
-export const runLine = ({ started_at: at, created_by: by, status }) => [fmtDateTime(at), by, RUN_STATES[status] ?? status].join(' · ')
+/** The fold line of an earlier run, from its row in the list of runs; `mine` says the run is the reader's own. */
+export const runLine = ({ started_at: at, created_by: by, status, mine }) => (
+  [fmtDateTime(at), by, status === 'cho' && !mine ? 'Chờ trả lời' : RUN_STATES[status] ?? status].join(' · ')
+)
+
+/**
+ * Whether the run on show holds the page's writes and «Trình duyệt» back: while a step runs, or while the reader's own run
+ * waits for their answer. Another officer's waiting run writes nothing until that officer answers.
+ */
+export const runHolds = ({ status, mine }) => status === 'chay' || (status === 'cho' && mine)
+
+/** Why «Trình duyệt» is shut while the run on show holds the page (runHolds), for the reader; null when it does not. */
+export function submitShut({ status, mine, by }) {
+  if (!runHolds({ status, mine })) return null
+  if (!mine) return `Trợ lý đang làm lượt của ${by}: chờ việc đang chạy xong rồi mới trình duyệt.`
+  return status === 'cho'
+    ? 'Trợ lý đang chờ bạn trả lời: trả lời hoặc dừng lượt rồi mới trình duyệt.'
+    : 'Trợ lý chưa xong lượt chạy: chờ xong hoặc dừng lượt rồi mới trình duyệt.'
+}
+
+/** How often a run that waits on someone else is read again: the events route takes 60 reads a minute of each person. */
+export const REREAD_MS = 10000
+
+/**
+ * Whether the run on show is read again every REREAD_MS: its stream ends at the question, and only its own officer's answer,
+ * which opens the stream again on that officer's page, would show the reader that it moved on.
+ */
+export const watchesWaiting = ({ status, mine }) => status === 'cho' && !mine
 
 /** The rows of `runs` (the latest first) besides the run `shownId`, the oldest first: the chat has its newest at the bottom. */
 export const earlierRuns = (runs, shownId) => runs.filter((row) => row.id !== shownId).reverse()
