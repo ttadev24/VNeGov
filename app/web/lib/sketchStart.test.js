@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStart, jobLines, jobParts, sketchArticles } from './sketchStart.js'
+import { canStart, jobLines, jobParts, jobTodo, sketchArticles } from './sketchStart.js'
 
 test('sketchArticles keeps articles in force, in the legislation order, at most three', () => {
   const c = [{ id: 'a', status: 'ok' }, { id: 'b', status: 'pending' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'missing' }, { id: 'e', status: 'ok' }, { id: 'f', status: 'ok' }, { id: 'g', status: 'replaced' }, { id: 'h', status: 'expired' }]
@@ -46,4 +46,18 @@ test('only jobs in an asked status give their parts', () => {
   const jobs = { 'quy-trinh': { status: 'error' }, 'quy-tac': { status: 'done' } }
   assert.deepEqual(jobParts(jobs, 'error'), new Set(['quy-trinh']))
   assert.deepEqual(jobParts(jobs, 'busy', 'wait'), new Set())
+})
+
+test('a part a job works on or failed on is one line of work left, in the card order', () => {
+  const jobs = { 'quy-trinh': { status: 'error' }, 'thong-tin': { status: 'busy' }, 'to-khai': { status: 'error' }, 'quy-tac': { status: 'done' } }
+  const ctx = { busy: jobParts(jobs, 'busy', 'wait'), failed: jobParts(jobs, 'error') }
+  assert.deepEqual(jobTodo(ctx), [
+    { part: 'thong-tin', text: 'Thông tin: Đang phác…' },
+    { part: 'giay-to', text: 'Giấy tờ và tờ khai: Đang phác…' },
+    { part: 'quy-trinh', text: 'Quy trình: Trợ lý chưa làm xong phần này' },
+  ])
+})
+
+test('no job running or failed leaves no work', () => {
+  assert.deepEqual(jobTodo({ busy: new Set(), failed: new Set() }), [])
 })

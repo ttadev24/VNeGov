@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { CARDS, cardState } from './board.js'
+
 export { LABELS, guessLabel, relabel } from './docLabels.js'
 
 export const JOBS = [
@@ -32,6 +34,13 @@ export const JOB_STEPS = { 'thong-tin': ['thong-tin', 'giay-to'], 'to-khai': ['g
 export const jobParts = (jobs, ...statuses) => new Set(
   Object.entries(JOB_STEPS).filter(([id]) => statuses.includes(jobs[id]?.status)).flatMap(([, parts]) => parts),
 )
+
+/**
+ * The parts still with the sketch, running or failed, as lines of work left. Only this flow counts them: its board has no
+ * other thing that holds «Trình duyệt» shut for a failed job.
+ */
+export const jobTodo = (ctx) => CARDS.filter(({ id }) => ctx.busy.has(id) || ctx.failed.has(id))
+  .map(({ id, label }) => ({ part: id, text: `${label}: ${cardState(id, ctx).text}` }))
 
 export function sketchArticles(citations, legislation, max = 3) {
   const ok = new Set(citations.filter((c) => c.status === 'ok').map((c) => c.id))

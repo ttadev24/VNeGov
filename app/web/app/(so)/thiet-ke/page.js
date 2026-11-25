@@ -27,7 +27,7 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
-import { canStart, jobParts, sketchArticles } from '../../../lib/sketchStart.js'
+import { canStart, jobParts, jobTodo, sketchArticles } from '../../../lib/sketchStart.js'
 import { autosaveReady, effectiveText, nothingChanged, submitText, unsavedStep } from '../../../lib/wizard.js'
 import { CARDS, LIST_STATES, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
 import { trialWarning } from '../../../lib/trialView.js'
@@ -990,9 +990,10 @@ export default function DesignerPage() {
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the jobs of the sketch.
   const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial,
     busy: jobParts(jobs, 'busy', 'wait'), failed: jobParts(jobs, 'error') }
-  const items = s ? todoItems(ctx) : []
+  const items = s ? [...todoItems(ctx), ...jobTodo(ctx)] : []
   const todo = items.length
-  // The blockers, which todoItems lists first, have a list of their own in the head: these lines are the parts left to review.
+  // The blockers, which todoItems lists first, have a list of their own in the head: these lines are the parts left to
+  // review or still with the sketch.
   const lines = items.slice(check.blockers.length).map(({ part, text }) => ({ id: part, text }))
   const shownState = isNew ? 'Chưa lưu' : LIST_STATES[listed?.state] ?? LIST_STATES.nhap
   // Why «Trình duyệt» is shut once nothing is left to do on the cards (waiting: whatever is left).
