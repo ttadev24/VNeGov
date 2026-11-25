@@ -32,6 +32,7 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const DOCX_BODY = Buffer.from('PK\x03\x04 a form', 'latin1')
 const BUSY = 'Đang có một lượt chạy cho thủ tục này'
 const IN_REVIEW = 'Thủ tục có phần đang chờ duyệt'
+const UNKNOWN_CODE = 'Mã này chưa có trong danh mục quốc gia. Bạn nhập tên thủ tục và nơi nộp rồi chạy lại.'
 
 const tick = () => new Promise((r) => setImmediate(r))
 async function waitFor(check, what) {
@@ -55,9 +56,9 @@ function matches(row, q) {
   })
 }
 
-/** PostgREST in miniature for the runs, their events and the drafts; every call waits a turn, as a real one does. */
-function platform({ drafts = [] } = {}) {
-  const w = { runs: [], events: [], drafts, calls: [], rpc: [] }
+/** PostgREST in miniature for the runs, their events, the drafts and the procedures; every call waits a turn, as a real one does. */
+function platform({ drafts = [], services = [] } = {}) {
+  const w = { runs: [], events: [], drafts, services, calls: [], rpc: [] }
   let made = 0
   w.gw = async (token, path, { method = 'GET', body, prefer } = {}) => {
     assert.equal(token, 'svc')
@@ -94,6 +95,8 @@ function platform({ drafts = [] } = {}) {
         return found.map(({ run_id: _, ...row }) => structuredClone(row))
       }
       case '/data/drafts': return structuredClone(rows(w.drafts))
+      case '/data/services': return structuredClone(rows(w.services))
+      case '/data/law_articles': case '/data/laws': return []
       case '/data/rpc/prune_agent_runs': w.rpc.push(body); return 3
       default: throw new Error(`unexpected ${method} ${path}`)
     }
@@ -591,4 +594,23 @@ test('pruning calls prune_agent_runs with the days to keep', async () => {
   const w = platform()
   assert.equal(await pruneRuns({ gw: w.gw, token: 'svc', days: 30 }), 3)
   assert.deepEqual(w.rpc, [{ p_days: 30 }])
+})
+
+test('a code with neither a national snapshot nor a row needs a name and a place: 400, nothing written, and the officer can go on', async (t) => {
+  const s = await setup(t)
+  const unknown = 'ma-rieng.1'
+  for (const payload of [{}, { name: 'Đăng ký' }, { name: '  ', jurisdiction: 'noi-cu-tru' }, { jurisdiction: 'bat-ky' }]) {
+    const res = await s.create('cv1', payload, unknown)
+    assert.equal(res.statusCode, 400, JSON.stringify(payload))
+    assert.equal(res.json().message, UNKNOWN_CODE)
+  }
+  assert.deepEqual([s.w.runs.length, s.w.events.length, s.calls.length], [0, 0, 0])
+  // The reservation was let go: the same officer is not told a run is going on.
+  assert.equal((await s.create('cv1', { name: 'Đăng ký', jurisdiction: 'noi-cu-tru' }, unknown)).statusCode, 202)
+})
+
+test('a code the province already has runs without a name, as does one of the national snapshots', async (t) => {
+  const s = await setup(t, { w: platform({ services: [{ code: 'ma-rieng.2', status: 'nhap', draft: { name: 'Thủ tục riêng' }, jsonld: null }] }) })
+  assert.equal((await s.create('cv1', {}, 'ma-rieng.2')).statusCode, 202)
+  assert.equal((await s.create('cv2', {}, CODE)).statusCode, 202)
 })

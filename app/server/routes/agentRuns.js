@@ -21,11 +21,13 @@ import { createHash } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { HttpError, isRecord } from '../forms.js'
 import { CODE, JURISDICTIONS } from '../designer.js'
+import { todayVN } from '../lawTime.js'
 import { KIND_ORDER } from '../bundles.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { getAgent, getSkill, listAgents } from '../agent/registry.js'
 import { replayAndFollow } from '../agent/runStore.js'
 import * as script from '../agent/script.js'
+import { lookupService } from './designer.js'
 import { checkPrompt } from './workflow.js'
 import { MAX_DOC_BYTES, DOCX, MAGIC, DOC_KIND, fileName } from './readings.js'
 
@@ -48,6 +50,7 @@ const RUN_COLUMNS = 'id,service_code,created_by,status,ended_at'
 const BUSY = 'Đang có một lượt chạy cho thủ tục này'
 const IN_REVIEW = 'Thủ tục có phần đang chờ duyệt'
 const NOT_FOUND = 'Không tìm thấy lượt chạy'
+const UNKNOWN_CODE = 'Mã này chưa có trong danh mục quốc gia. Bạn nhập tên thủ tục và nơi nộp rồi chạy lại.'
 const rate = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
 // A database error can quote what it refused, so a log line keeps only the kind of an error.
 const errorOf = (err) => ({ errName: err?.name, status: err?.status })
@@ -108,6 +111,11 @@ export default async function agentRunRoutes(app, {
   async function refuseInReview(token, code) {
     const waiting = await gw(token, `/data/drafts?ref=eq.${enc(code)}&status=eq.cho-duyet&kind=in.(${KIND_ORDER.join(',')})&select=id&limit=1`)
     if (waiting.length) throw new HttpError(409, IN_REVIEW)
+  }
+
+  // Without a snapshot or a row, the lookup step can make the procedure only from the name and place typed.
+  async function refuseUnknown(token, code) {
+    if (!(await lookupService({ gw, token, snapshots, code, asOf: todayVN(now?.()) }))) throw new HttpError(400, UNKNOWN_CODE)
   }
 
   async function findRun(id) {
@@ -182,6 +190,7 @@ export default async function agentRunRoutes(app, {
       const token = await bffToken()
       await refuseBusy(token, user.username, code)
       await refuseInReview(token, code)
+      if (!(name && JURISDICTIONS.includes(body.jurisdiction))) await refuseUnknown(token, code)
       const { model, provider } = providerInfo()
       run = await store.create({
         code, agent: AGENT, user, prompt, model, provider,
