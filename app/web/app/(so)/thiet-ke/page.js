@@ -26,7 +26,7 @@ import { mergeApplied, openReading, readerHttpMessage } from '../../../lib/reade
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
-import { autosaveReady, effectiveText, nothingChanged, submitText, unsavedStep } from '../../../lib/wizard.js'
+import { HELD_LINE, autosaveReady, effectiveText, nothingChanged, saveStatus, submitText, unsavedStep } from '../../../lib/wizard.js'
 import { BOARD_SCREEN, CARDS, LIST_STATES, PART_SCREENS, emptyProcedure, screenFromUrl, todoItems, urlFor } from '../../../lib/board.js'
 import { busyParts, draftHeld, failedParts, reloadsFor } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
@@ -51,7 +51,6 @@ const SAMPLE = '2.000635' // the code «Thử với tài liệu mẫu» opens, w
 const SAMPLE_ASK = 'Dựng thủ tục từ hai tệp mẫu này'
 const NO_CHECK = { parts: [], blockers: [], returnReason: null }
 // Said while the page keeps its writes back because the assistant may be writing the same draft.
-const HELD_SAVE = 'Chưa lưu: trợ lý đang ghi phần này, bản của bạn lưu sau khi xong.'
 const HELD_APPLY = 'Trợ lý đang ghi thủ tục này; bạn áp dụng được khi việc đó xong.'
 const BUSY_PART = 'Trợ lý đang làm phần này; bạn sửa được khi việc xong.'
 const hhmm = (d) => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
@@ -212,7 +211,7 @@ export default function DesignerPage() {
   // Takes the draft to save, so a caller that has just built it never saves the state of the previous render.
   async function save(service = s) {
     // Every write of the draft passes here: none may land over what the assistant is writing.
-    if (holdRef.current) throw new Error(HELD_SAVE)
+    if (holdRef.current) throw new Error(HELD_LINE)
     const body = { ...service, identifier: service.identifier.trim() }
     if (body.identifier !== service.identifier) setS(body)
     // Read when sent, not from the render that made this function: a save started earlier may have created the service.
@@ -666,18 +665,15 @@ export default function DesignerPage() {
       lastSave.current = savedAt
     }
   }, [savedAt])
-  let status = { text: '' }
-  // A retry of the page's own save would only be refused while it holds its writes; the autosave tries again once it may.
-  if (failed) status = { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed === auto && holdWrites ? null : failed.retry }
-  else if (reloadError) status = { alert: true, text: `Chưa đọc lại được phần trợ lý vừa ghi, nên bản nháp chưa tự lưu. ${reloadError}`, retry: () => reloadDraft([]) }
-  else if (busy) status = { text: busy }
-  else if (saves.some((a) => a.status === 'saving')) status = { text: 'Đang lưu…' }
-  else if (notice) status = { text: notice }
-  else if (!readOnly && dirty && reading !== null) status = { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
-  else if (!readOnly && ((dirty && holdWrites) || kids[part]?.held)) status = { text: HELD_SAVE }
-  else if (!readOnly && dirty && !autosaveReady(s)) status = { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }
-  else if (kids[part]?.blocked) status = { text: 'Chưa lưu, quy tắc chưa đủ thông tin' }
-  else if (savedAt) status = { text: `Đã tự lưu ${hhmm(savedAt)}` }
+  const status = saveStatus({
+    reloadError, onReload: () => reloadDraft([]),
+    // A retry of the page's own save would only be refused while it holds its writes; the autosave tries again once it may.
+    // A part reports no retry while it holds its own saves.
+    failed: failed && { retry: failed === auto && holdWrites ? null : failed.retry },
+    busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty, reading: reading !== null,
+    behind: kids[part]?.behind, held: (dirty && holdWrites) || kids[part]?.held, ready: autosaveReady(s), blocked: kids[part]?.blocked,
+    saved: savedAt ? hhmm(savedAt) : null,
+  })
 
   const keepEditing = () => setAsking(null)
   const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading }), keep: 'Tiếp tục sửa', onKeep: keepEditing,

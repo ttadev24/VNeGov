@@ -81,10 +81,14 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   const frozen = locked || Boolean(busy)
 
   const auto = useAutosave({ value: body, ready: load.status === 'ready' && !locked && state.steps.length > 0 && !busy && !hold && !behind, dirty, save: persist })
-  const held = dirty && !locked && (hold || behind)
+  // An edit kept back: while the run goes it saves later (`held`); behind a newer chart it never saves by itself (`late`).
+  const held = dirty && !locked && hold && !behind
+  const late = dirty && !locked && behind
+  // A retry saves without asking if it may, so none is offered while the saves are kept back.
+  const retry = hold || behind ? null : auto.retry
   useEffect(() => {
-    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry: auto.retry, flush: auto.flush, blocked: dirty && !locked && (Boolean(busy) || held), held, has: finished, count: state.steps.length, review })
-  }, [auto.status, auto.savedAt, finished, state.steps.length, review, dirty, locked, busy, held])
+    onStatus?.({ status: auto.status, savedAt: auto.savedAt, retry, flush: auto.flush, blocked: dirty && !locked && (Boolean(busy) || held || late), held, behind: late, has: finished, count: state.steps.length, review })
+  }, [auto.status, auto.savedAt, finished, state.steps.length, review, dirty, locked, busy, held, late, retry])
   useEffect(() => () => onStatus?.(null), [])
 
   useEffect(() => {
