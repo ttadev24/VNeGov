@@ -98,3 +98,19 @@ test('drop() gives up the run waiting after the one in flight, and its callers r
   await tick()
   assert.equal(calls.length, 1)
 })
+
+test('busy() says a run is in flight or waits after it', async () => {
+  const { task, end } = paced()
+  const read = coalesce(task)
+  assert.equal(read.busy(), false)
+  read(['a'])
+  assert.equal(read.busy(), true)
+  read(['b'])
+  end(0)
+  await tick()
+  // The run that waited is the one in flight now.
+  assert.equal(read.busy(), true)
+  end(1)
+  await tick()
+  assert.equal(read.busy(), false)
+})

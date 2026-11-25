@@ -53,6 +53,7 @@ import { useLawLabels } from '../../../lib/useLawLabels.js'
 const SAMPLE = '2.000635' // the code «Thử với tài liệu mẫu» opens, with the two sample files of ServiceList
 const SAMPLE_ASK = 'Dựng thủ tục từ hai tệp mẫu này'
 const NO_CHECK = { parts: [], blockers: [], returnReason: null }
+const NO_AFTER = { check: false, citations: false }
 // Said while the page keeps its writes back because the assistant may be writing the same draft.
 const HELD_APPLY = 'Trợ lý đang ghi thủ tục này; bạn áp dụng được khi việc đó xong.'
 const BUSY_PART = 'Trợ lý đang làm phần này; bạn sửa được khi việc xong.'
@@ -99,6 +100,7 @@ export default function DesignerPage() {
   // and the status of its citations. A burst of steps costs one read of each in flight and one after it.
   const reads = useRef(null)
   const readers = useRef(null)
+  const after = useRef(NO_AFTER) // the reads steps asked while the draft was being read, made once its last read lands
   const foundStored = useRef(false) // the assistant's lookup found the procedure of this code already stored
   const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
   const [reloadError, setReloadError] = useState('') // why reading back what the assistant wrote failed
@@ -178,6 +180,7 @@ export default function DesignerPage() {
   const edit = (row, { part: at = null, code = null, fill = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     reads.current.draft.drop()
+    after.current = NO_AFTER
     foundStored.current = false
     setStale(false)
     setEffective('')
@@ -321,10 +324,14 @@ export default function DesignerPage() {
     if (step === 'tra_ma_thu_tuc' && event.data.data?.source === 'row') foundStored.current = true
     const { draft, tabs, citations: cited, check } = reloadsFor(step, event.data.data)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
-    ;(draft.length ? reloadDraft(draft) : Promise.resolve()).then(() => {
-      if (check) loadCheck()
-      if (cited) loadCitations()
-    })
+    if (draft.length) reloadDraft(draft)
+    // While the draft is being read, the check and the citations wait for its last read: a burst of steps asks each once.
+    if (reads.current.draft.busy()) {
+      after.current = { check: after.current.check || check, citations: after.current.citations || cited }
+      return
+    }
+    if (check) loadCheck()
+    if (cited) loadCitations()
   }
   // The draft as the server holds it now, for the parts the assistant wrote; what the officer typed elsewhere stays.
   function reloadDraft(parts) {
@@ -335,8 +342,21 @@ export default function DesignerPage() {
     setReloadError('')
     return reads.current.draft(parts)
   }
-  // One read of the draft, for `written`: the parts the steps before it was sent wrote.
+  // One read of the draft, for `written`: the parts the steps before it was sent wrote. The last read of a burst, whatever
+  // its outcome, then makes the reads the steps asked meanwhile.
   async function readDraft(written) {
+    try {
+      await mergeDraft(written)
+    } finally {
+      if (!reads.current.draft.queued()) {
+        const { check, citations } = after.current
+        after.current = NO_AFTER
+        if (check) loadCheck()
+        if (citations) loadCitations()
+      }
+    }
+  }
+  async function mergeDraft(written) {
     const code = lookupCode(latest.current.s?.identifier)
     if (!code) return
     let list
@@ -358,7 +378,7 @@ export default function DesignerPage() {
     const server = row.draft ?? row.jsonld
     const base = savedNow.current ? JSON.parse(savedNow.current) : null
     // A procedure never saved here may be one the system had before this run: the list of the page holds it, or the lookup
-    // found it (stored since the list was read). One the assistant has just created is merged like any other.
+    // found it (stored since the list was read). One the assistant has just created is merged, and what it replaced named.
     if (latest.current.isNew && (foundStored.current || rows.some((r) => r.code === code))) {
       const stored = adoptStored(latest.current.s, server, base)
       setS(stored.draft)
@@ -495,6 +515,7 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     reads.current.draft.drop()
+    after.current = NO_AFTER
     foundStored.current = false
     setStale(false)
     setReveal(null)

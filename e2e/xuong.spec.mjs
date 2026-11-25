@@ -664,9 +664,10 @@ test('the steps a running run replays at once cost a few reads, not one each', a
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
   await expect(toolState(page, 'Kiểm gói trước khi trình')).toHaveText('Xong')
   await page.waitForTimeout(3000)
-  // One list on opening, then at most one read in flight and one after it; the check likewise, beside the one on opening.
+  // One list on opening, then at most one read in flight and one after it; one check on opening, then one for the burst,
+  // which may wait behind the first.
   expect(reads.list).toBeLessThanOrEqual(3)
-  expect(reads.check).toBeLessThanOrEqual(4)
+  expect(reads.check).toBeLessThanOrEqual(3)
 })
 
 // A run that drew the chart and then failed at the rules: its own officer would be offered «Thử lại».

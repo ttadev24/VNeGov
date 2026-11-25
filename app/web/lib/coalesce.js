@@ -20,8 +20,8 @@
 /**
  * `task(parts)` run so that a burst of calls costs one run in flight and one after it. A call while a run is in flight
  * waits, and every call that waited joins one run, after that one, with the union of their parts. A call resolves or
- * rejects with the run that took its parts. `queued()` says a run waits after the one in flight; `drop()` gives it up,
- * and its callers resolve with nothing.
+ * rejects with the run that took its parts. `queued()` says a run waits after the one in flight, `busy()` that one is in
+ * flight or waits; `drop()` gives up the one that waits, and its callers resolve with nothing.
  */
 export function coalesce(task) {
   let running = false
@@ -50,6 +50,7 @@ export function coalesce(task) {
     return next.done
   }
   call.queued = () => next !== null
+  call.busy = () => running || next !== null
   call.drop = () => {
     next?.settle()
     next = null
