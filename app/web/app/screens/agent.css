@@ -52,6 +52,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-log:focus-visible, .ag-log :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .ag-item { min-width: 0; }
   .ag-item p, .ag-note { margin: 0; }
+  /* An earlier run, one fold line. Child selectors: the details inside a card keep their own marker. */
+  .ag-earlier { border-bottom: 1px solid var(--line); }
+  .ag-earlier > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ag-earlier > summary::-webkit-details-marker { display: none; }
+  .ag-earlier > summary:hover span { text-decoration: underline; }
+  .ag-earlier > summary svg { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
+  .ag-earlier[open] > summary svg { transform: rotate(90deg); }
+  .ag-earlier > summary span { min-width: 0; }
+  .ag-earlier-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 0 16px; }
   .ag-msg { display: flex; align-items: flex-start; gap: 8px; }
   .ag-msg > svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-2); }
   .ag-msg > p { min-width: 0; }
@@ -154,7 +163,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* DESIGN.md Motion: each new message or card comes in once, the words of the assistant one after the other, and a band of
      light crosses a running card. */
   @media (prefers-reduced-motion: no-preference) {
-    .ag-fold svg { transition: transform var(--fast) var(--ease); }
+    .ag-fold svg, .ag-earlier > summary svg { transition: transform var(--fast) var(--ease); }
     .ag-item { animation: ag-in var(--reveal) var(--ease) backwards; }
     .ag-word { animation: ag-word var(--base) var(--ease) calc(var(--i) * 30ms) backwards; }
     .ag-tool[data-state='chay']::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--info-soft), transparent); opacity: 0.6; pointer-events: none; animation: ag-band 1.6s linear infinite; }

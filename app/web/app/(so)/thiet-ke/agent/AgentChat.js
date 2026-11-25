@@ -19,8 +19,8 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CaretDown, Plus, Robot, Stop } from '@phosphor-icons/react'
-import { STEP_TITLES, canAnswer, canRetry, endLine, fixSentences } from '../../../../lib/agentRun.js'
+import { CaretDown, CaretRight, Plus, Robot, Stop } from '@phosphor-icons/react'
+import { STEP_TITLES, canAnswer, canRetry, endLine, fixSentences, runLine } from '../../../../lib/agentRun.js'
 import { PLACES, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { api } from '../../../../lib/api.js'
@@ -30,6 +30,7 @@ import { revisionLines } from '../../../../lib/stepDiff.js'
 import AgentInfo, { useAgentInfo } from './AgentInfo.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
+import { useEarlierRun } from './useAgentRun.js'
 
 const NO_DRAFT = { text: '', files: [] }
 // A reload of a running run brings its finished steps in one burst, of which only the last is told.
@@ -60,6 +61,41 @@ const Mine = ({ who, text, files = [], uploading }) => (
     <FileChips files={files} uploading={uploading} />
   </div>
 )
+
+// The events of an earlier run, drawn by `entry` of the chat; `error` has the words of the server, a loss has none.
+function EarlierEvents({ row, entry }) {
+  const { view, trouble, reconnect } = useEarlierRun(row.id)
+  return (
+    <div className="ag-earlier-body" aria-busy={(!trouble && !view.items.length) || undefined}>
+      {view.items.map((item) => <div key={`${row.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item, view)}</div>)}
+      {!trouble && !view.items.length && <span className="skeleton" aria-hidden="true" />}
+      {trouble && (
+        <div className="error-block" role="alert">
+          <p>{trouble.error ?? 'Mất kết nối với trợ lý.'}</p>
+          <button type="button" className="btn" onClick={reconnect}>{trouble.error ? 'Thử lại' : 'Thử kết nối lại'}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// One earlier run: a fold line. Its events are read from the first time it is opened, and kept when it is shut.
+function EarlierRun({ row, entry, onOpen }) {
+  const [opened, setOpened] = useState(false)
+  return (
+    <details
+      className="ag-earlier"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) return
+        setOpened(true)
+        onOpen()
+      }}
+    >
+      <summary><CaretRight aria-hidden="true" weight="bold" /><span>{runLine(row)}</span></summary>
+      {opened && <EarlierEvents row={row} entry={entry} />}
+    </details>
+  )
+}
 
 const lookUp = (code) => api(`/designer/lookup/${encodeURIComponent(code)}`).then(() => true, (err) => {
   if (err.status === 404) return false
@@ -341,12 +377,18 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     return <Composer {...composer} disabled note={waits[view.status]} placeholder="" onSend={sendMessage} />
   }
 
-  function entry(item) {
+  const current = { row: run, view, live: agent.live, mine, sent: agent.sent, past: false }
+  // An earlier run is only read, so it counts its changes against what it drew itself.
+  const past = (row, read) => ({ row, view: read, live: row.status === 'chay', mine: officer && row.mine, sent: [], past: true })
+
+  // `of` is the run the item belongs to: the one on show, or an earlier one, which gets no button that acts or leads away.
+  function entry(item, of) {
+    const controls = of.mine && !of.past
     switch (item.kind) {
       case 'start':
         return (
           <div className="ag-start">
-            <p>Lượt của {run.created_by}, {fmtDateTime(item.at)} · <span className="mono">{item.model}</span></p>
+            <p>Lượt của {of.row.created_by}, {fmtDateTime(item.at)} · <span className="mono">{item.model}</span></p>
             <FileChips files={item.files} />
           </div>
         )
@@ -355,18 +397,19 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       case 'step':
         return (
           <ToolCard
-            run={item.run} live={agent.live} inline={inline} agent={info.agent} busy={busy}
-            said={item.step === 'tu_sua_cau_truc' ? fixSentences(view.items, item) : []}
-            changes={item.step === 'sua_quy_trinh' ? revisionLines(view, item, agent.sent) : null}
-            onSelect={onSelectStep && (() => onSelectStep(item.seq))} onOpenPart={onOpenPart}
-            onRetry={canRetry(view, item, mine) ? (step) => press(() => agent.retry(step)) : null}
+            run={item.run} live={of.live} inline={inline} agent={info.agent} busy={busy}
+            said={item.step === 'tu_sua_cau_truc' ? fixSentences(of.view.items, item) : []}
+            changes={item.step === 'sua_quy_trinh' ? revisionLines(of.view, item, of.sent) : null}
+            // The trace shows the run on show, so a card of another run opens its details in place.
+            onSelect={!of.past && onSelectStep ? () => onSelectStep(item.seq) : undefined} onOpenPart={of.past ? undefined : onOpenPart}
+            onRetry={canRetry(of.view, item, controls) ? (step) => press(() => agent.retry(step)) : null}
           />
         )
       case 'ask':
         return (
           <div className="ag-ask">
             <p>{item.question}</p>
-            {canAnswer(view, item, mine) && (
+            {canAnswer(of.view, item, controls) && (
               <div className="ag-choices">
                 {(item.choices ?? []).map((choice) => (
                   <button key={choice.id} type="button" className="btn" aria-disabled={busy || undefined} onClick={() => press(() => agent.answer(choice.id))}>{choice.label}</button>
@@ -379,16 +422,19 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
       case 'pass':
         return item.label === 'retry'
           ? <p className="ag-pass">Thử lại</p>
-          : <Mine who={mine ? 'Bạn' : run.created_by} text={item.text} />
+          : <Mine who={of.mine ? 'Bạn' : of.row.created_by} text={item.text} />
       case 'end': {
-        const { text, todo } = endLine(item, mine)
+        // Whoever ran it, the list of an earlier run is the one left when it ended.
+        const { text, todo } = endLine(item, controls)
         return (
           <div className="ag-end" data-status={item.status}>
             <p>{text}</p>
             {todo.length > 0 && (
               <ul>
                 {todo.map((line, i) => (
-                  <li key={`${i}-${line.message}`}><button type="button" className="btn btn-ghost ag-todo" onClick={() => onOpenPart(line.part)}>{line.message}</button></li>
+                  <li key={`${i}-${line.message}`}>
+                    {of.past ? line.message : <button type="button" className="btn btn-ghost ag-todo" onClick={() => onOpenPart(line.part)}>{line.message}</button>}
+                  </li>
                 ))}
               </ul>
             )}
@@ -446,7 +492,11 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
         ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}
         onScroll={(e) => { atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80 }}
       >
-        {run && view.items.map((item) => <div key={`${run.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item)}</div>)}
+        {agent.earlier.map((row) => (
+          // Opening one is reading up the log, which must then stay put while the run on show goes on.
+          <EarlierRun key={row.id} row={row} entry={(item, read) => entry(item, past(row, read))} onOpen={() => { atEnd.current = false }} />
+        ))}
+        {run && view.items.map((item) => <div key={`${run.id}-${item.kind}-${item.seq}`} className="ag-item">{entry(item, current)}</div>)}
         {reading && <span className="skeleton" aria-hidden="true" />}
         {!officer && loaded && !run && !agent.lost && !agent.error && <p className="ag-note">Chưa có lượt chạy nào của trợ lý.</p>}
         {turns.map((t, i) => (

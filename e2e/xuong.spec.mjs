@@ -615,6 +615,90 @@ test('a part reloads only when its own step ends', async ({ page }) => {
   expect(reads).toEqual(afterRules)
 })
 
+// A run that drew the chart and then failed at the rules: its own officer would be offered «Thử lại».
+const FAILED_RUN = [
+  began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'), start(4, 'de_xuat_quy_tac'),
+  ev(5, 'step.error', { step: 'de_xuat_quy_tac', code: 'llm', message: 'Mô hình chưa dùng được.', hint: 'Bấm «Thử lại» để làm lại việc này.' }),
+  ev(6, 'run.error', { code: 'llm', message: 'Mô hình chưa dùng được.' }),
+]
+
+test('older runs stand above as fold lines', async ({ page }) => {
+  const before = { id: 'run-0', created_by: 'chuyenvien.an', status: 'xong', started_at: '2026-11-24T02:05:00.000Z' }
+  // Ended well with a failed step and things left: shown as the run on show, it would offer «Thử lại», «Rà …» and the links.
+  const events = [...FAILED_RUN.slice(0, -1), ev(6, 'run.done', { todo: TODO })]
+  const sketched = [began(), start(2, 'tra_ma_thu_tuc'), done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống.'), ev(4, 'run.done', { todo: [] })]
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('xong'), before], events: sketched })
+  let reads = 0
+  await page.route('**/designer/agent/runs/run-0/events*', (route) => {
+    reads += 1
+    const body = events.map((e) => `id: ${e.seq}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+    return route.fulfill({ contentType: 'text/event-stream', body })
+  })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const chat = chatOf(page)
+  await expect(toolState(page, 'Tra mã thủ tục')).toHaveText('Xong')
+  const fold = chat.locator('.ag-earlier')
+  await expect(fold).toHaveCount(1)
+  const line = fold.locator('> summary')
+  await expect(line).toHaveText(/24\/11\/2026.* · chuyenvien\.an · Xong$/)
+  // It stands above the run on show, and is not read before it is opened.
+  await expect(chat.getByRole('log').locator('> :first-child')).toHaveClass('ag-earlier')
+  expect(reads).toBe(0)
+  const streams = agent.calls.streams.length
+
+  await line.click()
+  await expect(fold.locator('.ag-tool-title')).toHaveText(['Phác quy trình', 'Đề xuất quy tắc'])
+  await expect(fold.locator('.ag-tool-state')).toHaveText(['Xong', 'Lỗi'])
+  await expect(fold.getByText(TODO[0].message)).toBeVisible()
+  // The two rows of the cards are its only buttons.
+  await expect(fold.getByRole('button')).toHaveCount(2)
+  // A card of an earlier run opens in place: the trace is that of the run on show.
+  const row = fold.locator('.ag-tool-row').first()
+  await row.click()
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('tab', { name: 'Thủ tục', exact: true })).toHaveAttribute('aria-selected', 'true')
+
+  await line.click()
+  await line.click()
+  await expect(fold.locator('.ag-tool-title')).toHaveCount(2)
+  expect(reads).toBe(1)
+  expect(agent.calls.streams.length).toBe(streams)
+  expect(agent.calls.commands).toEqual([])
+  expect(agent.writes).toEqual([])
+})
+
+test("another officer's run has no controls", async ({ page }) => {
+  const other = { ...runRow('loi'), created_by: 'chuyenvien.khac' }
+  const agent = await mockAgent(page, { code: OTHER, runs: [other], events: FAILED_RUN })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const chat = chatOf(page)
+  await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Lỗi')
+  const closed = chat.locator('.ag-closed')
+  await expect(closed.getByText('Đây là lượt của chuyenvien.khac. Muốn nhờ trợ lý làm hay sửa, bạn bắt đầu lượt của bạn.')).toBeVisible()
+  await expect(chat.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await expect(chat.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
+  await expect(messageBox(page)).toHaveCount(0)
+  await closed.getByRole('button', { name: 'Lượt mới' }).click()
+  await expect(messageBox(page)).toBeFocused()
+  expect(agent.calls.commands).toEqual([])
+})
+
+test.describe('under 1100px', () => {
+  test.use({ viewport: { width: 1280, height: 900 } })
+
+  test('one column under 1100px', async ({ page }) => {
+    await mockAgent(page, { code: OTHER, runs: [runRow('loi')], events: FAILED_RUN })
+    await page.goto(`/thiet-ke?ma=${OTHER}`)
+    const row = toolCard(page, 'Phác quy trình').locator('.ag-tool-row')
+    await expect(row).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByRole('tablist', { name: 'Thủ tục và dấu vết' })).toHaveCount(0)
+    await row.click()
+    await expect(row).toHaveAttribute('aria-expanded', 'true')
+    await expect(toolCard(page, 'Phác quy trình').locator('.ag-detail-body')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Xem toàn bộ thủ tục' })).toBeVisible()
+  })
+})
+
 // The same run with what the trace shows of the sketch: its skill and how long it took.
 const SKETCH_SKILL = 'phac-quy-trinh-qd3424'
 const TRACED_RUN = FULL_RUN.map((event) => {
@@ -827,6 +911,16 @@ test.describe('as a lanh-dao-so', () => {
     await page.goto(`/thiet-ke?ma=${OTHER}`)
     await openPart(page, 'Chạy thử')
     await expect(page.getByRole('button', { name: 'Chạy', exact: true })).toBeEnabled()
+  })
+
+  test('the Lãnh đạo reads the chat without a composer', async ({ page }) => {
+    await mockAgent(page, { code: OTHER, runs: [runRow('loi')], events: FAILED_RUN })
+    await page.goto(`/thiet-ke?ma=${OTHER}`)
+    const chat = chatOf(page)
+    await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Lỗi')
+    await expect(chat.getByText('Lãnh đạo Sở chỉ xem lượt chạy của trợ lý.')).toBeVisible()
+    await expect(messageBox(page)).toHaveCount(0)
+    for (const name of ['Thử lại', 'Dừng', 'Lượt mới']) await expect(chat.getByRole('button', { name })).toHaveCount(0)
   })
 })
 

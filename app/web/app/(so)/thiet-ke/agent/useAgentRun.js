@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followRun, isRefusal } from '../../../../lib/agentEvents.js'
-import { RUN_IDLE, runReducer } from '../../../../lib/agentRun.js'
+import { RUN_IDLE, earlierRuns, runReducer } from '../../../../lib/agentRun.js'
 import { api, apiEvents } from '../../../../lib/api.js'
 import { docType } from '../../../../lib/reader.js'
 import { latestRevision } from '../../../../lib/stepDiff.js'
@@ -30,6 +30,15 @@ const EMPTY = { code: null, runs: [], listed: false, id: null, view: RUN_IDLE, l
 const GOING = ['chay', 'cho']
 
 const listRuns = (code, signal) => api(`/designer/services/${enc(code)}/agent/runs?limit=10`, { signal })
+
+const readEvents = (id, signal) => (after, onFrame) => apiEvents(`/designer/agent/runs/${enc(id)}/events`, { after, signal }, onFrame)
+
+// A dropped connection can be tried again and a refusal has words for the officer; anything else is a fault of the page.
+function troubleOf(err) {
+  if (isRefusal(err)) return { error: err.message }
+  if (err.code === 'lost') return { lost: true }
+  throw err
+}
 
 const upload = ({ file, name, label }) => api('/designer/agent/files', {
   method: 'POST', body: file, headers: { 'Content-Type': docType({ name, type: file.type }), 'x-file-label': label, 'x-file-name': enc(name) },
@@ -45,6 +54,7 @@ const upload = ({ file, name, label }) => api('/designer/agent/files', {
  * run on show, `after` the seq its events had reached then. `sent` ([{ after, steps }]) holds the workflow draft read
  * right before each message and each retry of a revise this page sent for that run (steps null when there was none).
  * `highlight` is the Set of the steps its latest revise added or changed, less those handed to review(stepId).
+ * `earlier` are the rows of the other runs listed, the oldest first, each with `mine`; useEarlierRun() reads one of them.
  * start(request) resolves with the id of the new run, or null when the page had moved to another procedure meanwhile; a
  * file that cannot be uploaded rejects it with that File as `upload` on the error.
  * openActive(target) shows the run of the officer that is going for `target` and resolves with its id, or null.
@@ -70,19 +80,12 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     return reading.current.signal
   }
 
-  // A dropped connection can be tried again and a refusal has words for the officer; anything else is a fault of the page.
-  const failed = (err) => {
-    if (isRefusal(err)) put({ error: err.message })
-    else if (err.code === 'lost') put({ lost: true })
-    else throw err
-  }
-
   function follow(wake = false) {
     const signal = takeOver()
     const { id, view, lastType } = box.current
     put({ lost: false, error: null })
     followRun({
-      open: (after, onFrame) => apiEvents(`/designer/agent/runs/${enc(id)}/events`, { after, signal }, onFrame),
+      open: readEvents(id, signal),
       after: view.lastSeq,
       lastType,
       wake,
@@ -100,7 +103,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
         if (done) stepDone.current(event.data.step, event)
       },
     }).catch((err) => {
-      if (!signal.aborted) failed(err)
+      if (!signal.aborted) put(troubleOf(err))
     })
   }
 
@@ -214,7 +217,7 @@ export function useAgentRun(code, { viewer, onStepDone }) {
   return {
     run,
     view: shown.view,
-    runs: shown.runs,
+    earlier: earlierRuns(shown.runs, shown.id).map((row) => ({ ...row, mine: row.created_by === viewer })),
     listed: shown.listed,
     live: shown.live,
     lastDone: shown.lastDone,
@@ -237,4 +240,38 @@ export function useAgentRun(code, { viewer, onStepDone }) {
     openRun: (id) => open(box.current.code, (row) => row.id === id),
     openActive: (target) => open(target, (row) => row.created_by === viewer && GOING.includes(row.status)),
   }
+}
+
+/**
+ * The events of one earlier run, followed on their own from the first. It only reads: no step of it is told to the page,
+ * and the run on show stays the current one. Returns { view, trouble, reconnect }, where `trouble` is null or the
+ * `lost` or `error` that useAgentRun() tells for the run on show.
+ */
+export function useEarlierRun(id) {
+  const [state, setState] = useState({ view: RUN_IDLE, trouble: null })
+  const [attempt, setAttempt] = useState(0)
+  // Where the reading stands, so one taken up again after a loss goes on from there.
+  const read = useRef({ view: RUN_IDLE, lastType: null })
+
+  useEffect(() => {
+    const reading = new AbortController()
+    const { signal } = reading
+    setState({ view: read.current.view, trouble: null })
+    followRun({
+      open: readEvents(id, signal),
+      after: read.current.view.lastSeq,
+      lastType: read.current.lastType,
+      signal,
+      onEvent: (event) => {
+        if (signal.aborted) return
+        read.current = { view: runReducer(read.current.view, event), lastType: event.type }
+        setState({ view: read.current.view, trouble: null })
+      },
+    }).catch((err) => {
+      if (!signal.aborted) setState({ view: read.current.view, trouble: troubleOf(err) })
+    })
+    return () => reading.abort()
+  }, [id, attempt])
+
+  return { ...state, reconnect: () => setAttempt((n) => n + 1) }
 }

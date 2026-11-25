@@ -20,9 +20,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs, reviewPart, runReducer, skipText,
+  PART_OF_STEP, RUN_IDLE, STEP_TITLES, busyParts, canAnswer, draftHeld, earlierRuns, failedParts, reloadsFor, canRetry, endLine, fixSentences, fmtMs, reviewPart,
+  runLine, runReducer, skipText,
 } from './agentRun.js'
 import { REVISE_25_11, RUN_25_11, ev } from './agentFixtures.js'
+import { fmtDateTime } from './helpers.js'
 
 // The page hands the reducer to React, so a state once returned must never change: every fold runs on frozen states.
 const freeze = (value) => {
@@ -322,4 +324,23 @@ test('the card of an auto-fix gets the sentences said about it, and only those o
   const [first, second] = stepItems(revised).filter((i) => i.step === 'tu_sua_cau_truc')
   assert.equal(fixSentences(revised.items, first).length, 1)
   assert.deepEqual(fixSentences(revised.items, second), [])
+})
+
+test('the line of an earlier run says when, whose and its state in words', () => {
+  const row = { id: 'r1', created_by: 'chuyenvien.an', started_at: '2026-11-24T02:05:00.000Z' }
+  const words = { chay: 'Đang chạy', cho: 'Chờ bạn', xong: 'Xong', loi: 'Lỗi', huy: 'Đã dừng' }
+  for (const [status, text] of Object.entries(words)) {
+    assert.equal(runLine({ ...row, status }), `${fmtDateTime(row.started_at)} · chuyenvien.an · ${text}`)
+  }
+  assert.notEqual(fmtDateTime(row.started_at), '')
+})
+
+test('the earlier runs are those besides the one on show, the oldest first', () => {
+  // As the server lists them: the latest first.
+  const runs = Object.freeze([{ id: 'c' }, { id: 'b' }, { id: 'a' }])
+  assert.deepEqual(earlierRuns(runs, 'c').map((r) => r.id), ['a', 'b'])
+  // A run opened by choice need not be the latest one: it is not listed twice.
+  assert.deepEqual(earlierRuns(runs, 'b').map((r) => r.id), ['a', 'c'])
+  assert.deepEqual(earlierRuns([{ id: 'c' }], 'c'), [])
+  assert.deepEqual(earlierRuns([], null), [])
 })

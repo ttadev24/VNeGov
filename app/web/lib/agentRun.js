@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { fmtDateTime } from './helpers.js'
+
 /** The parts of the procedure each step works on, which stay locked while it runs. */
 export const PART_OF_STEP = {
   tra_ma_thu_tuc: ['thong-tin', 'giay-to'],
@@ -234,6 +236,14 @@ export function endLine({ status, todo, error }, mine) {
   const text = mine ? `${left[0].toUpperCase()}${left.slice(1)} trước khi trình` : `Lúc lượt chạy xong, ${left}`
   return { text, todo }
 }
+
+const RUN_STATES = { chay: 'Đang chạy', cho: 'Chờ bạn', xong: 'Xong', loi: 'Lỗi', huy: 'Đã dừng' }
+
+/** The fold line of an earlier run, from its row in the list of runs. */
+export const runLine = ({ started_at: at, created_by: by, status }) => [fmtDateTime(at), by, RUN_STATES[status] ?? status].join(' · ')
+
+/** The rows of `runs` (the latest first) besides the run `shownId`, the oldest first: the chat has its newest at the bottom. */
+export const earlierRuns = (runs, shownId) => runs.filter((row) => row.id !== shownId).reverse()
 
 /** Whether the choices of an ask can be pressed: the server takes an answer from the officer of a run that waits. */
 export const canAnswer = (state, item, mine) => mine && state.status === 'cho' && state.items.findLast((other) => other.kind === 'ask') === item
