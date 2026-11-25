@@ -634,3 +634,16 @@ test('the script uses only tools that read, suggest or draft', () => {
   for (const step of agent.script) assert.ok(['read', 'suggest', 'draft'].includes(access.get(step.tool)), step.step)
   assert.ok(['read', 'suggest', 'draft'].includes(access.get('sua_quy_trinh')))
 })
+
+test('a sketch that met a changed draft tells the officer to start a new run; a revision still offers «Thử lại»', async () => {
+  const s = await setup({ over: { phac_quy_trinh: () => { throw new ToolError('draft-changed') } } })
+  await startRun(s.args)
+  const [sketch] = stepEvents(s.w, 'step.error', 'phac_quy_trinh')
+  assert.equal(sketch.data.code, 'draft-changed')
+  assert.match(sketch.data.hint, /lượt mới/)
+  assert.doesNotMatch(sketch.data.hint, /Thử lại/)
+  const r = await setup({ over: { sua_quy_trinh: () => { throw new ToolError('draft-changed') } } })
+  await startRun(r.args)
+  await reviseRun({ ...r.args, prompt: 'Thêm bước' })
+  assert.match(stepEvents(r.w, 'step.error', 'sua_quy_trinh')[0].data.hint, /Thử lại/)
+})

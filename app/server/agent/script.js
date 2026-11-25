@@ -47,6 +47,8 @@ const HINTS = {
   'ai-no-model': 'Báo quản trị viên cài mô hình cho máy AI.',
   'no-text': FILE_FIX, encrypted: FILE_FIX, 'bad-file': FILE_FIX, 'too-many-pages': FILE_FIX, 'too-heavy': FILE_FIX, 'sketch-too-long': FILE_FIX,
 }
+// A retry of the sketch over a draft that has steps is refused (refuseSketchOver): only a new run asks first.
+const SKETCH_HINTS = { 'draft-changed': 'Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.' }
 // Why a step was left out on purpose. A skip for one of these is no failure, so the steps after it still run.
 const REASONS = new Set(['khong-co-tep', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
 const INTERRUPTED = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: RETRY }
@@ -122,7 +124,7 @@ function failure(err, def, state) {
   if (err instanceof ToolError || err instanceof ReadError) {
     const hint = err.code === 'too-long'
       ? (claudeWouldHelp(def, state) ? 'Chọn tệp ngắn hơn, hoặc nhờ quản trị viên bật Claude.' : 'Chọn tệp ngắn hơn.')
-      : HINTS[err.code] ?? RETRY
+      : (def.tool === 'phac_quy_trinh' ? SKETCH_HINTS[err.code] : undefined) ?? HINTS[err.code] ?? RETRY
     return { code: err.code, message: err.message, hint }
   }
   // HttpError texts are written for users (index.js sends them as they are); its detail is not and stays out.
