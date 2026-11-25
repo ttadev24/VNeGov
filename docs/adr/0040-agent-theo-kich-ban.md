@@ -37,7 +37,14 @@ Thử tay Xưởng ngày 24/11/2026 cho thấy người làm lúng túng ở g�
 - **Giữ 90 ngày, trừ lượt gắn gói.** Lượt cũ hơn `AGENT_RUN_RETENTION_DAYS` ngày (mặc định `90`) bị xoá cùng sự kiện. Trình gói thành công thì lượt mới nhất của người trình cho thủ tục đó, nếu chưa gắn gói nào, được gắn mã gói và không bị xoá theo thời hạn.
 - **Agent không duyệt.** Công cụ không gọi đường trình hay duyệt, không ghi quy tắc hay quy trình đang dùng; chỉ ghi bản nháp, đề xuất, lần đọc tờ khai, dòng chữ nguồn, và dòng thủ tục nháp mới khi mã chưa có.
 
-Ba chỗ khác thiết kế: tệp được tải lên bằng một đường riêng (`POST /api/designer/agent/files`), không gửi multipart cùng lệnh tạo lượt; các đường tạo và điều khiển lượt trả 202; trình duyệt đọc dòng sự kiện bằng `fetch` kèm header `Authorization: Bearer`, không bằng `EventSource` (không gửi được header đó).
+Các chỗ khác thiết kế:
+
+- Tệp được tải lên bằng một đường riêng (`POST /api/designer/agent/files`), không gửi multipart cùng lệnh tạo lượt.
+- Các đường tạo và điều khiển lượt trả 202.
+- `tra_ma_thu_tuc` có quyền `draft` và tự ghi `services.draft` (tạo dòng `services` cho mã mới) trong lúc lượt chạy: thiết kế mục 5 ghi công cụ này chỉ đọc, mục 6.10 cho route tạo lượt ghi trước khi bắt đầu.
+- Thiết kế mục 3 chỉ cho lưu tên tệp và mã băm, nhưng đọc tờ khai lưu tệp gốc vào SeaweedFS và dòng chữ của tệp vào `api.service_readings`, phác quy trình và trích căn cứ lưu dòng chữ tệp vào `api.workflow_sources`, và `step.done` giữ câu trích của từng bước quy trình (xem Hệ quả).
+
+Trang theo dõi lượt chạy chưa có (làm ở đợt sau). Khi làm, trang phải đọc dòng sự kiện bằng `fetch` kèm header `Authorization: Bearer`, không bằng `EventSource`, vì `EventSource` không gửi được header đó.
 
 ## Các cách đã cân nhắc
 

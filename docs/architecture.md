@@ -362,13 +362,13 @@ Trang `/thiet-ke` (Chuyên viên làm mọi việc; Lãnh đạo Sở chỉ xem,
 | `registry.js` | Nạp kỹ năng và khai báo công cụ, agent; khai sai (công cụ hay kỹ năng không có, bước ngoài quyền) thì lỗi ngay khi nạp |
 | `agents/dung-thu-tuc.js` | Agent `dung-thu-tuc`: công cụ được cấp, kỹ năng được nạp, kịch bản |
 | `skills/<tên>/SKILL.md` | Sáu kỹ năng; sự kiện `step.start` ghi tên và SHA-256 của tệp |
-| `tools/*.js` | Mười công cụ, mỗi công cụ bọc hàm Xưởng sẵn có |
+| `tools/*.js` | Mười công cụ; phần lớn bọc hàm Xưởng sẵn có, riêng luật tự sửa (`autoFix` của `tu_sua_cau_truc`) và bộ tìm căn cứ (`findCitations` của `trich_can_cu`) là mã mới |
 | `script.js` | Bộ điều phối: bắt đầu, trả lời câu hỏi, thử lại một bước, câu chat sau lượt |
 | `say.js` | Ghép chữ `say` từ mẫu câu của kỹ năng; không gọi mô hình |
 | `runStore.js` | Lượt chạy và sự kiện: ghi cơ sở dữ liệu trước, phát sau; phát lại rồi theo dõi |
 | `files.js` | Tệp của lượt trong bộ nhớ BFF |
 
-**Công cụ** (quyền `read` chỉ đọc, `suggest` ghi đề xuất, `draft` ghi bản nháp):
+**Công cụ** (quyền `read` không ghi bản nháp hay đề xuất, `suggest` ghi đề xuất, `draft` ghi bản nháp; cột «Ghi gì» nêu đủ mọi thứ được ghi):
 
 | Công cụ | Quyền | Ghi gì |
 |---|---|---|
@@ -387,7 +387,9 @@ Không công cụ nào trình hay duyệt gói, ghi `api.service_rules` hay `api
 
 **Kịch bản.** `tra_ma_thu_tuc` chạy trước. Sau nó, song song: `doc_to_khai` (tệp «Mẫu tờ khai» đầu tiên), `trich_can_cu` (các tệp «Quyết định công bố») rồi `tra_dieu_luat` rồi `de_xuat_quy_tac` (3 Điều đầu), và `phac_quy_trinh` (các tệp «Quy trình nội bộ») rồi `kiem_cau_truc`, `tu_sua_cau_truc`, `kiem_lai_cau_truc` (bước kiểm thứ hai, cùng công cụ `kiem_cau_truc`). `kiem_goi` chạy cuối, cả khi bước trước lỗi. Bước thiếu đầu vào bị bỏ qua (`step.skip` với `because` là `khong-co-tep`, `khong-co-can-cu` hoặc `khong-co-quy-trinh`); ở chế độ `missing`, bước làm phần đã có cũng bị bỏ qua (`da-co`); bước lỗi thì các bước chờ nó bị bỏ qua với `because` là mã bước lỗi. Khi có tệp «Quy trình nội bộ» mà thủ tục đã có quy trình đang soạn, lượt hỏi (`ask`) và chờ: `full` («Phác lại từ đầu») hoặc `missing` («Làm phần còn thiếu»).
 
-`tu_sua_cau_truc` áp bốn luật cố định, theo thứ tự: bỏ mũi tên trỏ tới bước không có, chọn bước bắt đầu, đổi bước cụt duy nhất thành kết thúc, hoặc thêm bước «Kết thúc» cho nhiều bước cụt (không thêm khi quy trình đã đủ 40 bước). Luật nào sửa xong lại sinh lỗi khác thì không áp. Bước được sửa phải rà lại.
+Trong một lượt, các bước gọi mô hình (`doc_to_khai`, `phac_quy_trinh`, `sua_quy_trinh`, `de_xuat_quy_tac`) chạy lần lượt từng bước, vì mô hình cục bộ phục vụ một lời gọi mỗi lúc và lời gọi xếp hàng quá `LLM_MAX_WAIT_SECONDS` giây (mặc định 30) thì lỗi «Hệ thống đang bận». Bước đang chờ mô hình chưa ghi `step.start`; các bước chờ được mô hình theo thứ tự kịch bản; bước lỗi trả mô hình cho bước sau; huỷ lúc đang chờ thì bước đó không bắt đầu. Các bước không gọi mô hình vẫn chạy song song, và thứ tự phụ thuộc không đổi. Luật này áp cho cả lần thử lại và câu chat sau lượt, nhưng chỉ trong một lượt: lượt khác hay người khác dùng cùng mô hình vẫn có thể làm một bước lỗi vì mô hình đang bận (bấm «Thử lại»).
+
+`tu_sua_cau_truc` áp bốn luật cố định, theo thứ tự: bỏ mũi tên trỏ tới bước không có, chọn bước bắt đầu, đổi bước cụt duy nhất thành kết thúc, hoặc thêm bước «Kết thúc» cho nhiều bước cụt (không thêm khi quy trình đã đủ 40 bước). Luật chọn bước bắt đầu chỉ xét bước đầu tiên không có mũi tên vào, và không đổi gì khi bước đó là bước AI, bước kết thúc, cổng người chốt hay bước rẽ nhánh. Hai luật về bước kết thúc chỉ áp khi quy trình chưa có bước kết thúc nào; bước cụt duy nhất không được đổi thành kết thúc khi nó là bước bắt đầu, bước AI hay cổng mà một bước AI dẫn thẳng tới. Sửa xong vẫn có thể còn hay sinh lỗi khác (bỏ mũi tên hỏng có thể để một bước rẽ nhánh chỉ còn một nhánh); `kiem_lai_cau_truc` báo các lỗi đó. Bước được sửa phải rà lại.
 
 **Luồng sự kiện.**
 
@@ -407,10 +409,17 @@ Trình duyệt                        BFF                                      P
 | `step.start`, `step.progress` | `step`, `tool`, `skills`; `step`, `text` |
 | `step.done` | `step`, `summary`, `data` (đủ giá trị đề xuất), `sources` (`{ sha256, line }`, `{ sha256 }` hoặc `{ article }`), `fix` nếu có, `ms` |
 | `step.error`, `step.skip` | `step`, `code`, `message`, `hint`; `step`, `because` |
-| `run.done` | `todo`: việc còn lại trước khi trình, hoặc `null` khi `kiem_goi` không chạy được |
+| `run.done` | `todo`: việc còn lại trước khi trình, mỗi việc `{ kind, part, message, pending? }` (`pending: true` là đề xuất AI người chạy chưa rà), hoặc `null` khi `kiem_goi` không chạy được |
 | `run.error`, `run.cancel` | `code` (và `message` nếu có); rỗng |
 
 Trạng thái lượt: `chay`, `cho` (chờ trả lời), `xong`, `loi`, `huy`. Mỗi dòng SSE có `id` là `seq`, `event` là `type`, và `data` là cả sự kiện `{ seq, at, type, data }`; `: ping` mỗi 15 giây. Máy chủ đóng dòng khi sự kiện cuối là `run.done`, `run.error`, `run.cancel` hay `ask`, hoặc khi phát lại xong mà lượt ở `xong`, `loi`, `huy`, `cho`.
+
+**Hợp đồng cho trang theo dõi** (đợt G3 dùng):
+
+- Sau `run.cancel`, một `step.start` có thể không có `step.done`, `step.error` hay `step.skip`: coi bước đó là đã dừng.
+- Dòng đóng ở `ask` và ở `run.done` của lần chạy trước, nên sau mỗi 202 của `answer`, `retry` hay `messages` trang mở lại dòng với `Last-Event-ID` là `seq` cuối đã nhận. Người mở dòng trong khoảng từ lúc lượt được nhận lại tới sự kiện đầu của lần chạy mới bị đóng sớm (sự kiện cuối khi đó vẫn là `run.done` cũ), nên trang mở lại lần nữa.
+- `run.done.todo` có thể là `null`; mỗi mục có dạng `{ kind, part, message, pending? }`. Riêng 422 của `POST /api/designer/services/:code/submit` vẫn trả danh sách chuỗi, chưa có `part`.
+- Tệp hết hạn giữ không thay được khi thử lại: phải tạo lượt mới với tệp thả lại.
 
 **Bảng** (migration `034_agent_runs.sql`, chỉ `app_service`, `app_user` không có quyền): `api.agent_runs` (mã thủ tục, agent, người chạy, trạng thái, mô hình, nhà cung cấp, `files` chỉ gồm tên, mã băm, nhãn; `prompt`, `bundle`, giờ bắt đầu và kết thúc) và `api.agent_events` (`run_id`, `seq`, `at`, `type`, `data`; khoá chính `(run_id, seq)`). Hàm `api.prune_agent_runs(p_days)` xoá lượt cũ hơn `p_days` ngày không gắn gói, lúc BFF khởi động và mỗi 24 giờ. Trình gói thành công thì `bundles.js` gắn mã gói vào lượt mới nhất của người trình cho thủ tục đó nếu lượt chưa có gói. Lúc khởi động, lượt còn `chay` hay `cho` thành `loi` (`run.error` mã `bff-restart`); tới khi xong việc này, các đường tạo và điều khiển lượt (tạo lượt, `answer`, `retry`, `messages`, `cancel`) trả 503; đường tải tệp không bị chặn.
 
@@ -420,11 +429,11 @@ Trạng thái lượt: `chay`, `cho` (chờ trả lời), `xong`, `loi`, `huy`. 
 |---|---|---|
 | `GET /api/agents`, `GET /api/agents/skills/:name` | Agent, công cụ, kỹ năng; nội dung và mã băm một kỹ năng | Không đặt riêng |
 | `POST /api/designer/agent/files` | Thân PDF hoặc DOCX tối đa 10 MiB, header `x-file-label` (`to-khai`, `quy-trinh`, `quyet-dinh`) và `x-file-name`; trả `{ id, name, label }` | 20 |
-| `POST /api/designer/services/:code/agent/runs` | `{ prompt, name?, jurisdiction?, files?: [{ id }] }` (câu 1 đến 500 ký tự, tối đa 5 tệp); 202 `{ runId }`; 409 khi người này còn lượt `chay` hay `cho` cho thủ tục, hoặc có phần chờ duyệt | 6 |
+| `POST /api/designer/services/:code/agent/runs` | `{ prompt, name?, jurisdiction?, files?: [{ id }] }` (câu 1 đến 500 ký tự, tối đa 5 tệp); 202 `{ runId }`; 400 khi mã không có trong ảnh chụp quốc gia, chưa có dòng `api.services`, và thiếu `name` hay `jurisdiction` (không ghi gì); 409 khi người này còn lượt `chay` hay `cho` cho thủ tục, hoặc có phần chờ duyệt | 6 |
 | `GET /api/designer/services/:code/agent/runs?limit=` | Lượt mới nhất trước, mặc định 5, tối đa 50 | 60 |
 | `GET /api/designer/agent/runs/:id/events` | SSE; nối lại bằng `Last-Event-ID` hoặc `?after=` | 60 |
 | `POST …/runs/:id/answer` | `{ choice }`, lượt đang `cho`; 202 | 20 |
-| `POST …/runs/:id/retry` | `{ step }`, lượt `xong` hoặc `loi`: chạy lại bước lỗi và các bước chờ nó; 202 | 6 |
+| `POST …/runs/:id/retry` | `{ step }`, lượt `xong` hoặc `loi`: chạy lại bước lỗi (hay bước dở dang của lượt mất khi khởi động lại), các bước chờ nó, các bước cùng phần mà lượt chưa tới, rồi `kiem_goi`; 409 khi phác lại sẽ đè quy trình đang soạn có bước mà người chạy chưa đồng ý trong lượt này; 202 | 6 |
 | `POST …/runs/:id/messages` | `{ prompt }`, lượt `xong` hoặc `loi`: sửa quy trình theo câu đó rồi kiểm lại; 202 | 6 |
 | `POST …/runs/:id/cancel` | Huỷ lượt đang chạy hoặc đang chờ; 202 | 20 |
 
