@@ -761,7 +761,7 @@ test('rule suggestions survive a reload', async ({ page }) => {
   expect(puts[0].url).toContain(encodeURIComponent(ARTICLE))
 })
 
-// A form reading nobody applied or dropped is kept by the server: after a reload the Tờ khai step offers it again, with every card.
+// A form reading nobody applied or dropped is kept by the server: after a reload «Giấy tờ và tờ khai» offers it again, with every card.
 test('an unreviewed form reading survives a reload', async ({ page }) => {
   const id = '00000000-0000-4000-8000-00000000e2e7'
   const stream = READING.map((e) => (e.t === 'text' ? { ...e, id, name: 'mau-don.docx' } : e))
@@ -774,13 +774,13 @@ test('an unreviewed form reading survives a reload', async ({ page }) => {
   await page.route(/\/designer\/services\/[^/]+\/readings$/, (route) => route.fulfill({ json: read ? [row] : [] }))
   await page.route(/\/designer\/services\/[^/]+\/readings\/[^/]+$/, (route) => route.fulfill({ json: { id, name: 'mau-don.docx', pages: 1, lines, items } }))
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await openStep(page, 'Giấy tờ và tờ khai')
+  await openPart(page, 'Giấy tờ và tờ khai')
   await page.getByRole('button', { name: 'Đọc từ tài liệu' }).click()
   await page.getByRole('group', { name: 'Kéo tệp tờ khai vào đây' }).locator('input[type=file]').setInputFiles({ name: 'mau-don.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync(FORM) })
   await page.getByRole('button', { name: 'Đọc tờ khai' }).click()
   await expect(result.getByText('Đã đọc xong 2 trường')).toBeVisible()
   await page.goto(`/thiet-ke?ma=${OTHER}`) // the page opens again from its address, as after a reload
-  await openStep(page, 'Giấy tờ và tờ khai')
+  await openPart(page, 'Giấy tờ và tờ khai')
   await expect(page.getByText('Còn kết quả AI đọc từ «mau-don.docx» chưa rà.')).toBeVisible()
   await page.getByRole('button', { name: 'Rà tiếp' }).click()
   await expect(result.getByText('Đã đọc xong 2 trường')).toBeVisible()
