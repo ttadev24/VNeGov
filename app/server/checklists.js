@@ -219,11 +219,7 @@ function stamp(precheck, now) {
   return { columns: { outcome: precheck.result.outcome, checked_at: at }, precheck: { ...precheck, checkedAt: at } }
 }
 
-function requireOnSheet(checklist, ticks) {
-  const keys = new Set(checklist.items.map((i) => i.key))
-  if (ticks.some((key) => !keys.has(key))) throw new HttpError(400, NOT_ON_SHEET)
-  return keys
-}
+const keysOnSheet = (checklist) => new Set(checklist.items.map((i) => i.key))
 
 // The row a new file would be, with its sheet and pre-check. The values in papers only feed the checks here: the row keeps
 // the warnings, which name a kind, a field and the papers.
@@ -241,7 +237,9 @@ async function draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, pape
   }
   const gathered = await gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf, log })
   const evaluated = evaluate({ gathered, row, catalog })
-  requireOnSheet(evaluated.checklist, row.ticked)
+  // Answering a question differently takes papers off the list, so a tick sent for one is dropped rather than refused.
+  const keys = keysOnSheet(evaluated.checklist)
+  row.ticked = row.ticked.filter((key) => keys.has(key))
   return { row, ...evaluated }
 }
 
@@ -322,8 +320,10 @@ export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, con
   const changed = { ward_code: ward ?? null, facts: mergedFacts, confirmed: mergedConfirmed, issues, ...filed }
 
   const { checklist: unticked } = evaluate({ gathered, row: { ...row, ...changed, ticked: [] }, catalog })
-  const keys = requireOnSheet(unticked, [...(ticked ?? []), ...tick, ...untick])
+  const keys = keysOnSheet(unticked)
+  if ([...tick, ...untick].some((key) => !keys.has(key))) throw new HttpError(400, NOT_ON_SHEET)
   // A stored tick for a paper the sheet no longer has is dropped here, on the first write after it stopped belonging.
+  // So is one sent in ticked.
   changed.ticked = [...new Set([...(ticked ?? row.ticked ?? []), ...tick])].filter((key) => keys.has(key) && !untick.includes(key))
 
   const evaluated = evaluate({ gathered, row: { ...row, ...changed }, catalog })

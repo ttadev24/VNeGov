@@ -383,6 +383,12 @@ test('the form and the other case travel through POST and PATCH', async () => {
   const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
   assert.deepEqual(opened.json().precheck.form, { holderName: 'Lê Thị B' })
   for (const answer of [made, res, opened]) assert.ok(!answer.body.includes('example.test'), 'the address is never sent back')
-  for (const payload of [{ email: 'lan' }, { ticked: 'cc' }, { ticked: ['khong-co'] }]) assert.equal((await patch(app, payload)).statusCode, 400, JSON.stringify(payload))
+  for (const payload of [{ email: 'lan' }, { ticked: 'cc' }, { ticked: [1] }, { tick: ['khong-co'] }]) assert.equal((await patch(app, payload)).statusCode, 400, JSON.stringify(payload))
   assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: [1] } })).statusCode, 400)
+  // A well-formed tick for a paper that has left the list is dropped.
+  assert.equal((await patch(app, { ticked: ['khong-co', 'cc'] })).statusCode, 200)
+  assert.deepEqual(row.ticked, ['cc'])
+  const again = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: ['khong-co'] } })
+  assert.equal(again.statusCode, 200)
+  assert.deepEqual(writes.findLast((w) => w.path === '/data/checklists').body.ticked, [])
 })

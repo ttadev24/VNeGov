@@ -72,9 +72,15 @@ test('a bad other-case text is 400', async () => {
 test('a bad code, ward, paper or tick list is 400', async () => {
   const app = await build(fakeGw().gw)
   assert.equal((await check(app, {}, 'a%20b')).statusCode, 400)
-  for (const payload of [{ wardCode: 'abc' }, { papers: 'x' }, { papers: [{ source: 'anh-1', docType: 'khong-co', fields: [] }] }, { ticked: 'x' }, { ticked: ['khong-co'] }]) {
+  for (const payload of [{ wardCode: 'abc' }, { papers: 'x' }, { papers: [{ source: 'anh-1', docType: 'khong-co', fields: [] }] }, { ticked: 'x' }, { ticked: [1] }, { ticked: ['a b'] }]) {
     assert.equal((await check(app, payload)).statusCode, 400, JSON.stringify(payload))
   }
+})
+
+test('a tick for a paper that is not on the list is dropped, not refused', async () => {
+  const res = await check(await build(fakeGw().gw), { ticked: ['khong-co', 'to-khai'] })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json().checklist.items.filter((i) => i.source === 'tu-danh-dau').map((i) => i.key), ['to-khai'])
 })
 
 test('the check answers the outcome and is never stored', async () => {

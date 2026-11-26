@@ -543,7 +543,7 @@ test('a bad pre-check value is refused before anything is written', async () => 
   const { gw, db } = fakeGw()
   const made = await createChecklist({ gw, ...base })
   db.calls.length = 0
-  for (const bad of [{ others: 'x' }, { others: { 'cap-lai': 'a'.repeat(201) } }, { form: { holderBirthDate: '31/02/2000' } }, { unknownPapers: [{ source: 'x', name: 'y' }] }, { ticked: ['khong-co'] }]) {
+  for (const bad of [{ others: 'x' }, { others: { 'cap-lai': 'a'.repeat(201) } }, { form: { holderBirthDate: '31/02/2000' } }, { unknownPapers: [{ source: 'x', name: 'y' }] }]) {
     for (const run of [() => createChecklist({ gw, ...base, ...bad }), () => checkPrecheck({ gw, ...base, ...bad }), () => updateChecklist({ gw, ...base, code: made.code, ...bad })]) {
       await assert.rejects(run(), (err) => err instanceof HttpError && err.status === 400, JSON.stringify(bad))
     }
@@ -571,6 +571,26 @@ test('ticks sent whole replace the stored ticks, and tick and untick apply on to
   assert.deepEqual(db.checklists[0].ticked, ['trich-luc'])
   await updateChecklist({ gw, ...base, code: made.code })
   assert.deepEqual(db.checklists[0].ticked, ['trich-luc'])
+})
+
+test('a tick sent for a paper no longer on the sheet is dropped on check, create and update', async () => {
+  const { gw, db } = fakeGw()
+  // The divorce record is on the sheet only while the answer says so.
+  const ticked = ['thong-tin-ly-hon', 'can-cuoc', 'khong-co']
+  const stale = { ...base, facts: { ...divorced, 'tinh-trang-truoc': 'chua' }, ticked }
+  const ticksOf = ({ checklist }) => checklist.items.filter((i) => i.source === 'tu-danh-dau').map((i) => i.key)
+  assert.deepEqual(ticksOf(await checkPrecheck({ gw, ...stale })), ['can-cuoc'])
+  const first = await createChecklist({ gw, ...stale })
+  assert.deepEqual(db.checklists[0].ticked, ['can-cuoc'])
+  assert.deepEqual(ticksOf(first), ['can-cuoc'])
+  const second = await createChecklist({ gw, ...base, facts: divorced, ticked: ['thong-tin-ly-hon'] })
+  assert.deepEqual(db.checklists[1].ticked, ['thong-tin-ly-hon'])
+  const updated = await updateChecklist({ gw, ...stale, code: second.code })
+  assert.deepEqual(db.checklists[1].ticked, ['can-cuoc'])
+  assert.deepEqual(ticksOf(updated), ['can-cuoc'])
+  for (const named of [{ tick: ['thong-tin-ly-hon'] }, { untick: ['khong-co'] }]) {
+    await assert.rejects(updateChecklist({ gw, ...base, code: second.code, ...named }), (err) => err instanceof HttpError && err.status === 400 && err.message === 'Giấy tờ không thuộc phiếu này', JSON.stringify(named))
+  }
 })
 
 test('an expired paper warns in the pre-check', async () => {
