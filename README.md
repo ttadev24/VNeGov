@@ -280,6 +280,8 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 **Thời gian:** trên máy phát triển (GPU RTX 3050 Ti Laptop 4 GB), mỗi lần gọi LLM mất p50 13,3 s, p95 16,2 s. Với 30 câu hỏi cùng lúc (`scripts/load-ask.sh 30`), cả 30 đều có câu trả lời, không lỗi, nhưng **p95 là 184 s, chưa đạt mục tiêu 20 s**: GPU 4 GB trả lời từng câu một. Số đo này có trước hạn chờ 30 s của hàng đợi LLM; nay người chờ quá 30 s nhận "Hệ thống đang bận" thay vì chờ tiếp. Máy demo (ASUS Ascent GX10, GB10, 128 GB) chưa được đo cho luồng này; danh sách kiểm tra trên GX10 ở [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
+**Tiền kiểm hồ sơ (đoán hoàn cảnh, điền tờ khai):** có bộ 48 lời kể hư cấu cho thủ tục 1.004873 và bộ chấm `./scripts/eval-precheck.sh`; **chưa đo**, nên chưa có số liệu đúng, sai, bỏ trống. Cách đo và giới hạn: [docs/danh-gia-tien-kiem.md](docs/danh-gia-tien-kiem.md).
+
 ## Cấu hình
 
 | Tệp | Nội dung |
@@ -339,6 +341,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | [docs/guides/lanh-dao-so.md](docs/guides/lanh-dao-so.md) | Hướng dẫn Lãnh đạo Sở: duyệt và trả về, kho tri thức, điều hành, đối soát sổ, truy cập AI |
 | [docs/guides/mcp-ket-noi.md](docs/guides/mcp-ket-noi.md) | Bật, tắt MCP; cấp và thu hồi quyền; thêm connector trong Claude, ChatGPT; router Traefik mẫu |
 | [docs/danh-gia-tro-ly.md](docs/danh-gia-tro-ly.md) | Đánh giá trợ lý: cách đo, kết quả, các ca còn sai |
+| [docs/danh-gia-tien-kiem.md](docs/danh-gia-tien-kiem.md) | Đánh giá tiền kiểm hồ sơ: bộ ca đoán hoàn cảnh và điền tờ khai, cách chấm (chưa đo) |
 | [docs/demo/kich-ban-luong-moi.md](docs/demo/kich-ban-luong-moi.md) | Kịch bản demo: hai luồng và bảng điều hành |
 | [docs/du-lieu-can-xac-minh.md](docs/du-lieu-can-xac-minh.md) | Câu hỏi về dữ liệu pháp lý mà chỉ người có chuyên môn trả lời được, kèm nguồn |
 | [docs/design/2026-11-13-luong-moi-design.md](docs/design/2026-11-13-luong-moi-design.md) | Thiết kế luồng mới: vì sao đổi, bỏ gì giữ gì, ba mặt, vòng trả lời, kho tri thức, quy tắc, điều hành |
