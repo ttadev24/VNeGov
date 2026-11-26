@@ -357,7 +357,7 @@ test('answerView: a procedure answer has two chips at most when it cites nothing
   assert.deepEqual(view.line, [{ key: 'papers', label: 'Hồ sơ', value: '3 giấy bắt buộc' }])
 })
 
-// DESIGN.md section 5, Button: in the chat only the newest answer keeps "Lập phiếu chuẩn bị" as the primary button.
+// DESIGN.md section 5, Button: in the chat only the newest answer keeps "Chuẩn bị hồ sơ" as the primary button.
 test('latestAnswerId names the newest answer of the chat, whatever came after it', () => {
   const answer = (id) => ({ id, role: 'bot', result: { kind: 'answer', text: 'x' } })
   const messages = [{ id: 0, role: 'user' }, answer(1), { id: 2, role: 'user' }, answer(3), answer(5), { id: 6, role: 'bot', result: { kind: 'greeting' } }]

@@ -118,7 +118,7 @@ export default function LargeAsk({ a }) {
     const links = (
       <div className="step-links step-after">
         <button type="button" id={a.camera.id} className="btn" disabled={a.busy} onClick={a.camera.open}><Camera aria-hidden="true" />Chụp giấy tờ</button>
-        <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
+        <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Chuẩn bị hồ sơ</Link>
         <button type="button" className="btn" onClick={() => setCalling(true)}><PhoneCall aria-hidden="true" />Gọi cán bộ hỗ trợ</button>
         {a.camera.note && <p className="paper-note"><Lock aria-hidden="true" />{a.camera.note}</p>}
       </div>
@@ -174,7 +174,7 @@ export default function LargeAsk({ a }) {
     )
   }
 
-  // A turn of photos: the paper cards, each reading in turn, then the reply. The reply's "Lập phiếu chuẩn bị" is the primary
+  // A turn of photos: the paper cards, each reading in turn, then the reply. The reply's "Chuẩn bị hồ sơ" is the primary
   // when it has one; otherwise "Hỏi tiếp" is.
   // A question sent with the photos is asked when the person leaves this screen with "Hỏi tiếp", so the cards stay to be confirmed
   // first; its answer is the next screen.

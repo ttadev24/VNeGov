@@ -120,7 +120,7 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   // The reply that follows the photo carries the way to the sheet of the procedure.
   const reply = page.locator('.paper-reply')
   await expect(reply).toBeVisible({ timeout: REPLY_MS })
-  await reply.getByRole('link', { name: 'Lập phiếu chuẩn bị' }).click()
+  await reply.getByRole('link', { name: 'Chuẩn bị hồ sơ' }).click()
   await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
   const item = page.getByRole('listitem').filter({ hasText: 'Đọc từ ảnh 1' })
   await expect(item).toBeVisible()

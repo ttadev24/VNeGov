@@ -861,7 +861,7 @@ export default function AskPage() {
 
   const photosRunning = (m) => m?.kind === 'papers' && (m.replying || m.items.some((i) => i.state === 'reading'))
 
-  // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
+  // Only the newest reply with a procedure, answer or paper reply, holds the primary "Chuẩn bị hồ sơ" (ids only grow).
   const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
   // "Hỏi cán bộ" on a card only for the newest turn, even when an older answer is still the primary one.
   const lastId = messages.at(-1)?.id
