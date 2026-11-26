@@ -20,7 +20,7 @@
 import QRCode from 'qrcode'
 import { HttpError } from '../forms.js'
 import { normalizeCode } from '../codes.js'
-import { checklistTtlDays, createChecklist, loadChecklist, updateChecklist } from '../checklists.js'
+import { BAD_ADDRESS, checklistTtlDays, createChecklist, loadChecklist, updateChecklist } from '../checklists.js'
 import { createCatalog } from '../catalog.js'
 import { catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
@@ -32,10 +32,9 @@ const CHECKS_DOWN = 'Chưa kiểm được giấy tờ lúc này, bạn hãy th�
 const MAX_READINGS = 10
 const MAX_KEYS = 40
 const KEY = /^[\w.-]{1,64}$/
-const BODY_LIMIT = 65536
+export const BODY_LIMIT = 65536
 // The page shows these as they are, so each is a whole sentence.
 const MAIL_OFF = 'Máy chủ chưa bật gửi email.'
-const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ.'
 const MAIL_NO_QUOTA = 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.'
 const MAIL_FAILED = 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu.'
 
@@ -45,11 +44,16 @@ const checklistCode = (raw) => {
   return code
 }
 
-const wardOf = (wardCode) => {
+export const serviceCodeOf = (raw) => {
+  if (typeof raw !== 'string' || !/^[\w.-]{1,40}$/.test(raw)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+  return raw
+}
+
+export const wardOf = (wardCode) => {
   if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
 }
 
-const keysOf = (list) => {
+export const keysOf = (list) => {
   if (list === undefined) return []
   if (!Array.isArray(list) || list.length > MAX_KEYS || !list.every((k) => typeof k === 'string' && KEY.test(k))) throw new HttpError(400, 'Danh sách giấy tờ không hợp lệ')
   return list
@@ -62,14 +66,8 @@ const shapedPapers = (papers) => {
   return papers
 }
 
-export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }) }) {
-  // The page hides every mention of e-mail unless the server can send it.
-  const withMail = (sheet) => ({ ...sheet, canEmail: mailOn(env) })
-  // The summary is read aloud by the large-text screen: the server signs the sentences, the browser only asks for them.
-  const spoken = (sheet) => withMail(signer ? { ...sheet, speech: speechFor(sheet.checklist.summary, signer) } : sheet)
-  let smtp
-  const mailerOf = () => mailer ?? (smtp ??= createMailer({ env }))
-
+/** The readings a page sends, checked against the document types in force, for the routes that work out a sheet. */
+export function paperInput(catalog) {
   // The catalogue names the papers and fields in the warnings. A request that sends readings cannot be checked without it;
   // one that only reads or ticks still works, its warnings then name the papers by their codes.
   async function catalogFor(svc, { required, log }) {
@@ -90,13 +88,26 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     return { readings, types }
   }
 
+  return { catalogFor, readPapers }
+}
+
+export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }), now }) {
+  const { catalogFor, readPapers } = paperInput(catalog)
+  // The page hides every mention of e-mail unless the server can send it.
+  const withMail = (sheet) => ({ ...sheet, canEmail: mailOn(env) })
+  // The summary is read aloud by the large-text screen: the server signs the sentences, the browser only asks for them.
+  const spoken = (sheet) => withMail(signer ? { ...sheet, speech: speechFor(sheet.checklist.summary, signer) } : sheet)
+  let smtp
+  const mailerOf = () => mailer ?? (smtp ??= createMailer({ env }))
+
   app.post('/public/checklists', { bodyLimit: BODY_LIMIT, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    const { serviceCode, wardCode, facts, confirmed, papers } = req.body ?? {}
-    if (typeof serviceCode !== 'string' || !/^[\w.-]{1,40}$/.test(serviceCode)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    const { serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, email } = req.body ?? {}
+    serviceCodeOf(serviceCode)
     wardOf(wardCode)
+    const ticks = keysOf(ticked)
     const svc = await bffToken()
     const { readings, types } = await readPapers(papers, svc, req.log)
-    const made = await createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, papers: readings, catalog: types, ttlDays: checklistTtlDays(), log: req.log })
+    const made = await createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, papers: readings, ticked: ticks, others, form, unknownPapers, email, env, catalog: types, ttlDays: checklistTtlDays(), now, log: req.log })
     try {
       await gw(svc, '/data/usage_events', { method: 'POST', body: { kind: 'lap-phieu', service_code: serviceCode, ward_code: wardCode ?? null } })
     } catch (err) {
@@ -118,13 +129,14 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   // Not a usage event: the count of sheets made counts a sheet once, however often it is updated.
   app.patch('/public/checklists/:code', { bodyLimit: BODY_LIMIT, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
-    const { wardCode, facts, confirmed, papers, tick, untick, seen } = req.body ?? {}
+    const { wardCode, facts, confirmed, papers, ticked, tick, untick, seen, others, form, unknownPapers, email } = req.body ?? {}
     wardOf(wardCode)
     if (seen !== undefined && typeof seen !== 'boolean') throw new HttpError(400, 'Giá trị "đã xem" không hợp lệ')
-    const ticks = { tick: keysOf(tick), untick: keysOf(untick) }
+    // ticked left out keeps the stored ticks; an empty list clears them.
+    const ticks = { ticked: ticked === undefined ? undefined : keysOf(ticked), tick: keysOf(tick), untick: keysOf(untick) }
     const svc = await bffToken()
     const { readings, types } = await readPapers(papers, svc, req.log)
-    const updated = await updateChecklist({ gw, svc, code, wardCode, facts, confirmed, papers: readings, ...ticks, seen, catalog: types, ttlDays: checklistTtlDays(), log: req.log })
+    const updated = await updateChecklist({ gw, svc, code, wardCode, facts, confirmed, papers: readings, ...ticks, seen, others, form, unknownPapers, email, env, catalog: types, ttlDays: checklistTtlDays(), now, log: req.log })
     if (!updated) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(updated)
@@ -135,7 +147,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   app.post('/public/checklists/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     if (!mailOn(env)) throw new HttpError(503, MAIL_OFF)
     const to = req.body?.email
-    if (!validAddress(to)) throw new HttpError(400, MAIL_ADDRESS)
+    if (!validAddress(to)) throw new HttpError(400, BAD_ADDRESS)
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
     const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })

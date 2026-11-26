@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createChecklist, loadChecklist, purgeChecklists, updateChecklist } from './checklists.js'
+import { checklistRow, checkPrecheck, createChecklist, evaluateRow, loadChecklist, purgeChecklists, updateChecklist } from './checklists.js'
 import { DOC_TYPES, FORM_CODES, paperCatalog } from './paperCatalog.js'
 import { HttpError } from './forms.js'
 
@@ -39,11 +39,11 @@ const readings = () => [
 const base = { svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [], catalog }
 
 // An in-memory stand-in for the platform gateway, with the few tables the module touches.
-function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0 } = {}) {
-  const db = { checklists: [], calls: [], rules, duplicates }
+function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0, service = jsonld } = {}) {
+  const db = { checklists: [], calls: [], rules, duplicates, service }
   const gw = async (_svc, path, { method = 'GET', body } = {}) => {
     db.calls.push({ method, path, body })
-    if (path.startsWith('/data/services')) return [{ jsonld }]
+    if (path.startsWith('/data/services')) return db.service ? [{ jsonld: db.service }] : []
     if (path.startsWith('/data/service_rules')) return db.rules ? [{ body: db.rules }] : []
     if (path.startsWith('/data/areas')) return [{ name: 'Phường Test' }]
     if (path.startsWith('/data/checklists') && method === 'POST') {
@@ -407,4 +407,218 @@ test('the spoken summary names the next step and says where to file unless that 
   assert.ok(done.checklist.summary.startsWith('Đã đủ 2 giấy bắt buộc. Việc tiếp theo: Bạn đã đủ giấy.'))
   assert.ok(!done.checklist.summary.includes('..'))
   assert.equal(done.checklist.summary.match(/Nộp tại/g)?.length ?? 0, 0, 'the submit step already says where')
+})
+
+const NOW = () => new Date('2026-12-01T00:00:00Z')
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
+const ADDRESS = 'lan.nguyen@example.test'
+const writesOf = (db) => db.calls.filter((c) => c.method !== 'GET')
+const OTHER_CASE = { 'tinh-trang-truoc': 'Tôi ly hôn ở nước ngoài' }
+const typed = { holderName: NAME, holderBirthDate: '15/3/1985' }
+const expiredCard = () => [{ source: 'anh-1', docType: 'can-cuoc', fields: [{ id: 'expiresAt', value: '01/01/2025', checked: true }] }]
+// A required paper no photo can confirm, as a paper the catalogue has no type for.
+const withExtract = { ...jsonld, documentsRequired: [...jsonld.documentsRequired, { key: 'trich-luc', name: 'Trích lục ghi chú ly hôn', required: true }] }
+
+test('a pre-check save keeps the confirmed form, the other case and the outcome', async () => {
+  const { gw, db } = fakeGw()
+  const unknownPapers = [{ source: 'anh-3', name: 'Bản án nước ngoài' }]
+  const made = await createChecklist({ gw, ...base, facts: { 'cap-lai': 'khong' }, others: OTHER_CASE, form: typed, unknownPapers, now: NOW })
+  const [row] = db.checklists
+  assert.equal(row.form.holderName, NAME)
+  assert.equal(row.form.holderBirthDate, '15/03/1985')
+  assert.deepEqual(row.others, OTHER_CASE)
+  assert.deepEqual(row.unknown_papers, unknownPapers)
+  assert.deepEqual(row.facts, { 'cap-lai': 'khong' }, 'the stored answers never hold the other-case value')
+  assert.equal(row.outcome, 'chua-du-can-cu')
+  assert.equal(row.checked_at, '2026-12-01T00:00:00.000Z')
+  assert.ok(!made.checklist.missingFacts.includes('tinh-trang-truoc'), 'a question answered with another case is not asked again')
+  const { precheck } = made
+  assert.equal(precheck.ready, true)
+  assert.equal(precheck.name, jsonld.name)
+  assert.equal(precheck.fields.length, jsonld['x:fields'].length)
+  assert.equal(precheck.questions.find((q) => q.id === 'tinh-trang-truoc').other, OTHER_CASE['tinh-trang-truoc'])
+  assert.equal(precheck.result.outcome, 'chua-du-can-cu')
+  assert.deepEqual([precheck.questionCode, precheck.checkedAt, precheck.recheckedAt], [null, '2026-12-01T00:00:00.000Z', null])
+  const opened = await reopen(gw, made.code)
+  assert.deepEqual(opened.precheck, precheck, 'saving and opening answer the same')
+})
+
+test('values of a reading reach the row only through the form', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base, papers: readings(), form: {} })
+  await updateChecklist({ gw, ...base, code: made.code, papers: readings(), form: {} })
+  const text = JSON.stringify([db.checklists, writesOf(db)])
+  assert.ok(!text.includes(NAME))
+  assert.ok(!text.includes(ID_NUMBER))
+})
+
+test('a row saved before the pre-check opens with an empty form', async () => {
+  const { gw, db } = fakeGw()
+  db.checklists.push({ code: 'PCB-OLD2-00', service_code: '1.004873', ward_code: null, facts: {}, confirmed: [], ticked: ['can-cuoc'], issues: [], updated_at: '2026-11-30T00:00:00.000Z' })
+  const opened = await reopen(gw, 'PCB-OLD2-00')
+  assert.deepEqual(opened.precheck.form, {})
+  assert.deepEqual(opened.precheck.others, {})
+  assert.deepEqual(opened.precheck.unknownPapers, [])
+  assert.deepEqual([opened.precheck.questionCode, opened.precheck.checkedAt, opened.precheck.recheckedAt], [null, null, null])
+  assert.equal(opened.checklist.items.find((i) => i.key === 'can-cuoc').source, 'tu-danh-dau')
+})
+
+test('a saved file whose procedure lost its form opens as the plain list', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base, others: OTHER_CASE, form: typed, papers: expiredCard(), ticked: ['can-cuoc'], now: NOW })
+  db.service = { ...jsonld, 'x:fields': [] }
+  const opened = await reopen(gw, made.code)
+  assert.equal(opened.precheck, null)
+  assert.equal(opened.checklist.items.find((i) => i.key === 'can-cuoc').status, 'have')
+  assert.ok(opened.checklist.missingFacts.includes('tinh-trang-truoc'), 'the plain list asks the question again')
+  assert.deepEqual(opened.checklist.issues, [], 'an expiry warning belongs to the pre-check only')
+  const stored = structuredClone(db.checklists[0])
+  const updated = await updateChecklist({ gw, ...base, code: made.code, form: {}, others: {}, unknownPapers: [] })
+  assert.equal(updated.precheck, null)
+  assert.deepEqual([db.checklists[0].form, db.checklists[0].others, db.checklists[0].outcome], [stored.form, stored.others, stored.outcome], 'the plain list writes no pre-check column')
+})
+
+test('a stored value the declaration or the rules no longer take is left out when the file opens', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base })
+  Object.assign(db.checklists[0], { facts: { 'cap-lai': 'gia-tri-cu' }, form: { holderName: NAME, purpose: 'Lựa chọn cũ', gone: 'x' }, others: { 'cau-hoi-cu': 'x' } })
+  const { precheck } = await reopen(gw, made.code)
+  assert.deepEqual(precheck.form, { holderName: NAME })
+  assert.deepEqual(precheck.others, {})
+  assert.equal(precheck.questions.find((q) => q.id === 'cap-lai').answer, null)
+  assert.equal(precheck.result.outcome, 'thieu')
+})
+
+test('an other case for a question the rules do not use is dropped', async () => {
+  const rules = read('rules/1.004873.json')
+  rules.facts.push({ id: 'khong-dung', question: 'Câu hỏi không quy tắc nào dùng', options: [{ value: 'a', label: 'A' }] })
+  const { gw, db } = fakeGw({ rules })
+  const args = { gw, ...base, others: { 'khong-dung': 'Một trường hợp', ngoai: 'x' } }
+  const checked = await checkPrecheck(args)
+  assert.deepEqual(checked.precheck.others, {})
+  assert.deepEqual(checked.precheck.result.unknown, [])
+  const made = await createChecklist(args)
+  assert.deepEqual(db.checklists[0].others, {})
+  assert.notEqual(db.checklists[0].outcome, 'chua-du-can-cu')
+  await updateChecklist({ ...args, code: made.code })
+  assert.deepEqual(db.checklists[0].others, {})
+})
+
+test('checking writes nothing', async () => {
+  const { gw, db } = fakeGw()
+  const checked = await checkPrecheck({ gw, ...base, facts: divorced, others: {}, form: typed, papers: readings(), confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }], wardCode: '26740', now: NOW })
+  assert.equal(writesOf(db).length, 0)
+  assert.equal(checked.precheck.result.outcome, 'thieu')
+  assert.deepEqual(checked.precheck.form, { holderName: NAME, holderBirthDate: '15/03/1985' })
+  assert.deepEqual([checked.precheck.checkedAt, checked.precheck.questionCode], [null, null])
+  assert.ok(checked.checklist.place.includes('Phường Test'))
+  assert.equal(checked.checklist.issues.length, 1)
+  assert.equal((await checkPrecheck({ gw, svc: 't', serviceCode: '1.004873' })).precheck.ready, true, 'an empty call is a check of an empty file')
+})
+
+test('checking an unknown procedure is 404, one that is not ready has no pre-check', async () => {
+  const { gw } = fakeGw({ service: null })
+  await assert.rejects(checkPrecheck({ gw, ...base }), (err) => err instanceof HttpError && err.status === 404)
+  const plain = await checkPrecheck({ gw: fakeGw({ rules: null }).gw, ...base, papers: expiredCard(), now: NOW })
+  assert.equal(plain.precheck, null)
+  assert.deepEqual(plain.checklist.issues, [])
+})
+
+test('an update without the form keeps the stored form, one with the form replaces it', async () => {
+  const { gw, db } = fakeGw()
+  const unknownPapers = [{ source: 'anh-3', name: 'Bản án nước ngoài' }]
+  const made = await createChecklist({ gw, ...base, others: OTHER_CASE, form: typed, unknownPapers, now: NOW })
+  const later = () => new Date('2026-12-02T00:00:00Z')
+  const kept = await updateChecklist({ gw, ...base, code: made.code, now: later })
+  assert.deepEqual([db.checklists[0].form, db.checklists[0].others, db.checklists[0].unknown_papers], [{ holderName: NAME, holderBirthDate: '15/03/1985' }, OTHER_CASE, unknownPapers])
+  assert.equal(db.checklists[0].checked_at, '2026-12-02T00:00:00.000Z')
+  assert.equal(kept.precheck.checkedAt, '2026-12-02T00:00:00.000Z')
+  const replaced = await updateChecklist({ gw, ...base, code: made.code, form: { id_number: ID_NUMBER }, others: {}, unknownPapers: [] })
+  assert.deepEqual([db.checklists[0].form, db.checklists[0].others, db.checklists[0].unknown_papers], [{ id_number: ID_NUMBER }, {}, []])
+  assert.deepEqual(replaced.precheck.form, { id_number: ID_NUMBER })
+  assert.equal(db.checklists[0].outcome, 'thieu')
+})
+
+test('a bad pre-check value is refused before anything is written', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base })
+  db.calls.length = 0
+  for (const bad of [{ others: 'x' }, { others: { 'cap-lai': 'a'.repeat(201) } }, { form: { holderBirthDate: '31/02/2000' } }, { unknownPapers: [{ source: 'x', name: 'y' }] }, { ticked: ['khong-co'] }]) {
+    for (const run of [() => createChecklist({ gw, ...base, ...bad }), () => checkPrecheck({ gw, ...base, ...bad }), () => updateChecklist({ gw, ...base, code: made.code, ...bad })]) {
+      await assert.rejects(run(), (err) => err instanceof HttpError && err.status === 400, JSON.stringify(bad))
+    }
+  }
+  assert.equal(writesOf(db).length, 0)
+})
+
+test('a ticked required paper without a docType leaves "missing"', async () => {
+  const { gw, db } = fakeGw({ service: withExtract })
+  const lacks = ({ precheck }) => precheck.result.missing.some((t) => t.kind === 'paper' && t.key === 'trich-luc')
+  assert.ok(lacks(await checkPrecheck({ gw, ...base })))
+  assert.ok(!lacks(await checkPrecheck({ gw, ...base, ticked: ['trich-luc'] })))
+  const made = await createChecklist({ gw, ...base, ticked: ['trich-luc', 'trich-luc'] })
+  assert.ok(!lacks(made))
+  assert.deepEqual(db.checklists[0].ticked, ['trich-luc'])
+  assert.ok(!lacks(await reopen(gw, made.code)))
+})
+
+test('ticks sent whole replace the stored ticks, and tick and untick apply on top', async () => {
+  const { gw, db } = fakeGw({ service: withExtract })
+  const made = await createChecklist({ gw, ...base, ticked: ['trich-luc'] })
+  await updateChecklist({ gw, ...base, code: made.code, ticked: ['can-cuoc'] })
+  assert.deepEqual(db.checklists[0].ticked, ['can-cuoc'])
+  await updateChecklist({ gw, ...base, code: made.code, ticked: [], tick: ['trich-luc'] })
+  assert.deepEqual(db.checklists[0].ticked, ['trich-luc'])
+  await updateChecklist({ gw, ...base, code: made.code })
+  assert.deepEqual(db.checklists[0].ticked, ['trich-luc'])
+})
+
+test('an expired paper warns in the pre-check', async () => {
+  const { gw, db } = fakeGw()
+  const confirmed = [{ docType: 'can-cuoc', source: 'anh-1' }]
+  const warns = ({ precheck }) => precheck.result.missing.some((t) => t.kind === 'issue' && t.text.includes('đã hết hạn'))
+  assert.ok(warns(await checkPrecheck({ gw, ...base, confirmed, papers: expiredCard(), now: NOW })))
+  const made = await createChecklist({ gw, ...base, confirmed, papers: expiredCard(), now: NOW })
+  assert.ok(warns(made))
+  assert.deepEqual(db.checklists[0].issues, [{ kind: 'expired', fieldId: 'expiresAt', papers: ['can-cuoc'], seen: false }])
+  const seen = await updateChecklist({ gw, ...base, code: made.code, seen: true, now: NOW })
+  assert.deepEqual(seen.checklist.issues.map((i) => i.seen), [true])
+  assert.ok(warns(seen), 'having seen the warning does not make the paper valid')
+  assert.ok(warns(await reopen(gw, made.code)))
+  const renewed = [{ source: 'anh-2', docType: 'can-cuoc', fields: [{ id: 'expiresAt', value: '01/01/2035', checked: true }] }]
+  assert.ok(!warns(await updateChecklist({ gw, ...base, code: made.code, papers: renewed, now: NOW })))
+})
+
+test('a bad address is refused and none is kept without SMTP', async () => {
+  const { gw, db } = fakeGw()
+  const refused = (err) => err instanceof HttpError && err.status === 400 && err.message === 'Địa chỉ email không hợp lệ.'
+  await assert.rejects(createChecklist({ gw, ...base, email: 'lan', env: SMTP }), refused)
+  const off = await createChecklist({ gw, ...base, email: ADDRESS, env: {} })
+  assert.ok(!('notify_email' in db.checklists[0]))
+  await assert.rejects(updateChecklist({ gw, ...base, code: off.code, email: 'lan', env: {} }), refused)
+  await updateChecklist({ gw, ...base, code: off.code, email: ADDRESS, env: {} })
+  assert.ok(!('notify_email' in db.checklists[0]))
+  const on = await updateChecklist({ gw, ...base, code: off.code, email: ADDRESS, env: SMTP })
+  assert.equal(db.checklists[0].notify_email, ADDRESS)
+  await updateChecklist({ gw, ...base, code: off.code, env: SMTP })
+  assert.equal(db.checklists[0].notify_email, ADDRESS)
+  const made = await createChecklist({ gw, ...base, email: ADDRESS, env: SMTP })
+  assert.equal(db.checklists[1].notify_email, ADDRESS)
+  for (const answer of [on, made, await reopen(gw, made.code)]) assert.ok(!JSON.stringify(answer).includes(ADDRESS), 'the address is never sent back')
+})
+
+test('a stored row can be read raw and worked out again without writing', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base, others: OTHER_CASE, email: ADDRESS, env: SMTP, now: NOW })
+  db.calls.length = 0
+  const row = await checklistRow({ gw, svc: 't', code: made.code })
+  assert.equal(row.service_code, '1.004873')
+  for (const column of ['code', 'form', 'others', 'unknown_papers', 'outcome', 'checked_at', 'rechecked_at', 'question_code', 'notify_email']) assert.ok(db.calls[0].path.includes(column), column)
+  assert.equal(await checklistRow({ gw, svc: 't', code: 'PCB-0000-00' }), undefined)
+  db.calls.length = 0
+  const worked = await evaluateRow({ row: { ...row, question_code: 'HD-4F9K-2M7Q', rechecked_at: '2026-12-02T00:00:00.000Z' }, loaded: { service: jsonld, ruleSet: db.rules }, catalog })
+  assert.equal(db.calls.length, 0)
+  assert.equal(worked.precheck.result.outcome, 'chua-du-can-cu')
+  assert.deepEqual([worked.precheck.questionCode, worked.precheck.recheckedAt], ['HD-4F9K-2M7Q', '2026-12-02T00:00:00.000Z'])
+  assert.deepEqual(worked.checklist.items, made.checklist.items)
 })

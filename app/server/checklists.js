@@ -24,6 +24,8 @@ import { issueText, mergeIssues, nextStep, sheetIssues } from './sheetState.js'
 import { portalHref } from './blocks.js'
 import { formFieldIds, layoutFor } from './toKhai.js'
 import { DOC_TYPES, GENERIC } from './paperCatalog.js'
+import { cleanForm, cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, precheckResult, questionsOf, ruleFacts } from './precheck.js'
+import { mailOn, validAddress } from './mail.js'
 
 const enc = encodeURIComponent
 // A generic paper's printed title stays in the citizen's tab: the sheet stores and names only its type.
@@ -32,9 +34,11 @@ const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40
 const BAD_CONFIRMED = 'Danh sách giấy tờ đã có không hợp lệ'
+const NOT_ON_SHEET = 'Giấy tờ không thuộc phiếu này'
+export const BAD_ADDRESS = 'Địa chỉ email không hợp lệ.'
 const ATTEMPTS = 3
 const DAY = 86_400_000
-const SHEET_COLUMNS = 'service_code,ward_code,facts,confirmed,ticked,issues,updated_at,created_at'
+const SHEET_COLUMNS = 'code,service_code,ward_code,facts,confirmed,ticked,issues,form,others,unknown_papers,outcome,checked_at,rechecked_at,question_code,notify_email,updated_at,created_at'
 
 /** How many days a sheet lives after its last update: CHECKLIST_TTL_DAYS, or 30 when it is not a positive number. Read per call so a deployment can change it. */
 export function checklistTtlDays() {
@@ -126,23 +130,141 @@ export function checklistSummary({ items, requiredDone, requiredTotal, place, ne
   return next.step !== 'submit' && place ? `${head}${step} Nộp tại ${place}.` : `${head}${step}`
 }
 
+// An other case counts only for a question the rules use: one for any other question would leave the file without grounds,
+// with nothing on the page to clear.
+const cleanCases = (others, ruleSet) => cleanOthers(others, { facts: questionsOf(ruleSet) })
+
+function storedCell(form, field) {
+  try {
+    return cleanForm(form, [field])
+  } catch (err) {
+    if (err instanceof HttpError) return {}
+    throw err
+  }
+}
+
+// A row read against the procedure and rules in force now: an answer, a case or a cell they no longer take is left out.
+// A row written before the pre-check has none of its columns.
+function filedOf(row, service, ruleSet) {
+  const used = new Set(questionsOf(ruleSet).map((q) => q.id))
+  return {
+    facts: cleanFacts(row.facts ?? {}, ruleSet),
+    others: Object.fromEntries(Object.entries(row.others ?? {}).filter(([id]) => used.has(id))),
+    form: Object.assign({}, ...precheckFields(service).map((field) => storedCell(row.form ?? {}, field))),
+    unknownPapers: row.unknown_papers ?? [],
+  }
+}
+
+// The one way a row, stored or not, becomes a sheet and its pre-check (null for a procedure that cannot be pre-checked),
+// so checking, saving, opening and checking again never differ.
+function evaluate({ gathered, row, catalog }) {
+  const { service, ruleSet } = gathered
+  const sheet = (facts, issues) => sheetOf({ gathered, facts, confirmed: row.confirmed ?? [], ticked: row.ticked ?? [], issues, catalog })
+  const stored = row.issues ?? []
+  // An expiry warning belongs to the pre-check: the plain list drops one left from when the procedure had its declaration.
+  if (!precheckReady(service, ruleSet)) return { checklist: sheet(row.facts ?? {}, stored.filter((i) => i.kind !== 'expired')), precheck: null }
+  const { facts, others, form, unknownPapers } = filedOf(row, service, ruleSet)
+  const checklist = sheet(ruleFacts(facts, others), stored)
+  const fields = precheckFields(service)
+  // "Seen" only moves the next step on: an expired paper stays something left to do.
+  const issues = checklist.issues.map((issue, i) => ({ ...issue, seen: issue.seen && stored[i].kind !== 'expired' }))
+  const precheck = {
+    ready: true,
+    name: service.name,
+    fields,
+    questions: questionsOf(ruleSet, facts, others),
+    form,
+    others,
+    unknownPapers,
+    result: precheckResult({ checklist: { ...checklist, issues }, fields, form, others, unknownPapers, ruleSet }),
+    questionCode: row.question_code ?? null,
+    checkedAt: row.checked_at ?? null,
+    recheckedAt: row.rechecked_at ?? null,
+  }
+  return { checklist, precheck }
+}
+
+/**
+ * The sheet and pre-check of a row already read, with its procedure already loaded as { service, ruleSet }. Nothing is
+ * read from the platform or written, so the place names a ward only when its name is given as ward.
+ */
+export async function evaluateRow({ row, loaded, ward, catalog = [], layoutOf = layoutFor, log }) {
+  return evaluate({ gathered: { ...loaded, ward, formFields: await formFieldsOf(loaded.service, layoutOf, log) }, row, catalog })
+}
+
+// The pre-check values a request sends, cleaned. A key not sent is left out, so an update keeps what is stored; a procedure
+// that cannot be pre-checked takes none of them.
+function filedColumns({ others, form, unknownPapers }, { service, ruleSet }) {
+  if (!precheckReady(service, ruleSet)) return {}
+  return {
+    ...(others !== undefined && { others: cleanCases(others, ruleSet) }),
+    ...(form !== undefined && { form: cleanForm(form, precheckFields(service)) }),
+    ...(unknownPapers !== undefined && { unknown_papers: cleanUnknownPapers(unknownPapers) }),
+  }
+}
+
+const expiryCheck = ({ service, ruleSet }, now) => (precheckReady(service, ruleSet) ? { expiredAt: now() } : {})
+
+// The address is checked even when mail is off, but kept only by a server that can write to it.
+function addressColumn(email, env) {
+  if (email === undefined) return {}
+  if (!validAddress(email)) throw new HttpError(400, BAD_ADDRESS)
+  return mailOn(env) ? { notify_email: email } : {}
+}
+
+// A saved pre-check keeps what it was found to be, and when.
+function stamp(precheck, now) {
+  if (!precheck) return { columns: {}, precheck }
+  const at = now().toISOString()
+  return { columns: { outcome: precheck.result.outcome, checked_at: at }, precheck: { ...precheck, checkedAt: at } }
+}
+
+function requireOnSheet(checklist, ticks) {
+  const keys = new Set(checklist.items.map((i) => i.key))
+  if (ticks.some((key) => !keys.has(key))) throw new HttpError(400, NOT_ON_SHEET)
+  return keys
+}
+
+// The row a new file would be, with its sheet and pre-check. The values in papers only feed the checks here: the row keeps
+// the warnings, which name a kind, a field and the papers.
+async function draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log }) {
+  const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
+  const loaded = await load({ gw, svc, serviceCode })
+  const row = {
+    service_code: serviceCode,
+    ward_code: wardCode ?? null,
+    facts: cleanFacts(facts, loaded.ruleSet),
+    confirmed: cleanedConfirmed,
+    ticked: [...new Set(ticked)],
+    issues: mergeIssues([], sheetIssues(papers, catalog, expiryCheck(loaded, now)), papers.map((p) => p.docType)),
+    ...filedColumns({ others, form, unknownPapers }, loaded),
+  }
+  const gathered = await gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf, log })
+  const evaluated = evaluate({ gathered, row, catalog })
+  requireOnSheet(evaluated.checklist, row.ticked)
+  return { row, ...evaluated }
+}
+
+/** The sheet and pre-check of a file as sent, written nowhere. 404 when there is no such published procedure. */
+export async function checkPrecheck({ gw, svc, serviceCode, wardCode, facts = {}, others = {}, confirmed = [], papers = [], ticked = [], form = {}, unknownPapers = [], catalog = [], now = () => new Date(), layoutOf, log }) {
+  const { checklist, precheck } = await draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
+  return { checklist, precheck }
+}
+
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
 
-/** The values in papers only feed the checks of this call; the row keeps the warnings, which name a kind, a field and the papers. */
-export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, papers = [], catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
-  const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
-  const loaded = await load({ gw, svc, serviceCode })
-  const cleanedFacts = cleanFacts(facts, loaded.ruleSet)
-  const gathered = await gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf, log })
-  const issues = mergeIssues([], sheetIssues(papers, catalog), papers.map((p) => p.docType))
-  const checklist = sheetOf({ gathered, facts: cleanedFacts, confirmed: cleanedConfirmed, ticked: [], issues, catalog })
-  const row = { service_code: serviceCode, ward_code: wardCode ?? null, facts: cleanedFacts, confirmed: cleanedConfirmed, ticked: [], issues }
+/** Stores a new file under a new code. Of what a paper says, only what the citizen confirmed into form is stored. */
+export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, papers = [], ticked = [], others, form, unknownPapers, email, env = process.env, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
+  const address = addressColumn(email, env)
+  const draft = await draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
+  const { columns, precheck } = stamp(draft.precheck, now)
+  const row = { ...draft.row, ...columns, ...address }
   for (let attempt = 1; ; attempt++) {
     const code = newCode('PCB', [4, 2])
     try {
       await gw(svc, '/data/checklists', { method: 'POST', body: { code, ...row } })
-      return { code, checklist, expiresAt: expiryOf({ updated_at: now() }, ttlDays) }
+      return { code, checklist: draft.checklist, precheck, expiresAt: expiryOf({ updated_at: now() }, ttlDays) }
     } catch (err) {
       if (!isDuplicate(err) || attempt === ATTEMPTS) throw err
     }
@@ -159,30 +281,32 @@ async function loadOrNull(args) {
   }
 }
 
-const readRow = async ({ gw, svc, code }) => (await gw(svc, `/data/checklists?code=eq.${enc(code)}&select=${SHEET_COLUMNS}`))[0]
+/** A stored row as it is, every column, or undefined. It holds the address, so it never goes to a page or a log as it is. */
+export const checklistRow = async ({ gw, svc, code }) => (await gw(svc, `/data/checklists?code=eq.${enc(code)}&select=${SHEET_COLUMNS}`))[0]
 
 // Recomputed from the procedure and rules in force now, so a stored sheet never shows an out-of-date list.
 export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = checklistTtlDays(), layoutOf, log }) {
-  const row = await readRow({ gw, svc, code })
+  const row = await checklistRow({ gw, svc, code })
   if (!row) return null
   const loaded = await loadOrNull({ gw, svc, serviceCode: row.service_code })
   if (!loaded) return null
   const gathered = await gather({ gw, svc, serviceCode: row.service_code, wardCode: row.ward_code, loaded, layoutOf, log })
-  const checklist = sheetOf({ gathered, facts: row.facts ?? {}, confirmed: row.confirmed ?? [], ticked: row.ticked ?? [], issues: row.issues ?? [], catalog })
-  return { code, checklist, expiresAt: expiryOf(row, ttlDays) }
+  return { code, ...evaluate({ gathered, row, catalog }), expiresAt: expiryOf(row, ttlDays) }
 }
 
 // A paper of a catalogue type is one per type (the new photo replaces the old); generic papers are one per photo, since each is its own paper.
 const paperKey = (c) => (c.docType === GENERIC.code ? `${c.docType}|${c.source}` : c.docType)
 
 /**
- * Updates a stored sheet in place, so one sheet keeps one code. What is sent merges into what is stored: answers by id,
- * confirmed papers by type, generic ones by photo (the one sent wins), ticks by key. papers (readings with values) are used in memory to work
- * out warnings and are never written. Returns null when the code does not exist.
+ * Updates a stored sheet in place, so one sheet keeps one code. Answers, confirmed papers and warnings merge into what is
+ * stored: answers by id, confirmed papers by type, generic ones by photo (the one sent wins). ticked, others, form and
+ * unknownPapers replace what is stored when sent; tick and untick then add and remove ticks by key. papers (readings with
+ * values) are used in memory to work out warnings and are never written. Returns null when the code does not exist.
  */
-export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, confirmed = [], papers = [], tick = [], untick = [], seen = false, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
+export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, confirmed = [], papers = [], ticked, tick = [], untick = [], seen = false, others, form, unknownPapers, email, env = process.env, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
   const sent = cleanConfirmed(confirmed)
-  const row = await readRow({ gw, svc, code })
+  const address = addressColumn(email, env)
+  const row = await checklistRow({ gw, svc, code })
   if (!row) return null
   const loaded = await loadOrNull({ gw, svc, serviceCode: row.service_code })
   if (!loaded) return null
@@ -190,20 +314,23 @@ export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, con
   const mergedConfirmed = [...new Map([...(row.confirmed ?? []), ...sent].map((c) => [paperKey(c), c])).values()]
   // The cap holds for the stored list, not only for one request, or repeated updates would grow the row without end.
   if (mergedConfirmed.length > MAX_CONFIRMED) throw new HttpError(400, BAD_CONFIRMED)
+  const filed = filedColumns({ others, form, unknownPapers }, loaded)
   const ward = wardCode ?? row.ward_code
   const gathered = await gather({ gw, svc, serviceCode: row.service_code, wardCode: ward, loaded, layoutOf, log })
-  const computed = mergeIssues(row.issues ?? [], sheetIssues(papers, catalog), papers.map((p) => p.docType))
+  const computed = mergeIssues(row.issues ?? [], sheetIssues(papers, catalog, expiryCheck(loaded, now)), papers.map((p) => p.docType))
   const issues = seen ? computed.map((i) => ({ ...i, seen: true })) : computed
+  const changed = { ward_code: ward ?? null, facts: mergedFacts, confirmed: mergedConfirmed, issues, ...filed }
 
-  const keys = new Set(sheetOf({ gathered, facts: mergedFacts, confirmed: mergedConfirmed, ticked: [], issues, catalog }).items.map((i) => i.key))
-  if ([...tick, ...untick].some((key) => !keys.has(key))) throw new HttpError(400, 'Giấy tờ không thuộc phiếu này')
+  const { checklist: unticked } = evaluate({ gathered, row: { ...row, ...changed, ticked: [] }, catalog })
+  const keys = requireOnSheet(unticked, [...(ticked ?? []), ...tick, ...untick])
   // A stored tick for a paper the sheet no longer has is dropped here, on the first write after it stopped belonging.
-  const ticked = [...new Set([...(row.ticked ?? []), ...tick])].filter((key) => keys.has(key) && !untick.includes(key))
+  changed.ticked = [...new Set([...(ticked ?? row.ticked ?? []), ...tick])].filter((key) => keys.has(key) && !untick.includes(key))
 
+  const evaluated = evaluate({ gathered, row: { ...row, ...changed }, catalog })
+  const { columns, precheck } = stamp(evaluated.precheck, now)
   const updatedAt = now()
-  await gw(svc, `/data/checklists?code=eq.${enc(code)}`, { method: 'PATCH', body: { ward_code: ward ?? null, facts: mergedFacts, confirmed: mergedConfirmed, ticked, issues, updated_at: updatedAt.toISOString() } })
-  const checklist = sheetOf({ gathered, facts: mergedFacts, confirmed: mergedConfirmed, ticked, issues, catalog })
-  return { code, checklist, expiresAt: expiryOf({ updated_at: updatedAt }, ttlDays) }
+  await gw(svc, `/data/checklists?code=eq.${enc(code)}`, { method: 'PATCH', body: { ...changed, ...columns, ...address, updated_at: updatedAt.toISOString() } })
+  return { code, checklist: evaluated.checklist, precheck, expiresAt: expiryOf({ updated_at: updatedAt }, ttlDays) }
 }
 
 export async function purgeChecklists({ gw, svc, ttlDays, now = () => new Date() }) {

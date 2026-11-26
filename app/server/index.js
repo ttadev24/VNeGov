@@ -34,6 +34,7 @@ import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
+import precheckRoutes from './routes/precheck.js'
 import questionRoutes from './routes/questions.js'
 import clarifyRoutes from './routes/clarify.js'
 import draftRoutes from './routes/drafts.js'
@@ -144,6 +145,7 @@ export async function buildApp(deps = {}) {
   const ctx = { ...mail, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat ?? agent.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled, agentRuns, agentRunner: deps.agentRunner, agentTools: deps.agentTools, agentPingMs: deps.agentPingMs }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
+  app.register(precheckRoutes, ctx)
   app.register(questionRoutes, ctx)
   app.register(clarifyRoutes, ctx)
   app.register(draftRoutes, ctx)

@@ -405,3 +405,21 @@ test('reply refuses a reading with 21 fields with 400', async () => {
   const fields = Array.from({ length: 21 }, (_, i) => ({ id: `f${i}`, value: 'x', checked: true }))
   assert.equal((await postReply(app, { readings: [{ ...cardReading(), fields }] })).statusCode, 400)
 })
+
+test('an unrecognised type is flagged unknown', async () => {
+  const unplaced = async () => ({ tool_calls: [{ function: { name: 'doc_fields', arguments: JSON.stringify({ docType: 'khong-co', fields: [] }) } }] })
+  for (const options of [{ chat: unplaced }, { provider: 'anthropic', fetch: ocrPages(page([])), visionChat: visionSays({ kind: 'paper', docType: 'hoa-don', fields: [] }) }]) {
+    const { app } = await build(options)
+    const body = (await post(app, Buffer.from('png'))).json()
+    assert.deepEqual([body.kind, body.unknown], ['not-paper', true])
+  }
+})
+
+test('a picture that is not a paper has no unknown flag', async () => {
+  for (const kind of ['not-paper', 'unreadable']) {
+    const { app } = await build({ provider: 'anthropic', fetch: ocrPages(page([])), visionChat: visionSays({ kind }) })
+    const body = (await post(app, Buffer.from('png'))).json()
+    assert.equal(body.kind, kind)
+    assert.ok(!('unknown' in body))
+  }
+})

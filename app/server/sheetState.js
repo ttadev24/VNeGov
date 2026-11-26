@@ -19,18 +19,22 @@
 // ============================================================================
 
 import { crossCheck, fieldIssues } from './paperChecks.js'
+import { expiredIssues } from './paperValidity.js'
 
 /**
  * Warnings about the papers a person confirmed, kept without any value read from them: a kind, a field and the papers
- * concerned. Issue = { kind: 'mismatch' | 'missing' | 'format', fieldId, papers: docType[] (ascending) }
+ * concerned. Issue = { kind: 'mismatch' | 'missing' | 'format' | 'expired', fieldId, papers: docType[] (ascending) }
  */
 export const issueKey = ({ kind, fieldId, papers }) => `${kind}|${fieldId}|${papers.join('+')}`
 
-/** Run the checks on readings held in memory and keep only the part that carries no value. */
-export function sheetIssues(readings, catalog) {
+/** Run the checks on readings held in memory and keep only the part that carries no value. Papers past their date are named only when expiredAt, the day to compare with, is given. */
+export function sheetIssues(readings, catalog, { expiredAt } = {}) {
+  // A generic paper's field id comes from the browser and could hold anything, so an expiry warning carries the catalogue's own id.
+  const expired = expiredAt ? expiredIssues(readings, catalog, expiredAt).map((i) => ({ kind: 'expired', fieldId: 'expiresAt', papers: [i.docType] })) : []
   const found = [
     ...crossCheck(readings).map((m) => ({ kind: 'mismatch', fieldId: m.fieldId, papers: [m.a.docType, m.b.docType].sort() })),
     ...readings.flatMap((r) => fieldIssues(r, catalog)).map((i) => ({ kind: i.kind, fieldId: i.fieldId, papers: [i.docType] })),
+    ...expired,
   ]
   const byKey = new Map(found.map((i) => [issueKey(i), i]))
   return [...byKey.values()]
@@ -60,6 +64,8 @@ export function issueText({ kind, fieldId, papers }, catalog) {
   const nameOf = (code) => type(code)?.name ?? code
   const label = type(papers[0])?.fields.find((f) => f.id === fieldId)?.label ?? fieldId
   if (kind === 'mismatch') return `${MISMATCH_OF[fieldId] ?? label} ghi khác nhau giữa ${nameOf(papers[0])} và ${nameOf(papers[1])}.`
+  // A type's name may give two forms of it ("Căn cước/Căn cước công dân"); as in the chat, an expired paper takes the first.
+  if (kind === 'expired') return `${nameOf(papers[0]).split('/')[0]} đã hết hạn.`
   if (kind === 'missing') return `Tờ khai còn trống ô: ${label}.`
   return `${nameOf(papers[0])} sai dạng ở ô: ${label}.`
 }
