@@ -19,6 +19,67 @@
 // ============================================================================
 import { papersOf } from './paperProcedures.js'
 
+// The keys of the draft the part «Giấy tờ và tờ khai» edits; «Các bước người dân thấy» sits in «Quy trình» and stays as typed.
+const PAPER_KEYS = ['documentsRequired', 'x:fields']
+const OWN_KEYS = ['x:steps']
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// Every box of a draft the officer fills, by the label the screen gives it.
+const BOXES = [
+  ['Lĩnh vực', (s) => s.serviceType], ['Tên thủ tục', (s) => s.name], ['Thời hạn giải quyết', (s) => s.processingTime],
+  ['Thời hạn khi có xác minh', (s) => s['x:verificationTime']], ['Lệ phí', (s) => s.offers?.price],
+  ['Mô tả lệ phí', (s) => s.offers?.description], ['Ghi chú thời hạn', (s) => s['x:processingTimeNote']],
+  ['Nơi nộp hồ sơ', (s) => s['x:jurisdiction']], ['Căn cứ pháp lý', (s) => s.legislation],
+  ['Giấy tờ phải nộp', (s) => s.documentsRequired], ['Thông tin người dân khai', (s) => s['x:fields']],
+  ['Các bước người dân thấy', (s) => s['x:steps']],
+]
+
+/**
+ * The draft once the assistant may have written `parts` ('thong-tin', 'giay-to') of it on the server, merged three ways against
+ * `base`, the draft as last saved: a key of those parts comes from `server` when the step changed it, or when the screen
+ * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. The
+ * server's values are copied.
+ */
+export function withServerParts(current, server, parts, base) {
+  const written = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
+  const fromServer = (key) => written(key) && (!same(server[key], base?.[key]) || same(current[key], base?.[key]))
+  // The server's order first, so a draft that took every key from it reads as unchanged.
+  const keys = new Set([...Object.keys(server), ...Object.keys(current)])
+  const out = {}
+  for (const key of keys) {
+    const value = fromServer(key) ? server[key] : current[key]
+    if (value !== undefined) out[key] = structuredClone(value)
+  }
+  return out
+}
+
+/**
+ * A new procedure the page never saved turns out to be one the system already has: `draft` is a copy of the stored one,
+ * whole, so no blank or half-typed form is ever saved over it. `notice` names the boxes the officer had changed from
+ * `base` to something the stored draft does not hold, and is empty when there is none.
+ */
+export function adoptStored(current, server, base) {
+  const lost = lostBoxes(current, server, base)
+  const notice = lost ? `Mã ${server.identifier} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. ${lost}` : ''
+  return { draft: structuredClone(server), notice }
+}
+
+/**
+ * A new procedure the page never saved, which the assistant has just created on the server: `draft` is withServerParts() for
+ * the `parts` its steps wrote, and `notice` names the boxes the officer had changed from `base` that it does not hold.
+ */
+export function adoptCreated(current, server, parts, base) {
+  const draft = withServerParts(current, server, parts, base)
+  const lost = lostBoxes(current, draft, base)
+  const notice = lost ? `Trợ lý vừa tạo thủ tục ${server.identifier} và ghi các phần của nó, nên bạn đang thấy nội dung trợ lý đã ghi. ${lost}` : ''
+  return { draft, notice }
+}
+
+// The sentence that names the boxes the officer changed from `base` to something `shown` does not hold, or '' when none.
+function lostBoxes(current, shown, base) {
+  const lost = BOXES.filter(([, read]) => !same(read(current), read(base)) && !same(read(current), read(shown))).map(([label]) => `«${label}»`)
+  return lost.length ? `Chưa áp dụng những mục bạn vừa nhập: ${lost.join(', ')}.` : ''
+}
+
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },
@@ -182,6 +243,11 @@ export function citationWarnings(citations, labels = new Map()) {
   return once.flatMap((c) => (Object.hasOwn(WARNING, c.status) ? [WARNING[c.status](c, labels)] : []))
 }
 
+/** The citations of `legislation` that are not in force on the day viewed: the ones the officer is warned about. */
+export const pendingCitations = (citations, legislation) => (Array.isArray(citations) && Array.isArray(legislation)
+  ? citations.filter((c) => (c?.status === 'pending' || c?.status === 'expired') && legislation.includes(c.id))
+  : [])
+
 /** The code a link to /thiet-ke?ma=<code> asks for, or null when there is none the lookup could send. */
 export const linkedCode = (search) => lookupCode(new URLSearchParams(search).get('ma'))
 
@@ -230,11 +296,20 @@ export function lookupNext(screen, code, lookup) {
   return untouched ? 'fill' : 'ask-fill'
 }
 
-/** The footer question before a lookup replaces typed work, or null for any other question. */
+/**
+ * The question of the start screen before a lookup replaces typed work, before the sketch goes into a procedure that already
+ * has the code (the dropped files stay), or before the sample starts over; null for any other question.
+ */
 export function lookupQuestion(asking, asked) {
   if (!asked) return null
   if (asking === 'open-existing') return { title: `Mã ${asked.code} đã có. Mở thủ tục đó?`, note: 'Các ô đã nhập ở thủ tục mới sẽ bỏ.', keep: 'Tiếp tục sửa', go: 'Mở thủ tục đó' }
   if (asking === 'fill') return { title: `Thay các ô đã nhập bằng giá trị từ ${Object.hasOwn(FROM, asked.lookup.source) ? FROM[asked.lookup.source](asked.lookup) : 'kết quả tra mã'}?`, note: '', keep: 'Hủy', go: 'Thay' }
+  if (asking === 'sketch-existing') return { title: `Mã ${asked.code} đã có. Mở thủ tục đó và phác thêm từ các tệp này?`, note: 'Các tệp đã thả vẫn giữ.', keep: 'Hủy', go: 'Mở và phác thêm' }
+  // A waiting draft cannot be thrown away (the server refuses), so it can only be opened.
+  if (asking === 'sample-reset') {
+    return asked.waiting ? { title: 'Bản mẫu đang chờ Lãnh đạo Sở duyệt.', keep: 'Hủy', go: 'Mở bản đang làm' }
+      : { title: `Đã có bản nháp mẫu ${asked.code}.`, note: '', keep: 'Mở bản đang làm', go: 'Làm lại từ đầu' }
+  }
   return null
 }
 
@@ -245,7 +320,7 @@ export function lookupQuestion(asking, asked) {
 export const focusIsFree = (el) => !el || el.tagName === 'BODY' || el.id === 'h-procedure' || Boolean(el.closest?.('[hidden], [inert]'))
 
 /** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
-export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking === 'open-existing' ? null : asking)
+export const withoutLookupQuestion = (asking) => (['fill', 'open-existing', 'sketch-existing', 'sample-reset'].includes(asking) ? null : asking)
 
 /**
  * The sentence shown next to the code when a lookup fails. The server's own sentence is kept: a 404 is not always

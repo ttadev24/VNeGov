@@ -18,7 +18,6 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { randomUUID } from 'node:crypto'
-import { PassThrough } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 import { HttpError, isRecord, refuse } from '../forms.js'
 import { CODE, fieldErrors } from '../designer.js'
@@ -26,11 +25,10 @@ import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
 import { readDocument } from '../docReader.js'
 import { cleanText, fieldIds, hasExpression } from '../readerChecks.js'
-import { ReadError, readMessage } from '../readErrors.js'
+import { ReadError } from '../readErrors.js'
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const KINDS = new Set(['form'])
 // The first bytes of each format; the content type alone is only what the browser claims.
 export const MAGIC = { pdf: Buffer.from('%PDF-'), docx: Buffer.from('PK\x03\x04', 'latin1') }
 export const DOC_KIND = { 'application/pdf': 'pdf', [DOCX]: 'docx' }
@@ -42,7 +40,7 @@ const ACTIONS = ['accept', 'edit', 'reject']
 const FIELD_TEXT_MAX = 200
 const EXPRESSION = 'không được chứa "${" hoặc "#{"'
 const LIST_MAX = 50
-const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at']
+const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at', 'dismissed_at']
 const enc = encodeURIComponent
 
 const isText = (v) => typeof v === 'string'
@@ -133,86 +131,39 @@ export function fileName(header) {
   return name || 'tai-lieu'
 }
 
-export default async function readingRoutes(app, { gw, bffToken, putFile, getFile, readerChat, readerConfig: config }) {
-  // Registered here, not in index.js, so the citizen upload route never takes Word files.
-  app.addContentTypeParser(DOCX, { parseAs: 'buffer', bodyLimit: MAX_DOC_BYTES }, (_req, body, done) => done(null, body))
-
-  // shortcut: in memory, so a second BFF process would allow a second reading; move to the database if the BFF is ever scaled out.
-  const reading = new Set()
-
-  app.post('/api/designer/services/:code/readings', {
-    bodyLimit: MAX_DOC_BYTES,
-    preHandler: cvOnly,
-    config: { rateLimit: { max: 6, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
-  }, async (req, reply) => {
-    const { code } = req.params
-    if (!CODE.test(code)) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    const { kind } = req.query
-    if (!KINDS.has(kind)) throw new HttpError(400, 'Chỉ đọc được tờ khai (kind=form)')
-    const docKind = DOC_KIND[String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()]
-    if (!Buffer.isBuffer(req.body) || !docKind) throw new HttpError(415, 'Chỉ nhận tệp PDF hoặc Word (.docx)')
-    if (!req.body.length) throw new HttpError(400, 'Tệp rỗng')
-    if (!req.body.subarray(0, MAGIC[docKind].length).equals(MAGIC[docKind])) throw new HttpError(415, 'Nội dung tệp không khớp với kiểu PDF hoặc Word đã khai')
-    const user = req.user.username
-    if (reading.has(user)) throw new HttpError(409, 'Đang đọc một tài liệu')
-    reading.add(user)
-
-    const name = fileName(req.headers['x-file-name'])
-    const body = req.body
-    const gone = new AbortController()
-    // The request's own 'close' fires once its body is read, so the reply is what tells that the page left.
-    reply.raw.on('close', () => { if (!reply.raw.writableFinished) gone.abort() })
-    const out = new PassThrough()
-    const line = (obj) => {
-      if (!gone.signal.aborted && !out.destroyed && !out.writableEnded) out.write(`${JSON.stringify(obj)}\n`)
-    }
-    const fail = (code, params) => line({ t: 'error', code, message: readMessage(code, params) })
-
-    const work = async () => {
-      const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
-      if (gone.signal.aborted) return
-      const id = randomUUID()
-      line({ t: 'text', id, name, pages: doc.pages, chars: doc.chars, lines: doc.lines })
-      if (doc.chars > config.maxChars) return fail('too-long', { chars: doc.chars, max: config.maxChars })
-      const result = await readDocument({
-        kind, lines: doc.lines, signal: gone.signal, chat: readerChat,
-        onItem: (item) => line({ t: 'item', ...item }),
-        onReset: () => line({ t: 'reset' }),
-      })
-      if (gone.signal.aborted) return
-      // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
-      await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
-      await gw(await bffToken(), '/data/service_readings', {
-        method: 'POST',
-        prefer: 'return=minimal',
-        body: {
-          id, service_code: code, kind, file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
-          chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user,
-        },
-      })
-      line({ t: 'done', model: result.model, seconds: result.seconds, promptTokens: result.promptTokens, count: result.items.length })
-    }
-
-    reply.header('Cache-Control', 'no-store').header('X-Accel-Buffering', 'no').type('application/x-ndjson').send(out)
-    work()
-      .catch((err) => {
-        // Once the page has left, an abort or a reading failure is the expected end; anything else is still a fault to log.
-        if (gone.signal.aborted && (err instanceof ReadError || err?.name === 'AbortError')) return
-        // A missing model or a wrong OLLAMA_URL must show in the operator's log; the HTTP status is all that is kept of the cause.
-        if (err instanceof ReadError && (err.code === 'ai-unavailable' || err.code === 'ai-no-model')) {
-          req.log.error({ code: err.code, status: err.cause?.status }, 'document reader AI unavailable')
-        }
-        if (err instanceof ReadError) return fail(err.code, err.params)
-        // The message and cause of an unknown error can quote the document or the model's answer, so only its kind is logged.
-        req.log.error({ code: err?.code, name: err?.name }, 'document reading failed')
-        fail('reading-failed')
-      })
-      .finally(() => {
-        reading.delete(user)
-        out.end()
-      })
-    return reply
+/**
+ * Reads the fields of a form: extracts the text, asks the model, then stores the file and one row of service_readings,
+ * dismissing this officer's older open reading of the procedure. `token` is a function, asked only once the model has
+ * answered, so a long reading never writes with an expired token. onItem and onReset follow the model; beforeStore
+ * runs before the first write and may refuse it. A document over the reader's limit throws ReadError('too-long'); an
+ * aborted signal throws AbortError and stores nothing.
+ */
+export async function readForm({ gw, token, putFile, chat, config, code, user, name, body, docKind, signal, onItem, onReset, beforeStore }) {
+  const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
+  signal?.throwIfAborted()
+  const id = randomUUID()
+  if (doc.chars > config.maxChars) throw new ReadError('too-long', { chars: doc.chars, max: config.maxChars })
+  const result = await readDocument({ kind: 'form', lines: doc.lines, signal, chat, onItem, onReset })
+  signal?.throwIfAborted()
+  await beforeStore?.()
+  // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
+  await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
+  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
   })
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id, service_code: code, kind: 'form', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
+      chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
+    },
+  })
+  return { id, items: result.items, sha256: doc.sha256 }
+}
+
+export default async function readingRoutes(app, { gw, bffToken, getFile }) {
   // A designer sees only their own readings, as apply only takes their own.
   app.get('/api/designer/services/:code/readings', {
     preHandler: staffAny,
@@ -225,6 +176,39 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
     const select = [...LIST_COLUMNS, 'applied_by:applied->0->>by'].join(',')
     const rows = await gw(await bffToken(), `/data/service_readings?${where}&select=${select}&order=created_at.desc&limit=${LIST_MAX}`)
     return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied_by ?? null }))
+  })
+
+  // The open reading of this designer, so the page can show it again after a reload. One that is applied or dismissed is gone.
+  app.get('/api/designer/services/:code/readings/:id', {
+    preHandler: staffAny,
+    config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id } = req.params
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
+    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,applied_at,dismissed_at`)
+    if (!row) throw notFound
+    if (row.applied_at || row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
+    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items }
+  })
+
+  app.post('/api/designer/services/:code/readings/:id/dismiss', {
+    preHandler: cvOnly,
+    config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id } = req.params
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
+    const svc = await bffToken()
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=applied_at,dismissed_at`)
+    if (!row) throw notFound
+    if (row.applied_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng')
+    if (row.dismissed_at) return { dismissedAt: row.dismissed_at }
+    const dismissedAt = new Date().toISOString()
+    await gw(svc, `/data/service_readings?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: dismissedAt } })
+    return { dismissedAt }
   })
 
   // The original file of a reading, for the officers to compare with what was read. The extension is not stored, so it is
@@ -265,8 +249,9 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
     // Only the designer who read the file applies it; another designer's reading answers as missing.
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}`
     const svc = await bffToken()
-    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items,applied`)
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items,applied,dismissed_at`)
     if (!row) throw notFound
+    if (row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã bỏ, hãy đọc lại tài liệu')
     // Readings of a flow, made before the workshop dropped them, can no longer be applied.
     if (row.kind !== 'form') throw new HttpError(410, 'Loại lần đọc này không còn được hỗ trợ')
     const body = isRecord(req.body) ? req.body : {}

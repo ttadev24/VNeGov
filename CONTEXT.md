@@ -56,6 +56,23 @@ _Tránh_: trạng thái chi tiết
 Cách hiển thị riêng cho ba luồng của người dân (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi): chữ lớn, mỗi màn hình một việc; bật theo từng máy.
 _Tránh_: giao diện người già
 
+### Xưởng thủ tục (phía Sở)
+
+**Bảng rà**:
+Màn một cột của một thủ tục trong Xưởng: tên, «Còn N việc trước khi trình», nút Trình duyệt và năm **Thẻ**. Thay thanh 7 bước cũ.
+_Tránh_: wizard, trình hướng dẫn
+
+**Thẻ**:
+Một phần của thủ tục trên **Bảng rà** (Thông tin, Giấy tờ và tờ khai, Quy tắc, Quy trình, Chạy thử), mang một trạng thái bằng chữ và một việc kế tiếp.
+_Tránh_: bước, tab
+
+**Đề xuất chưa rà**:
+Kết quả AI phác mà chuyên viên chưa dùng, sửa hay bỏ: lần đọc tờ khai chưa áp dụng, đề xuất quy tắc, bước quy trình chưa giữ. Không bao giờ vào gói trình.
+_Tránh_: bản nháp AI, gợi ý
+
+**Phác thủ tục**:
+Một lần bấm cho AI cục bộ đọc tài liệu đã thả và điền bốn việc: thông tin chung, tờ khai, quy trình, quy tắc. Chỉ sinh **Đề xuất chưa rà**, không tự áp dụng.
+
 ## Quan hệ
 
 - Một **Khách** tạo tối đa một số hồ sơ có giới hạn; mọi hồ sơ đó là **Dữ liệu thử**.

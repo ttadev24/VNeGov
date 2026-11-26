@@ -91,7 +91,7 @@ Khi nộp hồ sơ và gói thủ tục bị bỏ, ba dịch vụ Tầng 1 nhậ
 | Dịch vụ | Việc | Dữ liệu |
 |---|---|---|
 | Flowable | Hai quy trình cố định, triển khai lúc khởi động (thử lại mỗi 30 giây tới khi Flowable lên): `vong-tra-loi` (Phân loại, Làm rõ với người dân, Người dân trả lời kèm hai đồng hồ nhắc và hết hạn chờ, Soạn, Lãnh đạo duyệt) và `duyet-ban-thao` (Lãnh đạo duyệt, Chuyên viên sửa). Giữ trạng thái và việc của từng người; BFF khởi động và hoàn thành việc qua REST ([ADR 0027](adr/0027-vong-tra-loi-flowable.md), [ADR 0033](adr/0033-chang-lam-ro-trong-flowable.md)) | Việc của Sở. Thêm quy trình `thu-<mã>` sinh lúc Chạy thử của Xưởng ([ADR 0038](adr/0038-chay-thu-tren-flowable.md)). Người dân không bao giờ chạm Flowable |
-| SeaweedFS (bucket `attachments`, khoá S3 riêng của ứng dụng) | Dữ liệu phi cấu trúc của Sở: tệp văn bản gốc chuyên viên tải lên ở "Đọc từ tài liệu" (`nguon/<sha256>.<pdf\|docx>`) và mẫu tờ khai trống của từng thủ tục (`mau/<mã>.pdf`, dựng lúc khởi động và mỗi lần thủ tục được duyệt) | **Không bao giờ** có ảnh hay giá trị đọc từ giấy tờ của người dân |
+| SeaweedFS (bucket `attachments`, khoá S3 riêng của ứng dụng) | Dữ liệu phi cấu trúc của Sở: tệp văn bản gốc trợ lý đọc ở việc "Đọc mẫu tờ khai" (`nguon/<sha256>.<pdf\|docx>`) và mẫu tờ khai trống của từng thủ tục (`mau/<mã>.pdf`, dựng lúc khởi động và mỗi lần thủ tục được duyệt) | **Không bao giờ** có ảnh hay giá trị đọc từ giấy tờ của người dân |
 | OpenBao (`kv/app`) | Bí mật của ứng dụng: bí mật client BFF, khoá S3, bí mật client quản lý tài khoản MCP. Tự mở khoá bằng `OPENBAO_SEAL_KEY`, ứng dụng đăng nhập bằng AppRole ([ADR 0014](adr/0014-openbao.md)). Mã phiếu và mã theo dõi sinh bằng `crypto.randomBytes`, không cần khoá | Không còn PKI, transit, gốc tin cậy hay thu hồi |
 
 ## Luồng token
@@ -337,19 +337,105 @@ Phần này nằm ở Tầng 2, trong BFF. Thiết kế và các quyết định
 
 ## Xưởng thủ tục và quy tắc
 
-Trang `/thiet-ke` (Chuyên viên làm mọi việc; Lãnh đạo Sở chỉ xem, các tuyến ghi dùng `cvOnly`). Một thủ tục đi qua các bước của `app/web/lib/wizard.js` (`STEPS`), hiện trên `StepBar.js` kèm trạng thái từng bước (`stepState`: xong, chưa làm, cần sửa). «Bắt đầu» chỉ có khi thêm thủ tục mới. Chưa có bước «Chạy thử» riêng:
+Trang `/thiet-ke` (Chuyên viên làm mọi việc; Lãnh đạo Sở chỉ xem, các tuyến ghi dùng `cvOnly`). Trang mở bằng danh sách thủ tục (`ServiceList.js`: tìm, lọc theo trạng thái máy chủ trả cho mỗi dòng, «Thử với tài liệu mẫu»). Mở một thủ tục là vào **bảng rà một cột**: `BoardHeader.js` (tên, «mã · trạng thái», lý do trả về, «Còn N việc trước khi trình» và nút «Trình duyệt» duy nhất) và `Board.js` (năm thẻ Thông tin, Giấy tờ và tờ khai, Quy tắc, Quy trình, Chạy thử, mỗi thẻ một trạng thái bằng biểu tượng và chữ). Trạng thái thẻ là phép tính thuần của `app/web/lib/board.js` (`cardState`, `todoItems`, `todoCount`) từ bản nháp, kết quả `GET /api/designer/services/:code/check`, những gì mỗi phần báo lên và các bước trợ lý đang chạy hoặc lỗi; việc còn lại chỉ gồm lý do máy kiểm chặn và phần AI đã điền chưa rà. Thẻ trợ lý đang làm hay làm lỗi không tự tính là việc còn lại (nút trình bị khoá riêng khi lượt trợ lý đang chạy một việc, hay đang chờ chính người xem trả lời), thẻ chỉ «Chưa có quy tắc» hay «Chưa có quy trình» không khoá nút trình. Mỗi phần mở ở màn riêng (`PartScreen.js`, nút «← Bảng rà»); các phần vẫn gắn sẵn và chỉ ẩn, nên việc phác chạy tiếp khi đổi màn. Màn đang mở nằm trên địa chỉ `?ma=<mã>&phan=<phần>` (`urlFor`, `screenFromUrl`): tải lại trang về đúng màn, phím Back về bảng rà. Bản đang chờ Lãnh đạo Sở duyệt chỉ đọc. Các phần:
 
-- **Bắt đầu:** Tra mã (`GET /api/designer/lookup/:code`, 30 lần mỗi phút mỗi người) điền một bản nháp từ ảnh chụp thủ tục đi kèm `app/data/snapshots/services/`: tên, lĩnh vực, thời hạn, giấy tờ, nơi nộp, lệ phí, căn cứ. «Phác thủ tục» (`StartStep.js`, `lib/sketchStart.js`) do trình duyệt điều phối, không có đường máy chủ mới: tra mã, lưu bản nháp, rồi phát một lệnh `start` cho từng việc (đọc tờ khai trong `DocReader`, phác quy trình trong `WorkflowTab`, đề xuất quy tắc trong `RulesTab`, tối đa 3 Điều `status === 'ok'` thuộc `legislation`, gọi lần lượt); mỗi nơi báo kết quả qua `onJob` và `page.js` giữ trạng thái bốn việc (`idle | wait | busy | done | empty | error | blocked`). Chỉ việc đang chờ lệnh đó mới nghe `onJob` của lệnh đó. Phác không áp dụng gì thay cán bộ; bước AI đã điền ở trạng thái `review` (`withReview`) tới khi được mở.
+- **Màn trợ lý** (`agent/AgentScreen.js`, `agent/AgentChat.js`, `agent/useAgentRun.js`; không còn màn «Bắt đầu»): thủ tục mới mở với lời chào của trợ lý; cán bộ gõ mã và thả tệp vào khung chat, trang tra mã (`GET /api/designer/lookup/:code`, 30 lần mỗi phút mỗi người), hỏi tên và nơi nộp khi mã ngoài danh mục (404), rồi tạo một lượt chạy phía máy chủ (mục «Agent của Xưởng») và theo dõi nó qua SSE. Bản mẫu `2.000635` đã có bản nháp thì hỏi «Mở bản đang làm» hay «Làm lại từ đầu» (`POST /api/designer/services/:code/reset`). Mỗi việc của lượt là một thẻ; việc nào xong thì trang đọc lại phần nó ghi (`reloadsFor` trong `lib/agentRun.js`; một loạt việc xong cùng lúc chỉ tốn một lần đọc đang chạy và một lần sau đó, `lib/coalesce.js`). Trợ lý không áp dụng gì thay cán bộ; thẻ của phần AI đã điền hiện «AI đã điền, cần rà» cho tới khi cán bộ rà xong.
 - **Thông tin:** thông tin chung, nơi nộp, căn cứ chọn từ kho điều luật (`GET /api/designer/articles`, theo «Xem như ngày»).
-- **Giấy tờ và tờ khai:** danh sách giấy tờ (mỗi giấy chọn một loại trong `doc-types.json`, nên quy tắc tham chiếu được) và trường tờ khai; Đọc từ tài liệu (mục dưới) điền trường tờ khai.
-- **Quy tắc** (`RulesTab.js`, `components/so/RuleEditor.js`): sự kiện hoàn cảnh (câu hỏi hiển thị và các lựa chọn, chính là nguồn của hỏi lại), quy tắc NẾU/THÌ, căn cứ bắt buộc (điều khoản và đoạn trích; chip «Khớp nguyên văn» sau khi `POST /api/rules/:code/check` kiểm đoạn trích), «AI đề xuất từ điều luật» (`de_xuat_quy_tac` qua `POST /api/rules/:code/suggest`, 10 lần mỗi phút; đề xuất được dựng lại từ khoá cho phép, không qua `validateRuleSet` thì bị bỏ), và «Thử hoàn cảnh» (`POST /api/rules/:code/try`, gọi đúng `evaluateChecklist`).
+- **Giấy tờ và tờ khai:** danh sách giấy tờ (mỗi giấy chọn một loại trong `doc-types.json`, nên quy tắc tham chiếu được) và trường tờ khai; lần trợ lý đọc mẫu tờ khai (mục «Đọc tài liệu») chờ cán bộ rà ở «Rà tiếp» rồi điền trường tờ khai.
+- **Quy tắc** (`RulesTab.js`, `components/so/RuleEditor.js`): sự kiện hoàn cảnh (câu hỏi hiển thị và các lựa chọn, chính là nguồn của hỏi lại), quy tắc NẾU/THÌ, căn cứ bắt buộc (điều khoản và đoạn trích; chip «Khớp nguyên văn» sau khi `POST /api/rules/:code/check` kiểm đoạn trích), đề xuất của trợ lý từ điều luật (việc `de_xuat_quy_tac` của lượt trợ lý; đề xuất được dựng lại từ khoá cho phép, không qua `validateRuleSet` thì bị bỏ; đường `POST /api/rules/:code/suggest` vẫn còn nhưng trang không gọi), và «Thử hoàn cảnh» (`POST /api/rules/:code/try`, gọi đúng `evaluateChecklist`).
 - **Quy trình:** các bước người dân thấy (`x:steps`: thêm, xoá, sửa, kéo thả sắp xếp bằng SortableJS) và mục "Phác quy trình" bên dưới.
 - **Chạy thử** (`TrialStep.js`, mục «Chạy thử» bên dưới): chạy quy trình đang soạn trên Flowable với bộ hồ sơ mẫu hoặc tệp cán bộ thả. Không bắt buộc.
-- **Rà và trình** (`StepReview.js`): mỗi phần một thẻ tóm tắt (`reviewLine`), lỗi của máy kiểm trỏ về đúng bước (`blockerStep`); ô «Ngày hiệu lực của cả gói» (để trống là ngày duyệt; áp cho cả gói); nút «Trình duyệt» mở hộp xác nhận «Trình gói thủ tục cho Lãnh đạo Sở?» rồi trình thủ tục, quy tắc và quy trình thành **một gói** ([ADR 0036](adr/0036-goi-duyet-thu-tuc.md)): Lãnh đạo Sở duyệt hoặc trả cả gói như một thẻ ở `/so/duyet`. Không còn xuất bản thẳng.
+- **Trình duyệt** (đầu bảng rà, `BoardHeader.js`): việc còn lại và lỗi của máy kiểm trỏ về đúng phần (theo `part` máy chủ trả); nút «Trình duyệt» mở câu xác nhận «Trình gói thủ tục cho Lãnh đạo Sở?» ngay dưới nút, kèm ô «Ngày hiệu lực của cả gói» (để trống là ngày duyệt; áp cho cả gói), rồi trình thủ tục, quy tắc và quy trình thành **một gói** ([ADR 0036](adr/0036-goi-duyet-thu-tuc.md)): Lãnh đạo Sở duyệt hoặc trả cả gói như một thẻ ở `/so/duyet`. Không còn xuất bản thẳng.
 
-**Tự lưu.** Thay đổi tự lưu thành bản nháp sau một khoảng nghỉ (`useAutosave`, `nextSave`); thủ tục mới chỉ tự lưu sau khi rời bước «Bắt đầu» và có mã hợp lệ, tên và nơi nộp (`autosaveReady`). Lưu xong mới trình được: mọi lần tự lưu hoàn tất trước khi gói được kiểm và gửi. Bản thảo đang chờ duyệt không sửa được. Quy tắc của thủ tục khi được duyệt vào `api.service_rules`; trang thủ tục công khai hiện chúng thành lời («Quy tắc đã duyệt») qua `GET /public/services/:code/facts`, không lộ mã quy tắc. Quy tắc ban đầu nằm ở `app/data/rules/` và được nạp như thủ tục (bỏ qua thủ tục đã sửa ở Xưởng); hiện chỉ 1.004873 có bộ quy tắc.
+**Tự lưu.** Thay đổi tự lưu thành bản nháp sau một khoảng nghỉ (`useAutosave`, `nextSave`); thủ tục mới chỉ tự lưu khi có mã hợp lệ, tên và nơi nộp (`autosaveReady`), và không tự lưu khi một việc của trợ lý đang ghi phần đó hay khi lượt trợ lý đang tạo thủ tục (`draftHeld`). Lưu xong mới trình được: mọi lần tự lưu hoàn tất trước khi gói được kiểm và gửi. Bản thảo đang chờ duyệt không sửa được. Quy tắc của thủ tục khi được duyệt vào `api.service_rules`; trang thủ tục công khai hiện chúng thành lời («Quy tắc đã duyệt») qua `GET /public/services/:code/facts`, không lộ mã quy tắc. Quy tắc ban đầu nằm ở `app/data/rules/` và được nạp như thủ tục (bỏ qua thủ tục đã sửa ở Xưởng); hiện chỉ 1.004873 có bộ quy tắc.
 
 **Hai vai của Sở.** Realm có hai vai nghiệp vụ: `chuyen-vien-so` (soạn trả lời, quy tắc, thủ tục) và `lanh-dao-so` (duyệt, điều hành, truy cập AI). `app/server/roles.js` export ba cổng dạng `preHandler`, dùng là `{ preHandler: staffAny }`: `staffAny`, `cvOnly` và `ldOnly`. Vai không đủ nhận 403 «Tài khoản không có quyền này». `server/routes/roles.test.js` gom mọi tuyến bằng hook `onRoute` và kiểm bảng tuyến với cổng của Xưởng (`/api/designer`) và của MCP (`/api/mcp/`); các tuyến câu hỏi, bản thảo, quy tắc, kho tri thức và điều hành dùng cùng ba cổng.
+
+## Agent của Xưởng
+
+«Trợ lý dựng thủ tục» chạy phía máy chủ theo một kịch bản cố định và ghi lại từng việc ([ADR 0040](adr/0040-agent-theo-kich-ban.md), thiết kế: [docs/design/2026-11-24-xuong-agent-design.md](design/2026-11-24-xuong-agent-design.md)). Trang `/thiet-ke` dùng nó qua màn trợ lý (mục «Xưởng thủ tục và quy tắc»).
+
+**Thư mục `app/server/agent/`:**
+
+| Tệp | Việc |
+|---|---|
+| `registry.js` | Nạp kỹ năng và khai báo công cụ, agent; khai sai (công cụ hay kỹ năng không có, bước ngoài quyền) thì lỗi ngay khi nạp |
+| `agents/dung-thu-tuc.js` | Agent `dung-thu-tuc`: công cụ được cấp, kỹ năng được nạp, kịch bản |
+| `skills/<tên>/SKILL.md` | Sáu kỹ năng; sự kiện `step.start` ghi tên và SHA-256 của tệp |
+| `tools/*.js` | Mười công cụ; phần lớn bọc hàm Xưởng sẵn có, riêng luật tự sửa (`autoFix` của `tu_sua_cau_truc`) và bộ tìm căn cứ (`findCitations` của `trich_can_cu`) là mã mới |
+| `script.js` | Bộ điều phối: bắt đầu, trả lời câu hỏi, thử lại một bước, câu chat sau lượt |
+| `say.js` | Ghép chữ `say` từ mẫu câu của kỹ năng; không gọi mô hình |
+| `runStore.js` | Lượt chạy và sự kiện: ghi cơ sở dữ liệu trước, phát sau; phát lại rồi theo dõi |
+| `files.js` | Tệp của lượt trong bộ nhớ BFF |
+
+**Công cụ** (quyền `read` không ghi bản nháp hay đề xuất, `suggest` ghi đề xuất, `draft` ghi bản nháp; cột «Ghi gì» nêu đủ mọi thứ được ghi):
+
+| Công cụ | Quyền | Ghi gì |
+|---|---|---|
+| `tra_ma_thu_tuc` | `draft` | Mã chưa có dòng: tạo dòng `api.services` nháp từ ảnh chụp đi kèm, hoặc từ tên và nơi nộp được nhập. Mã đã có: không ghi |
+| `doc_to_khai` | `suggest` | Tệp gốc vào SeaweedFS, lần đọc vào `api.service_readings` (thay lần đọc chưa áp dụng trước của người đó) |
+| `trich_can_cu` | `read` | Dòng chữ của tệp có căn cứ khớp kho điều luật vào `api.workflow_sources`, để hiện lại câu gốc |
+| `tra_dieu_luat` | `read` | Không |
+| `phac_quy_trinh` | `draft` | Dòng chữ các tệp vào `api.workflow_sources`, bản nháp `quy-trinh` |
+| `sua_quy_trinh` | `draft` | Bản nháp `quy-trinh`; không ghi khi không bước nào đổi |
+| `kiem_cau_truc` | `read` | Không |
+| `tu_sua_cau_truc` | `draft` | Bản nháp `quy-trinh`, chỉ khi có chỗ sửa được bằng luật |
+| `de_xuat_quy_tac` | `suggest` | `api.rule_suggestions`, tối đa 3 Điều |
+| `kiem_goi` | `read` | Không |
+
+Không công cụ nào trình hay duyệt gói, ghi `api.service_rules` hay `api.service_workflows`. Thủ tục có phần đang chờ duyệt thì không tạo được lượt, và các công cụ ghi bản nháp hay đề xuất kiểm lại trước khi ghi. `phac_quy_trinh` và `sua_quy_trinh` không ghi đè bản nháp đã đổi trong lúc mô hình chạy.
+
+**Kịch bản.** `tra_ma_thu_tuc` chạy trước. Sau nó, song song: `doc_to_khai` (tệp «Mẫu tờ khai» đầu tiên), `trich_can_cu` (các tệp «Quyết định công bố») rồi `tra_dieu_luat` rồi `de_xuat_quy_tac` (3 Điều đầu), và `phac_quy_trinh` (các tệp «Quy trình nội bộ») rồi `kiem_cau_truc`, `tu_sua_cau_truc`, `kiem_lai_cau_truc` (bước kiểm thứ hai, cùng công cụ `kiem_cau_truc`). `kiem_goi` chạy cuối, cả khi bước trước lỗi. Bước thiếu đầu vào bị bỏ qua (`step.skip` với `because` là `khong-co-tep`, `khong-co-can-cu` hoặc `khong-co-quy-trinh`); ở chế độ `missing`, bước làm phần đã có cũng bị bỏ qua (`da-co`); bước lỗi thì các bước chờ nó bị bỏ qua với `because` là mã bước lỗi. Khi có tệp «Quy trình nội bộ» mà thủ tục đã có quy trình đang soạn, lượt hỏi (`ask`) và chờ: `full` («Phác lại từ đầu») hoặc `missing` («Làm phần còn thiếu»).
+
+Trong một lượt, các bước gọi mô hình (`doc_to_khai`, `phac_quy_trinh`, `sua_quy_trinh`, `de_xuat_quy_tac`) chạy lần lượt từng bước, vì mô hình cục bộ phục vụ một lời gọi mỗi lúc và lời gọi xếp hàng quá `LLM_MAX_WAIT_SECONDS` giây (mặc định 30) thì lỗi «Hệ thống đang bận». Bước đang chờ mô hình chưa ghi `step.start`; các bước chờ được mô hình theo thứ tự kịch bản; bước lỗi trả mô hình cho bước sau; huỷ lúc đang chờ thì bước đó không bắt đầu. Các bước không gọi mô hình vẫn chạy song song, và thứ tự phụ thuộc không đổi. Luật này áp cho cả lần thử lại và câu chat sau lượt, nhưng chỉ trong một lượt: lượt khác hay người khác dùng cùng mô hình vẫn có thể làm một bước lỗi vì mô hình đang bận (bấm «Thử lại»).
+
+`tu_sua_cau_truc` áp bốn luật cố định, theo thứ tự: bỏ mũi tên trỏ tới bước không có, chọn bước bắt đầu, đổi bước cụt duy nhất thành kết thúc, hoặc thêm bước «Kết thúc» cho nhiều bước cụt (không thêm khi quy trình đã đủ 40 bước). Luật chọn bước bắt đầu chỉ xét bước đầu tiên không có mũi tên vào, và không đổi gì khi bước đó là bước AI, bước kết thúc, cổng người chốt hay bước rẽ nhánh. Hai luật về bước kết thúc chỉ áp khi quy trình chưa có bước kết thúc nào; bước cụt duy nhất không được đổi thành kết thúc khi nó là bước bắt đầu, bước AI hay cổng mà một bước AI dẫn thẳng tới. Sửa xong vẫn có thể còn hay sinh lỗi khác (bỏ mũi tên hỏng có thể để một bước rẽ nhánh chỉ còn một nhánh); `kiem_lai_cau_truc` báo các lỗi đó. Bước được sửa phải rà lại.
+
+**Luồng sự kiện.**
+
+```
+Trình duyệt                        BFF                                      PostgreSQL
+ POST …/agent/files  ──────────▶  giữ tệp trong bộ nhớ
+ POST …/agent/runs   ──────────▶  tạo lượt (chay), trả 202 ─────────────▶ api.agent_runs
+                                  script.js ── mỗi sự kiện ─────────────▶ api.agent_events
+ GET …/events        ◀── SSE ───  phát lại từ DB, rồi sự kiện vừa ghi
+```
+
+| `type` | `data` |
+|---|---|
+| `run.start` | `agent`, `script`, `model`, `provider`, `files` (`id`, `name`, `label`, `sha256`), `input`, `mode?` |
+| `say` | `key`, `text` |
+| `ask`, `answer` | Câu hỏi và các lựa chọn; lựa chọn của người, hoặc câu chat (`id: "message"`, `prompt`) |
+| `step.start`, `step.progress` | `step`, `tool`, `skills`; `step`, `text` |
+| `step.done` | `step`, `summary`, `data` (đủ giá trị đề xuất), `sources` (`{ sha256, line }`, `{ sha256 }` hoặc `{ article }`), `fix` nếu có, `ms` |
+| `step.error`, `step.skip` | `step`, `code`, `message`, `hint`; `step`, `because` |
+| `run.done` | `todo`: việc còn lại trước khi trình, mỗi việc `{ kind, part, message, pending? }` (`pending: true` là đề xuất AI người chạy chưa rà), hoặc `null` khi `kiem_goi` không chạy được |
+| `run.error`, `run.cancel` | `code` (và `message` nếu có); rỗng |
+
+Trạng thái lượt: `chay`, `cho` (chờ trả lời), `xong`, `loi`, `huy`. Mỗi dòng SSE có `id` là `seq`, `event` là `type`, và `data` là cả sự kiện `{ seq, at, type, data }`; `: ping` mỗi 15 giây. Máy chủ đóng dòng khi sự kiện cuối là `run.done`, `run.error`, `run.cancel` hay `ask`, hoặc khi phát lại xong mà lượt ở `xong`, `loi`, `huy`, `cho`.
+
+**Hợp đồng cho trang theo dõi** (đợt G3 dùng):
+
+- Sau `run.cancel`, một `step.start` có thể không có `step.done`, `step.error` hay `step.skip`: coi bước đó là đã dừng.
+- Dòng đóng ở `ask` và ở `run.done` của lần chạy trước, nên sau mỗi 202 của `answer`, `retry` hay `messages` trang mở lại dòng với `Last-Event-ID` là `seq` cuối đã nhận. Người mở dòng trong khoảng từ lúc lượt được nhận lại tới sự kiện đầu của lần chạy mới bị đóng sớm (sự kiện cuối khi đó vẫn là `run.done` cũ), nên trang mở lại lần nữa.
+- `run.done.todo` có thể là `null`; mỗi mục có dạng `{ kind, part, message, pending? }`. Riêng 422 của `POST /api/designer/services/:code/submit` vẫn trả danh sách chuỗi, chưa có `part`.
+- Tệp hết hạn giữ không thay được khi thử lại: phải tạo lượt mới với tệp thả lại.
+
+**Bảng** (migration `034_agent_runs.sql`, chỉ `app_service`, `app_user` không có quyền): `api.agent_runs` (mã thủ tục, agent, người chạy, trạng thái, mô hình, nhà cung cấp, `files` chỉ gồm tên, mã băm, nhãn; `prompt`, `bundle`, giờ bắt đầu và kết thúc) và `api.agent_events` (`run_id`, `seq`, `at`, `type`, `data`; khoá chính `(run_id, seq)`). Hàm `api.prune_agent_runs(p_days)` xoá lượt cũ hơn `p_days` ngày không gắn gói, lúc BFF khởi động và mỗi 24 giờ. Trình gói thành công thì `bundles.js` gắn mã gói vào lượt mới nhất của người trình cho thủ tục đó nếu lượt chưa có gói. Lúc khởi động, lượt còn `chay` hay `cho` thành `loi` (`run.error` mã `bff-restart`); tới khi xong việc này, các đường tạo và điều khiển lượt (tạo lượt, `answer`, `retry`, `messages`, `cancel`) trả 503; đường tải tệp không bị chặn.
+
+**Đường dẫn** (`routes/agentRuns.js`). Đọc: cả hai vai Sở, mọi lượt của mọi người. Ghi: `chuyen-vien-so`; `answer`, `retry`, `messages`, `cancel` chỉ người tạo lượt.
+
+| Đường | Việc | Lần mỗi phút mỗi người |
+|---|---|---|
+| `GET /api/agents`, `GET /api/agents/skills/:name` | Agent, công cụ, kỹ năng; nội dung và mã băm một kỹ năng | Không đặt riêng |
+| `POST /api/designer/agent/files` | Thân PDF hoặc DOCX tối đa 10 MiB, header `x-file-label` (`to-khai`, `quy-trinh`, `quyet-dinh`) và `x-file-name`; trả `{ id, name, label }` | 20 |
+| `POST /api/designer/services/:code/agent/runs` | `{ prompt, name?, jurisdiction?, files?: [{ id }] }` (câu 1 đến 500 ký tự, tối đa 5 tệp); 202 `{ runId }`; 400 khi mã không có trong ảnh chụp quốc gia, chưa có dòng `api.services`, và thiếu `name` hay `jurisdiction` (không ghi gì); 409 khi người này còn lượt `chay` hay `cho` cho thủ tục, hoặc có phần chờ duyệt | 6 |
+| `GET /api/designer/services/:code/agent/runs?limit=` | Lượt mới nhất trước, mặc định 5, tối đa 50 | 60 |
+| `GET /api/designer/agent/runs/:id/events` | SSE; nối lại bằng `Last-Event-ID` hoặc `?after=` | 60 |
+| `POST …/runs/:id/answer` | `{ choice }`, lượt đang `cho`; 202 | 20 |
+| `POST …/runs/:id/retry` | `{ step }`, lượt `xong` hoặc `loi`: chạy lại bước lỗi (hay bước dở dang của lượt mất khi khởi động lại), các bước chờ nó, các bước cùng phần mà lượt chưa tới, rồi `kiem_goi`; 409 khi phác lại sẽ đè quy trình đang soạn có bước mà người chạy chưa đồng ý trong lượt này; 202 | 6 |
+| `POST …/runs/:id/messages` | `{ prompt }`, lượt `xong` hoặc `loi`: sửa quy trình theo câu đó rồi kiểm lại; 202 | 6 |
+| `POST …/runs/:id/cancel` | Huỷ lượt đang chạy hoặc đang chờ; 202 | 20 |
 
 ## Điều hành
 
@@ -364,14 +450,14 @@ Bước «Chạy thử» của Xưởng ([ADR 0038](adr/0038-chay-thu-tren-flowa
 - **Nguồn:** `trialSources`: thủ tục `services.draft ?? jsonld`, quy tắc là bản thảo `quy-tac` mở (`nhap`, `tra-ve`) hoặc `service_rules.body`, quy trình cũng vậy với `quy-trinh` và `service_workflows.body`. Quy trình thiếu hoặc `structureErrors` khác rỗng thì 409 «Quy trình chưa chạy được: …».
 - **Đường dẫn** (`routes/trial.js`, cả hai vai Sở): `GET /api/designer/trial-samples` (các bộ hồ sơ mẫu kèm sự kiện hoàn cảnh), `POST /api/designer/trial-files` (đưa một tệp thả vào bộ nhớ, trả `id`), `GET /api/designer/services/:code/trials/source` (`{ luong, luongHash, facts }`, đúng thứ một lượt chạy bây giờ sẽ dùng), `POST …/trials` (bắt đầu, trả 202 và `id`), `GET …/trials/latest` (lượt `xong` gần nhất), `GET /api/designer/trials/:id`, `POST /api/designer/trials/:id/choose` và `DELETE /api/designer/trials/:id` (bỏ lượt). Chỉ người bắt đầu lượt được chọn nhánh hoặc bỏ lượt.
 - **Lưu:** `api.trial_runs` (migration `031_trial_runs.sql`): `ref`, `luong_hash` (`contentHash` của `body` đã chạy), `status` (`dang-chay`, `xong`, `bo`), nhật ký và kết quả ở `state` và `result`. Không có nội dung tệp. Tệp cán bộ thả chỉ ở `Map` trong bộ nhớ BFF (`trialFiles`, tối đa 5, xoá khi lượt kết thúc, bị bỏ hoặc quá `TRIAL_MAX_AGE_MINUTES`); tên tệp ghi thành «Tệp N». Lượt có tệp thả chỉ dùng mô hình cục bộ. Việc quét (`sweepTrials`, mỗi 10 phút) bỏ lượt quá tuổi, xoá instance Flowable trước khi ghi `bo`; lượt `dang-chay` mà `Map` không còn giữ tệp (BFF đã khởi động lại) được `GET …/trials/:id` trả là `bo`.
-- **Trình bày** (`app/web/lib/trialView.js`, `TrialStep.js`): trình duyệt hỏi `GET …/trials/:id` mỗi 1 giây và phát lại nhật ký theo đồng hồ «giờ làm việc» (1 giờ làm việc = 1 giây; tạm dừng, ×1/×5 chỉ ở trình duyệt). Bước «Rà và trình» so `luongHash` của lượt `xong` gần nhất với bản quy trình sẽ trình; khác hoặc chưa có thì hiện «Chưa chạy thử bản quy trình này».
+- **Trình bày** (`app/web/lib/trialView.js`, `TrialStep.js`): trình duyệt hỏi `GET …/trials/:id` mỗi 1 giây và phát lại nhật ký theo đồng hồ «giờ làm việc» (1 giờ làm việc = 1 giây; tạm dừng, ×1/×5 chỉ ở trình duyệt). Bảng rà so `luongHash` của lượt `xong` gần nhất với bản quy trình sẽ trình; khác hoặc chưa có thì hiện «Chưa chạy thử bản quy trình này».
 
 ## Phác quy trình
 
 Bước «Quy trình» của Xưởng ([ADR 0035](adr/0035-phac-quy-trinh.md), thiết kế: [docs/design/2026-11-18-phac-quy-trinh-design.md](design/2026-11-18-phac-quy-trinh-design.md)). Cùng bộ rút chữ với «Đọc tài liệu», khác ở chỗ AI trả cả một đồ thị bước và có hai nhà cung cấp.
 
-- **Đường dẫn** (`routes/workflow.js`, chỉ `chuyen-vien-so` ghi): `POST /api/designer/services/:code/workflow/sources` (thân tệp thô, lưu dòng chữ vào `api.workflow_sources`, trả `sha256`), `POST …/workflow/sketch` và `POST …/workflow/revise` (JSON, trả NDJSON gồm `start`, `step`, `reset`, `done`, `error`), `GET …/workflow` (bản đã duyệt và bản thảo đang mở) và `GET /api/designer/workflow/sources/:sha256` (các dòng chữ đã lưu, cho bảng bên; mọi vai của Sở đọc được).
-- **Phác** (`workflowSketch.js`, `luong.js`): mỗi dòng qua `redact()` rồi tới `sketchChat` (`agent.js`): Claude qua `anthropicStream` (`llmAnthropic.js`) khi `LLM_PROVIDER` không phải `ollama`, có khoá và còn lượt trong ngày; ngược lại, hoặc khi Claude lỗi (kể cả giữa chừng, lúc đó phát `reset`), chạy Ollama qua `readerChat`. Máy chủ tách từng bước bằng `createItemScanner`, kiểm câu trích (`quoteSpan`), kiểm vai có trong dòng gốc, đọc thời gian từ dòng gốc, gộp vai trùng tên, bỏ cạnh trỏ tới bước không có rồi báo lỗi cấu trúc (`structureErrors`). Giới hạn đầu vào: `sketchConfig` (`SKETCH_MAX_CHARS` hoặc `READER_MAX_CHARS`).
+- **Đường dẫn** (`routes/workflow.js`, chỉ `chuyen-vien-so` ghi): `POST /api/designer/services/:code/workflow/sources` (thân tệp thô, lưu dòng chữ vào `api.workflow_sources`, trả `sha256`), `GET …/workflow` (bản đã duyệt và bản thảo đang mở) và `GET /api/designer/workflow/sources/:sha256` (các dòng chữ đã lưu, cho bảng bên; mọi vai của Sở đọc được). Phác và sửa quy trình không có đường HTTP riêng: hai công cụ `phac_quy_trinh` và `sua_quy_trinh` của agent (mục «Agent của Xưởng») gọi thẳng `sketch` và `revise` của `workflowSketch.js`.
+- **Phác** (`workflowSketch.js`, `luong.js`): mỗi dòng qua `redact()` rồi tới `sketchChat` (`agent.js`): Claude qua `anthropicStream` (`llmAnthropic.js`) khi `LLM_PROVIDER` không phải `ollama`, có khoá và còn lượt trong ngày; ngược lại, hoặc khi Claude lỗi (kể cả giữa chừng, lúc đó các bước đã nhận bị bỏ và `onReset` được gọi), chạy Ollama qua `readerChat`. Máy chủ tách từng bước bằng `createItemScanner`, kiểm câu trích (`quoteSpan`), kiểm vai có trong dòng gốc, đọc thời gian từ dòng gốc, gộp vai trùng tên, bỏ cạnh trỏ tới bước không có rồi báo lỗi cấu trúc (`structureErrors`). Giới hạn đầu vào: `sketchConfig` (`SKETCH_MAX_CHARS` hoặc `READER_MAX_CHARS`).
 - **Bản thảo:** loại `quy-trinh` trong `api.drafts` (chỉ mục duy nhất một phần: một bản mở cho mỗi thủ tục), cùng vòng `duyet-ban-thao` và các route `/api/drafts/*`. `drafts.js` đọc lại số thời gian của bước đã sửa bằng `parseTime` và, lúc gửi duyệt và lúc duyệt, kiểm mỗi câu trích có trong tài liệu đã lưu ở đúng dòng ghi. Hàm SQL `api.approve_draft` ghi bản đã duyệt vào `api.service_workflows` và một dòng sổ.
 - **Vẽ:** `app/web/lib/luongLayout.js` (xếp bậc thang, hàm thuần; [ADR 0037](adr/0037-buoc-ai-va-cong-nguoi-chot.md)), `luongView.js` (số liệu hiển thị) và `Workflow*.js` trong `app/web/app/(so)/thiet-ke/`, SVG thuần; bảng bên và hàng việc của Lãnh đạo (`so/duyet`) hiện câu gốc từ các dòng đã lưu. `web/` và `server/` không import nhau nên bộ giảm trạng thái của tab có bản riêng của phép bỏ-và-nối bước.
 - **Dữ liệu `luong` (ADR 0037):** `kind` ∈ `start | task | decision | end | ai | gate`; bước `ai` có `does` ∈ `doc-giay | doi-chieu | soan` (danh mục `AI_TASKS`, `hours` và `days` là `null`), nằm ở làn `tro-ly-ai` («Trợ lý AI», màu 6) và dẫn thẳng tới một `gate` (1 đến 4 nhánh, nhiều nhánh thì có nhãn). `structureErrors` kiểm các luật đó. Bố cục bậc thang: tối đa 4 ô một hàng, cạnh cong quanh ô; tải SVG/PNG mang cả dòng đầu, chú giải và chú thích; giờ viết dấu phẩy thập phân.
@@ -379,28 +465,29 @@ Bước «Quy trình» của Xưởng ([ADR 0035](adr/0035-phac-quy-trinh.md), t
 
 ## Đọc tài liệu
 
-Trình thiết kế cho chuyên viên tải lên một văn bản thủ tục (PDF hoặc Word) để AI đề xuất các trường của tờ khai. Quyết định công nghệ và số đo: [ADR 0018](adr/0018-doc-tai-lieu.md); thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](design/2026-11-09-ai-doc-pdf-design.md) (bản thiết kế còn nói đến việc đọc quy trình; phần đó đã bị bỏ cùng trình sửa luồng).
+Chuyên viên đưa một văn bản thủ tục (PDF hoặc Word) cho trợ lý của Xưởng để AI đề xuất các trường của tờ khai. Quyết định công nghệ và số đo: [ADR 0018](adr/0018-doc-tai-lieu.md); thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](design/2026-11-09-ai-doc-pdf-design.md) (bản thiết kế còn nói đến việc đọc quy trình; phần đó đã bị bỏ cùng trình sửa luồng).
 
 ```text
-Trình duyệt                         BFF (Fastify)                          Ollama
- thả tệp  ──POST raw body────────▶ docText.js  (worker thread, 10 giây)
+Công cụ doc_to_khai                 readForm (BFF)                         Ollama
+ tệp của lượt ───────────────────▶ docText.js  (worker thread, 10 giây)
                                     pdfjs-dist / mammoth ──▶ dòng chữ + trang
-                                    putFile nguon/<sha256>.<pdf|docx> ──▶ SeaweedFS
- ◀── NDJSON: text ──────────────── (gửi ngay, trước khi AI trả lời)
                                     docReader.js ── prompt tờ khai ────────▶ /api/chat (stream, format=schema)
- ◀── NDJSON: item … item ───────── readerChecks.js ◀── từng mục hoàn chỉnh ──┘
- ◀── NDJSON: done ──────────────── lưu api.service_readings
+ step.progress ◀── onItem ──────── readerChecks.js ◀── từng mục hoàn chỉnh ──┘
+                                    putFile nguon/<sha256>.<pdf|docx> ──▶ SeaweedFS
+ step.done ◀────────────────────── lưu api.service_readings
+
+Trình duyệt («Rà tiếp»)             BFF (Fastify)
  xác nhận / sửa / bỏ
  ──POST /apply──────────────────▶ kiểm lại bằng fieldErrors, trả kết quả, ghi vết
  ◀── trường đã dựng ───────────── (trang gộp vào bản nháp rồi lưu bằng PUT)
 ```
 
 - **Rút chữ** (`docText.js`, `docTextWorker.js`): `pdfjs-dist` (PDF) và `mammoth` (Word, bỏ ảnh) chạy trong một `worker_threads` có hạn giờ (`EXTRACT_TIMEOUT_SECONDS`, 10 giây), tối đa `MAX_DOC_PAGES` trang và trần bộ nhớ `READER_MAX_MEMORY_MB` do tiến trình chính theo dõi. Tệp không có lớp chữ, có mật khẩu, quá trang, quá giờ hoặc hỏng bị từ chối với thông báo tiếng Việt kèm cách xử lý (`readErrors.js`). Chữ rút được quá `READER_MAX_CHARS` thì báo `too-long`, không cắt thầm lặng.
-- **Gọi AI** (`readerLlm.js`, `docReader.js`): API gốc của Ollama (`/api/chat`, `OLLAMA_URL` hoặc `LLM_URL` bỏ `/v1`) vì cần `format` là JSON schema, `num_ctx` theo từng lần gọi (`READER_CONTEXT`, 8192) và dòng chảy từng đoạn. Một bộ phân tích tăng dần phát từng mục ngay khi đóng, nên thẻ đầu tiên hiện sau khoảng 1 giây. `think: false`, `temperature: 0.2`. Hàng đợi riêng (`READER_CONCURRENCY`, 1), tách khỏi hàng LLM của trợ lý, nhưng hai bên dùng chung một Ollama nên khi trợ lý đang trả lời thì lần đọc chờ sau nó.
+- **Gọi AI** (`readerLlm.js`, `docReader.js`): API gốc của Ollama (`/api/chat`, `OLLAMA_URL` hoặc `LLM_URL` bỏ `/v1`) vì cần `format` là JSON schema, `num_ctx` theo từng lần gọi (`READER_CONTEXT`, 8192) và dòng chảy từng đoạn. Một bộ phân tích tăng dần phát từng mục ngay khi đóng, nên tiến độ của bước đếm theo từng ô đã đọc. `think: false`, `temperature: 0.2`. Hàng đợi riêng (`READER_CONCURRENCY`, 1), tách khỏi hàng LLM của trợ lý, nhưng hai bên dùng chung một Ollama nên khi trợ lý đang trả lời thì lần đọc chờ sau nó.
 - **Kiểm từng mục** (`readerChecks.js`, hàm thuần): đoạn trích có thật trong văn bản không (nguyên văn, ghép từ nhiều dòng, không thấy), nhãn có biểu thức không, nhãn tờ khai có trùng nhau không. Kết quả là các cờ đi kèm mục; mục sai không bao giờ được áp dụng im lặng.
-- **Đường dẫn** (`routes/readings.js`): `POST /api/designer/services/:code/readings?kind=form` (chỉ `chuyen-vien-so`) nhận thân tệp thô (`application/pdf` hoặc `.docx`, tối đa 10 MiB) và trả NDJSON gồm `text`, các `item`, rồi `done` hoặc `error`; lỗi trước byte đầu tiên trả mã HTTP thường (401, 403, 400, 409 khi người này đang đọc một tài liệu khác, 413), từ đó trở đi là sự kiện `error`. `POST …/readings/:id/apply` dựng lại trường từ lần đọc đã lưu và các chỗ chuyên viên sửa, chạy `fieldErrors` (`designer.js`), rồi trả kết quả và ghi vết ai xác nhận lúc nào; **bản nháp do trang ghi** bằng `PUT` như mọi thao tác khác, máy chủ không tự ghi. `GET …/readings` liệt kê các lần đọc và `GET /api/readings/:id/source` (cả hai vai Sở) tải lại tệp gốc từ SeaweedFS.
-- **Lưu vết**: `api.service_readings` (`app/sql/008_service_readings.sql`) giữ tên và băm SHA-256 của tệp, các dòng chữ đã rút, các mục AI đề xuất và những gì chuyên viên đã áp dụng. Tệp gốc nằm ở SeaweedFS (`nguon/<sha256>.<pdf|docx>`), ghi trước khi ghi dòng này.
-- **Giao diện** (`app/web/app/(so)/thiet-ke/DocReader.js`, `ReaderCards.js`, `SourceText.js`): ba pha (thả tệp, đang đọc, đối chiếu), chữ gốc bên trái và thẻ bên phải; quy tắc trình bày ở mục "Source comparison" của `DESIGN.md`.
+- **Đường dẫn** (`routes/readings.js`): không có đường HTTP tạo lần đọc mới. Tệp tải lên qua `POST /api/designer/agent/files`, công cụ `doc_to_khai` gọi `readForm`, lỗi đọc thành `step.error` của lượt. `POST …/readings/:id/apply` dựng lại trường từ lần đọc đã lưu và các chỗ chuyên viên sửa, chạy `fieldErrors` (`designer.js`), rồi trả kết quả và ghi vết ai xác nhận lúc nào; **bản nháp do trang ghi** bằng `PUT` như mọi thao tác khác, máy chủ không tự ghi. `GET …/readings` liệt kê các lần đọc, `GET …/readings/:id` mở lại lần đọc chưa áp dụng, `POST …/readings/:id/dismiss` bỏ lần đọc đó và `GET /api/readings/:id/source` (cả hai vai Sở) tải lại tệp gốc từ SeaweedFS.
+- **Lưu vết**: `api.service_readings` (`app/sql/008_service_readings.sql`) giữ tên và băm SHA-256 của tệp, các dòng chữ đã rút, các mục AI đề xuất và những gì chuyên viên đã áp dụng. Tệp gốc nằm ở SeaweedFS (`nguon/<sha256>.<pdf|docx>`), ghi trước khi ghi dòng này. Cột `service_readings.dismissed_at` đánh dấu lần đọc tờ khai bị bỏ (không xoá dòng), còn `api.rule_suggestions` giữ đề xuất quy tắc chưa rà của từng người làm, để tải lại trang vẫn còn ([ADR 0039](adr/0039-luu-de-xuat-ai-chua-ra.md)).
+- **Giao diện** (`app/web/app/(so)/thiet-ke/DocReader.js`, `ReaderCards.js`, `SourceText.js`): chỉ mở lại để đối chiếu một lần đọc chưa áp dụng («Rà tiếp»), chữ gốc bên trái và thẻ bên phải; quy tắc trình bày ở mục "Source comparison" của `DESIGN.md`.
 
 Chữ trong tài liệu là dữ liệu không đáng tin: prompt bảo mô hình không làm theo yêu cầu nằm trong văn bản, nhãn được kiểm biểu thức, và mọi giá trị đi vào bản nháp đều qua luật của máy chủ, không lấy thẳng từ yêu cầu.
 
@@ -449,5 +536,7 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0036](adr/0036-goi-duyet-thu-tuc.md) | Duyệt một thủ tục cùng quy tắc và quy trình như một gói |
 | [0037](adr/0037-buoc-ai-va-cong-nguoi-chot.md) | Bước AI và cổng người chốt trong quy trình |
 | [0038](adr/0038-chay-thu-tren-flowable.md) | Chạy thử quy trình trên Flowable, BFF điều phối việc AI |
+| [0039](adr/0039-luu-de-xuat-ai-chua-ra.md) | Lưu đề xuất AI chưa rà phía máy chủ, giữ qua lần tải lại |
+| [0040](adr/0040-agent-theo-kich-ban.md) | Agent của Xưởng chạy theo kịch bản cố định, dấu vết lưu và phát qua SSE |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

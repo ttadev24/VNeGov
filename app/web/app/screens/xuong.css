@@ -41,14 +41,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .workshop-slot h4 { margin: 0 0 0.5rem; font-size: 15px; }
   .workshop-slot h4 label { font: inherit; }
   .workshop-slot .read-from { margin: 0; }
-  /* The code slot's result: the glyph and the words carry the state, the color only repeats them. Each line has its own
-     tone, because a failed lookup's error sits above the summary of the fill it left in place. */
-  .workshop-slot .slot-line { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
-  .slot-line[data-tone='done'] { color: var(--ok); }
-  .slot-line[data-tone='warn'] { color: var(--warn); }
-  .slot-line[data-tone='error'] { color: var(--accent-ink); }
-  .slot-line[data-tone='info'] { color: var(--info); }
-  .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
   /* A warning, never a block: the glyph and the words say it, the colour only repeats them. */
   .citation-warning { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--warn); overflow-wrap: anywhere; }
   .citation-warning li + li { margin-top: 0.25rem; }
@@ -69,8 +61,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-limit { margin: 0; font-size: 14px; color: var(--ink-2); }
   .reader-error { margin: 0.5rem 0 0; color: var(--accent-ink); font-weight: 600; }
   .reader-error:empty { display: none; }
-  .reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 14px; }
-  .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-ink); text-decoration: underline; }
   /* --reader-offset comes from .workshop, which holds this frame. */
   .reader-split { display: grid; gap: 24px; }
   .reader-pane { min-width: 0; }
@@ -154,46 +144,81 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-provenance ul { margin: 8px 0 0; padding-left: 20px; }
   .role-banner svg { vertical-align: -3px; }
 
-  /* Xưởng: the steps of a procedure, the rules step and the trial box (DESIGN.md sections 3, 5 and 7). */
+  /* Xưởng: the board of a procedure, the screens of its parts, the rules part and the trial box (DESIGN.md sections 3, 5 and 7). */
   .xs-panel { min-width: 0; container-type: inline-size; }
-  .xs-panel > h3 { margin: 0 0 1rem; }
-  .xs-panel > h3:focus { outline: none; }
   .xs-panel[hidden] { display: none; }
-  .xs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
-  .xs-head h2 { margin: 0; }
-  /* The step bar (DESIGN.md, Xưởng step bar): a row from 1024px, one line and a select below it. */
-  .xs-steps { margin: 0 0 24px; border-bottom: 1px solid var(--line); }
-  .xs-steps ol { display: flex; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
-  .xs-steps li { flex: 0 0 auto; }
-  .xs-steps button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .xs-steps button:hover { color: var(--ink); }
-  .xs-steps button[aria-current='step'] { color: var(--ink); border-bottom-color: var(--accent); }
-  .xs-steps button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  .xs-steps .n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--pill); background: var(--line); color: var(--ink-2); font-size: 12px; font-weight: 700; }
-  .xs-steps .n svg { width: 14px; height: 14px; }
-  .xs-steps .n[data-state='review'] { background: var(--info-soft); color: var(--info); }
-  .xs-steps .n[data-state='done'] { background: var(--ok); color: var(--on-accent); }
-  .xs-steps .n[data-state='warn'] { background: var(--warn); color: var(--on-accent); }
-  .xs-steps button[aria-current='step'] .n[data-state='todo'] { background: var(--ink); color: var(--surface); }
-  .xs-line { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
-  .xs-steps select { width: 100%; min-height: 44px; margin-bottom: 12px; font: inherit; }
-  /* The action bar of a step (DESIGN.md, Xưởng action bar); --foot-h is measured by ActionBar.js, these values hold until then. */
-  :root:has(.action-bar[data-xuong]) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
-  .action-bar[data-xuong] { margin-top: 24px; }
-  .action-bar[data-xuong] > .xs-status { flex: 1 1 12rem; order: 0; margin: 0; color: var(--ink-3); font-size: 13px; overflow-wrap: anywhere; }
-  .action-bar[data-xuong] > .xs-status[role='alert'] { color: var(--accent-ink); font-weight: 600; }
-  .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 0 0 auto; }
-  .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { margin-left: auto; }
-  .action-bar[data-xuong] .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
-  .action-bar[data-xuong] .choices { margin-left: auto; justify-content: end; }
-  .action-bar[data-xuong] button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
-  @media (max-width: 1023px) {
-    /* On a phone the status line drops under the buttons. */
-    .action-bar[data-xuong] > .xs-status { order: 2; flex: 1 1 100%; }
-    .action-bar[data-xuong] > .xs-prev, .action-bar[data-xuong] > .xs-next, .action-bar[data-xuong] > #d-submit { flex: 1 1 auto; }
-    .action-bar[data-xuong] .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
-    .action-bar[data-xuong] .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; font-size: 15px; }
+  .xs-panel :is(h2, h3):focus, .xb :is(h2, h3):focus { outline: none; }
+  .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* The board (DESIGN.md, Xưởng board): one column at most 880px, its head holding the one submit. */
+  .xb { max-width: 880px; margin-inline: auto; }
+  .xb-head, .xb-part-head { display: grid; gap: 8px; margin: 0 0 20px; }
+  .xb-head h2, .xb-part-head h2 { margin: 0; overflow-wrap: anywhere; }
+  .xb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .xb-save { flex: 1 1 14rem; margin: 0; color: var(--ink-3); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+  .xb-save[role='alert'] { color: var(--accent-ink); font-weight: 600; }
+  .xb-meta { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .xb-return { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--warn-soft); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+  .xb-return svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--warn); }
+  .xb-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-block: 1px solid var(--line); }
+  .xb-go #d-submit { flex: none; white-space: nowrap; }
+  .xb-go #d-submit[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
+  .xb-todo { margin: 0; font-weight: 700; }
+  .xb-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  /* The things left are links to their part: their words may wrap, unlike a button's. */
+  .xb-head :is(.xb-lines, .error) .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .xb-warn { margin: 0; }
+  .xb-ask { margin: 0; }
+  .xb-ask .choices { justify-content: end; }
+  .xb-cards { display: grid; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+  .xb-card { padding: 16px; }
+  .xb-card-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .xb-card-body { display: grid; gap: 4px; flex: 1 1 20rem; min-width: 0; }
+  .xb-card h3 { margin: 0; font-size: 17px; }
+  .xb-card p { margin: 0; overflow-wrap: anywhere; }
+  .xb-state { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .xb-state svg { flex: none; width: 18px; height: 18px; }
+  .xb-state[data-tone='done'] svg { color: var(--ok); }
+  .xb-state[data-tone='review'] svg, .xb-state[data-tone='busy'] svg { color: var(--info); }
+  .xb-state[data-tone='warn'] svg, .xb-state[data-tone='error'] svg { color: var(--warn); }
+  .xb-state[data-tone='error'] { color: var(--accent-ink); }
+  .xb-next { font-size: 14px; color: var(--ink-2); }
+  .xb-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .xb-card-actions .btn { white-space: nowrap; }
+  .xb-info { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .xb-part-head .xb-todo { font-weight: 600; color: var(--ink-2); font-size: 14px; }
+
+  /* The screen of one procedure (DESIGN.md, Xưởng agent screen): the chat beside the cards from a 1100px content width, a
+     part with the chat folded into a 56px strip, or the chat alone. The page drops the sheet so the body has the content width. */
+  .ag-screen { position: relative; container-type: inline-size; }
+  .ag-whole { margin: 0 0 16px; }
+  .ag-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+  .ag-body [hidden] { display: none; }
+  @container (min-width: 1100px) {
+    .ag-body[data-two] { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+    .ag-body[data-part] { grid-template-columns: 56px minmax(0, 1fr); }
   }
+  .ag-col, .ag-right, .ag-part { min-width: 0; }
+  .ag-right .xb { margin-inline: 0; }
+  .ag-strip { position: sticky; top: 16px; display: grid; justify-items: center; }
+  .ag-strip .icon-btn { position: relative; width: 44px; height: 44px; }
+  .ag-dot { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
+  .ag-dot[data-wait] { background: var(--warn); }
+  /* The drawer has the chat column's width and stands over the left of the part, the strip under it. */
+  .ag-col[data-drawer] { position: absolute; top: 0; left: 0; z-index: 5; display: grid; gap: 8px; width: calc((100% - 24px) * 5 / 11); padding: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); box-shadow: var(--shadow-2); }
+  .ag-drawer-head { display: flex; justify-content: flex-end; margin: 0; }
+  .ag-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+  .ag-tabs [role='tab'] { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+  .ag-tabs [role='tab'][aria-selected='true'] { border-bottom-color: var(--accent); color: var(--ink); }
+  .ag-tabs [role='tab']:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* Below 1024px the board stays one column; the save status goes under the buttons and each button takes the row it needs. */
+  @media (max-width: 1023px) {
+    .xb-save { flex-basis: 100%; text-align: left; }
+    .xb-go #d-submit { flex: 1 1 100%; }
+  }
+  /* Chữ lớn: the same column, 20px text and 64px controls (large.css gives the buttons their height). */
+  .large-text .xb-card h3, .large-text .xb-part-head h2 { font-size: 24px; }
+  .large-text :is(.xb-state, .xb-next, .xb-meta, .xb-todo, .xb-save) { font-size: 20px; }
+  .large-text .xb-state svg { width: 24px; height: 24px; }
   /* The tab is its own container: its columns follow the room it has, which the sidebar and the window share. */
   .rules-tab { container-type: inline-size; display: grid; gap: 16px; }
   .rules-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -282,34 +307,33 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 16px; }
   .xw-row-body { display: grid; flex: 1 1 18rem; gap: 4px; min-width: 0; }
   .xw-row-name { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .xw-intro { display: grid; gap: 8px; margin: 0 0 20px; max-width: 46rem; }
+  .xw-intro p { margin: 0; color: var(--ink-2); }
+  .xw-intro-title { margin: 0; font-size: 20px; }
+  .xw-intro-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+  .xw-filter { display: grid; gap: 12px; max-width: 46rem; }
+  .xw-search { position: relative; }
+  .xw-search svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+  .xw-search input { padding-left: 40px; }
+  .xw-states { display: flex; flex-wrap: wrap; gap: 8px; }
+  .xw-state { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-weight: 600; cursor: pointer; }
+  .xw-state input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .xw-state[data-on] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .xw-state:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .xw-count { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }
   .drag svg { width: 20px; height: 20px; vertical-align: middle; }
-  .xs-cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 8px; }
-  .xs-cards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; }
-  .xs-cards h4 { margin: 0 0 4px; font-size: 15px; }
-  .xs-cards p { margin: 0; overflow-wrap: anywhere; }
-  .xs-warn { margin: 0 0 1rem; }
-  /* Step 1: the files to sketch from and one progress line per job (DESIGN.md, Xưởng steps). */
-  .xs-start { display: grid; gap: 12px; margin: 0 0 1rem; }
-  .xs-start .reader-error, .xs-start .xs-said { margin: 0; }
-  .xs-said { font-size: 14px; color: var(--ink-2); }
-  .xs-files, .xs-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  /* The files dropped for a trial run, one row each. */
+  .xs-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .xs-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .xs-file-name { flex: 1 1 14rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-  /* The select and the remove button stay together: on a phone the name takes one line and this pair the next. */
-  .xs-file-ctl { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
-  .xs-file-ctl .btn { flex: none; }
   .xs-files select { flex: 1 1 8rem; width: auto; min-width: 0; min-height: 44px; font: inherit; }
-  .xs-job { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
-  .xs-job > svg { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
-  .xs-job[data-status='done'] > svg { color: var(--ok); }
-  .xs-job[data-status='error'] > svg, .xs-job[data-status='blocked'] > svg { color: var(--warn); }
-  .xs-job-name { font-weight: 700; }
-  .xs-job-say { flex: 1 1 14rem; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
   @media (prefers-reduced-motion: no-preference) { .xs-spin { animation: xs-turn 1s linear infinite; } }
   @keyframes xs-turn { to { transform: rotate(360deg); } }
   /* Step 6, Chạy thử (DESIGN.md, Xưởng steps and Workflow chart run state): the chart, the side column, the setup under the chart. */
   .wf-node[data-run='todo'] { opacity: 0.45; }
   .wf-run-breath { transform-box: fill-box; transform-origin: center; opacity: 0; }
+  /* DESIGN.md, Revised steps: the still outline stays; the flash around it runs once, and not at all without motion. */
+  .wf-glow-flash { transform-box: fill-box; transform-origin: center; opacity: 0; }
   .trial { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .trial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .trial-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
@@ -369,7 +393,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: no-preference) {
     .wf-node[data-run='now'] .wf-run-breath { animation: trial-breath 1.6s var(--ease) infinite; }
     .trial-panel { animation: trial-in var(--reveal) var(--ease) both; }
+    .wf-glow-flash { animation: wf-glow 1.6s var(--ease); }
   }
+  @keyframes wf-glow { 0% { transform: scale(1); opacity: 0; } 30% { opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-breath { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-in { from { opacity: 0; transform: translateY(8px); } }
 }

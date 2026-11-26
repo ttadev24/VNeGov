@@ -42,8 +42,9 @@ const STORED = { service: CODE, facts: FACTS, rules: [RULE] }
 
 const staff = (role) => ({ username: 'chuyenvien.an', name: 'An', roles: [role], token: 'user' })
 
-async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [] } = {}) {
+async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [], suggestions = [] } = {}) {
   const calls = []
+  const writes = []
   const app = await buildApp({
     logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user },
@@ -51,7 +52,7 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
     // Rule suggestions use the local model; the assistant's chat fails the test if it is reached.
     chat: async () => { throw new Error('the assistant chat was used') },
     localChat: chat,
-    gw: async (_token, path) => {
+    gw: async (_token, path, opts = {}) => {
       calls.push(path)
       if (path.startsWith('/data/services?code=eq.')) {
         const found = decodeURIComponent(path.split('code=eq.')[1].split('&')[0]) === CODE
@@ -62,12 +63,16 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
       if (path.startsWith('/data/law_articles?id=in.')) return path.includes(encodeURIComponent(ARTICLE.id)) ? [structuredClone(ARTICLE)] : []
       if (path.startsWith('/data/law_articles?id=eq.')) return decodeURIComponent(path.split('id=eq.')[1].split('&')[0]) === ARTICLE.id ? [structuredClone(ARTICLE)] : []
       if (path.startsWith('/data/drafts')) return structuredClone(drafts)
+      if (path.startsWith('/data/rule_suggestions')) {
+        if (opts.method) { writes.push({ path, method: opts.method, prefer: opts.prefer, body: opts.body }); return [] }
+        return structuredClone(suggestions)
+      }
       throw new Error(`unexpected ${path}`)
     },
   })
   t.after(() => app.close())
   const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, ...(payload === undefined ? {} : { payload }) })
-  return { call, calls }
+  return { call, calls, writes }
 }
 
 const tool = (rules) => ({ tool_calls: [{ function: { name: 'de_xuat_quy_tac', arguments: { rules } } }] })
@@ -158,6 +163,75 @@ test('suggest fails closed: a model that cannot be reached is a 502, a missing a
   const ok = await start(t, { chat: async () => tool([]) })
   assert.equal((await ok.call('POST', `/api/rules/${CODE}/suggest`, { article: 'nd-1/dieu-9' })).statusCode, 404)
   assert.equal((await ok.call('POST', `/api/rules/${CODE}/suggest`, {})).statusCode, 400)
+})
+
+const OTHER = { ...RULE, id: 'khac', then: [{ op: 'note', text: 'Nộp bản sao có chứng thực' }] }
+const THIRD = { ...RULE, id: 'thu-ba', then: [{ op: 'note', text: 'Mang theo bản chính' }] }
+const savedRules = (...rules) => [{ article: ARTICLE.id, rules }]
+
+test('suggest stores the answer per officer and article', async (t) => {
+  const good = { when: RULE.when, then: [{ op: 'require-doc', key: 'cu-tru' }], quote: QUOTE }
+  const { call, writes } = await start(t, { chat: async () => tool([good]) })
+  const res = await call('POST', `/api/rules/${CODE}/suggest`, { article: ARTICLE.id })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].method, 'POST')
+  assert.equal(writes[0].path, '/data/rule_suggestions?on_conflict=service_code,created_by,article')
+  assert.equal(writes[0].prefer, 'resolution=merge-duplicates,return=minimal')
+  assert.deepEqual(writes[0].body, { service_code: CODE, created_by: 'chuyenvien.an', article: ARTICLE.id, rules: res.json().rules })
+})
+
+test('a suggestion with no rule clears the stored one', async (t) => {
+  const { call, writes } = await start(t, { chat: async () => tool([]) })
+  const res = await call('POST', `/api/rules/${CODE}/suggest`, { article: ARTICLE.id })
+  assert.deepEqual(res.json(), { rules: [] })
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].method, 'DELETE')
+  assert.equal(writes[0].path, `/data/rule_suggestions?service_code=eq.${CODE}&created_by=eq.chuyenvien.an&article=eq.${encodeURIComponent(ARTICLE.id)}`)
+})
+
+test('get lists only the caller\'s suggestions', async (t) => {
+  const { call, calls } = await start(t, { suggestions: savedRules(RULE) })
+  const res = await call('GET', `/api/rules/${CODE}/suggestions`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), savedRules(RULE))
+  const url = calls.find((p) => p.startsWith('/data/rule_suggestions'))
+  assert.ok(url.includes('created_by=eq.chuyenvien.an') && url.includes(`service_code=eq.${CODE}`) && url.includes('order=created_at.asc'), url)
+  assert.equal((await call('GET', '/api/rules/KHONG_HOP_LE/suggestions')).statusCode, 404)
+})
+
+test('put keeps the rules left and deletes an empty set', async (t) => {
+  const { call, writes } = await start(t, { suggestions: savedRules(RULE, OTHER) })
+  const url = `/api/rules/${CODE}/suggestions/${encodeURIComponent(ARTICLE.id)}`
+  const kept = await call('PUT', url, { rules: [OTHER] })
+  assert.equal(kept.statusCode, 200, kept.body)
+  assert.deepEqual(kept.json(), { rules: [OTHER] })
+  assert.equal(writes[0].method, 'PATCH')
+  assert.deepEqual(writes[0].body, { rules: [OTHER] })
+  assert.ok(writes[0].path.includes('created_by=eq.chuyenvien.an') && writes[0].path.includes(`article=eq.${encodeURIComponent(ARTICLE.id)}`), writes[0].path)
+  const gone = await call('PUT', url, { rules: [] })
+  assert.equal(gone.statusCode, 200, gone.body)
+  assert.deepEqual(gone.json(), { rules: [] })
+  assert.equal(writes[1].method, 'DELETE')
+})
+
+test('put refuses rules that were not suggested', async (t) => {
+  const url = `/api/rules/${CODE}/suggestions/${encodeURIComponent(ARTICLE.id)}`
+  const one = await start(t, { suggestions: savedRules(RULE) })
+  assert.equal((await one.call('PUT', url, { rules: [THIRD] })).statusCode, 400)
+  assert.equal((await one.call('PUT', url, { rules: [RULE, RULE] })).statusCode, 400)
+  assert.equal((await one.call('PUT', url, { rules: 'x' })).statusCode, 400)
+  const two = await start(t, { suggestions: savedRules(RULE, OTHER) })
+  assert.equal((await two.call('PUT', url, { rules: [RULE, OTHER, THIRD] })).statusCode, 400)
+  assert.equal(one.writes.length + two.writes.length, 0)
+})
+
+test('put needs a stored suggestion, a valid article id and the chuyên viên role', async (t) => {
+  const none = await start(t)
+  assert.equal((await none.call('PUT', `/api/rules/${CODE}/suggestions/${encodeURIComponent(ARTICLE.id)}`, { rules: [] })).statusCode, 404)
+  assert.equal((await none.call('PUT', `/api/rules/${CODE}/suggestions/khong-hop-le`, { rules: [] })).statusCode, 404)
+  const ld = await start(t, { user: staff('lanh-dao-so'), suggestions: savedRules(RULE) })
+  assert.equal((await ld.call('PUT', `/api/rules/${CODE}/suggestions/${encodeURIComponent(ARTICLE.id)}`, { rules: [] })).statusCode, 403)
 })
 
 test('the public facts route shows rules in plain words and hides rule ids', async (t) => {

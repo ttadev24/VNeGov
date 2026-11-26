@@ -10,7 +10,7 @@
     "build": "next build web",
     "lint": "eslint .",
     "start": "node server/index.js",
-    "test": "node --test server/*.test.js server/routes/*.test.js web/lib/*.test.js"
+    "test": "node --test server/*.test.js server/routes/*.test.js server/agent/*.test.js server/agent/tools/*.test.js web/lib/*.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",

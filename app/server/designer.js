@@ -77,6 +77,17 @@ const stepErrors = (steps) => {
   })
 }
 
+/**
+ * Which part of the procedure on the Xưởng board each refusal below belongs to, so no page has to guess it from the
+ * wording. Every sentence matches exactly one row: a new sentence needs its row here. The last row also holds the two
+ * sentences the checks of a draft add (drafts.js).
+ */
+export const SERVICE_ERROR_PART = [
+  [/^(Cần ít nhất một giấy tờ bắt buộc|Danh sách trường thông tin|Trường thứ \d+)/, 'giay-to'],
+  [/^(Các bước giải quyết|Bước giải quyết thứ \d+)/, 'quy-trinh'],
+  [/^(Mã thủ tục|Tên thủ tục|Cần ít nhất một căn cứ pháp lý|Căn cứ pháp lý|Nơi nộp|Thời hạn|Lệ phí|Thiếu mô tả lệ phí|Đã có phiên bản mới hơn)/, 'thong-tin'],
+]
+
 /** Vietnamese messages, one per problem; empty when the service can be published. existingCodes excludes the service itself when it is being edited. */
 export function validateService(draft, existingCodes, articleIds) {
   const s = draft ?? {}

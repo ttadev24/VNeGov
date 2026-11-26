@@ -20,7 +20,9 @@
 import { randomUUID } from 'node:crypto'
 import { HttpError, isCalendarDate } from './forms.js'
 import { contentHash } from './knowledge.js'
+import { pendingSuggestions } from './pending-suggestions.js'
 import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable } from './drafts.js'
+import { SERVICE_ERROR_PART } from './designer.js'
 
 const enc = encodeURIComponent
 export const KIND_ORDER = ['thu-tuc', 'quy-tac', 'quy-trinh']
@@ -28,22 +30,42 @@ export const PART_LABEL = { 'thu-tuc': 'Thủ tục', 'quy-tac': 'Quy tắc', 'q
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const byOrder = (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
 const bodyOf = (rows) => rows.find((r) => r.kind === 'thu-tuc')?.body
+// A rule set and a workflow are parts of their own; a refusal of the procedure body belongs to the part of the field it names.
+const partOf = (kind, message) => (kind !== 'thu-tuc' ? kind : SERVICE_ERROR_PART.find(([pattern]) => pattern.test(message))?.[1] ?? 'thong-tin')
 
 const openDrafts = (gw, token, code, statuses) =>
   gw(token, `/data/drafts?ref=eq.${enc(code)}&kind=in.(${KIND_ORDER.join(',')})&status=in.(${statuses})&select=${COLUMNS}`)
 
 /**
+ * Throws away what an officer was drafting so the procedure can be started over: the procedure draft, the open
+ * (nhap or tra-ve) drafts and the AI rule suggestions. A procedure never published has no body in force, so its row goes
+ * too unless an approved version already points at it. Readings are never deleted: unapplied ones are marked dismissed.
+ * The BFF holds no DELETE on drafts or services, so api.reset_service_draft (033_xuong_reset.sql) does the work in one
+ * transaction.
+ */
+export async function resetDraft({ gw, token, code }) {
+  try {
+    await gw(token, '/data/rpc/reset_service_draft', { method: 'POST', body: { p_code: code } })
+  } catch (err) {
+    if (/P0404/.test(err.detail ?? '')) throw new HttpError(404, 'Không tìm thấy thủ tục')
+    if (/P0409/.test(err.detail ?? '')) throw new HttpError(409, 'Bản này đang chờ Lãnh đạo Sở duyệt, chưa làm lại được.')
+    throw err
+  }
+}
+
+/**
  * The parts a procedure could send: its draft (api.services.draft, shown as a row of kind thu-tuc), and the open
- * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force.
+ * (nhap or tra-ve) rule set and workflow drafts. `changed` is whether the body differs from the one in force; a procedure
+ * never published (status nhap) has nothing in force, even though its row was created with jsonld equal to the draft.
  */
 export async function bundleParts({ gw, token, code }) {
   const [[service], [rules], [workflow], open] = await Promise.all([
-    gw(token, `/data/services?code=eq.${enc(code)}&select=code,jsonld,draft`),
+    gw(token, `/data/services?code=eq.${enc(code)}&select=code,status,jsonld,draft`),
     gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`),
     gw(token, `/data/service_workflows?service_code=eq.${enc(code)}&select=body`),
     openDrafts(gw, token, code, 'nhap,tra-ve'),
   ])
-  const live = { 'thu-tuc': service?.jsonld, 'quy-tac': rules?.body, 'quy-trinh': workflow?.body }
+  const live = { 'thu-tuc': service?.status === 'nhap' ? null : service?.jsonld, 'quy-tac': rules?.body, 'quy-trinh': workflow?.body }
   const rows = [...(service?.draft ? [{ kind: 'thu-tuc', ref: code, body: service.draft }] : []), ...open.filter((r) => r.kind !== 'thu-tuc')]
   return rows.sort(byOrder).map((row) => ({ kind: row.kind, row, changed: !live[row.kind] || contentHash(row.body) !== contentHash(live[row.kind]) }))
 }
@@ -57,22 +79,48 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
     const [live] = await gw(token, `/data/service_rules?service_code=eq.${enc(code)}&select=body`)
     if (live) rows.push({ kind: 'quy-tac', ref: code, body: live.body, live: true })
   }
-  const found = await Promise.all(rows.filter((r) => r.kind !== 'thu-tuc' || todo.some((p) => p.row === r)).map(async (r) => (await draftErrors({ gw, token, row: r, now, service })).map((message) => ({ kind: r.kind, message: `«${PART_LABEL[r.kind]}»: ${message}` }))))
+  const found = await Promise.all(rows.filter((r) => r.kind !== 'thu-tuc' || todo.some((p) => p.row === r)).map(async (r) => (await draftErrors({ gw, token, row: r, now, service })).map((message) => ({ kind: r.kind, part: partOf(r.kind, message), message: `«${PART_LABEL[r.kind]}»: ${message}` }))))
   return found.flat()
 }
 
-/** Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. */
-export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom }) {
-  const parts = await bundleParts({ gw, token, code })
+/**
+ * Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. `blockers` lists
+ * first what `user` still has open from the AI, then the failed checks. `returnReason` is the Lãnh đạo's reason when a
+ * part was sent back, else null: the procedure part comes from services.draft, which has none.
+ */
+export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom, user }) {
+  const [parts, pending, returned] = await Promise.all([
+    bundleParts({ gw, token, code }),
+    pendingSuggestions({ gw, token, code, user }),
+    openDrafts(gw, token, code, 'tra-ve'),
+  ])
   const procedure = parts.find((p) => p.kind === 'thu-tuc')
   if (procedure && effectiveFrom) procedure.row = { ...procedure.row, effective_from: effectiveFrom }
-  return { parts: parts.map(({ kind, changed }) => ({ kind, changed })), blockers: await blockersOf({ gw, token, parts, now, service: procedure?.row.body }) }
+  return {
+    parts: parts.map(({ kind, changed }) => ({ kind, changed })),
+    blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })],
+    returnReason: returned.map((r) => r.return_reason).find(Boolean) ?? null,
+  }
+}
+
+// A run tied to a bundle outlives the retention of runs and tells the Lãnh đạo what the AI did. A tag is never moved: when
+// the latest run already has one, the earlier bundle keeps it and no older run is taken instead. The bundle is already sent
+// when this runs, so a failure is only logged; the log keeps the kind of the error, as a database error can quote a document.
+async function tieLatestRun({ gw, token, code, bundle, user, log }) {
+  try {
+    const [run] = await gw(token, `/data/agent_runs?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&select=id,bundle&order=started_at.desc&limit=1`)
+    // The filter on the write keeps the first tag when two submits read the run before either wrote it.
+    if (run && !run.bundle) await gw(token, `/data/agent_runs?id=eq.${enc(run.id)}&bundle=is.null`, { method: 'PATCH', prefer: 'return=minimal', body: { bundle } })
+  } catch (err) {
+    log?.error({ code, bundle, errName: err?.name, status: err?.status }, 'agent run not tied to the submitted bundle')
+  }
 }
 
 /**
  * Sends the changed parts of a procedure to the Lãnh đạo Sở as one bundle with one effective day. 409 while a part waits
  * for approval, 422 when nothing changed or a check fails. Retry after a failure half way: when every waiting part
  * shares one bundle and parts of that bundle are still nhap or tra-ve, the same call submits just those and returns that bundle.
+ * A sent bundle is recorded on the submitter's latest agent run of the procedure, when that run has no bundle yet.
  */
 export async function submitBundle({ gw, token, code, effectiveFrom, user, now = new Date(), log }) {
   if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
@@ -86,9 +134,10 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     }
     const service = bodyOf(open.filter((r) => r.bundle === bundle))
     for (const r of rest) await submitDraft({ gw, token, row: r, user, now, log, service })
+    await tieLatestRun({ gw, token, code, bundle, user, log })
     return { bundle, submitted: rest.map((r) => r.kind) }
   }
-  const checked = await checkBundle({ gw, token, code, now, effectiveFrom })
+  const checked = await checkBundle({ gw, token, code, now, effectiveFrom, user })
   if (!checked.parts.some((p) => p.changed)) throw new HttpError(422, 'Chưa có thay đổi nào để trình.')
   if (checked.blockers.length) throw unprocessable(checked.blockers.map((b) => b.message))
 
@@ -106,6 +155,7 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
   }
   const service = bodyOf(rows)
   for (const r of rows) await submitDraft({ gw, token, row: r, user, now, log, service })
+  await tieLatestRun({ gw, token, code, bundle, user, log })
   return { bundle, submitted: rows.map((r) => r.kind) }
 }
 

@@ -64,6 +64,17 @@ test('edit marks edited and merges only allowed fields; keep leaves edited alone
   assert.equal(luongReducer(s, { t: 'keep', id: 'b3' }).steps[2].status, 'edited')
 })
 
+test('keep gives a step the auto-fix reopened its «edited» back and drops the marker', () => {
+  const luong = qt01()
+  luong.steps[2] = { ...luong.steps[2], wasEdited: true }
+  let s = run([done(luong)])
+  for (const st of s.steps) s = luongReducer(s, { t: 'keep', id: st.id })
+  assert.equal(s.steps[2].status, 'edited')
+  assert.equal('wasEdited' in s.steps[2], false)
+  assert.equal(s.steps[1].status, 'kept')
+  assert.equal(canSubmit(s), true)
+})
+
 test('drop joins the steps before to the steps after; undo restores', () => {
   const s0 = run([done(), { t: 'select', id: 'b3' }])
   const s = luongReducer(s0, { t: 'drop', id: 'b3' })

@@ -19,63 +19,8 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STEPS, visibleSteps, firstStep, stepState, stepAfter, autosaveReady, nextSave, reviewLine, blockerStep, submitText, nothingChanged, unsavedStep } from './wizard.js'
+import { BEHIND_LINE, HELD_LINE, HELD_WAIT_LINE, autosaveReady, nextSave, reviewLine, saveStatus, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
-const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
-const st = (id, o = {}) => stepState(id, { service: full, isNew: false, hasRules: false, hasWorkflow: false, blockers: [], ...o })
-
-test('visibleSteps drops bat-dau for an existing service', () => {
-  assert.equal(visibleSteps({ isNew: true }).length, STEPS.length)
-  assert.equal(visibleSteps({ isNew: false })[0].id, 'thong-tin')
-})
-test('firstStep', () => {
-  assert.equal(firstStep({ isNew: true }), 'bat-dau')
-  assert.equal(firstStep({ isNew: false }), 'ra-trinh')
-})
-test('stepState bat-dau', () => {
-  assert.equal(st('bat-dau', { isNew: true }), 'todo')
-  assert.equal(st('bat-dau'), 'done')
-})
-test('stepState thong-tin', () => {
-  assert.equal(st('thong-tin'), 'done')
-  assert.equal(st('thong-tin', { service: { ...full, name: '' } }), 'todo')
-  assert.equal(st('thong-tin', { service: { ...full, offers: {} } }), 'todo')
-  assert.equal(st('thong-tin', { blockers: [{ kind: 'thu-tuc' }] }), 'warn')
-})
-test('stepState giay-to', () => {
-  assert.equal(st('giay-to'), 'done')
-  assert.equal(st('giay-to', { service: { ...full, documentsRequired: [] } }), 'todo')
-  assert.equal(st('giay-to', { service: { ...full, 'x:fields': [] } }), 'todo')
-})
-test('stepState quy-tac and quy-trinh', () => {
-  assert.equal(st('quy-tac'), 'todo')
-  assert.equal(st('quy-tac', { hasRules: true }), 'done')
-  assert.equal(st('quy-tac', { hasRules: true, blockers: [{ kind: 'quy-tac' }] }), 'warn')
-  assert.equal(st('quy-trinh'), 'todo')
-  assert.equal(st('quy-trinh', { hasWorkflow: true }), 'done')
-  assert.equal(st('quy-trinh', { blockers: [{ kind: 'quy-trinh' }] }), 'warn')
-})
-test('stepState ra-trinh is always todo', () => {
-  assert.equal(st('ra-trinh', { hasRules: true, hasWorkflow: true }), 'todo')
-})
-test('visibleSteps has the trial step sixth of seven', () => {
-  const s = visibleSteps({ isNew: true })
-  assert.equal(s.length, 7)
-  assert.equal(s[5].id, 'chay-thu')
-  assert.equal(s[5].label, 'Chạy thử')
-})
-test('stepState chay-thu follows the latest trial, never warns', () => {
-  assert.equal(st('chay-thu', {}), 'todo')
-  assert.equal(st('chay-thu', { trial: { matches: false } }), 'todo')
-  assert.equal(st('chay-thu', { trial: { matches: true } }), 'done')
-})
-test('stepAfter', () => {
-  const s = visibleSteps({ isNew: true })
-  assert.equal(stepAfter(s, 'bat-dau', 1), 'thong-tin')
-  assert.equal(stepAfter(s, 'bat-dau', -1), null)
-  assert.equal(stepAfter(s, 'ra-trinh', 1), null)
-  assert.equal(stepAfter(s, 'ra-trinh', -1), 'chay-thu')
-})
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
   assert.equal(autosaveReady(ok), true)
@@ -101,11 +46,6 @@ test('reviewLine summarises each step in one line', () => {
   assert.equal(reviewLine('quy-trinh', { count: 5 }), '5 bước')
   assert.equal(reviewLine('quy-trinh', {}), 'Chưa có quy trình')
 })
-test('blockerStep maps a part to its step', () => {
-  assert.equal(blockerStep('thu-tuc'), 'thong-tin')
-  assert.equal(blockerStep('quy-tac'), 'quy-tac')
-  assert.equal(blockerStep('quy-trinh'), 'quy-trinh')
-})
 test('submitText names the changed parts and the effective day', () => {
   const parts = [{ kind: 'thu-tuc', changed: true }, { kind: 'quy-tac', changed: false }, { kind: 'quy-trinh', changed: true }]
   assert.equal(submitText(parts, '2026-12-01'), 'Gồm: thủ tục, quy trình. Cả gói có hiệu lực từ ngày 01/12/2026.')
@@ -120,4 +60,39 @@ test('unsavedStep names the first step still holding an unsaved edit', () => {
   assert.equal(unsavedStep({ unsaved: true, blocked: true, reading: 'form' }), 'thong-tin')
   assert.equal(unsavedStep({ unsaved: false, blocked: true, reading: 'form' }), 'quy-tac')
   assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: 'form' }), 'giay-to')
+})
+
+test('the save status puts a failed reload and its retry ahead of a failed save', () => {
+  const onReload = () => {}
+  const failed = { retry: null } // the page's own save, whose retry is refused while it holds its writes
+  const line = saveStatus({ reloadError: 'Mất kết nối.', onReload, failed, held: true, dirty: true })
+  assert.equal(line.alert, true)
+  assert.equal(line.retry, onReload)
+  assert.match(line.text, /^Chưa đọc lại được phần trợ lý vừa ghi.*Mất kết nối\.$/)
+  // A failed save keeps whatever retry its owner gives, none while it is held.
+  assert.deepEqual(saveStatus({ failed }), { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: null })
+  const retry = () => {}
+  assert.equal(saveStatus({ failed: { retry } }).retry, retry)
+})
+
+test('a part behind the assistant names the choice; a held one says it saves later', () => {
+  assert.deepEqual(saveStatus({ behind: true, held: true, dirty: true }), { text: BEHIND_LINE })
+  assert.deepEqual(saveStatus({ held: true, dirty: true }), { text: HELD_LINE })
+  // The officer's own run waits for their answer: nothing writes, the save waits for the end of the run.
+  assert.deepEqual(saveStatus({ held: true, dirty: true, waits: true }), { text: HELD_WAIT_LINE })
+  assert.equal(HELD_WAIT_LINE, 'Chưa lưu: trợ lý đang chờ bạn trả lời, bản của bạn lưu sau khi lượt chạy xong.')
+  assert.match(BEHIND_LINE, /«Mở bản đang mở»/)
+  // The Bộ role edits nothing, so nothing of its is held.
+  assert.deepEqual(saveStatus({ readOnly: true, held: true, behind: true, saved: '10:05' }), { text: 'Đã tự lưu 10:05' })
+})
+
+test('the save status order: what runs, a notice, why nothing is saved, the last save', () => {
+  assert.deepEqual(saveStatus({ busy: 'Đang mở…', notice: 'x', held: true }), { text: 'Đang mở…' })
+  assert.deepEqual(saveStatus({ saving: true, notice: 'x' }), { text: 'Đang lưu…' })
+  assert.deepEqual(saveStatus({ notice: 'x', held: true }), { text: 'x' })
+  assert.deepEqual(saveStatus({ dirty: true, reading: true, held: true }), { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' })
+  assert.deepEqual(saveStatus({ dirty: true, ready: false }), { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' })
+  assert.deepEqual(saveStatus({ dirty: true, ready: true, blocked: true }), { text: 'Chưa lưu, quy tắc chưa đủ thông tin' })
+  assert.deepEqual(saveStatus({ saved: '10:05' }), { text: 'Đã tự lưu 10:05' })
+  assert.deepEqual(saveStatus({}), { text: '' })
 })

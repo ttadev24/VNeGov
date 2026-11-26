@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { staffAny, cvOnly, ldOnly } from '../roles.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
-const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/bundles', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger']
+const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/bundles', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger', '/api/agents']
 
 // Reads (and the rule trials, which change nothing): both department roles. Writes and AI suggestions: chuyên viên.
 // Approving, returning, the approvals queue, the ledger check and MCP access: lãnh đạo.
@@ -38,12 +38,14 @@ const STAFF_ROUTES = [
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
   'GET /api/designer/services/:code/readings',
+  'GET /api/designer/services/:code/readings/:id',
   'GET /api/readings/:id/source',
   'GET /api/designer/services/:code/check',
   'GET /api/designer/workflow/sources/:sha256',
   'GET /api/designer/services/:code/workflow',
   'GET /api/doc-types',
   'GET /api/rules/:code',
+  'GET /api/rules/:code/suggestions',
   'POST /api/rules/:code/try',
   'POST /api/rules/:code/check',
   'GET /api/dashboard',
@@ -56,6 +58,10 @@ const STAFF_ROUTES = [
   'DELETE /api/designer/trials/:id',
   'GET /api/designer/services/:code/trials/latest',
   'GET /api/designer/services/:code/trials/source',
+  'GET /api/agents',
+  'GET /api/agents/skills/:name',
+  'GET /api/designer/agent/runs/:id/events',
+  'GET /api/designer/services/:code/agent/runs',
 ]
 const CV_ROUTES = [
   'POST /api/questions/:id/classify',
@@ -72,14 +78,20 @@ const CV_ROUTES = [
   'PUT /api/drafts/:id',
   'POST /api/drafts/:id/submit',
   'POST /api/designer/services/:code/submit',
+  'POST /api/designer/services/:code/reset',
   'POST /api/knowledge/:id/revise',
   'PUT /api/designer/services/:code',
-  'POST /api/designer/services/:code/readings',
   'POST /api/designer/services/:code/readings/:id/apply',
+  'POST /api/designer/services/:code/readings/:id/dismiss',
   'POST /api/designer/services/:code/workflow/sources',
-  'POST /api/designer/services/:code/workflow/sketch',
-  'POST /api/designer/services/:code/workflow/revise',
   'POST /api/rules/:code/suggest',
+  'PUT /api/rules/:code/suggestions/:article',
+  'POST /api/designer/agent/files',
+  'POST /api/designer/services/:code/agent/runs',
+  'POST /api/designer/agent/runs/:id/answer',
+  'POST /api/designer/agent/runs/:id/retry',
+  'POST /api/designer/agent/runs/:id/messages',
+  'POST /api/designer/agent/runs/:id/cancel',
 ]
 const LD_ROUTES = [
   'POST /api/questions/:id/approve',

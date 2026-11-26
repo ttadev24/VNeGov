@@ -17,53 +17,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { PassThrough } from 'node:stream'
-import { HttpError, isRecord } from '../forms.js'
+import { HttpError } from '../forms.js'
 import { CODE } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
-import { ReadError, readMessage } from '../readErrors.js'
-import { sketchConfig } from '../agent.js'
-import { sketch, revise } from '../workflowSketch.js'
-import { MAX_LANES, MAX_STEPS, structureErrors } from '../luong.js'
+import { ReadError } from '../readErrors.js'
 import { draftView } from '../drafts.js'
 import { MAX_DOC_BYTES, DOCX, MAGIC, DOC_KIND, fileName } from './readings.js'
 
 const enc = encodeURIComponent
 const SHA = /^[0-9a-f]{64}$/
-const MAX_FILES = 5
 const PROMPT_MAX = 500
-const BODY_LIMIT = 262144
 const rate = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
 
 const checkCode = (code) => { if (!CODE.test(code)) throw new HttpError(404, 'Không tìm thấy thủ tục') }
-const checkPrompt = (prompt) => {
+export const checkPrompt = (prompt) => {
   const text = typeof prompt === 'string' ? prompt.trim() : ''
   if (!text || text.length > PROMPT_MAX) throw new HttpError(400, `Yêu cầu cần từ 1 đến ${PROMPT_MAX} ký tự`)
   return text
 }
-const checkHashes = (list, { min = 0 } = {}) => {
-  if (!Array.isArray(list) || list.length < min || list.length > MAX_FILES || !list.every((h) => SHA.test(h))) {
-    throw new HttpError(400, `Cần từ ${min} đến ${MAX_FILES} tệp nguồn hợp lệ`)
-  }
-  return [...new Set(list)]
+export const charsOf = (sources) => sources.reduce((n, s) => n + s.lines.map((l) => l.text).join('\n').length, 0)
+
+/** Keeps the lines of a source file under its hash, so a step can be shown its sentence later; a file stored once stays as it was. */
+export async function storeSource({ gw, token, name, doc, user }) {
+  await gw(token, '/data/workflow_sources', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=minimal',
+    body: { sha256: doc.sha256, name, lines: doc.lines, created_by: user.username },
+  })
 }
-const charsOf = (sources) => sources.reduce((n, s) => n + s.lines.map((l) => l.text).join('\n').length, 0)
 
-export default async function workflowRoutes(app, { gw, bffToken, env, sketchChat, readerConfig: config, providerInfo }) {
-  // Registered here, as readings does, so the citizen upload route never takes Word files.
+/** Rows of workflow_sources by hash, in the order asked; an unknown hash is a 400. */
+export async function loadSources({ gw, token, hashes }) {
+  const rows = await Promise.all(hashes.map(async (h) => (await gw(token, `/data/workflow_sources?sha256=eq.${h}&select=sha256,name,lines`))[0]))
+  if (rows.some((r) => !r)) throw new HttpError(400, 'Có tệp nguồn chưa được tải lên')
+  return rows
+}
+
+export default async function workflowRoutes(app, { gw, bffToken, readerConfig: config }) {
+  // Registered here, not in index.js, so the citizen upload route never takes Word files.
   app.addContentTypeParser(DOCX, { parseAs: 'buffer', bodyLimit: MAX_DOC_BYTES }, (_req, body, done) => done(null, body))
-
-  // shortcut: in memory, so a second BFF process would allow a second sketch; move to the database if the BFF is ever scaled out.
-  const sketching = new Set()
-
-  // Rows of workflow_sources by hash, in the order asked; an unknown hash is a 400.
-  const loadSources = async (hashes) => {
-    const svc = await bffToken()
-    const rows = await Promise.all(hashes.map(async (h) => (await gw(svc, `/data/workflow_sources?sha256=eq.${h}&select=sha256,name,lines`))[0]))
-    if (rows.some((r) => !r)) throw new HttpError(400, 'Có tệp nguồn chưa được tải lên')
-    return rows
-  }
 
   app.post('/api/designer/services/:code/workflow/sources', {
     bodyLimit: MAX_DOC_BYTES,
@@ -83,11 +76,7 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       throw err
     }
     const name = fileName(req.headers['x-file-name'])
-    await gw(await bffToken(), '/data/workflow_sources', {
-      method: 'POST',
-      prefer: 'resolution=ignore-duplicates,return=minimal',
-      body: { sha256: doc.sha256, name, lines: doc.lines, created_by: req.user.username },
-    })
+    await storeSource({ gw, token: await bffToken(), name, doc, user: req.user })
     return { sha256: doc.sha256, name, pages: doc.pages, chars: doc.chars, lines: doc.lines.length }
   })
 
@@ -111,93 +100,5 @@ export default async function workflowRoutes(app, { gw, bffToken, env, sketchCha
       approvedAt: approved?.approved_at ?? null,
       draft: draft ? draftView(draft) : null,
     }
-  })
-
-  // The provider a run is reading with: the one configured, then Ollama once the chat has fallen back (a `reset` line says which).
-  const trackProvider = (chat) => {
-    let provider = providerInfo().provider
-    return { provider: () => provider, chat: (messages, opts) => chat(messages, { ...opts, onFallback: () => { provider = 'ollama'; opts?.onFallback?.() } }) }
-  }
-
-  // One NDJSON stream for sketch and revise: `work(line, signal)` returns the fields of the final `done` line.
-  const stream = (req, reply, work) => {
-    const user = req.user.username
-    if (sketching.has(user)) throw new HttpError(409, 'Đang phác một quy trình')
-    sketching.add(user)
-    const gone = new AbortController()
-    reply.raw.on('close', () => { if (!reply.raw.writableFinished) gone.abort() })
-    const out = new PassThrough()
-    const line = (obj) => {
-      if (!gone.signal.aborted && !out.destroyed && !out.writableEnded) out.write(`${JSON.stringify(obj)}\n`)
-    }
-    // A sketch that overflows the model gets the sketch sentence; the form reader's own message stays as it is.
-    const fail = (code, params) => line({ t: 'error', code, message: readMessage(code === 'too-long' ? 'sketch-too-long' : code, params) })
-    reply.header('Cache-Control', 'no-store').header('X-Accel-Buffering', 'no').type('application/x-ndjson').send(out)
-    work(line, gone.signal, fail)
-      .catch((err) => {
-        if (gone.signal.aborted && (err instanceof ReadError || err?.name === 'AbortError')) return
-        if (err instanceof ReadError) return fail(err.code, err.params)
-        // The message of an unknown error can quote the document or the model's answer, so only its kind is logged.
-        req.log.error({ code: err?.code, name: err?.name }, 'workflow sketch failed')
-        fail('reading-failed')
-      })
-      .finally(() => {
-        sketching.delete(user)
-        out.end()
-      })
-    return reply
-  }
-
-  app.post('/api/designer/services/:code/workflow/sketch', {
-    bodyLimit: BODY_LIMIT, preHandler: cvOnly, config: { rateLimit: rate(6) },
-  }, async (req, reply) => {
-    checkCode(req.params.code)
-    const body = isRecord(req.body) ? req.body : {}
-    const prompt = checkPrompt(body.prompt)
-    const hashes = checkHashes(body.sources, { min: 1 })
-    const rows = await loadSources(hashes)
-    const sources = rows.map((r, i) => ({ id: `s${i + 1}`, name: r.name, sha256: r.sha256, lines: r.lines }))
-    return stream(req, reply, async (line, signal, fail) => {
-      const { maxChars } = sketchConfig(env)
-      const chars = charsOf(sources)
-      if (chars > maxChars) return fail('too-long', { chars, max: maxChars })
-      const run = trackProvider(sketchChat)
-      line({ t: 'start', provider: run.provider() })
-      const r = await sketch({ prompt, sources, signal, chat: run.chat, onStep: (step) => line({ t: 'step', step }), onReset: () => line({ t: 'reset', provider: run.provider() }) })
-      line({ t: 'done', luong: r.luong, errors: structureErrors(r.luong), model: r.model, provider: r.provider, seconds: r.seconds })
-    })
-  })
-
-  app.post('/api/designer/services/:code/workflow/revise', {
-    bodyLimit: BODY_LIMIT, preHandler: cvOnly, config: { rateLimit: rate(6) },
-  }, async (req, reply) => {
-    checkCode(req.params.code)
-    const body = isRecord(req.body) ? req.body : {}
-    const { luong } = body
-    if (!isRecord(luong) || !Array.isArray(luong.steps) || !Array.isArray(luong.lanes) || !Array.isArray(luong.sources ?? [])) throw new HttpError(400, 'Quy trình không hợp lệ')
-    if (luong.steps.length > MAX_STEPS || luong.lanes.length > MAX_LANES) throw new HttpError(400, `Quy trình tối đa ${MAX_STEPS} bước và ${MAX_LANES} làn`)
-    const prompt = checkPrompt(body.prompt)
-    const known = (luong.sources ?? []).map((s) => s?.sha256)
-    const added = checkHashes(body.sources ?? []).filter((h) => !known.includes(h))
-    const hashes = [...new Set([...checkHashes(known), ...added])]
-    if (hashes.length > MAX_FILES) throw new HttpError(400, `Tối đa ${MAX_FILES} tệp nguồn cho một quy trình`)
-    const rows = await loadSources(hashes)
-    // A source keeps the id the workflow gave it; a new one takes the next free sN.
-    const taken = new Set((luong.sources ?? []).map((s) => s.id))
-    let n = 0
-    const sources = rows.map((r) => {
-      let id = (luong.sources ?? []).find((s) => s.sha256 === r.sha256)?.id
-      while (!id) { n += 1; if (!taken.has(`s${n}`)) { id = `s${n}`; taken.add(id) } }
-      return { id, name: r.name, sha256: r.sha256, lines: r.lines }
-    })
-    return stream(req, reply, async (line, signal, fail) => {
-      const { maxChars } = sketchConfig(env)
-      const chars = charsOf(sources)
-      if (chars > maxChars) return fail('too-long', { chars, max: maxChars })
-      const run = trackProvider(sketchChat)
-      line({ t: 'start', provider: run.provider() })
-      const r = await revise({ luong, prompt, sources, signal, chat: run.chat })
-      line({ t: 'done', luong: r.luong, errors: structureErrors(r.luong), refused: r.refused, model: r.model, provider: r.provider, seconds: r.seconds })
-    })
   })
 }

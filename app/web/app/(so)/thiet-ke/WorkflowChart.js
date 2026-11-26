@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useId, useMemo, useRef } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Certificate, Check, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
 import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
@@ -36,6 +36,7 @@ const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
 const ICONS = { start: TrayArrowDown, task: ClipboardText, decision: GitFork, gate: UserCheck, end: Certificate }
 const AI_ICONS = { 'doc-giay': Scan, 'doi-chieu': ListChecks, soan: FileText }
 const RUN_WORDS = { done: 'đã qua', now: 'đang ở đây', todo: 'chưa tới' }
+const GLOW_WORDS = 'trợ lý vừa thêm hay sửa'
 
 const timeText = (s) => (s.time?.hours != null ? `${viNum(s.time.hours)} giờ` : s.time?.days != null ? `${viNum(s.time.days)} ngày` : s.time?.text ?? '')
 
@@ -111,7 +112,19 @@ function Passed({ x, y }) {
   )
 }
 
-function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, onPick, onKey }) {
+// The mark of a step the assistant has just added or changed: a still outline, and one flash the first time it is seen. The
+// flash leaves the page once over, or it would start again each time the hidden part is shown.
+function Glow({ ring }) {
+  const [flashed, setFlashed] = useState(false)
+  return (
+    <g data-skip="" aria-hidden="true">
+      {ring(10, 'var(--info)', 3)}
+      {!flashed && <g className="wf-glow-flash" onAnimationEnd={() => setFlashed(true)}>{ring(10, 'var(--info)', 8)}</g>}
+    </g>
+  )
+}
+
+function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, glow, onPick, onKey }) {
   const { x, y, w, h } = box
   const decision = step.kind === 'decision'
   const dash = step.kind === 'ai' ? '6 4' : undefined
@@ -127,8 +140,9 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, 
   const iconY = decision ? y + 22 : y + 12
   const textY = decision ? y + h / 2 + 4 : y + 60
   return (
-    <g className="wf-node" data-id={step.id} data-run={run} role="button" tabIndex={tab ? 0 : -1} aria-pressed={selected} aria-current={run === 'now' ? 'step' : undefined}
-      aria-label={run ? `${label}, ${RUN_WORDS[run]}` : label} onClick={onPick} onFocus={onPick} onKeyDown={onKey}>
+    <g className={glow ? 'wf-node wf-glow' : 'wf-node'} data-id={step.id} data-run={run} role="button" tabIndex={tab ? 0 : -1} aria-pressed={selected} aria-current={run === 'now' ? 'step' : undefined}
+      aria-label={[label, run && RUN_WORDS[run], glow && GLOW_WORDS].filter(Boolean).join(', ')} onClick={onPick} onFocus={onPick} onKeyDown={onKey}>
+      {glow && <Glow ring={ring} />}
       <g data-skip="" className="wf-focus" display="none">{ring(8, 'var(--ring)', 2)}</g>
       {run === 'now' && <g data-skip="">{ring(5, 'var(--accent)', 3)}<g className="wf-run-breath">{ring(5, 'var(--accent)', 3)}</g></g>}
       {selected && <g data-skip="">{ring(2, 'var(--surface)', 3)}{ring(6, 'var(--ink)', 2)}</g>}
@@ -164,9 +178,10 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, 
  * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
  * At step "Chạy thử" `runState` maps a step id to done | now | todo (a step it does not name is todo), and `taken` holds the
- * branches the file went down as `<from>><to>` keys, whose labels are drawn bold.
+ * branches the file went down as `<from>><to>` keys, whose labels are drawn bold. `highlight` is the Set of the step ids
+ * to mark as just added or changed by the assistant.
  */
-export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '', runState, taken }) {
+export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '', runState, taken, highlight }) {
   const mid = useId().replace(/:/g, '')
   const svg = useRef(null)
   const laid = useMemo(() => layoutLuong(luong), [luong])
@@ -267,7 +282,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
         ))}
         {steps.map((s, i) => at.get(s.id) && (
           <Node key={s.id} step={s} n={i + 1} label={words[i]} box={at.get(s.id)} color={colorStep(s)} tileFill={`url(#${mid}-t${colorStep(s)})`} slow={s.id === slowest} selected={s.id === selected}
-            tab={s.id === first} run={runState ? runState[s.id] ?? 'todo' : undefined} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
+            tab={s.id === first} run={runState ? runState[s.id] ?? 'todo' : undefined} glow={highlight?.has(s.id)} onPick={() => selected !== s.id && onSelect(s.id)} onKey={keyed(s.id)} />
         ))}
         <g data-export="" display="none" aria-hidden="true">
           <g data-part="head">

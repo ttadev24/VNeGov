@@ -37,7 +37,8 @@ const shape = (luong) => ({
   lanes: (Array.isArray(luong?.lanes) ? luong.lanes : []).filter((l) => l && typeof l === 'object'),
   steps: (Array.isArray(luong?.steps) ? luong.steps : []).filter((s) => s && typeof s === 'object').map((s) => ({ ...s, next: edgesOf(s.next) })),
 })
-const isLocked = (s) => s.status === 'kept' || s.status === 'edited'
+/** A step the AI may not rewrite: kept or typed by the officer, also while the auto-fix has a typed one open for review again. */
+export const isLocked = (s) => s.status === 'kept' || s.status === 'edited' || s.wasEdited === true
 const label = (s) => `«${s.title ?? s.id}»`
 const laneKey = (name) => normText(name).toLowerCase()
 
@@ -82,7 +83,7 @@ export function sourcedTime(laneName, rows) {
   return laneName && laneKey(joined).includes(laneKey(laneName)) ? stepTime(joined) : { text: null, hours: null, days: null }
 }
 
-const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
+export const edgesOf = (next) => (Array.isArray(next) ? next : []).map((e) => (typeof e === 'string' ? { to: e } : e))
   .filter((e) => e && typeof e.to === 'string' && e.to)
   .map((e) => (typeof e.label === 'string' && e.label.trim() ? { to: e.to, label: normText(e.label) } : { to: e.to }))
 
@@ -195,7 +196,7 @@ export function dropStep(input, id) {
 }
 
 /**
- * Applies the AI's edits to a workflow. A step that is `kept` or `edited` is locked: an op that touches it goes to
+ * Applies the AI's edits to a workflow. A step that is locked (isLocked) is not touched: an op that tries goes to
  * `refused`, the others still apply. Added and edited steps are re-checked with checkStep against `sources`, so their
  * status is always `ai` or `unsourced` and their time comes from the document: an op cannot set `status`, `time` or
  * `src` itself. Ops (`lane` may be a lane id or a role name, a new name adds a lane):

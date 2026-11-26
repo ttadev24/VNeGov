@@ -18,38 +18,25 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ArrowClockwise } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
-import { lookupCode } from '../../../lib/workshop.js'
 import DocReader from './DocReader.js'
 
-// The reading is filed under the procedure code, so it waits until the code is valid.
-export function ReadButton({ kind, s, open, setOpen }) {
-  const opener = useRef(null)
-  const wasOpen = useRef(false)
-  // The reader hides the column this button sits in, and closing it removes the focused "Đóng", so focus goes back to
-  // the button, or to the code field when the code was made invalid meanwhile and the button comes back disabled.
-  // The column is only hidden, never unmounted, so the ref still points at the button when the reader closes.
-  useEffect(() => {
-    if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
-    wasOpen.current = open === kind
-  }, [open, kind])
-  // The same cleaning as «Tra mã»: opening the reader then writes the cleaned code into the draft (withCleanCode).
-  const ready = lookupCode(s.identifier) !== null
+export function Slot({ title, children }) {
   return (
-    <p className="read-from">
-      <button ref={opener} type="button" className="btn" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
-        onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
-      {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
-    </p>
+    <div className="workshop-slot">
+      <h4>{title}</h4>
+      {children}
+    </div>
   )
 }
 
-export function readerFor(kind, s, onClose, onApply, { start, onJob } = {}) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} start={start} onJob={onJob} />
+// `wait` is why applying must wait now, or null.
+export function readerFor(kind, s, onClose, onApply, resume, wait) {
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} wait={wait} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
@@ -62,6 +49,29 @@ export function Applied({ applied, box }) {
   return (
     <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby="form-applied-said">
       <p id="form-applied-said">{applied.said}</p>
+    </div>
+  )
+}
+
+// A form reading nobody applied or dropped: it survives a reload, so the officer is offered it again.
+export function ResumeReading({ row, onResume, onDismiss }) {
+  const [state, setState] = useState({ busy: false, error: '' })
+  async function drop() {
+    setState({ busy: true, error: '' })
+    try {
+      await onDismiss(row)
+    } catch (e) {
+      setState({ busy: false, error: readerHttpMessage(e) })
+    }
+  }
+  return (
+    <div className="reader-resume">
+      <p>Còn kết quả AI đọc từ «{row.file_name}» chưa rà.</p>
+      <p className="choices">
+        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={() => onResume(row)}>Rà tiếp</button>
+        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={drop}>Bỏ lần đọc này</button>
+      </p>
+      {state.error && <p className="comment" role="alert">{state.error}</p>}
     </div>
   )
 }
@@ -115,7 +125,7 @@ export function Provenance({ readings, onRetry }) {
         <ul>
           {readings.rows.map((row) => (
             <li key={row.id}>
-              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : 'chưa áp dụng'}
+              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
               <SourceFile row={row} />
             </li>
           ))}

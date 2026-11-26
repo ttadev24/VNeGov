@@ -91,7 +91,13 @@ export function luongReducer(state, event) {
     case 'select': return { ...state, selected: event.id }
     case 'undo': return state.prev ? { ...state.prev, prev: null } : state
     case 'keep': {
-      const next = change(state, event.id, (s) => (s.status === 'ai' || s.status === 'unsourced' ? { ...s, status: 'kept' } : s))
+      // `wasEdited` marks a step the officer had edited before the auto-fix reopened it: keeping it restores that, so the
+      // server does not compare the officer's typed time with the source line.
+      const next = change(state, event.id, (s) => {
+        if (s.status !== 'ai' && s.status !== 'unsourced') return s
+        const { wasEdited, ...rest } = s
+        return { ...rest, status: wasEdited ? 'edited' : 'kept' }
+      })
       return next === state ? state : { ...next, errors: [], prev: snapshot(state) }
     }
     case 'edit': {
