@@ -43,7 +43,7 @@ Hệ thống vẫn phải chạy được không cần mạng ngoài với `qwen
 
 Hai ngoại lệ dưới đây chỉ áp dụng cho hồ sơ tiền kiểm. Dữ liệu được ghi chịu cùng thời hạn `CHECKLIST_TTL_DAYS` và việc dọn `purgeChecklists` như phiếu hiện nay.
 
-- **Giá trị đọc từ ảnh.** Ràng buộc «giá trị đọc từ ảnh không được ghi xuống cơ sở dữ liệu» được nới cho ô tờ khai người dân đã xác nhận (`form`), kể cả ô lấy thẳng từ giấy đã đọc, và chỉ ghi khi người dân lưu hồ sơ. Ô AI điền mà chưa xác nhận không có trong thân lưu. Với giấy máy chưa biết loại, tên giấy trong `unknown_papers` có thể được điền sẵn từ bản đọc; tên đó chỉ được ghi sau khi người dân bấm tính giấy vào hồ sơ rồi lưu. Ảnh và bản đọc thô vẫn không bao giờ được ghi.
+- **Giá trị đọc từ ảnh.** Ràng buộc «giá trị đọc từ ảnh không được ghi xuống cơ sở dữ liệu» được nới cho ô tờ khai người dân đã xác nhận (`form`), kể cả ô lấy thẳng từ giấy đã đọc, và chỉ ghi khi người dân lưu hồ sơ. Ô AI điền mà chưa xác nhận không có trong thân lưu. Với giấy máy chưa biết loại, người dân tự gõ tên giấy vào ô trống, tên không bao giờ được điền sẵn từ bản đọc; tên trong `unknown_papers` chỉ được ghi khi họ lưu hồ sơ. Ảnh và bản đọc thô vẫn không bao giờ được ghi.
 - **Địa chỉ email (sửa ADR 0032).** Hồ sơ giữ địa chỉ ở cột `notify_email` chỉ khi người dân nhập để được báo lúc máy kiểm lại và máy chủ đã cấu hình SMTP. Địa chỉ không vào nội dung câu hỏi, `context`, nhật ký hay phản hồi nào của `/api/questions*`.
 
 ### Các điểm chốt thêm
