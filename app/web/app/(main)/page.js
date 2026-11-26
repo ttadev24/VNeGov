@@ -96,7 +96,7 @@ export default function HomePage() {
         <div className="home-copy">
           {data.place && <p className="chip home-place"><MapPin aria-hidden="true" />{data.place}{data.wards > 0 ? `: ${data.wards} xã, phường` : ''}</p>}
           <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.</h1>
-          <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và lập phiếu chuẩn bị. Không cần tài khoản.</p>
+          <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và chuẩn bị hồ sơ. Không cần tài khoản.</p>
           <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} primary />
           <ul className="home-examples" aria-label="Câu hỏi gợi ý">
             {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => go(e)}>{e}</button></li>)}
