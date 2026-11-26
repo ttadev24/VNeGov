@@ -22,6 +22,9 @@ import { isNote, validateRuleSet } from './rules.js'
 import { HttpError, isRecord } from './forms.js'
 
 const MAX_RULES = 3
+// qwen3:4b-instruct sometimes runs on inside the tool call arguments and never closes them; without a cap such a call
+// holds the model until the 60 s timeout. Answers that were kept used 120 to 450 tokens.
+const MAX_TOKENS = 1024
 const MAX_TEXT = 1000
 const text = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXT
 
@@ -95,12 +98,19 @@ export async function suggestRules({ chat, article, facts, service }) {
     { role: 'system', content: PROMPT_RULES },
     { role: 'user', content: `Thủ tục: ${service?.name ?? ''}\n\nCâu hỏi (mã: nội dung (các giá trị)):\n${known}\n\nGiấy tờ hiện có (mã: tên):\n${docs}\n\nĐiều luật ${article.id}:\n${article.text}` },
   ]
-  let proposed
+  let message
   try {
-    proposed = toolArgs(await chat(messages, [SUGGEST_TOOL]), 'de_xuat_quy_tac').rules
+    message = await chat(messages, [SUGGEST_TOOL], { maxTokens: MAX_TOKENS })
   } catch (err) {
     if (err instanceof HttpError) throw err
     throw new HttpError(502, 'Chưa nhờ được mô hình đề xuất quy tắc. Hãy thử lại sau.')
+  }
+  let proposed
+  try {
+    proposed = toolArgs(message, 'de_xuat_quy_tac').rules
+  } catch {
+    // The model answered but without one usable call, as when it was cut at the cap: not a model that cannot be reached.
+    throw new HttpError(502, 'Mô hình trả về kết quả không đọc được. Hãy thử lại.')
   }
   if (!Array.isArray(proposed)) throw new HttpError(502, 'Mô hình trả về kết quả không đọc được. Hãy thử lại.')
   const kept = []

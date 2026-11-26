@@ -165,6 +165,21 @@ test('suggest fails closed: a model that cannot be reached is a 502, a missing a
   assert.equal((await ok.call('POST', `/api/rules/${CODE}/suggest`, {})).statusCode, 400)
 })
 
+test('suggest caps the answer of the model, and an answer with no tool call is a 502 that says it could not be read', async (t) => {
+  const asked = []
+  // What Ollama gives when the model runs on inside the tool call until the cap: no tool call, finish_reason "length".
+  const { call } = await start(t, { chat: async (messages, offered, options) => { asked.push(options); return { content: '' } } })
+  const res = await call('POST', `/api/rules/${CODE}/suggest`, { article: ARTICLE.id })
+  assert.equal(res.statusCode, 502)
+  assert.match(res.json().error ?? res.json().message, /không đọc được/)
+  assert.equal(asked[0]?.maxTokens, 1024)
+  // A call cut at the cap in the middle of its arguments reads the same.
+  const cut = await start(t, { chat: async () => ({ tool_calls: [{ function: { name: 'de_xuat_quy_tac', arguments: '{"rules":[{"quote":"Ủy ban nhân dân cấp xã' } }] }) })
+  const res2 = await cut.call('POST', `/api/rules/${CODE}/suggest`, { article: ARTICLE.id })
+  assert.equal(res2.statusCode, 502)
+  assert.match(res2.json().error ?? res2.json().message, /không đọc được/)
+})
+
 const OTHER = { ...RULE, id: 'khac', then: [{ op: 'note', text: 'Nộp bản sao có chứng thực' }] }
 const THIRD = { ...RULE, id: 'thu-ba', then: [{ op: 'note', text: 'Mang theo bản chính' }] }
 const savedRules = (...rules) => [{ article: ARTICLE.id, rules }]

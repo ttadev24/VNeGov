@@ -42,7 +42,7 @@ async function suggest({ articles }, ctx) {
   const { jsonld: service } = await serviceRow(ctx.gw, first, ctx.code)
   const facts = await factsOf(ctx, first)
   // The local model, as the suggest route uses; the signal of the run lets a cancel leave its queue.
-  const chat = (messages, offered) => ctx.chat.local(messages, offered, { signal: ctx.signal })
+  const chat = (messages, offered, options) => ctx.chat.local(messages, offered, { ...options, signal: ctx.signal })
   const byArticle = {}
   for (const id of safeIds(articles).slice(0, MAX_ARTICLES)) {
     ctx.signal?.throwIfAborted()

@@ -99,6 +99,13 @@ test('a cancelled run reaches the model, stores nothing and ends as a cancel', a
   assert.deepEqual(writes, [])
 })
 
+test('the cap on the answer reaches the model together with the signal of the run', async () => {
+  const stop = new AbortController()
+  const { ctx, calls } = fakeCtx()
+  await run({ ...ctx, signal: stop.signal }, [A1])
+  assert.deepEqual([calls[0].options.maxTokens, calls[0].options.signal], [1024, stop.signal])
+})
+
 test('a model that cannot be reached is an error, never an empty answer that clears the suggestions', async () => {
   const { ctx, writes } = fakeCtx({ fail: new Error('down') })
   await assert.rejects(run(ctx), { status: 502 })
