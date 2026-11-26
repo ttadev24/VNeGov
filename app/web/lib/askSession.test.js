@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, SESSION_START_KEY, askedTurns, canEdit, clearKeys, copyText, dropFrom, editSend, nextStepService, paperCount, receiptText, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from './askSession.js'
 import { deadlineText } from './checklistView.js'
+import { FILE_KEY } from './precheck.js'
 
 const memory = () => {
   const data = new Map()
@@ -41,6 +42,15 @@ test('NEW_CONVERSATION_KEYS keeps the papers', () => {
   for (const k of ['vnegov.giay', 'vnegov.phieu', 'vnegov.hoi']) assert.equal(s.getItem(k), 'x')
   assert.equal(s.getItem('chat'), null)
   assert.equal(s.getItem('officer-marks'), null)
+})
+
+test('"Kết thúc phiên" clears the pre-check file, a new conversation keeps it', () => {
+  const s = memory()
+  s.setItem(FILE_KEY, 'x')
+  clearKeys(NEW_CONVERSATION_KEYS, s)
+  assert.equal(s.getItem(FILE_KEY), 'x')
+  clearKeys(END_SESSION_KEYS, s)
+  assert.equal(s.getItem(FILE_KEY), null)
 })
 
 test('clearKeys keeps going when one removal throws', () => {

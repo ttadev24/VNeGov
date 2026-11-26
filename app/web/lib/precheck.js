@@ -15,7 +15,9 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
-import { FILE_KEY, confirmed, conversationFor, earlierPapers, formPapers } from './paperSession.js'
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { FILE_KEY, confirmed, conversationFor, earlierPapers, formPapers, isGeneric } from './paperSession.js'
 
 export { FILE_KEY }
 
@@ -29,6 +31,7 @@ const MAX_SAID = 20
 const MAX_SAID_LENGTH = 500
 const MAX_PROCEDURES = 5
 const LAST_STEP = 4
+const PAPER_SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 
 // A field or question id may be a name every object already has ("constructor"), so only own keys count.
 const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -46,7 +49,7 @@ function without(record, key) {
  */
 export function initial(serviceCode, { facts = {} } = {}) {
   const marks = Object.fromEntries(Object.entries(facts).map(([id, value]) => [id, { state: 'kept', value }]))
-  return { serviceCode, step: 1, facts: { ...facts }, others: {}, form: {}, unknownPapers: [], ticked: [], code: null, marks: { facts: marks, form: {} } }
+  return { serviceCode, step: 1, facts: { ...facts }, others: {}, form: {}, unknownPapers: [], ticked: [], confirmed: [], code: null, marks: { facts: marks, form: {} } }
 }
 
 // The one way a question changes (mark null takes the answer away), so facts and others always follow the marks.
@@ -91,8 +94,14 @@ function edited(state, field, value) {
   return setCell(state, field, { state: typed ? 'kept' : 'edited', value: value.slice(0, MAX_TEXT), from: 'tu-go' })
 }
 
+// The papers a stored sheet holds as confirmed: on its rows, and among the extra ones no row takes.
+const storedPapers = ({ items, extraPapers }) => [...items, ...extraPapers]
+  .filter((p) => PAPER_SOURCE.test(p.source))
+  .map(({ docType, source }) => ({ docType, source }))
+
 // A saved file as the server reads it back. All of it was confirmed before it was stored; where a cell came from is not kept.
-// The ticks are only on the sheet, and an update replaces the stored ones, so they come back from there.
+// The ticks and the stored papers are only on the sheet. An update replaces the stored ticks, and a check keeps nothing, so both
+// come back from there.
 function loaded(state, { precheck, checklist, code }) {
   const answered = precheck.questions.filter((q) => q.answer !== null)
   const facts = Object.fromEntries(answered.filter((q) => q.other === null).map((q) => [q.id, q.answer]))
@@ -102,6 +111,7 @@ function loaded(state, { precheck, checklist, code }) {
     code,
     unknownPapers: precheck.unknownPapers,
     ticked: checklist.items.filter((i) => i.source === 'tu-danh-dau').map((i) => i.key),
+    confirmed: storedPapers(checklist),
   }
   const withOthers = Object.entries(precheck.others).reduce((s, [id, other]) => setAnswer(s, id, { state: 'kept', value: OTHER, other }), start)
   return Object.entries(precheck.form).reduce((s, [id, value]) => setCell(s, id, { state: 'kept', value, from: 'tu-go' }), withOthers)
@@ -157,11 +167,18 @@ export function reduce(state, action) {
 
 const sessionOf = (serviceCode) => ({ confirmed: confirmed(), papers: earlierPapers(), wardCode: conversationFor(serviceCode).wardCode })
 
-/** The body of a check and of a save: only what the citizen confirmed, with the papers of the tab. An email is the caller's to add. */
+// As the server merges them: one paper per type, but each generic one is its own paper, kept by photo.
+const paperKey = (p) => (isGeneric(p) ? `${p.docType}|${p.source}` : p.docType)
+const mergePapers = (stored, held) => [...new Map([...stored, ...held].map((p) => [paperKey(p), p])).values()]
+
+/**
+ * The body of a check and of a save: only what the citizen confirmed, with the papers of the tab over those a reopened file stored.
+ * An email is the caller's to add.
+ */
 export function confirmedBody(state, session = sessionOf(state.serviceCode)) {
   const { facts, others, ticked, form, unknownPapers } = state
-  const { wardCode, confirmed: held, papers } = session
-  return { ...(wardCode && { wardCode }), facts, others, confirmed: held, papers, ticked, form, unknownPapers }
+  const { wardCode, papers } = session
+  return { ...(wardCode && { wardCode }), facts, others, confirmed: mergePapers(state.confirmed, session.confirmed), papers, ticked, form, unknownPapers }
 }
 
 // A choice the declaration does not offer would make the server refuse the whole file.
@@ -256,7 +273,7 @@ export function remember(state, storage = globalThis.sessionStorage) {
 }
 
 const isState = (s, serviceCode) => s?.serviceCode === serviceCode && [s.facts, s.others, s.form, s.marks?.facts, s.marks?.form].every(isRecord) &&
-  Array.isArray(s.unknownPapers) && Array.isArray(s.ticked)
+  [s.unknownPapers, s.ticked, s.confirmed].every(Array.isArray)
 
 export function recall(serviceCode, storage = globalThis.sessionStorage) {
   const state = own(loadFiles(storage), serviceCode)

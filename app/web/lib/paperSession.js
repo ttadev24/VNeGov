@@ -57,7 +57,7 @@ const cleanFields = (fields, generic) => (Array.isArray(fields) ? fields : [])
   .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim() && (!generic || printed(f.label, MAX_LABEL)))
   .map((f) => ({ id: f.id, ...(generic && { label: printed(f.label, MAX_LABEL) }), value: f.value.trim().slice(0, MAX_VALUE) }))
 
-const isGeneric = (p) => p.docType === GENERIC
+export const isGeneric = (p) => p.docType === GENERIC
 
 /**
  * Remembers one confirmed paper; a second paper of the same type replaces the first. A declaration form is kept as `to-khai`,

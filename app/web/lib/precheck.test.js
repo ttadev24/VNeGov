@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FILE_KEY, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
@@ -44,7 +46,7 @@ const paper = (values) => ({ type: 'fill', from: 'giay', source: 'Căn cước',
 const guess = (value, extra = {}) => ({ type: 'guess', guesses: [{ fact: FACT, value, quote: 'tôi ly hôn năm 2019', ...extra }] })
 
 test('a new file starts at step 1 with nothing in it', () => {
-  assert.deepEqual(initial(SERVICE), { serviceCode: SERVICE, step: 1, facts: {}, others: {}, form: {}, unknownPapers: [], ticked: [], code: null, marks: { facts: {}, form: {} } })
+  assert.deepEqual(initial(SERVICE), { serviceCode: SERVICE, step: 1, facts: {}, others: {}, form: {}, unknownPapers: [], ticked: [], confirmed: [], code: null, marks: { facts: {}, form: {} } })
 })
 
 test('answers from Hỏi đáp start as kept', () => {
@@ -246,17 +248,57 @@ test('a loaded file shows step 4 with its answers, cells, ticks and code as conf
     form: { holderName: 'Trần Văn H' },
     unknownPapers: [{ source: 'anh-2', name: 'Trích lục' }],
   }
-  const checklist = { items: [{ key: 'qd', source: 'tu-danh-dau' }, { key: 'cc', source: 'anh-1' }, { key: 'tk' }] }
+  const checklist = { items: [{ key: 'qd', docType: 'quyet-dinh-ly-hon', source: 'tu-danh-dau' }, { key: 'cc', docType: 'can-cuoc', source: 'anh-1' }, { key: 'tk', docType: 'to-khai' }], extraPapers: [] }
   const stale = play(initial(SERVICE), { type: 'editField', field: 'id_number', value: '1' })
   const s = play(stale, { type: 'loaded', precheck, checklist, code: 'PCB-ABCD-12' })
   assert.equal(s.step, 4)
   assert.equal(s.code, 'PCB-ABCD-12')
   assert.deepEqual(body(s), {
-    facts: { 'noi-cu-tru': 'xa' }, others: { [FACT]: 'Chuyện khác' }, confirmed: [], papers: [], ticked: ['qd'],
+    facts: { 'noi-cu-tru': 'xa' }, others: { [FACT]: 'Chuyện khác' }, confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }], papers: [], ticked: ['qd'],
     form: { holderName: 'Trần Văn H' }, unknownPapers: [{ source: 'anh-2', name: 'Trích lục' }],
   })
   assert.deepEqual(s.marks.facts, { [FACT]: { state: 'kept', value: 'khac', other: 'Chuyện khác' }, 'noi-cu-tru': { state: 'kept', value: 'xa' } })
   assert.deepEqual(row(s, 'holderName'), { id: 'holderName', label: 'Họ tên', value: 'Trần Văn H', state: 'kept', note: '' })
+})
+
+const savedFile = { questions: [], others: {}, form: {}, unknownPapers: [] }
+const reopen = (checklist) => play(initial(SERVICE), { type: 'loaded', precheck: savedFile, checklist, code: 'PCB-ABCD-12' })
+
+test('a reopened file still sends the papers it stored, as type and source only', () => {
+  const s = reopen({
+    items: [
+      { key: 'cc', docType: 'can-cuoc', source: 'anh-1', title: 'Căn cước' },
+      { key: 'cc-vo', docType: 'can-cuoc', source: 'anh-1' },
+      { key: 'tk', docType: 'to-khai', source: 'tai-xuong' },
+      { key: 'qd', docType: 'quyet-dinh-ly-hon', source: 'tu-danh-dau' },
+      { key: 'ks', docType: 'giay-khai-sinh' },
+    ],
+    extraPapers: [
+      { docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-2' },
+      { docType: 'giay-to-khac', name: 'Giấy tờ khác', source: 'anh-3' },
+    ],
+  })
+  assert.deepEqual(body(s).confirmed, [
+    { docType: 'can-cuoc', source: 'anh-1' },
+    { docType: 'to-khai', source: 'tai-xuong' },
+    { docType: 'giay-to-khac', source: 'anh-2' },
+    { docType: 'giay-to-khac', source: 'anh-3' },
+  ])
+})
+
+test('a paper of the tab replaces the stored one of its type, a generic paper only the one of its photo', () => {
+  const s = reopen({
+    items: [{ key: 'cc', docType: 'can-cuoc', source: 'anh-1' }, { key: 'ks', docType: 'giay-khai-sinh', source: 'anh-5' }],
+    extraPapers: [{ docType: 'giay-to-khac', source: 'anh-2' }, { docType: 'giay-to-khac', source: 'anh-3' }],
+  })
+  const held = [{ docType: 'can-cuoc', source: 'anh-4' }, { docType: 'giay-to-khac', source: 'anh-3' }, { docType: 'giay-to-khac', source: 'anh-6' }]
+  assert.deepEqual(confirmedBody(s, { confirmed: held, papers: [] }).confirmed, [
+    { docType: 'can-cuoc', source: 'anh-4' },
+    { docType: 'giay-khai-sinh', source: 'anh-5' },
+    { docType: 'giay-to-khac', source: 'anh-2' },
+    { docType: 'giay-to-khac', source: 'anh-3' },
+    { docType: 'giay-to-khac', source: 'anh-6' },
+  ])
 })
 
 test('fromPapers fills the fields a confirmed paper holds, named by the paper', () => {
