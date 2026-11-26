@@ -17,11 +17,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { checkPrecheck } from '../checklists.js'
+import { checkPrecheck, loadProcedure } from '../checklists.js'
 import { createCatalog } from '../catalog.js'
-import { resultText } from '../precheck.js'
+import { HttpError } from '../forms.js'
+import { precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
+import { fillForm, guessFacts } from '../precheckAi.js'
 import { speechFor } from '../speech.js'
 import { BODY_LIMIT, keysOf, paperInput, serviceCodeOf, wardOf } from './checklists.js'
+
+// As many sentences, as long, as the page keeps of a session.
+const MAX_SAID = 20
+const MAX_SENTENCE = 500
+
+function saidOf(said) {
+  if (!Array.isArray(said) || said.length > MAX_SAID || !said.every((s) => typeof s === 'string' && s.length <= MAX_SENTENCE)) {
+    throw new HttpError(400, 'Lời kể không hợp lệ')
+  }
+  return said
+}
 
 // The large-text screen reads the next question and the result aloud: the server signs the sentences.
 function speechOf({ questions, result }, signer) {
@@ -29,7 +42,7 @@ function speechOf({ questions, result }, signer) {
   return { ...(next && { question: speechFor(next.question, signer) }), result: speechFor(resultText(result), signer) }
 }
 
-export default async function precheckRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), now }) {
+export default async function precheckRoutes(app, { gw, bffToken, chat, signer, catalog = createCatalog(gw), now }) {
   const { readPapers } = paperInput(catalog)
 
   // A check stores nothing and counts nothing: the file stays in the citizen's tab until they save it.
@@ -45,4 +58,16 @@ export default async function precheckRoutes(app, { gw, bffToken, signer, catalo
     reply.header('Cache-Control', 'no-store')
     return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer) } : checked
   })
+
+  // A guess or a filled cell is only a suggestion the citizen confirms: nothing is stored, and a model that is down is no error.
+  const suggestion = (name, answer) => app.post(`/public/precheck/:code/${name}`, { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const serviceCode = serviceCodeOf(req.params.code)
+    const said = saidOf(req.body?.said)
+    const { service, ruleSet } = await loadProcedure({ gw, svc: await bffToken(), serviceCode })
+    if (!precheckReady(service, ruleSet)) throw new HttpError(404, 'Thủ tục này chưa kiểm trước hồ sơ được')
+    reply.header('Cache-Control', 'no-store')
+    return answer({ service, ruleSet, said })
+  })
+  suggestion('guess', ({ ruleSet, said }) => guessFacts({ chat, questions: questionsOf(ruleSet), said }))
+  suggestion('fill', ({ service, said }) => fillForm({ chat, fields: precheckFields(service), said }))
 }
