@@ -401,3 +401,13 @@ test('in Chữ lớn the public bar drops sign-out and keeps the menu words on o
 test('in Chữ lớn scroll-padding-top is the 65px bar plus 8px', () => {
   assert.match(rules(shell, 'html:has(.large-text)').join(' '), /scroll-padding-top:\s*73px/)
 })
+
+// A visually hidden span is placed against its nearest positioned box. Inside a box that scrolls and is not positioned it
+// falls out of the scroll and stretches the page, so each box that scrolls such words is positioned itself.
+test('the boxes that scroll visually hidden words are positioned', () => {
+  for (const [css, selector] of [[read('../app/screens/agent.css'), '.ag-log'], [components, '.wf-chart']]) {
+    const found = rules(css, selector)
+    assert.ok(found.length > 0, `${selector} rule not found`)
+    assert.ok(found.some((body) => /position:\s*relative/.test(body)), selector)
+  }
+})

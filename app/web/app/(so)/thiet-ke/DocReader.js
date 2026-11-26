@@ -20,60 +20,21 @@
 'use client'
 import { Check, X } from '@phosphor-icons/react'
 import { useEffect, useId, useReducer, useRef, useState } from 'react'
-import { api, apiStream } from '../../../lib/api.js'
+import { api } from '../../../lib/api.js'
 import {
-  QUOTE, READER_IDLE, applyBody, canApply, confirm, confirmClean, docType, doneSentence, emptySentence, excerptRef, fileLooksLike, itemAtLine,
+  QUOTE, READER_IDLE, applyBody, canApply, confirm, confirmClean, doneSentence, emptySentence, excerptRef, itemAtLine,
   keptFields, litLines, liveFlags, nextKey, readerHttpMessage, readerReducer, reject, renumberErrors, sayAgain, showResultNow, tabStop, undo,
 } from '../../../lib/reader.js'
 import { FieldCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
 
-const MAX_BYTES = 10 * 1024 * 1024
 const UNIT = 'trường'
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
-const BUSY_READER = 'Bộ đọc đang có kết quả, hãy áp dụng hoặc đóng nó trước.'
-const BUSY_READER_EMPTY = 'Bộ đọc đang có kết quả, hãy đóng nó trước.' // a finished reading with no card has nothing to apply
-const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
-const NOT_REAL = 'Nội dung tệp không phải PDF hoặc Word thật (có thể đã đổi đuôi). Hãy chọn đúng tệp PDF hoặc Word (.docx).'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 // The same width as the CSS rule that shows one pane at a time.
 const NARROW = '(max-width: 1023px)'
-// Back to the drop phase; the shared reducer has no such event because only this screen needs it.
-const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
-
 const announcement = (item, number) => `Đã đọc ${UNIT} ${number}: ${item.value.label}`
-
-function Drop({ file, choose, error, onRead, zone }) {
-  const picker = useRef(null)
-  const [over, setOver] = useState(false)
-  const open = () => picker.current.click()
-  const take = (list) => { if (list?.length) choose(list[0]) }
-  return (
-    <div className="reader-start">
-      <div
-        ref={zone} className="reader-drop" data-over={over || undefined} role="group" tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
-        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}
-        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
-        onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}
-      >
-        <p id="reader-drop-say" className="reader-say">
-          {over ? 'Thả tệp để đọc' : file ? `Đã chọn: ${file.name}` : 'Kéo tệp tờ khai vào đây'}
-        </p>
-        <button type="button" className="btn" onClick={open}>{file ? 'Chọn tệp khác' : 'Chọn tệp'}</button>
-        <p id="reader-drop-limit" className="reader-limit">PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang</p>
-        <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" tabIndex={-1} aria-hidden="true"
-          onChange={(e) => { take(e.target.files); e.target.value = '' }} />
-      </div>
-      <p id="reader-drop-error" className="reader-error" role="alert">{error && <><X aria-hidden="true" /> {error}</>}</p>
-      {file && <p><button type="button" className="btn" onClick={onRead}>Đọc tờ khai</button></p>}
-      <p className="reader-samples">
-        <a href="/mau/to-khai-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: tờ khai</a>
-      </p>
-    </div>
-  )
-}
 
 function Tabs({ tab, setTab }) {
   const move = (e) => {
@@ -93,15 +54,17 @@ function Tabs({ tab, setTab }) {
   )
 }
 
-/** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
-export default function DocReader({ code, context, onClose, onApply, start = null, resume = null, onJob }) {
-  const zone = useRef(null)
+/**
+ * A reading of the form kept under `resume` (its id), the one «Rà tiếp» reopens: its text beside the fields read from it, for
+ * the officer to confirm and apply. Reading a new file is the assistant's job, so this screen never starts one. `wait` is why
+ * applying must wait (the assistant is writing the procedure), or null.
+ */
+export default function DocReader({ code, context, onClose, onApply, resume, wait = null }) {
   const heading = useRef(null)
   // Two readers could be on one page, so the hint's id is made per screen.
   const keysId = `${useId()}-keys`
-  const [state, dispatch] = useReducer(reduce, READER_IDLE)
-  const [file, setFile] = useState(null)
-  const [pickError, setPickError] = useState('')
+  const [state, dispatch] = useReducer(readerReducer, READER_IDLE)
+  const [again, setAgain] = useState(0)
   const [tab, setTab] = useState('text')
   const shownResult = useRef(false)
   const [decisions, setDecisions] = useState({})
@@ -121,40 +84,12 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   const [drafts, setDrafts] = useState(NOTHING)
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState(null)
-  // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
-  const run = useRef({ id: 0, controller: null })
   // A second click before the first apply has re-rendered must not send a second request.
   const inFlight = useRef(false)
-  // Counts file choices, since checking a file's first bytes waits on the browser.
-  const picking = useRef(0)
   const mounted = useRef(true)
-  // True while the reading on screen was handed in through `start`; its progress is told to `onJob`.
-  const job = useRef(false)
-  const told = useRef(onJob)
-  told.current = onJob
-  const startedId = useRef(0)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
-  }, [])
-
-  const stop = () => {
-    run.current.id += 1
-    run.current.controller?.abort()
-    run.current.controller = null
-  }
-  useEffect(() => stop, [])
-
-  // A file dropped beside the area would open in the tab and lose the unsaved draft.
-  useEffect(() => {
-    // Only file drags: text dragged into a field elsewhere on the page must still drop.
-    const keep = (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault() }
-    window.addEventListener('dragover', keep)
-    window.addEventListener('drop', keep)
-    return () => {
-      window.removeEventListener('dragover', keep)
-      window.removeEventListener('drop', keep)
-    }
   }, [])
 
   // The narrow layout moves to the results by itself once, for the first card or an empty result, and on every error.
@@ -178,124 +113,20 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   // The pressed "Xem trong văn bản" went away with its pane; "Về thẻ" takes focus without undoing the scroll to the lines.
   useEffect(() => { if (seek) back.current?.focus({ preventScroll: true }) }, [seek])
 
-  const clearCards = () => {
-    setDecisions({})
-    setSelected(null)
-    setStopKey(null)
-    setEditing(null)
-    setNotice('')
-    setDrafts(NOTHING)
-    setApplyError(null)
-  }
-
-  // The server refuses a file whose first bytes do not match its type, with no way to tell it apart from other refusals;
-  // checking here first gives the person the fix as well.
-  async function choose(next, fromStart = false) {
-    // A file chosen by hand takes the reading over: the sketch that handed one in is no longer waiting for it.
-    if (job.current && !fromStart) told.current?.({ status: 'empty', text: 'Bạn đã chọn tệp khác trong bộ đọc' })
-    job.current = fromStart
-    const fail = (message) => {
-      setPickError(message)
-      if (fromStart) told.current?.({ status: 'error', text: message })
-      return false
-    }
-    if (!docType(next)) return fail('Chỉ nhận tệp PDF hoặc Word (.docx)')
-    if (next.size > MAX_BYTES) return fail(readerHttpMessage({ status: 413 }))
-    const pick = ++picking.current
-    let head
-    try {
-      head = new Uint8Array(await next.slice(0, 5).arrayBuffer())
-    } catch {
-      return pick === picking.current && fail('Không mở được tệp này. Hãy chọn lại tệp.')
-    }
-    // A later choice made while this file was being opened wins.
-    if (pick !== picking.current) return false
-    if (!fileLooksLike(head, docType(next))) return fail(NOT_REAL)
-    setPickError('')
-    dispatch({ t: 'idle' })
-    clearCards()
-    setFile(next)
-    return true
-  }
-
-  // Each `start.id` is run once; a newer id replaces the older run the way a new manual choice does.
+  // The reading is fetched when the screen opens, and again on «Thử lại».
   useEffect(() => {
-    if (!start || start.id === startedId.current) return
-    startedId.current = start.id
-    // A reading with cards on screen is the officer's work: a command never clears it, it says so.
-    if (state.status !== 'idle' && state.status !== 'error') return told.current?.({ status: 'error', text: state.items.length ? BUSY_READER : BUSY_READER_EMPTY })
-    ;(async () => {
-      if (await choose(start.file, true) && mounted.current) read(start.file)
-    })()
-  }, [start?.id])
-
-  // A reading kept from before, fetched once when the screen opens; a file chosen or sketched meanwhile wins.
-  useEffect(() => {
-    if (!resume || start) return
     let current = true
     api(`/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(resume)}`).then(
       (r) => { if (current) dispatch({ t: 'restore', id: r.id, name: r.name, pages: r.pages, lines: r.lines, items: r.items }) },
       (e) => { if (current) dispatch({ t: 'error', code: 'reading-failed', message: readerHttpMessage(e) }) },
     )
     return () => { current = false }
-  }, [resume])
+  }, [resume, again])
 
-  // Said to `onJob` from the screen's own state, so the count is the one the person sees.
-  useEffect(() => {
-    if (!job.current) return
-    if (state.status === 'error') told.current?.({ status: 'error', text: state.error.message })
-    else if (state.status === 'done') {
-      told.current?.(state.items.length
-        ? { status: 'done', text: `${state.items.length} ${UNIT} chờ bạn xác nhận` }
-        : { status: 'empty', text: emptySentence({ unit: UNIT }) })
-    }
-  }, [state.status])
-
-  async function read(target = file) {
-    stop()
-    // Also a read the officer starts by hand («Thử lại») in a reader the sketch opened: its line follows it.
-    if (job.current) told.current?.({ status: 'busy' })
-    const id = run.current.id
-    const controller = new AbortController()
-    run.current.controller = controller
-    const live = () => run.current.id === id
-    const send = (event) => { if (live()) dispatch(event) }
-    shownResult.current = false
-    setTab('text')
-    clearCards()
-    send({ t: 'start', name: target.name })
-    // The button that started this reading disappears with its phase, so focus moves to the screen heading.
-    heading.current?.focus()
-    let ended = false
-    try {
-      await apiStream(`/designer/services/${encodeURIComponent(code)}/readings?kind=form`, {
-        body: target, headers: { 'Content-Type': docType(target), 'X-File-Name': encodeURI(target.name) }, signal: controller.signal,
-      }, (event) => {
-        if (event.t === 'done' || event.t === 'error') ended = true
-        send(event)
-      })
-      if (!ended) send({ t: 'error', code: 'cut', message: CUT })
-    } catch (err) {
-      // Our own abort: the screen was closed or a new reading replaced this one, so there is nothing to show.
-      if (!live() || err.name === 'AbortError') return
-      send({ t: 'error', code: 'http', message: readerHttpMessage(err) })
-    } finally {
-      if (live()) run.current.controller = null
-    }
-  }
-
-  function again() {
-    stop()
-    dispatch({ t: 'idle' })
-    clearCards()
-    setFile(null)
-    setPickError('')
-  }
-  const close = () => { stop(); onClose() }
-
-  const dropping = state.status === 'idle' || (state.status === 'error' && !state.id)
-  // Opening the screen and coming back to the drop phase both remove the focused button.
-  useEffect(() => { if (dropping) zone.current?.focus() }, [dropping])
+  // Until the reading is here, and when it could not be fetched, there is nothing to split into text and cards.
+  const opening = state.status === 'idle' || (state.status === 'error' && !state.id)
+  // The button that opened the screen is hidden with its column, so focus goes to the heading.
+  useEffect(() => { heading.current?.focus() }, [])
   const count = state.items.length
   const numbers = state.items.map((_, i) => i + 1)
   const latest = count ? announcement(state.items.at(-1), count) : ''
@@ -371,6 +202,7 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
   const keptCount = keptFields(state.items, decisions).length
   const gate = applying
     ? { ok: false, reason: 'Đang áp dụng…' }
+    : wait ? { ok: false, reason: wait }
     : canApply({ state, decisions, held: held.size })
 
   function confirmAll() {
@@ -416,13 +248,18 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
     <section className="reader" aria-labelledby="reader-title">
       <div className="reader-head">
         <h3 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h3>
-        <button type="button" className="btn btn-ghost" onClick={close}>Đóng</button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Đóng</button>
       </div>
       {/* Outside the panes, so a card or a notice is still heard while its pane is hidden on a narrow screen; and in the
           page before the reading starts, because a live region inserted with its text already in it is often not read. */}
       <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest || 'AI đang đọc…' : notice}</span>
-      {dropping ? (
-        <Drop file={file} choose={(f) => choose(f)} error={pickError || state.error?.message || ''} onRead={() => read()} zone={zone} />
+      {opening ? (
+        state.status === 'error' ? (
+          <div className="error" role="alert">
+            <p><X aria-hidden="true" /> {state.error.message}</p>
+            <p><button type="button" className="btn" onClick={() => setAgain((n) => n + 1)}>Thử lại</button></p>
+          </div>
+        ) : <p className="reader-wait">Đang mở lần đọc…</p>
       ) : (
         <div className="reader-split" data-tab={tab}>
           <Tabs tab={tab} setTab={setTab} />
@@ -453,10 +290,6 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
             {state.status === 'error' && (
               <div className="error" role="alert">
                 <p><X aria-hidden="true" /> {state.error.message}</p>
-                <p className="choices">
-                  <button type="button" className="btn" onClick={() => read()}>Thử lại</button>
-                  <button type="button" className="btn btn-ghost" onClick={again}>Chọn tệp khác</button>
-                </p>
               </div>
             )}
             {state.status === 'reading' && !state.items.length && (
@@ -472,7 +305,6 @@ export default function DocReader({ code, context, onClose, onApply, start = nul
             {state.status === 'done' && !count && (
               <div className="reader-empty">
                 <p>{emptySentence({ unit: UNIT })}.</p>
-                <button type="button" className="btn" onClick={again}>Thử tệp khác</button>
               </div>
             )}
             {applies && (

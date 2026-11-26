@@ -19,7 +19,91 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { adoptCreated, adoptStored, blank, citationWarnings, pendingCitations, withServerParts, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+
+test('a part the assistant wrote is taken from the server, the rest stays as typed', () => {
+  const base = { ...blank(), identifier: '1.004873' }
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên mới', documentsRequired: [{ name: 'Đơn', required: true }], 'x:fields': [{ id: 'ho-ten' }], 'x:steps': [{ title: 'S' }] }
+  const here = { ...blank(), identifier: '1.004873', name: 'Tên đang gõ', documentsRequired: [{ name: 'Giấy đang gõ', required: true }], 'x:steps': [{ title: 'Đang gõ' }] }
+  const papers = withServerParts(here, server, ['giay-to'], base)
+  assert.equal(papers.name, 'Tên đang gõ')
+  assert.deepEqual(papers.documentsRequired, server.documentsRequired)
+  assert.deepEqual(papers['x:fields'], server['x:fields'])
+  assert.deepEqual(papers['x:steps'], here['x:steps'])
+  const info = withServerParts(here, server, ['thong-tin'], base)
+  assert.equal(info.name, 'Tên mới')
+  assert.deepEqual(info.documentsRequired, here.documentsRequired)
+  assert.deepEqual(info['x:steps'], here['x:steps'])
+  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'giay-to'], base), { ...server, 'x:steps': here['x:steps'] })
+  assert.notEqual(withServerParts(here, server, ['giay-to'], base).documentsRequired, server.documentsRequired)
+})
+
+test('a key the step did not write keeps what the officer typed since the last save', () => {
+  const base = { ...blank(), identifier: '1.004873', name: 'Tên đã lưu', serviceType: 'Hộ tịch' }
+  // The step wrote the fee only: the name on the server is still the saved one.
+  const server = { ...base, offers: { ...base.offers, price: 8000 } }
+  const here = { ...base, name: 'Tên đang gõ' }
+  const merged = withServerParts(here, server, ['thong-tin'], base)
+  assert.equal(merged.name, 'Tên đang gõ')
+  assert.equal(merged.offers.price, 8000)
+  // A key both changed: the step's write is what the server holds now, so it wins.
+  const both = withServerParts({ ...here, serviceType: 'Chứng thực' }, { ...server, serviceType: 'Tư pháp' }, ['thong-tin'], base)
+  assert.equal(both.serviceType, 'Tư pháp')
+  // Nothing written at all: the screen stays exactly as typed.
+  assert.deepEqual(withServerParts(here, base, ['thong-tin', 'giay-to'], base), here)
+})
+
+test('a stored procedure met by a new one is shown whole, and what the officer typed is named', () => {
+  const base = blank()
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên đang dùng', 'x:steps': [{ title: 'Nộp hồ sơ' }] }
+  const here = { ...blank(), identifier: '1.004873', name: 'Tên tôi tự gõ', 'x:steps': [{ title: 'Bước tôi tự gõ' }] }
+  const { draft, notice } = adoptStored(here, server, base)
+  assert.deepEqual(draft, server)
+  assert.notEqual(draft['x:steps'], server['x:steps'])
+  assert.equal(notice, 'Mã 1.004873 đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục», «Các bước người dân thấy».')
+})
+
+test('every box the officer typed into is named by its label on the screen', () => {
+  const base = blank()
+  const server = { ...blank(), identifier: '1.004873' }
+  const here = {
+    ...server, serviceType: 'Hộ tịch', name: 'Tên', processingTime: 'P3D', 'x:verificationTime': 'P5D',
+    offers: { ...base.offers, price: 8000, description: 'Theo nghị quyết' }, 'x:processingTimeNote': 'Ghi chú', 'x:jurisdiction': 'bat-ky',
+    legislation: ['luat-ho-tich-2014/dieu-5'], documentsRequired: [{ name: 'Đơn', required: true }], 'x:fields': [{ id: 'ho-ten' }], 'x:steps': [{ title: 'S' }],
+  }
+  const labels = ['Lĩnh vực', 'Tên thủ tục', 'Thời hạn giải quyết', 'Thời hạn khi có xác minh', 'Lệ phí', 'Mô tả lệ phí', 'Ghi chú thời hạn',
+    'Nơi nộp hồ sơ', 'Căn cứ pháp lý', 'Giấy tờ phải nộp', 'Thông tin người dân khai', 'Các bước người dân thấy']
+  assert.ok(adoptStored(here, server, base).notice.endsWith(`: ${labels.map((l) => `«${l}»`).join(', ')}.`))
+})
+
+test('a stored procedure met by a new one says nothing when nothing typed differs from it', () => {
+  const base = blank()
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên đang dùng', legislation: ['a'] }
+  const nothing = { ...blank(), identifier: '1.004873' }
+  assert.deepEqual(adoptStored(nothing, server, base), { draft: server, notice: '' })
+  assert.equal(adoptStored({ ...nothing, name: 'Tên đang dùng' }, server, base).notice, '')
+})
+
+// A new procedure may be typed into before the run that creates it writes its parts: the boxes it replaced are named.
+test('a procedure the assistant has just created says which boxes typed before it gave way', () => {
+  const base = { ...blank(), identifier: '1.004873' }
+  const server = { ...blank(), identifier: '1.004873', name: 'Tên từ danh mục', documentsRequired: [{ name: 'Đơn', required: true }] }
+  const here = { ...base, name: 'Tên đang gõ', 'x:steps': [{ title: 'Đang gõ' }] }
+  const { draft, notice } = adoptCreated(here, server, ['thong-tin', 'giay-to'], base)
+  assert.deepEqual(draft, withServerParts(here, server, ['thong-tin', 'giay-to'], base))
+  // The steps a citizen meets are no part a step writes: they stay as typed and are not named.
+  assert.deepEqual(draft['x:steps'], here['x:steps'])
+  assert.equal(notice, 'Trợ lý vừa tạo thủ tục 1.004873 và ghi các phần của nó, nên bạn đang thấy nội dung trợ lý đã ghi. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục».')
+  assert.equal(adoptCreated({ ...base }, server, ['thong-tin'], base).notice, '')
+  assert.equal(adoptCreated({ ...base, name: 'Tên từ danh mục' }, server, ['thong-tin'], base).notice, '')
+})
+
+test('only the cited articles that are not in force are warned about', () => {
+  const citations = [{ id: 'a', status: 'pending' }, { id: 'b', status: 'expired' }, { id: 'c', status: 'ok' }, { id: 'd', status: 'expired' }]
+  assert.deepEqual(pendingCitations(citations, ['a', 'b', 'c']).map((c) => c.id), ['a', 'b'])
+  assert.deepEqual(pendingCitations(undefined, ['a']), [])
+  assert.deepEqual(pendingCitations(citations, undefined), [])
+})
 
 test('blank is a fresh draft each call', () => {
   const a = blank()

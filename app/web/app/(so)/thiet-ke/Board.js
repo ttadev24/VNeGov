@@ -18,9 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowClockwise, CheckCircle, Circle, CircleNotch, Minus, Sparkle, Warning, XCircle } from '@phosphor-icons/react'
+import { CheckCircle, Circle, CircleNotch, Minus, Sparkle, Warning, XCircle } from '@phosphor-icons/react'
 import { CARDS, cardState } from '../../../lib/board.js'
-import { JOB_STEPS } from '../../../lib/sketchStart.js'
 import { reviewLine } from '../../../lib/wizard.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 
@@ -28,61 +27,58 @@ const ICONS = { busy: CircleNotch, error: XCircle, review: Sparkle, warn: Warnin
 // The one next task of each card, by its state; a card that is done says what it holds instead.
 const NEXT = {
   busy: () => 'AI đang phác phần này. Bạn vẫn mở được các phần khác.',
-  error: () => 'Bấm Thử lại, hoặc mở phần này và điền tay.',
+  error: (_id, _returned, ctx) => ctx.failedNext,
   review: (id) => ({ 'giay-to': 'Rà từng trường AI đọc được rồi áp dụng.', 'quy-tac': 'Dùng hoặc bỏ từng đề xuất của AI.', 'quy-trinh': 'Giữ, sửa hoặc bỏ từng bước AI phác.' })[id] ?? 'Rà phần AI đã điền.',
-  warn: () => 'Sửa các điều máy kiểm báo, rồi trình lại.',
-  todo: (id) => ({ 'thong-tin': 'Điền tên, thời hạn và lệ phí.', 'giay-to': 'Thêm giấy tờ phải nộp và các trường tờ khai.', 'quy-tac': 'Thêm quy tắc, hoặc để AI phác từ căn cứ pháp lý.', 'quy-trinh': 'Phác quy trình từ tài liệu, hoặc vẽ tay.' })[id],
+  // «rồi trình lại» only of a bundle the Lãnh đạo Sở sent back: one never submitted is submitted for the first time.
+  warn: (_id, returned) => (returned ? 'Sửa các điều máy kiểm báo, rồi trình lại.' : 'Sửa các điều máy kiểm báo, rồi trình.'),
+  todo: (id) => ({ 'thong-tin': 'Điền tên, thời hạn và lệ phí.', 'giay-to': 'Thêm giấy tờ phải nộp và các trường tờ khai.', 'quy-tac': 'Thêm quy tắc, hoặc bấm «Lượt mới» trong khung trợ lý để trợ lý đề xuất từ căn cứ pháp lý.', 'quy-trinh': 'Nhờ trợ lý phác quy trình từ tài liệu.' })[id],
 }
 // The line of the «Chạy thử» card: the newest finished run, whatever workflow it ran; the state tells if it is this one.
 const trialLine = (trial) => (trial?.run ? `Đã chạy ${fmtDateTime(trial.run.finishedAt)} bởi ${trial.run.runBy}` : 'Chạy một bộ hồ sơ mẫu qua quy trình để xem thời gian.')
-const failedJobs = (id, jobs) => Object.keys(JOB_STEPS).filter((j) => JOB_STEPS[j].includes(id) && jobs?.[j]?.status === 'error')
-
-function nextTask(id, state, { ctx, counts }) {
+function nextTask(id, state, { ctx, counts, returned }) {
   if (id === 'chay-thu') return trialLine(ctx.trial)
   if (state.tone === 'done') return reviewLine(id, { service: ctx.service, count: counts[id] })
-  return NEXT[state.tone]?.(id) ?? ''
+  return NEXT[state.tone]?.(id, returned, ctx) ?? ''
+}
+// The lines under the state line: every reason of the part, but the one the state line already says.
+const moreLines = ({ lines = [], text }) => {
+  const said = lines.indexOf(text)
+  return lines.filter((_, i) => i !== said)
 }
 
 /**
  * The five cards of the board, one column. Each has an h3, its state (icon and words), one next task and one button: the
- * card "Thông tin" opens in place (`info` is its content), the others go to the screen of their part. A card whose sketch
- * failed also offers «Thử lại». `ctx` is what cardState reads; `counts` the rules and workflow steps each part holds.
+ * card "Thông tin" opens in place (`info` is its content), the others go to the screen of their part. `ctx` is what
+ * cardState reads; `counts` the rules and workflow steps each part holds; `returned` says the bundle was sent back.
  */
-export default function Board({ ctx, counts, infoOpen, onInfo, onOpen, onRetry, onMore, readOnly, busy, children }) {
+export default function Board({ ctx, counts, returned, infoOpen, onInfo, onOpen, children }) {
   return (
-    <>
-      <ul className="xb-cards" aria-label="Các phần của thủ tục">
-        {CARDS.map(({ id, label }) => {
-          const state = cardState(id, ctx)
-          const Icon = ICONS[state.tone]
-          const failed = readOnly ? [] : failedJobs(id, ctx.jobs)
-          const info = id === 'thong-tin'
-          return (
-            <li key={id} className="card xb-card" data-tone={state.tone}>
-              <div className="xb-card-row">
-                <div className="xb-card-body">
-                  <h3 id={`xb-h-${id}`} tabIndex={-1}>{label}</h3>
-                  <p className="xb-state" data-tone={state.tone}><Icon aria-hidden="true" className={state.tone === 'busy' ? 'xs-spin' : undefined} /><span>{state.text}</span></p>
-                  <p className="xb-next">{nextTask(id, state, { ctx, counts })}</p>
-                </div>
-                <div className="xb-card-actions">
-                  {failed.length > 0 && (
-                    <button type="button" className="btn btn-sm" aria-label={`Thử lại: ${label}`} aria-disabled={busy ? true : undefined}
-                      onClick={() => { if (!busy) failed.forEach(onRetry) }}><ArrowClockwise aria-hidden="true" />Thử lại</button>
-                  )}
-                  {info ? (
-                    <button id="xb-open-thong-tin" type="button" className="btn btn-sm" aria-expanded={infoOpen} aria-controls="xs-panel-thong-tin" aria-label={`Sửa ${label}`} onClick={onInfo}>Sửa</button>
-                  ) : (
-                    <button id={`xb-open-${id}`} type="button" className="btn btn-sm" aria-label={`Mở ${label}`} onClick={() => onOpen(id)}>Mở</button>
-                  )}
-                </div>
+    <ul className="xb-cards" aria-label="Các phần của thủ tục">
+      {CARDS.map(({ id, label }) => {
+        const state = cardState(id, ctx)
+        const Icon = ICONS[state.tone]
+        const info = id === 'thong-tin'
+        return (
+          <li key={id} className="card xb-card" data-tone={state.tone}>
+            <div className="xb-card-row">
+              <div className="xb-card-body">
+                <h3 id={`xb-h-${id}`} tabIndex={-1}>{label}</h3>
+                <p className="xb-state" data-tone={state.tone}><Icon aria-hidden="true" className={state.tone === 'busy' ? 'xs-spin' : undefined} /><span>{state.text}</span></p>
+                {moreLines(state).map((line, i) => <p key={i} className="xb-next">{line}</p>)}
+                <p className="xb-next">{nextTask(id, state, { ctx, counts, returned })}</p>
               </div>
-              {info && infoOpen && <section id="xs-panel-thong-tin" className="xb-info" aria-labelledby="xb-h-thong-tin">{children}</section>}
-            </li>
-          )
-        })}
-      </ul>
-      {onMore && !readOnly && <p className="xb-more"><button type="button" className="btn" onClick={onMore}>Thêm tài liệu và phác tiếp</button></p>}
-    </>
+              <div className="xb-card-actions">
+                {info ? (
+                  <button id="xb-open-thong-tin" type="button" className="btn btn-sm" aria-expanded={infoOpen} aria-controls="xs-panel-thong-tin" aria-label={`Sửa ${label}`} onClick={onInfo}>Sửa</button>
+                ) : (
+                  <button id={`xb-open-${id}`} type="button" className="btn btn-sm" aria-label={`Mở ${label}`} onClick={() => onOpen(id)}>Mở</button>
+                )}
+              </div>
+            </div>
+            {info && infoOpen && <section id="xs-panel-thong-tin" className="xb-info" aria-labelledby="xb-h-thong-tin">{children}</section>}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

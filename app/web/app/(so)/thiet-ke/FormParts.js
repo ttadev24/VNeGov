@@ -234,8 +234,8 @@ export function StepList({ s, move, remove, patch, add, locked }) {
   const setNote = (i, note) => patch(i, ({ note: _, ...rest }) => (note === '' ? rest : { ...rest, note }))
   return (
     <fieldset>
-      <legend>Các bước giải quyết</legend>
-      <p className="comment">Người dân đọc các bước này ở trang thủ tục. Bước nào cũng cần tiêu đề; ghi chú là tuỳ chọn.</p>
+      <legend>Các bước người dân thấy</legend>
+      <p className="comment">Các bước người dân đọc trên trang thủ tục; sơ đồ ở phần Quy trình là việc của cán bộ. Bước nào cũng cần tiêu đề; ghi chú là tuỳ chọn.</p>
       <ol ref={list} className="reorder">
         {steps.map((st, i) => (
           <li key={keyOf(st)}>

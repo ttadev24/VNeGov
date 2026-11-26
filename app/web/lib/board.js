@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { JOB_STEPS } from './sketchStart.js'
-
 export const CARDS = [
   { id: 'thong-tin', label: 'Thông tin' },
   { id: 'giay-to', label: 'Giấy tờ và tờ khai' },
@@ -28,38 +26,51 @@ export const CARDS = [
 ]
 
 export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
+// The five cards as a screen of their own, where the chat takes the whole width.
+export const BOARD_SCREEN = 'bang-ra'
 
-const jobsOf = (id) => Object.keys(JOB_STEPS).filter((j) => JOB_STEPS[j].includes(id))
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
 
-// Each rule returns a state or null; the first state a card yields wins.
+// A state keeps every line the server gave its part, so no card drops one.
+const withLines = (state, mine) => (mine.length > 0 ? { ...state, lines: mine.map((b) => b.message) } : state)
+const review = (text, mine) => withLines({ tone: 'review', text }, mine)
+// The server names the part of each line and flags `pending` what the AI left open; a part with only those is to review.
+const warning = (mine) => {
+  const first = mine.find((b) => !b.pending)
+  return first ? withLines({ tone: 'warn', text: first.message }, mine) : null
+}
+
+// Each rule returns the first state that holds for its card. `mine` are the blockers of that part.
 const RULES = {
-  'thong-tin': ({ service, blockers }) => {
-    const warn = blockers.find((b) => b.kind === 'thu-tuc' && !b.pending)
-    if (warn) return { tone: 'warn', text: warn.message }
+  'thong-tin': ({ service }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
     if (blank(service?.name) || blank(service?.processingTime) || blank(service?.offers?.price)) {
       return { tone: 'todo', text: 'Thiếu tên, thời hạn hoặc lệ phí' }
     }
     return { tone: 'done', text: 'Đã rà' }
   },
-  'giay-to': ({ service, blockers, reading }) => {
-    if (reading === 'form' || blockers.some((b) => b.kind === 'thu-tuc' && b.pending)) return { tone: 'review', text: 'AI đã điền, cần rà' }
+  'giay-to': ({ service, reading }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
+    if (reading === 'form' || mine.length > 0) return review('AI đã điền, cần rà', mine)
     if (empty(service?.documentsRequired) || empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' }
     return { tone: 'done', text: 'Đã rà' }
   },
-  'quy-tac': ({ blockers, rules }) => {
-    const warn = blockers.find((b) => b.kind === 'quy-tac' && !b.pending)
-    if (warn) return { tone: 'warn', text: warn.message }
-    const pending = Math.max(rules?.pending ?? 0, blockers.filter((b) => b.kind === 'quy-tac' && b.pending).length)
-    if (pending > 0) return { tone: 'review', text: `Còn ${pending} đề xuất cần rà` }
+  'quy-tac': ({ rules }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
+    const pending = Math.max(rules?.pending ?? 0, mine.length)
+    if (pending > 0) return review(`Còn ${pending} đề xuất cần rà`, mine)
     if (!rules?.has) return { tone: 'todo', text: 'Chưa có quy tắc' }
     return { tone: 'done', text: `${rules.count} quy tắc, đã rà` }
   },
-  'quy-trinh': ({ blockers, workflow }) => {
-    const warn = blockers.find((b) => b.kind === 'quy-trinh')
-    if (warn) return { tone: 'warn', text: warn.message }
-    if ((workflow?.review ?? 0) > 0) return { tone: 'review', text: `Còn ${workflow.review} bước cần rà` }
+  'quy-trinh': ({ workflow }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
+    if ((workflow?.review ?? 0) > 0) return review(`Còn ${workflow.review} bước cần rà`, mine)
+    if (mine.length > 0) return review(mine[0].message, mine)
     if (!workflow?.has) return { tone: 'todo', text: 'Chưa có quy trình' }
     return { tone: 'done', text: `${workflow.count} bước, đã rà` }
   },
@@ -67,24 +78,31 @@ const RULES = {
 }
 
 export function cardState(id, ctx) {
-  const jobs = jobsOf(id).map((j) => ctx.jobs?.[j]).filter(Boolean)
-  if (jobs.some((j) => j.status === 'busy' || j.status === 'wait')) return { tone: 'busy', text: 'Đang phác…' }
-  const failed = jobs.find((j) => j.status === 'error')
-  if (failed) return { tone: 'error', text: failed.text ?? 'Phác không thành' }
-  return RULES[id]({ ...ctx, blockers: ctx.blockers ?? [] })
+  const mine = (ctx.blockers ?? []).filter((b) => b.part === id)
+  if (ctx.busy?.has(id)) return withLines({ tone: 'busy', text: 'Đang phác…' }, mine)
+  if (ctx.failed?.has(id)) return withLines({ tone: 'error', text: 'Trợ lý chưa làm xong phần này' }, mine)
+  return RULES[id](ctx, mine)
 }
 
-// Work left is what the officer must still settle: a sketch running or failed, a reason the server gives, AI output not yet
-// reviewed. A part that only lacks something ("Chưa có quy tắc") is optional: the server takes the procedure without it.
-const WORK = ['busy', 'error', 'warn', 'review']
-const todoCards = (ctx) =>
-  CARDS.filter((c) => c.id !== 'chay-thu')
-    .map((c) => ({ ...c, state: cardState(c.id, ctx) }))
-    .filter((c) => WORK.includes(c.state.tone))
+// Work left is what the officer must still settle: each reason the server gives, and each part whose AI output is not yet
+// reviewed and that no pending reason already names. A part that only lacks something ("Chưa có quy tắc") is optional: the
+// server takes the procedure without it. The reasons come first, those of no part ahead of the rest; a part left to review
+// is marked `review`, since the head lists those apart from the reasons.
+export function todoItems(ctx) {
+  const blockers = ctx.blockers ?? []
+  const lines = blockers.map((b) => ({ part: b.part ?? null, text: b.message }))
+  const reviews = CARDS.filter(({ id }) => !blockers.some((b) => b.part === id && b.pending)).flatMap(({ id, label }) => {
+    const state = cardState(id, ctx)
+    return state.tone === 'review' ? [{ part: id, text: `${label}: ${state.text}`, review: true }] : []
+  })
+  return [...lines.filter((l) => l.part === null), ...lines.filter((l) => l.part !== null), ...reviews]
+}
 
-export const todoCount = (ctx) => todoCards(ctx).length
+export const todoCount = (ctx) => todoItems(ctx).length
 
-export const todoLines = (ctx) => todoCards(ctx).map((c) => ({ id: c.id, text: `${c.label}: ${c.state.text}` }))
+/** A procedure with nothing in it yet: no name, no paper, no rule, no workflow. A part that has not reported holds none. */
+export const emptyProcedure = ({ service, rules, workflow }) =>
+  blank(service?.name) && !service?.documentsRequired?.some((d) => d?.name) && !rules?.has && !workflow?.has
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
@@ -93,6 +111,17 @@ export function matchesQuery(row, query) {
   if (!q) return true
   const name = (row.draft ?? row.jsonld)?.name ?? row.name
   return fold(row.code).includes(q) || fold(name).includes(q)
+}
+
+/**
+ * The next task of a card whose part the assistant failed at, for the reader: `officer` (a Chuyên viên, not the Lãnh đạo),
+ * `mine` (the run on show is theirs) and `status`, the state of that run. Only the officer of an ended run has «Thử lại».
+ */
+export function failedNext({ officer, mine, status }) {
+  if (!officer) return 'Trợ lý chưa làm xong phần này. Chuyên viên Sở làm lại hoặc điền tay.'
+  if (mine && ['xong', 'loi'].includes(status)) return 'Bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.'
+  if (mine && ['chay', 'cho'].includes(status)) return 'Khi lượt chạy xong, bấm «Thử lại» trên thẻ của việc đó trong khung trợ lý, hoặc mở phần này và điền tay.'
+  return 'Mở phần này và điền tay, hoặc bắt đầu lượt mới trong khung trợ lý.'
 }
 
 export const LIST_STATES = { nhap: 'Bản nháp', 'cho-duyet': 'Chờ duyệt', 'tra-ve': 'Trả về', 'xuat-ban': 'Đang dùng' }
@@ -104,7 +133,7 @@ export function screenFromUrl(search) {
   const part = p.get('phan')
   return {
     code: p.get('ma'),
-    part: part && (PART_SCREENS.includes(part) || part === 'bat-dau') ? part : null,
+    part: part && (PART_SCREENS.includes(part) || part === BOARD_SCREEN) ? part : null,
     sample: p.get('mau') === '1',
   }
 }

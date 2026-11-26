@@ -122,18 +122,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Workflow chart and its tab (DESIGN.md section 5, Workflow chart). */
   .wf-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .wf-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-  .wf-strip { display: grid; gap: 8px; }
-  .wf-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .wf-files:empty { display: none; }
-  .wf-chip-x { display: inline-grid; place-items: center; position: relative; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--pill); background: transparent; color: var(--ink-2); cursor: pointer; }
-  .wf-chip-x::after { content: ''; position: absolute; inset: -10px; }
-  .wf-chip-x:hover { background: var(--line); }
-  .wf-chip-x svg { width: 12px; height: 12px; }
-  .wf-prompt { display: flex; flex-wrap: wrap; gap: 8px; }
-  .wf-prompt input { flex: 1 1 18rem; min-width: 0; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font: inherit; }
   .wf-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
   .wf-layout > * { min-width: 0; }
-  .wf-chart { overflow: auto; max-height: 80vh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .wf-chart { position: relative; overflow: auto; max-height: 80vh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .wf-chart svg { display: block; max-width: none; }
   .wf-head { display: grid; gap: 2px; padding: 12px 16px 0; color: var(--ink-2); font-size: 14px; }
   .wf-head, .wf-chart .wf-legend, .wf-caption { position: sticky; left: 0; }
@@ -176,6 +167,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-width: 1023px) {
     .wf-panel { position: sticky; bottom: 0; max-height: 50vh; overflow: auto; border-radius: var(--r) var(--r) 0 0; box-shadow: var(--shadow); z-index: 2; }
   }
-  .wf-chart:focus-visible, .wf-chip-x:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .wf-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 }

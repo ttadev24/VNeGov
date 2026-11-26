@@ -17,20 +17,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { docType, readerHttpMessage } from './reader.js'
+
 export const LABELS = [
   { id: 'to-khai', text: 'Mẫu tờ khai' },
   { id: 'quy-trinh', text: 'Quy trình nội bộ' },
   { id: 'quyet-dinh', text: 'Quyết định công bố' },
 ]
 
-export const JOBS = [
-  { id: 'thong-tin', label: 'Thông tin chung và giấy tờ' },
-  { id: 'to-khai', label: 'Tờ khai' },
-  { id: 'quy-trinh', label: 'Quy trình' },
-  { id: 'quy-tac', label: 'Quy tắc' },
-]
+const MAX_FILES = 5
+const MAX_BYTES = 10 * 1024 * 1024
 
-export const JOB_STEPS = { 'thong-tin': ['thong-tin', 'giay-to'], 'to-khai': ['giay-to'], 'quy-trinh': ['quy-trinh'], 'quy-tac': ['quy-tac'] }
+export const movedSentence = (name) => `«${name}» không còn là «Mẫu tờ khai»: chỉ một tệp là mẫu tờ khai.`
 
 export function guessLabel(name) {
   const n = String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
@@ -54,16 +52,34 @@ export function relabel(files, i, label) {
   return { files: next, moved }
 }
 
-export function sketchArticles(citations, legislation, max = 3) {
-  const ok = new Set(citations.filter((c) => c.status === 'ok').map((c) => c.id))
-  return legislation.filter((id) => ok.has(id)).slice(0, max)
+/**
+ * The held files with the added { file, name, label } ones, under both file rules: at most five, and one form, where the
+ * newer one wins. `moved` names the files that stopped being the form.
+ */
+export function mergeFiles(held, added) {
+  let files = held
+  const moved = []
+  for (const f of added.slice(0, MAX_FILES - held.length)) {
+    const r = relabel([...files, f], files.length, f.label)
+    files = r.files
+    if (r.moved) moved.push(r.moved)
+  }
+  const refused = held.length + added.length > MAX_FILES ? [`Tối đa ${MAX_FILES} tệp.`] : []
+  return { files, refused, moved }
 }
 
-export function jobLines(jobs) {
-  return JOBS.map(({ id, label }) => ({ id, label, status: jobs[id]?.status ?? 'idle', text: jobs[id]?.text }))
-}
-
-export function canStart(jobs, id) {
-  const s = jobs[id]?.status
-  return s !== 'busy' && s !== 'wait'
+/**
+ * The chosen files with the picked ones added as { file, name, label }, one sentence for each reason a file was left out, and
+ * the names of the files that stopped being the form.
+ */
+export function addFiles(files, picked) {
+  const refused = []
+  const good = []
+  for (const file of picked) {
+    if (!docType(file)) refused.push('Chỉ nhận tệp PDF hoặc Word (.docx).')
+    else if (file.size > MAX_BYTES) refused.push(readerHttpMessage({ status: 413 }))
+    else good.push({ file, name: file.name, label: guessLabel(file.name) })
+  }
+  const merged = mergeFiles(files, good)
+  return { files: merged.files, refused: [...refused, ...merged.refused], moved: merged.moved }
 }

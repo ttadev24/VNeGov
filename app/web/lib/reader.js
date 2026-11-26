@@ -249,7 +249,7 @@ export function liveFlags(items, decisions) {
   return next.every((i, at) => i === items[at]) ? items : next
 }
 
-// The first bytes /readings checks for each type (app/server/routes/readings.js MAGIC); mirrored, since web may not import it.
+// The first bytes the server checks for each type (app/server/routes/readings.js MAGIC); mirrored, since web may not import it.
 const MAGIC = { 'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2d], [DOCX]: [0x50, 0x4b, 0x03, 0x04] }
 /** Whether a file's first bytes match the type its name claims, so a renamed file is caught before it is sent. */
 export const fileLooksLike = (bytes, type) => Boolean(MAGIC[type]) && MAGIC[type].every((b, i) => bytes[i] === b)

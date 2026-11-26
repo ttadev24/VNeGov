@@ -19,12 +19,12 @@
 // ============================================================================
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowClockwise, Plus, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, Plus, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { addFact, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, setFact } from '../../../lib/ruleEdit.js'
-import RuleEditor, { ArticleCite, ArticlePicker, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
+import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 
@@ -74,27 +74,18 @@ const shortQuote = (quote) => (quote.length > QUOTE_SHOWN ? `${quote.slice(0, QU
 
 const upsert = (groups, group) => (groups.some((g) => g.article === group.article) ? groups.map((g) => (g.article === group.article ? group : g)) : [...groups, group])
 
-// `groups` is one entry per article asked about: { article, status: busy | ready | error, rules, message }.
-function Suggest({ ruleSet, docs, labels, remember, groups, savedError, onAsk, onUse, onDrop }) {
+// The suggestions the assistant stored, one group per article: { article, status: 'ready', rules, message, saving }.
+function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop }) {
   const uid = useId()
-  const [article, setArticle] = useState('')
-  const asking = groups.some((g) => g.article === article && g.status === 'busy')
   return (
     <section className="rule-suggest" aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`}>AI đề xuất từ điều luật</h3>
-      <p className="rule-note">Chọn một điều luật; mô hình đề xuất tối đa 3 quy tắc. Đề xuất có đoạn trích không khớp nguyên văn bị bỏ, phần còn lại bạn đọc và sửa trước khi dùng.</p>
-      <ArticlePicker idPrefix={uid} picked={article} labels={labels} remember={remember} onPick={setArticle} />
-      {article && <p className="rule-cited"><ArticleCite labels={labels} id={article} /></p>}
-      <button type="button" className="btn btn-sm" disabled={!article || asking} onClick={() => onAsk(article)}><Sparkle aria-hidden="true" />Nhờ AI đề xuất</button>
+      <p className="rule-note">Muốn trợ lý đề xuất quy tắc từ căn cứ pháp lý, bạn bấm «Lượt mới» trong khung trợ lý rồi gửi một tin nhắn: lượt mới chạy lại các việc, trong đó có đề xuất quy tắc. Nếu trợ lý hỏi, chọn «Phác lại từ đầu» khi thủ tục đã có quy tắc. Bạn đọc và sửa từng đề xuất trước khi dùng.</p>
       {savedError && <p className="rule-error" role="alert">Chưa tải được đề xuất AI đã lưu. {savedError}</p>}
       <div aria-live="polite">
         {groups.map((group) => (
           <div key={group.article}>
-            {group.article !== article && <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>}
-            {group.status === 'busy' && <p className="rule-note" role="status">Đang nhờ mô hình đọc điều luật…</p>}
-            {group.status === 'error' && (
-              <p className="rule-error" role="alert"><span className="chip" data-tone="warn">AI chưa dùng được</span> {group.message} Bạn vẫn soạn quy tắc bằng tay được.</p>
-            )}
+            <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>
             {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
             {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
             {group.status === 'ready' && group.rules.length > 0 && (
@@ -141,10 +132,10 @@ function RulesSkeleton() {
  * of kind quy-tac (the submit is «Trình duyệt» on the board); nothing here writes the table the citizens read.
  * `service` is the procedure on screen, so a document just added is already offered to the rules. `onStatus` tells the
  * page how the autosave stands: { status, savedAt, retry, flush, blocked, has, count, pending } (null when this unmounts).
- * `start` ({ id, articles }) asks for suggestions for those articles, one after the other; each id runs once, once the tab has
- * loaded, and `onJob` hears { status, text }. The suggestions wait in the box for «Dùng đề xuất»; the rule set is not changed.
+ * The suggestions the assistant stored wait in the box for «Dùng đề xuất»; they are read again each time `suggestions` (a count
+ * of the assistant's steps that wrote them) changes, and the rule set on screen is kept as it is.
  */
-export default function RulesTab({ code, service, readOnly, onStatus, start = null, onJob }) {
+export default function RulesTab({ code, service, readOnly, onStatus, suggestions = 0 }) {
   const [loaded, setLoaded] = useState({ status: 'loading' }) // loading | ready { ruleSet, draft } | error { message }
   const [work, setWork] = useState(null)
   const [saved, setSaved] = useState('')
@@ -160,11 +151,6 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
   const [savedError, setSavedError] = useState('') // why the suggestions kept on the server did not load
   // The suggestions still waiting for «Dùng đề xuất», told to the review step as a warning.
   const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length : 0), 0)
-  const workRef = useRef(null)
-  workRef.current = work
-  const startedId = useRef(0)
-  const told = useRef(onJob)
-  told.current = onJob
   const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
   const checkNo = useRef(0)
   const problemBox = useRef(null)
@@ -204,6 +190,23 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
     return () => { live = false }
   }, [code, again])
 
+  // A step of the assistant stored new suggestions: only they are read again, so rules not saved yet stay on screen.
+  const shownSuggestions = useRef(suggestions)
+  useEffect(() => {
+    if (shownSuggestions.current === suggestions) return undefined
+    shownSuggestions.current = suggestions
+    let live = true
+    api(`/rules/${encodeURIComponent(code)}/suggestions`).then(
+      (list) => {
+        if (!live) return
+        setGroups(list.map((g) => ({ article: g.article, status: 'ready', rules: g.rules, message: '' })))
+        setSavedError('')
+      },
+      (e) => { if (live) setSavedError(readerHttpMessage(e)) },
+    )
+    return () => { live = false }
+  }, [suggestions])
+
   // The server's word on the quotes, a moment after the last edit to a quote or an article; a slow answer for an older edit is dropped.
   const basisKey = JSON.stringify(work?.rules.map((r) => [r.id, r.basis, r.then, r.when]))
   useEffect(() => {
@@ -237,50 +240,6 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
     change({ ...work, rules: [...work.rules, rule] })
     setPick(rule.id)
   }
-  // Asks for one article's suggestions with the rule set as it is now; the answer is kept under that article. Returns the group.
-  const ask = async (article) => {
-    setGroups((gs) => upsert(gs, { article, status: 'busy', rules: [], message: '' }))
-    let group
-    try {
-      const { rules } = await api(`/rules/${encodeURIComponent(code)}/suggest`, { method: 'POST', body: { article, ruleSet: workRef.current } })
-      group = { article, status: 'ready', rules, message: '' }
-    } catch (e) {
-      group = { article, status: 'error', rules: [], message: readerHttpMessage(e) }
-    }
-    setGroups((gs) => upsert(gs, group))
-    return group
-  }
-  // Each `start.id` runs once, and only after the tab has loaded, so a command that arrives early waits instead of being lost.
-  useEffect(() => {
-    if (!start || start.id === startedId.current) return
-    const tell = (job) => told.current?.(job)
-    const refuse = (text) => tell({ status: 'error', text })
-    if (loaded.status === 'error') { startedId.current = start.id; return refuse(loaded.message) }
-    if (loaded.status !== 'ready') return
-    startedId.current = start.id
-    if (locked) return refuse(draft?.status === 'cho-duyet' ? 'Bộ quy tắc đang chờ Lãnh đạo Sở duyệt, nên chưa nhận đề xuất.' : 'Bạn chỉ được xem bộ quy tắc này, nên chưa nhận đề xuất.')
-    tell({ status: 'busy' })
-    ;(async () => {
-      try {
-        let total = 0
-        let failed = 0
-        let message = ''
-        for (const article of start.articles) {
-          const group = await ask(article)
-          total += group.rules.length
-          if (group.status === 'error') { failed += 1; message = group.message }
-        }
-        const some = `${failed}/${start.articles.length} Điều chưa hỏi được AI: ${message}`
-        if (failed === start.articles.length) refuse(message || 'Chưa nhờ được AI đề xuất.')
-        else if (failed && !total) refuse(some)
-        else if (total) tell({ status: 'done', text: `${total} đề xuất chờ bạn xem${failed ? `; ${some}` : ''}` })
-        else tell({ status: 'empty', text: 'AI chưa đề xuất được quy tắc nào từ các Điều này' })
-      } catch (e) {
-        refuse(readerHttpMessage(e))
-      }
-    })()
-  }, [start?.id, loaded.status])
-
   // The proposal leaves its article's group; a group with nothing left disappears. What is left is kept on the server,
   // so a reload shows the same box; if that fails the group comes back as it was, with the reason.
   const leaveGroup = async (article, proposal) => {
@@ -367,7 +326,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
 
       <div className="rules-grid">
         <nav className="rules-nav" aria-label="Các quy tắc">
-          {work.rules.length === 0 && <p className="rule-note">Chưa có quy tắc nào. Thêm quy tắc đầu tiên, hoặc nhờ AI đề xuất từ một điều luật.</p>}
+          {work.rules.length === 0 && <p className="rule-note">Chưa có quy tắc nào. Thêm quy tắc đầu tiên, hoặc bấm «Lượt mới» trong khung trợ lý để trợ lý đề xuất từ căn cứ pháp lý.</p>}
           {work.rules.map((r, i) => (
             <button key={r.id} type="button" className="rules-nav-item" aria-current={r.id === pick ? 'true' : undefined} onClick={() => setPick(r.id)}>
               Quy tắc {i + 1}{r.then[0]?.op === 'add-doc' && r.then[0].doc.name ? `: ${r.then[0].doc.name}` : ''}
@@ -382,7 +341,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, start = nu
           ) : (
             <p className="rule-note">Chọn một quy tắc trong danh sách để sửa.</p>
           )}
-          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} remember={remember} groups={groups} savedError={savedError} onAsk={ask} onUse={useProposal} onDrop={dropProposal} />}
+          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} groups={groups} savedError={savedError} onUse={useProposal} onDrop={dropProposal} />}
         </div>
         <TrySituation code={code} ruleSet={work} service={service} />
       </div>

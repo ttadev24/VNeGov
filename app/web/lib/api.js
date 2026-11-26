@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Keycloak from 'keycloak-js'
+import { splitFrames } from './agentEvents.js'
 import { splitLines } from './ndjson.js'
 import { guarded, startCall } from './viewDay.js'
 
@@ -78,25 +79,57 @@ export async function api(path, options = {}) {
   return guarded(call, () => request(`/api${call.path}`, { ...call.options, headers: { Authorization: `Bearer ${token}`, ...options.headers } }))
 }
 
+// Reads a streamed answer to its end: split(text) gives the complete parts of a buffer and the unfinished rest, onPart
+// sees each part as it arrives, and the rest left at the end is returned.
+async function readParts(res, split, onPart) {
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      buffer += decoder.decode(value, { stream: !done })
+      const { parts, rest } = split(buffer)
+      buffer = rest
+      parts.forEach(onPart)
+      if (done) return buffer
+    }
+  } finally {
+    // Closes the connection when onPart or split threw; after a full read it does nothing. It rejects when the stream had
+    // already broken, and that error is the one being thrown, so the rejection is safe to ignore.
+    await reader.cancel().catch(() => {})
+  }
+}
+
+const lineParts = (text) => {
+  const { lines, rest } = splitLines(text)
+  return { parts: lines, rest }
+}
+
+const frameParts = (text) => {
+  const { frames, rest } = splitFrames(text)
+  return { parts: frames, rest }
+}
+
 /** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. Aborting signal stops the request and the reading. */
 export async function apiStream(path, { body, headers = {}, signal } = {}, onLine) {
   const token = await signedIn()
   const sent = bodyOf(body)
   const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body, signal })
   if (!res.ok) throw await failure(res)
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    buffer += decoder.decode(value, { stream: !done })
-    const { lines, rest } = splitLines(buffer)
-    buffer = rest
-    lines.forEach(onLine)
-    if (done) break
-  }
+  const tail = await readParts(res, lineParts, onLine)
   // A last line without a newline still counts.
-  if (buffer.trim()) splitLines(`${buffer}\n`).lines.forEach(onLine)
+  if (tail.trim()) splitLines(`${tail}\n`).lines.forEach(onLine)
+}
+
+/** Signed-in GET of an event stream under /api, from after the event `after`; onFrame sees each frame as it arrives. A non-2xx answer throws like api(). Aborting signal stops the request and the reading. */
+export async function apiEvents(path, { after = 0, signal } = {}, onFrame) {
+  const token = await signedIn()
+  const headers = { Authorization: `Bearer ${token}`, ...(after > 0 && { 'Last-Event-ID': String(after) }) }
+  const res = await fetch(`/api${path}`, { headers, signal })
+  if (!res.ok) throw await failure(res)
+  // A frame cut off by the end is dropped: the stream opened again sends it whole.
+  await readParts(res, frameParts, onFrame)
 }
 
 /** Call to /public: no token, works for visitors. Carries the viewed day, and is cancelled by a change of it, like api(). */
