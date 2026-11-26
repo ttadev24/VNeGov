@@ -201,6 +201,11 @@ test('the body carries the ward, the confirmed papers, the ticks and the unknown
   assert.equal('wardCode' in confirmedBody(s, NO_SESSION), false)
 })
 
+test('a saved file sends its code with the body, a new one sends none', () => {
+  assert.equal('code' in body(initial(SERVICE)), false)
+  assert.equal(body(play(initial(SERVICE), { type: 'saved', code: 'PCB-ABCD-12' })).code, 'PCB-ABCD-12')
+})
+
 test('without a session given, the body reads the tab\'s papers and conversation', () => {
   const tab = memory()
   tab.setItem('vnegov.giay', JSON.stringify([{ docType: 'can-cuoc', source: 'anh-1', fields: [] }]))
@@ -254,7 +259,7 @@ test('a loaded file shows step 4 with its answers, cells, ticks and code as conf
   assert.equal(s.step, 4)
   assert.equal(s.code, 'PCB-ABCD-12')
   assert.deepEqual(body(s), {
-    facts: { 'noi-cu-tru': 'xa' }, others: { [FACT]: 'Chuyện khác' }, confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }], papers: [], ticked: ['qd'],
+    code: 'PCB-ABCD-12', facts: { 'noi-cu-tru': 'xa' }, others: { [FACT]: 'Chuyện khác' }, confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }], papers: [], ticked: ['qd'],
     form: { holderName: 'Trần Văn H' }, unknownPapers: [{ source: 'anh-2', name: 'Trích lục' }],
   })
   assert.deepEqual(s.marks.facts, { [FACT]: { state: 'kept', value: 'khac', other: 'Chuyện khác' }, 'noi-cu-tru': { state: 'kept', value: 'xa' } })

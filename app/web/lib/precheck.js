@@ -173,12 +173,13 @@ const mergePapers = (stored, held) => [...new Map([...stored, ...held].map((p) =
 
 /**
  * The body of a check and of a save: only what the citizen confirmed, with the papers of the tab over those a reopened file stored.
- * An email is the caller's to add.
+ * A saved file also sends its code, so a check keeps the warnings stored with it; a save takes the code from the path and
+ * ignores this one. An email is the caller's to add.
  */
 export function confirmedBody(state, session = sessionOf(state.serviceCode)) {
-  const { facts, others, ticked, form, unknownPapers } = state
+  const { code, facts, others, ticked, form, unknownPapers } = state
   const { wardCode, papers } = session
-  return { ...(wardCode && { wardCode }), facts, others, confirmed: mergePapers(state.confirmed, session.confirmed), papers, ticked, form, unknownPapers }
+  return { ...(code && { code }), ...(wardCode && { wardCode }), facts, others, confirmed: mergePapers(state.confirmed, session.confirmed), papers, ticked, form, unknownPapers }
 }
 
 // A choice the declaration does not offer would make the server refuse the whole file.
