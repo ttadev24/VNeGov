@@ -102,6 +102,7 @@ export default function DesignerPage() {
   const readers = useRef(null)
   const after = useRef(NO_AFTER) // the reads steps asked while the draft was being read, made once its last read lands
   const foundStored = useRef(false) // the assistant's lookup found the procedure of this code already stored
+  const unread = useRef(new Set()) // the parts of the draft whose read-back failed, read with the next one that lands
   const [stale, setStale] = useState(false) // the assistant wrote the draft and the page has not read it back yet
   const [reloadError, setReloadError] = useState('') // why reading back what the assistant wrote failed
   const [citations, setCitations] = useState([]) // the status of each article the procedure cites, on the day viewed
@@ -180,6 +181,7 @@ export default function DesignerPage() {
   const edit = (row, { part: at = null, code = null, fill = null } = {}) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     reads.current.draft.drop()
+    unread.current.clear()
     after.current = NO_AFTER
     foundStored.current = false
     setStale(false)
@@ -363,7 +365,10 @@ export default function DesignerPage() {
     try {
       list = await api('/designer/services')
     } catch (e) {
-      if (latest.current.s?.identifier === code) setReloadError(e.message)
+      if (latest.current.s?.identifier === code) {
+        setReloadError(e.message)
+        for (const part of written) unread.current.add(part)
+      }
       return
     }
     setReloadError('')
@@ -371,6 +376,8 @@ export default function DesignerPage() {
     if (!reads.current.draft.queued()) setStale(false)
     // Another procedure is on screen now, opened with nothing pending.
     if (latest.current.s?.identifier !== code) return
+    // What a failed read was for is merged here too: markSaved() below would otherwise pass the page's old values as saved.
+    const parts = [...new Set([...written, ...unread.current])]
     setRows(list)
     const row = list.find((r) => r.code === code)
     // No draft on the server yet: nothing was written there for a save to overwrite.
@@ -385,16 +392,17 @@ export default function DesignerPage() {
       if (stored.notice) setNotice(stored.notice)
     } else if (latest.current.isNew) {
       // The run has just created it: what the officer typed before in the parts it wrote gives way, and is named.
-      const created = adoptCreated(latest.current.s, server, written, base)
+      const created = adoptCreated(latest.current.s, server, parts, base)
       setS(created.draft)
       if (created.notice) setNotice(created.notice)
-    } else setS(withServerParts(latest.current.s, server, written, base))
+    } else setS(withServerParts(latest.current.s, server, parts, base))
+    unread.current.clear()
     markSaved(JSON.stringify(server))
     // The assistant saved a new procedure: from here it is saved like any other.
     latest.current.isNew = false
     setIsNew(false)
     // A form the assistant read waits under «Rà tiếp».
-    if (written.includes('giay-to')) loadReadings(code)
+    if (parts.includes('giay-to')) loadReadings(code)
   }
   // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
   // that write the legislation: a step copies the articles without their status, and the officer is warned before submitting.
@@ -515,6 +523,7 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     reads.current.draft.drop()
+    unread.current.clear()
     after.current = NO_AFTER
     foundStored.current = false
     setStale(false)

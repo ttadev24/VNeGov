@@ -670,6 +670,56 @@ test('the steps a running run replays at once cost a few reads, not one each', a
   expect(reads.check).toBeLessThanOrEqual(3)
 })
 
+// What a failed read-back was for is still unread: a retry that left it out would take the server's copy as saved, and the
+// next autosave would write the old values over what the assistant wrote.
+test('a failed read-back is read again by «Thử lại», and the next save carries what the assistant wrote', async ({ page }) => {
+  const written = 'Tên thủ tục trợ lý vừa ghi (kiểm thử đọc lại)'
+  const events = [
+    began(), start(2, 'tra_ma_thu_tuc'),
+    done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống, giữ nguyên nội dung đang có.', { source: 'row' }),
+    ev(4, 'run.done', { todo: [] }),
+  ]
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events, upTo: 2 })
+  // The list read at page open goes to the server; the one the step fires fails; the one after it holds what was written.
+  let list = 'open'
+  await page.route((url) => url.pathname === '/api/designer/services', async (route) => {
+    if (route.request().method() !== 'GET' || list === 'open') return route.fallback()
+    if (list === 'fail') {
+      list = 'written'
+      return route.fulfill({ status: 500, json: { message: 'Máy chủ đang bận.' } })
+    }
+    const response = await route.fetch()
+    const rows = (await response.json()).map((row) => (row.code === OTHER ? { ...row, draft: { ...(row.draft ?? row.jsonld), name: written } } : row))
+    return route.fulfill({ response, json: rows })
+  })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openInfo(page)
+  const name = page.getByRole('textbox', { name: /^Tên thủ tục/ })
+  const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
+  await expect(name).not.toHaveValue('')
+  await expect(fee).not.toHaveValue('')
+  const before = await name.inputValue()
+  expect(before).not.toBe(written)
+  const typed = String(Number(await fee.inputValue()) + 1)
+
+  list = 'fail'
+  agent.serve(Infinity)
+  const unread = page.getByRole('alert').filter({ hasText: 'Chưa đọc lại được phần trợ lý vừa ghi' })
+  await expect(unread).toContainText('Máy chủ đang bận.')
+  await expect(name).toHaveValue(before)
+
+  // Listened for from before the retry: a page that took the server's copy as saved would write at once.
+  const save = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname === `/api/designer/services/${OTHER}`)
+  const readBack = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/designer/services')
+  await unread.getByRole('button', { name: 'Thử lại' }).click()
+  await readBack
+  await fee.fill(typed)
+  const body = (await save).postDataJSON()
+  expect(body.name).toBe(written)
+  expect(String(body.offers.price)).toBe(typed)
+  await expect(name).toHaveValue(written)
+})
+
 // A run that drew the chart and then failed at the rules: its own officer would be offered «Thử lại».
 const FAILED_RUN = [
   began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'), start(4, 'de_xuat_quy_tac'),
