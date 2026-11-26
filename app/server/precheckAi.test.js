@@ -121,6 +121,22 @@ test('a model that fails or answers without the tool gives no guess and says it 
   }
 })
 
+test('a failed call is logged by its kind and status, never by its message', async () => {
+  const warned = []
+  const log = { warn: (...args) => warned.push(args) }
+  for (const answer of [new HttpError(503, `bận: ${QUOTE}`), tool('doan_hoan_canh', `{"guesses": "${QUOTE}`), tool('doan_hoan_canh', { guesses: QUOTE })]) {
+    await guessFacts({ chat: model(answer).chat, questions: QUESTIONS, said: SAID, log })
+  }
+  await fillForm({ chat: model(new Error(QUOTE)).chat, fields: FIELDS, said: SAID, log })
+  assert.deepEqual(warned.map(([{ tool: name, error }]) => [name, error]), [
+    ['doan_hoan_canh', 'HttpError 503'],
+    ['doan_hoan_canh', 'SyntaxError'],
+    ['doan_hoan_canh', 'no list'],
+    ['dien_to_khai', 'Error'],
+  ])
+  assert.ok(!JSON.stringify(warned).includes('ly hôn'))
+})
+
 test('nothing said asks no model', async () => {
   const { chat, calls } = model(new Error('must not be called'))
   for (const said of [[], ['', '   ']]) {

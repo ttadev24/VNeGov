@@ -66,8 +66,8 @@ export default async function precheckRoutes(app, { gw, bffToken, chat, signer, 
     const { service, ruleSet } = await loadProcedure({ gw, svc: await bffToken(), serviceCode })
     if (!precheckReady(service, ruleSet)) throw new HttpError(404, 'Thủ tục này chưa kiểm trước hồ sơ được')
     reply.header('Cache-Control', 'no-store')
-    return answer({ service, ruleSet, said })
+    return answer({ service, ruleSet, said, log: req.log })
   })
-  suggestion('guess', ({ ruleSet, said }) => guessFacts({ chat, questions: questionsOf(ruleSet), said }))
-  suggestion('fill', ({ service, said }) => fillForm({ chat, fields: precheckFields(service), said }))
+  suggestion('guess', ({ ruleSet, said, log }) => guessFacts({ chat, questions: questionsOf(ruleSet), said, log }))
+  suggestion('fill', ({ service, said, log }) => fillForm({ chat, fields: precheckFields(service), said, log }))
 }

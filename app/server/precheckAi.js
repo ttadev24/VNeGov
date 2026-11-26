@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { toolArgs } from './agent.js'
+import { describe, toolArgs } from './agent.js'
 import { HttpError, isRecord } from './forms.js'
 import { OTHER, cleanForm } from './precheck.js'
 import { HIDDEN } from './redact.js'
@@ -97,14 +97,19 @@ export const PROMPT_FILL = `Bạn điền tờ khai từ lời người dân đ�
 
 // The citizen's words travel in the user message, the part chat() redacts before a model outside this machine reads it.
 // Null stands for every way the call can fail: the step then goes on without a suggestion.
-async function ask({ chat, tool, prompt, heading, lines, said, key }) {
+async function ask({ chat, tool, prompt, heading, lines, said, key, log }) {
   const content = `${heading}:\n${lines.join('\n')}\n\nLời người dân (mỗi dòng một câu):\n${said.map((s) => `- ${s}`).join('\n')}`
+  // An error message can quote the request or the answer, so only its kind and status are logged.
+  const failed = (error) => {
+    log?.warn({ tool: tool.function.name, error }, 'pre-check model call gave nothing usable')
+    return null
+  }
   try {
     const message = await chat([{ role: 'system', content: prompt }, { role: 'user', content }], [tool], { maxTokens: MAX_TOKENS })
     const list = toolArgs(message, tool.function.name)[key]
-    return Array.isArray(list) ? list : null
-  } catch {
-    return null
+    return Array.isArray(list) ? list : failed('no list')
+  } catch (err) {
+    return failed(describe(err))
   }
 }
 
@@ -144,21 +149,21 @@ function fillParts({ value }, field) {
 const sentences = (said) => said.map(plain).filter(Boolean)
 
 /** Guesses the answers to the questions from what the citizen said, for the citizen to confirm. Never throws for a model: down says it gave nothing usable. */
-export async function guessFacts({ chat, questions, said }) {
+export async function guessFacts({ chat, questions, said, log }) {
   const spoken = sentences(said)
   if (!spoken.length || !questions.length) return { guesses: [], down: false }
   const lines = questions.map((q) => `- ${q.id}: ${q.question} (${q.options.map((o) => `${o.value} = ${o.label}`).join('; ')})`)
-  const list = await ask({ chat, tool: GUESS_TOOL, prompt: PROMPT_GUESS, heading: 'Câu hỏi (mã: nội dung (giá trị = nghĩa))', lines, said: spoken, key: 'guesses' })
+  const list = await ask({ chat, tool: GUESS_TOOL, prompt: PROMPT_GUESS, heading: 'Câu hỏi (mã: nội dung (giá trị = nghĩa))', lines, said: spoken, key: 'guesses', log })
   if (!list) return { guesses: [], down: true }
   return { guesses: keep(list, { idKey: 'fact', targets: questions, said: spoken, partsOf: guessParts }), down: false }
 }
 
 /** Reads declaration cells out of what the citizen said, for the citizen to confirm. Never throws for a model: down says it gave nothing usable. */
-export async function fillForm({ chat, fields, said }) {
+export async function fillForm({ chat, fields, said, log }) {
   const spoken = sentences(said)
   if (!spoken.length || !fields.length) return { values: [], down: false }
   const lines = fields.map((f) => `- ${f.id}: ${f.label} (${f.type}${f.options ? `: ${f.options.join('; ')}` : ''})`)
-  const list = await ask({ chat, tool: FILL_TOOL, prompt: PROMPT_FILL, heading: 'Ô tờ khai (mã: nhãn (kiểu: lựa chọn))', lines, said: spoken, key: 'values' })
+  const list = await ask({ chat, tool: FILL_TOOL, prompt: PROMPT_FILL, heading: 'Ô tờ khai (mã: nhãn (kiểu: lựa chọn))', lines, said: spoken, key: 'values', log })
   if (!list) return { values: [], down: true }
   return { values: keep(list, { idKey: 'field', targets: fields, said: spoken, partsOf: fillParts }), down: false }
 }
