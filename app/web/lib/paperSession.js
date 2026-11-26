@@ -20,6 +20,7 @@
 export const GIAY_KEY = 'vnegov.giay'
 export const PHIEU_KEY = 'vnegov.phieu'
 export const HOI_KEY = 'vnegov.hoi'
+export const FILE_KEY = 'vnegov.ho-so'
 
 const MAX_PAPERS = 10
 const MAX_VALUE = 200
@@ -114,9 +115,12 @@ export const fieldIds = (storage = globalThis.sessionStorage) => [...new Set(fil
 const IDENTITY_FIRST = ['can-cuoc', 'ho-chieu']
 const rank = (p) => (IDENTITY_FIRST.includes(p.docType) ? IDENTITY_FIRST.indexOf(p.docType) : IDENTITY_FIRST.length)
 
+/** The papers whose fields can fill a declaration, in the order they are asked for a value: identity papers first, no generic paper. */
+export const formPapers = (papers) => papers.filter((p) => !isGeneric(p)).sort((a, b) => rank(a) - rank(b))
+
 function allValues(ids, storage) {
   const papers = fillable(storage)
-  const ordered = [...papers].sort((a, b) => rank(a) - rank(b))
+  const ordered = formPapers(papers)
   const values = {}
   for (const id of ids) {
     const hit = ordered.flatMap((p) => p.fields).find((f) => f.id === id)
@@ -233,5 +237,6 @@ export function clear(storage = globalThis.sessionStorage) {
     storage?.removeItem(GIAY_KEY)
     storage?.removeItem(PHIEU_KEY)
     storage?.removeItem(HOI_KEY)
+    storage?.removeItem(FILE_KEY)
   } catch { /* nothing to clear */ }
 }
