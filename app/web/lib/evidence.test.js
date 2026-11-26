@@ -143,7 +143,7 @@ test('the shipped data files give a ready page', () => {
   assert.deepEqual(['ok', 'warn', 'muted'].map((t) => claims.filter((c) => c.chip.tone === t).length), [8, 6, 4])
   assert.equal(v.sections.provinces.length, 7)
   assert.equal(v.sections.hcm.processes.length, 55)
-  assert.equal(v.sections.verify.length, 15)
+  assert.equal(v.sections.verify.length, 16)
   assert.equal(v.sections.crosswalk.length, 26)
 })
 
@@ -315,7 +315,7 @@ test('a crosswalk row is the same text only when its one target quote equals its
 
 test('the summary counts each section from the data', () => {
   const s = pageSummary(evidenceView(realPayload()).sections)
-  assert.deepEqual(s.map((t) => [t.id, t.count]), [['bang-chung', 18], ['doi-chieu', 26], ['quy-trinh', 7], ['can-xac-minh', 15]])
+  assert.deepEqual(s.map((t) => [t.id, t.count]), [['bang-chung', 18], ['doi-chieu', 26], ['quy-trinh', 7], ['can-xac-minh', 16]])
   assert.equal(s[0].detail, '8 khớp văn bản gốc, 6 nguồn lệch nhau, 4 chưa đối chiếu được')
   assert.equal(s[1].detail, '15 đổi nội dung, 3 bỏ, 3 giữ nguyên')
   assert.equal(s[2].detail, '6 có văn bản, 55 quy trình của TP.HCM')
