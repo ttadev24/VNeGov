@@ -184,6 +184,22 @@ test('a choice must be one of the options', async () => {
   assert.deepEqual(res.values, [{ field: 'purpose', value: 'Đăng ký kết hôn', quote }])
 })
 
+test('a text cell is kept only when its words are inside its own quote, case, spacing and Unicode form aside', async () => {
+  const said = ['tên tôi là  nguyễn văn an, số định danh tôi quên', 'tôi quê ở Huế']
+  const quote = 'tên tôi là nguyễn văn an'
+  const kept = await fill([{ field: 'holderName', value: 'Nguyễn   Văn An'.normalize('NFD'), quote: quote.normalize('NFD') }], said)
+  assert.deepEqual(kept.values, [{ field: 'holderName', value: 'Nguyễn Văn An', quote }])
+  for (const value of ['Nguyễn Văn Bình', '001085012345', 'Huế']) {
+    assert.deepEqual((await fill([{ field: 'holderName', value, quote }], said)).values, [], value)
+  }
+})
+
+test('a date or a choice need not be written in its quote', async () => {
+  const quote = 'tôi sinh ngày 5/3/1985'
+  const res = await fill([{ field: 'holderBirthDate', value: '05/03/1985', quote }, { field: 'purpose', value: 'Mục đích khác', quote }])
+  assert.deepEqual(res.values.map((v) => v.value), ['05/03/1985', 'Mục đích khác'])
+})
+
 test('a quote the citizen did not say drops the value', async () => {
   const res = await fill([
     { field: 'holderName', value: 'Nguyễn Văn An', quote: 'tôi tên là Nguyễn Văn An' },
@@ -193,10 +209,11 @@ test('a quote the citizen did not say drops the value', async () => {
 })
 
 test('an unknown cell, a long text and anything hidden are dropped', async () => {
-  const said = ['tên tôi là An, số định danh [đã ẩn]']
+  const long = 'a'.repeat(201)
+  const said = ['tên tôi là An, số định danh [đã ẩn]', long]
   const res = await fill([
     { field: 'constructor', value: 'An', quote: 'tên tôi là An' },
-    { field: 'holderName', value: 'a'.repeat(201), quote: 'tên tôi là An' },
+    { field: 'holderName', value: long, quote: long },
     { field: 'holderName', value: '[đã ẩn]', quote: 'tên tôi là An' },
     { field: 'holderName', value: 'An', quote: said[0] },
     null,

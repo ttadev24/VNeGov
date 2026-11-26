@@ -93,7 +93,7 @@ export const FILL_TOOL = {
 
 export const PROMPT_GUESS = `Bạn đoán hoàn cảnh của người dân để họ xác nhận lại. Chỉ dùng mã câu hỏi và giá trị có trong danh sách. Mỗi lần đoán phải chép nguyên văn một đoạn từ một câu của người dân, không ghép hai câu, không chép đoạn có "${HIDDEN}". Không chắc thì không đoán. Nếu người dân nói một chi tiết mà các lựa chọn không nói tới, chọn "${OTHER}" và viết một câu mô tả vào "other". Gọi công cụ doan_hoan_canh.`
 
-export const PROMPT_FILL = `Bạn điền tờ khai từ lời người dân để họ xác nhận lại. Chỉ dùng mã ô có trong danh sách; ô lựa chọn chỉ được chọn trong các lựa chọn đã liệt kê; ô ngày theo dạng dd/mm/yyyy. Mỗi giá trị phải kèm một đoạn chép nguyên văn từ một câu của người dân, không ghép hai câu. Không dùng "${HIDDEN}". Không chắc thì không điền. Gọi công cụ dien_to_khai.`
+export const PROMPT_FILL = `Bạn điền tờ khai từ lời người dân để họ xác nhận lại. Chỉ dùng mã ô có trong danh sách; ô lựa chọn chỉ được chọn trong các lựa chọn đã liệt kê; ô ngày theo dạng dd/mm/yyyy. Mỗi giá trị phải kèm một đoạn chép nguyên văn từ một câu của người dân, không ghép hai câu. Giá trị ô chữ (text) phải chép đúng các từ có trong đoạn trích của nó. Không dùng "${HIDDEN}". Không chắc thì không điền. Gọi công cụ dien_to_khai.`
 
 // The citizen's words travel in the user message, the part chat() redacts before a model outside this machine reads it.
 // Null stands for every way the call can fail: the step then goes on without a suggestion.
@@ -134,9 +134,13 @@ function guessParts({ value, other }, question) {
   return text ? { value, other: text } : null
 }
 
-// The check a saved cell passes, so a filled value is one that saving accepts.
-function fillParts({ value }, field) {
+const folded = (text) => plain(text).toLowerCase()
+
+// A text must be written in its own quote, or a real quote could carry an invented name or number. A date or a choice is
+// held by its format or its options instead. Then the check a saved cell passes, so a filled value is one saving accepts.
+function fillParts({ value, quote }, field) {
   if (typeof value !== 'string' || hidden(value)) return null
+  if (field.type === 'text' && !folded(quote).includes(folded(value))) return null
   try {
     const kept = cleanForm({ [field.id]: plain(value) }, [field])[field.id]
     return kept ? { value: kept } : null
