@@ -266,6 +266,14 @@ test('localChat always uses Ollama, whatever the provider', async (t) => {
   assert.deepEqual([bodies[0].temperature, bodies[0].seed, bodies[0].messages[0].content], [0, 7, 'Số 079123456789'])
 })
 
+test('localChat caps the answer only when a caller gives maxTokens', async (t) => {
+  useProvider(t, ANTHROPIC)
+  const bodies = ollamaSays(t)
+  await agent.localChat([{ role: 'user', content: 'x' }], [tool('answer')])
+  await agent.localChat([{ role: 'user', content: 'x' }], [tool('answer')], { maxTokens: 1024 })
+  assert.deepEqual(bodies.map((b) => b.max_tokens), [undefined, 1024])
+})
+
 const PAPER_CLOUD = { PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-key' }
 const PAPER_TOOL = tool('paper_read')
 const PHOTO = { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Đọc giấy này' }] }

@@ -49,8 +49,8 @@ if ((llmProvider() === 'anthropic' || paperChoice() === 'anthropic') && !process
 }
 
 /**
- * Every Ollama call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2) and
- * options.seed are sent; other options are not. options.signal cancels the call: it takes a waiting job out of the queue and
+ * Every Ollama call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2),
+ * options.seed and options.maxTokens (sent as max_tokens, no cap when left out) are sent; other options are not. options.signal cancels the call: it takes a waiting job out of the queue and
  * cuts a running fetch, so a caller that gave up leaves nothing behind in the shared GPU queue. For the flows whose data must stay on this machine: paper reading, law
  * mapping and rule suggestions.
  */
@@ -143,12 +143,12 @@ export async function visionChat(messages, tools, { toolName }) {
   }
 }
 
-async function post(messages, tools, { temperature = 0.2, seed, signal } = {}) {
+async function post(messages, tools, { temperature = 0.2, seed, maxTokens, signal } = {}) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // Optional, e.g. LLM_REASONING_EFFORT=none turns thinking off for reasoning models such as qwen3:8b; read per call.
-    body: JSON.stringify({ model: MODEL, messages, tools, temperature, seed, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
+    body: JSON.stringify({ model: MODEL, messages, tools, temperature, seed, max_tokens: maxTokens, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
     signal: signal ? AbortSignal.any([AbortSignal.timeout(60_000), signal]) : AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
