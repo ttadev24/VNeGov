@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { HttpError } from './forms.js'
 import { evaluateChecklist } from './rules.js'
-import { OTHER, OUTCOMES, cleanForm, cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, precheckResult, questionsOf, resultText, ruleFacts } from './precheck.js'
+import { OTHER, OUTCOMES, cleanForm, cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, precheckResult, precheckTrack, questionsOf, resultText, ruleFacts } from './precheck.js'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), 'utf8'))
 
@@ -211,4 +211,24 @@ test('resultText counts what is left', () => {
   assert.equal(resultText({ outcome: 'du', missing: [] }), 'Đủ điều kiện theo căn cứ hiện có')
   assert.equal(resultText({ outcome: 'thieu', missing: [{}, {}] }), 'Còn thiếu 2 việc')
   assert.equal(resultText({ outcome: 'chua-du-can-cu', missing: [{}] }), 'Chưa đủ căn cứ')
+})
+
+test('the track of an open question stops at "soan"', () => {
+  const question = { status: 'dang-soan', steps: [] }
+  assert.deepEqual(precheckTrack({ question, recheckedAt: null }), [
+    { key: 'da-gui', state: 'done' },
+    { key: 'soan', state: 'now' },
+    { key: 'da-duyet', state: 'todo' },
+    { key: 'kiem-lai', state: 'todo' },
+  ])
+})
+
+test('an approved answer and a re-check finish the track', () => {
+  const question = { status: 'da-tra-loi', answer: { text: 'Có', citations: [], approvedAt: '2026-12-02T01:00:00.000Z' } }
+  assert.deepEqual(precheckTrack({ question, recheckedAt: '2026-12-03T01:00:00.000Z' }), [
+    { key: 'da-gui', state: 'done' },
+    { key: 'soan', state: 'done' },
+    { key: 'da-duyet', state: 'done', at: '2026-12-02T01:00:00.000Z' },
+    { key: 'kiem-lai', state: 'done', at: '2026-12-03T01:00:00.000Z' },
+  ])
 })
