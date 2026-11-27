@@ -195,3 +195,13 @@ test('the re-check mail speaks of a pre-check result, never of an approval', () 
   assert.match(mail.text, /Đây là kết quả kiểm trước của máy, không phải quyết định của cơ quan nào\./)
   assert.doesNotMatch(`${mail.subject}\n${mail.text}`, /được duyệt/i)
 })
+
+test('an attachment reaches the transport', async () => {
+  const sent = []
+  const transport = { sendMail: async (message) => { sent.push(message) } }
+  const attachments = [{ filename: 'ho-so.pdf', content: Buffer.from('%PDF') }]
+  await createMailer({ env: { SMTP_HOST: 'h', MAIL_FROM: 'a@example.test' }, transport }).send({ to: ADDRESS, subject: 's', text: 't', attachments })
+  assert.deepEqual(sent[0].attachments, attachments)
+  await createMailer({ env: { SMTP_HOST: 'h', MAIL_FROM: 'a@example.test' }, transport }).send({ to: ADDRESS, subject: 's', text: 't' })
+  assert.equal('attachments' in sent[1], false)
+})

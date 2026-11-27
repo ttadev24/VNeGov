@@ -31,7 +31,7 @@ export const DRAFT_NOTE = 'Bản nháp, chép sang mẫu chính thức khi nộp
 const CODE = /^[\w.-]{1,40}$/
 
 // Greedy word wrap; a single word wider than the line is split by character.
-function wrap(text, font, size, maxWidth) {
+export function wrap(text, font, size, maxWidth) {
   const fits = (t) => font.widthOfTextAtSize(t, size) <= maxWidth
   const lines = []
   let line = ''
@@ -50,6 +50,13 @@ function wrap(text, font, size, maxWidth) {
 
 let fonts
 const fontBytes = () => (fonts ??= Promise.all([readFile(FONT_PATH), readFile(FONT_BOLD_PATH)]).catch((err) => { fonts = undefined; throw err }))
+
+/** Registers fontkit on a new document and embeds the regular and bold Vietnamese fonts (subset): [regular, bold]. */
+export async function embedFonts(pdf) {
+  const [regularBytes, boldBytes] = await fontBytes()
+  pdf.registerFontkit(fontkit)
+  return Promise.all([pdf.embedFont(regularBytes, { subset: true }), pdf.embedFont(boldBytes, { subset: true })])
+}
 
 /** The official layout of a procedure, or null when the repository holds none for it. */
 export async function officialLayout(code) {
@@ -80,7 +87,7 @@ export async function layoutFor(service) {
 export const formFieldIds = (layout) => [...new Set(layout.rows.map((r) => r.field).filter((f) => f && !f.startsWith('@')))]
 
 // Control characters would stop the font encoder; a newline in a value is one space on the form.
-const clean = (text) => String(text ?? '').replace(/[\p{C}]/gu, ' ')
+export const clean = (text) => String(text ?? '').replace(/[\p{C}]/gu, ' ')
 
 // A row's field is a fieldId or `docType.field` read from `values`; `@provider` reads the procedure's receiving agency.
 const valueOf = (row, values, service) => {
@@ -94,13 +101,11 @@ const valueOf = (row, values, service) => {
  * `values` is empty for the blank template. A layout marked `draft` always carries the draft note.
  */
 export async function renderToKhai({ service, layout, values = {}, draft = false }) {
-  const [regularBytes, boldBytes] = await fontBytes()
   const pdf = await PDFDocument.create()
-  pdf.registerFontkit(fontkit)
   pdf.setTitle(clean(layout.title))
   pdf.setCreationDate(new Date(0)) // fixed, so the same input gives the same bytes
   pdf.setModificationDate(new Date(0))
-  const [regular, bold] = await Promise.all([pdf.embedFont(regularBytes, { subset: true }), pdf.embedFont(boldBytes, { subset: true })])
+  const [regular, bold] = await embedFonts(pdf)
   const width = PAGE.width - 2 * MARGIN
   let page = pdf.addPage([PAGE.width, PAGE.height])
   let y = PAGE.height - MARGIN

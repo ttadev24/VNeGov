@@ -120,9 +120,9 @@ export function createMailer({ env = process.env, transport } = {}) {
     socketTimeout: 15000,
   })
   return {
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, attachments }) {
       if (!validAddress(to)) throw new Error('mail address is not valid')
-      await connect().sendMail({ from: env.MAIL_FROM || env.SMTP_USER, to, subject, text })
+      await connect().sendMail({ from: env.MAIL_FROM || env.SMTP_USER, to, subject, text, ...(attachments && { attachments }) })
     },
   }
 }
