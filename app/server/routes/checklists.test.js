@@ -449,6 +449,16 @@ test('the pdf of a pre-check file is served and never cached', { skip: pdfSkip }
   assert.equal(res.rawPayload.subarray(0, 4).toString(), '%PDF')
 })
 
+test('a render failure of the pdf is a clean 503 that does not quote the file', async () => {
+  const seen = []
+  const renderPdf = async (input) => { seen.push(input.publicUrl); throw new Error('boom Nguyễn Văn An') }
+  const res = await build(readyGw().gw, { renderPdf, env: { PUBLIC_URL: 'https://vnegov.test/' } }).then((app) => app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' }))
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Chưa tạo được bản PDF, hãy thử lại sau')
+  assert.ok(!res.body.includes('Nguyễn'))
+  assert.deepEqual(seen, ['https://vnegov.test'], 'the injected env decides the link')
+})
+
 test('a plain checklist has no pdf', async () => {
   const { gw } = sheetGw()
   const app = await build(gw)
