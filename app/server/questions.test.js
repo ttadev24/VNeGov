@@ -474,9 +474,10 @@ function filed(extra = {}, { outcome } = {}) {
     others: { 'tinh-trang-truoc': 'ly hôn nước ngoài' }, unknown_papers: [{ source: 'anh-1', name: 'Bản án nước ngoài' }], question_code: null, notify_email: MAIL, ...extra }
   state.file = file
   state.patches = []
+  state.patchPaths = []
   const gw = async (t, path, options = {}) => {
     if (path.startsWith('/data/checklists?code=eq.') && !options.method) return decodeURIComponent(path.split('code=eq.')[1].split('&')[0]) === FILE ? [structuredClone(file)] : []
-    if (path.startsWith('/data/checklists?code=eq.') && options.method === 'PATCH') { state.patches.push(options.body); Object.assign(file, options.body); return [file] }
+    if (path.startsWith('/data/checklists?code=eq.') && options.method === 'PATCH') { state.patches.push(options.body); state.patchPaths.push(path); Object.assign(file, options.body); return [file] }
     if (path.startsWith('/data/services?')) return [{ jsonld: PRE_SERVICE }]
     if (path.startsWith('/data/areas?')) { state.calls.push({ method: 'GET', path }); return [{ name: 'Phường 1' }] }
     return inner(t, path, options)
@@ -500,6 +501,7 @@ test('a pre-check question carries the situation and no form value', async () =>
   assert.ok(state.calls.some((c) => c.path === '/data/areas?code=eq.26740&select=name'), 'the ward of the file is looked up')
   assert.deepEqual(state.patches, [{ question_code: made.code }])
   assert.equal(file.question_code, made.code)
+  assert.ok(state.patchPaths[0].endsWith('&question_code=is.null'), 'a repeated or concurrent send cannot overwrite a link')
 })
 
 test('sending twice gives the same code and one question', async () => {
