@@ -174,6 +174,8 @@ export async function fillForm({ chat, fields, said, log }) {
 
 const MIN_NAME = 2
 const MAX_NAME = 60
+// A name is hidden only where it stands alone: "An" is not hidden inside "Anh".
+const WORD = /[\p{L}\p{N}]/u
 
 export const NAME_TOOL = {
   type: 'function',
@@ -190,15 +192,15 @@ export const NAME_TOOL = {
 
 export const PROMPT_NAMES = `Bạn tìm tên người (họ tên đầy đủ, tên riêng, tên nước ngoài) trong văn bản của người dân để che đi. Chép mỗi tên NGUYÊN VĂN, đúng từng ký tự và dấu như trong văn bản. Không liệt kê địa danh, tên cơ quan, tên thủ tục hay "${HIDDEN}". Không có tên người thì trả danh sách rỗng. Gọi công cụ che_ten_nguoi.`
 
-// Every place a name stands, the longer names first, so a short name inside a long one never splits it and a part
-// already hidden is never touched. A model counts character positions badly, so only its strings are used.
+// Every place a name stands, the longer names first, so a short name inside a long one never splits it, a part
+// already hidden is never touched and a name inside a longer word is left. A model counts character positions badly, so only its strings are used.
 function placesOf(text, names) {
   const taken = [...text.matchAll(new RegExp(HIDDEN.replace(/[[\]]/g, '\\$&'), 'g'))].map((m) => [m.index, m.index + HIDDEN.length])
   const spans = []
   const free = (a, b) => taken.every(([x, y]) => b <= x || a >= y)
   for (const name of names) {
     for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
-      if (!free(at, at + name.length)) continue
+      if (!free(at, at + name.length) || WORD.test(text[at - 1] ?? '') || WORD.test(text[at + name.length] ?? '')) continue
       taken.push([at, at + name.length])
       spans.push({ start: at, length: name.length })
     }
@@ -206,22 +208,24 @@ function placesOf(text, names) {
   return spans.sort((a, b) => a.start - b.start)
 }
 
-/** Hides every name of a person in the text with the mark, saying where each stood. Numbers and addresses go first. Never throws: down says the text kept its names. */
+/** Hides every name of a person in the text with the mark; spans say where each stood in the ORIGINAL text. Numbers and addresses are hidden too, before the model sees the text. Never throws: down says the text kept its names. */
 export async function maskNames({ chat, text, log }) {
-  const safe = redact(String(text ?? ''))
+  const original = String(text ?? '')
+  const safe = redact(original)
   if (!safe.trim()) return { text: safe, spans: [], down: false }
   const list = await ask({ chat, tool: NAME_TOOL, prompt: PROMPT_NAMES, heading: 'Văn bản', lines: [safe], said: [], key: 'names', log })
   if (!list) return { text: safe, spans: [], down: true }
-  const names = [...new Set(list.filter((n) => typeof n === 'string').map((n) => n.trim()).filter((n) => [...n].length >= MIN_NAME && [...n].length <= MAX_NAME && safe.includes(n)))]
+  const names = [...new Set(list.filter((n) => typeof n === 'string').map((n) => n.trim()).filter((n) => [...n].length >= MIN_NAME && [...n].length <= MAX_NAME && original.includes(n)))]
     .sort((a, b) => b.length - a.length)
-  const spans = placesOf(safe, names)
+  const spans = placesOf(original, names)
   let out = ''
   let from = 0
   for (const { start, length } of spans) {
-    out += safe.slice(from, start) + HIDDEN
+    out += original.slice(from, start) + HIDDEN
     from = start + length
   }
-  return { text: out + safe.slice(from), spans, down: false }
+  // A name holds no digits or address, so hiding those after the names gives the same text as before.
+  return { text: redact(out + original.slice(from)), spans, down: false }
 }
 
 /** What the department will see: the questions and answers as the rules word them, and the citizen's own words with numbers and names hidden. */

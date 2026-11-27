@@ -267,6 +267,20 @@ test('numbers and addresses are hidden before the model sees the text', async ()
   assert.equal(res.text, 'Lan, CCCD [đã ẩn], thư [đã ẩn]')
 })
 
+test('spans point into the original text even when a number comes before the name', async () => {
+  const text = 'CCCD 079123456789 của Park Min Ho'
+  const res = await mask(['Park Min Ho'], text)
+  assert.equal(res.text, 'CCCD [đã ẩn] của [đã ẩn]')
+  assert.deepEqual(res.spans.map(({ start, length }) => text.slice(start, start + length)), ['Park Min Ho'])
+})
+
+test('a name is hidden only where it stands alone', async () => {
+  const text = 'Anh An đi làm, An về'
+  const res = await mask(['An'], text)
+  assert.equal(res.text, 'Anh [đã ẩn] đi làm, [đã ẩn] về')
+  assert.deepEqual(res.spans.map(({ start }) => start), [4, 15])
+})
+
 test('an empty text asks no model', async () => {
   const chat = async () => { throw new Error('must not be called') }
   assert.deepEqual(await maskNames({ chat, text: '  ' }), { text: '  ', spans: [], down: false })
