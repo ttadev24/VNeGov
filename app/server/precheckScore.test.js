@@ -36,6 +36,17 @@ test('a right value is "dung", another value "sai", nothing "bo-trong"', () => {
   assert.equal(scoreCase('fill', 'mua nhà', 'để mua nhà'), 'sai')
 })
 
+test('a list of names is judged as a set', () => {
+  assert.equal(scoreCase('names', ['Park Min Ho', 'Lan'], ['lan', 'park  min ho', 'Lan']), 'dung')
+  assert.equal(scoreCase('names', [], []), 'dung')
+  assert.equal(scoreCase('names', [], undefined), 'dung')
+  assert.equal(scoreCase('names', ['Lan'], ['Lan', 'Hòa Bình']), 'sai')
+  assert.equal(scoreCase('names', [], ['Hòa Bình']), 'sai')
+  assert.equal(scoreCase('names', ['Lan'], []), 'bo-trong')
+  assert.equal(scoreCase('names', ['Lan'], undefined), 'bo-trong')
+  assert.deepEqual(caseRows('names', { id: 'n1', expect: { names: [] } }, { got: {}, down: true }), [])
+})
+
 test('a guess where none was expected is "sai"', () => {
   assert.equal(scoreCase('guess', null, 'chua'), 'sai')
   assert.equal(scoreCase('guess', null, null), 'dung')
@@ -79,6 +90,18 @@ test('every case file entry has an id, what was said and a source', () => {
     // The limits the route puts on what a citizen said.
     assert.ok(Array.isArray(c.said) && c.said.length >= 1 && c.said.length <= 20, c.id)
     assert.ok(c.said.every((s) => typeof s === 'string' && s.trim() && s.length <= 500), c.id)
+  }
+})
+
+test('every expected name stands word for word in what the case says', () => {
+  const { names } = cases()
+  assert.ok(names.length >= 20, `names: ${names.length}`)
+  assert.ok(names.some((c) => c.expect.names.length === 0))
+  assert.ok(names.some((c) => c.expect.names.length > 1))
+  for (const c of names) {
+    assert.equal(c.said.length, 1, c.id)
+    assert.deepEqual(Object.keys(c.expect), ['names'], c.id)
+    for (const n of c.expect.names) assert.ok(c.said[0].includes(n), `${c.id}: ${n}`)
   }
 })
 

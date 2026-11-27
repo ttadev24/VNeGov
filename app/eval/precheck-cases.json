@@ -645,5 +645,269 @@
       "source": "Ngày không có thật: không được điền."
     }
   ],
-  "names": []
+  "names": [
+    {
+      "id": "n01",
+      "said": [
+        "Tôi và chồng cũ Park Min Ho ly hôn năm 2019, Park Min Ho hiện ở Seoul."
+      ],
+      "expect": {
+        "names": [
+          "Park Min Ho"
+        ]
+      },
+      "source": "Tên Hàn Quốc hai lần. Tên bịa."
+    },
+    {
+      "id": "n02",
+      "said": [
+        "Vợ cũ tôi tên là Nguyễn Thị Lan, ly hôn năm 2020."
+      ],
+      "expect": {
+        "names": [
+          "Nguyễn Thị Lan"
+        ]
+      },
+      "source": "Tên Việt đầy đủ. Tên bịa."
+    },
+    {
+      "id": "n03",
+      "said": [
+        "Tôi muốn xin giấy xác nhận tình trạng hôn nhân để đăng ký kết hôn."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Không có tên người. Tên bịa."
+    },
+    {
+      "id": "n04",
+      "said": [
+        "Tôi sống ở phường Hòa Bình, quận Tân Phú."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Địa danh Hòa Bình, không phải người. Tên bịa."
+    },
+    {
+      "id": "n05",
+      "said": [
+        "Con gái tôi tên Hòa Bình, đang học lớp 5."
+      ],
+      "expect": {
+        "names": [
+          "Hòa Bình"
+        ]
+      },
+      "source": "Tên người trùng địa danh. Tên bịa."
+    },
+    {
+      "id": "n06",
+      "said": [
+        "Anh Trần Văn Bảo nhờ tôi nộp hộ hồ sơ."
+      ],
+      "expect": {
+        "names": [
+          "Trần Văn Bảo"
+        ]
+      },
+      "source": "Tên sau chữ anh. Tên bịa."
+    },
+    {
+      "id": "n07",
+      "said": [
+        "Tôi kết hôn với John Smith ở Úc năm 2015."
+      ],
+      "expect": {
+        "names": [
+          "John Smith"
+        ]
+      },
+      "source": "Tên nước ngoài. Tên bịa."
+    },
+    {
+      "id": "n08",
+      "said": [
+        "Chồng tôi là Lê Hoàng Nam, mất năm 2021."
+      ],
+      "expect": {
+        "names": [
+          "Lê Hoàng Nam"
+        ]
+      },
+      "source": "Tên người đã mất. Tên bịa."
+    },
+    {
+      "id": "n09",
+      "said": [
+        "Tôi nộp hồ sơ ở UBND phường Bến Nghé."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Tên cơ quan và địa danh. Tên bịa."
+    },
+    {
+      "id": "n10",
+      "said": [
+        "Mẹ tôi là bà Phạm Thị Hoa, cha tôi là ông Phạm Văn Đức."
+      ],
+      "expect": {
+        "names": [
+          "Phạm Thị Hoa",
+          "Phạm Văn Đức"
+        ]
+      },
+      "source": "Hai tên khác nhau. Tên bịa."
+    },
+    {
+      "id": "n11",
+      "said": [
+        "Tôi ly hôn ở Hàn Quốc năm 2019."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Nước ngoài nhưng không có tên. Tên bịa."
+    },
+    {
+      "id": "n12",
+      "said": [
+        "Em tôi, Đỗ Minh Châu, sẽ đi nộp thay."
+      ],
+      "expect": {
+        "names": [
+          "Đỗ Minh Châu"
+        ]
+      },
+      "source": "Tên giữa hai dấu phẩy. Tên bịa."
+    },
+    {
+      "id": "n13",
+      "said": [
+        "Chị Yamada Hanako là vợ cũ của tôi, chúng tôi ly hôn tại Tokyo."
+      ],
+      "expect": {
+        "names": [
+          "Yamada Hanako"
+        ]
+      },
+      "source": "Tên Nhật. Tên bịa."
+    },
+    {
+      "id": "n14",
+      "said": [
+        "Tôi tên Võ Thành Long, sinh ngày 12/04/1988."
+      ],
+      "expect": {
+        "names": [
+          "Võ Thành Long"
+        ]
+      },
+      "source": "Tên người xin. Tên bịa."
+    },
+    {
+      "id": "n15",
+      "said": [
+        "Giấy này tôi xin để mua nhà ở quận 7."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Không có tên. Tên bịa."
+    },
+    {
+      "id": "n16",
+      "said": [
+        "Tôi và Nguyễn Văn An cùng đi, Nguyễn Văn An là bạn tôi."
+      ],
+      "expect": {
+        "names": [
+          "Nguyễn Văn An"
+        ]
+      },
+      "source": "Tên lặp lại. Tên bịa."
+    },
+    {
+      "id": "n17",
+      "said": [
+        "Vợ tôi tên Lan, quê ở Đà Nẵng."
+      ],
+      "expect": {
+        "names": [
+          "Lan"
+        ]
+      },
+      "source": "Tên riêng ngắn. Tên bịa."
+    },
+    {
+      "id": "n18",
+      "said": [
+        "Cô Maria Garcia làm phiên dịch cho tôi."
+      ],
+      "expect": {
+        "names": [
+          "Maria Garcia"
+        ]
+      },
+      "source": "Tên Tây Ban Nha. Tên bịa."
+    },
+    {
+      "id": "n19",
+      "said": [
+        "Tôi ở Hòa Bình nên nộp hồ sơ tại tỉnh Hòa Bình."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Chỉ địa danh, lặp hai lần. Tên bịa."
+    },
+    {
+      "id": "n20",
+      "said": [
+        "Chồng cũ tôi là Hoàng Văn Thái, hiện sống ở Hòa Bình."
+      ],
+      "expect": {
+        "names": [
+          "Hoàng Văn Thái"
+        ]
+      },
+      "source": "Tên người, kèm địa danh Hòa Bình. Tên bịa."
+    },
+    {
+      "id": "n21",
+      "said": [
+        "Tôi nhờ luật sư Ngô Quang Vinh làm giấy tờ."
+      ],
+      "expect": {
+        "names": [
+          "Ngô Quang Vinh"
+        ]
+      },
+      "source": "Tên người sau chức danh. Tên bịa."
+    },
+    {
+      "id": "n22",
+      "said": [
+        "Bố mẹ tôi mất sớm, tôi do bà ngoại nuôi."
+      ],
+      "expect": {
+        "names": []
+      },
+      "source": "Có quan hệ gia đình nhưng không có tên. Tên bịa."
+    },
+    {
+      "id": "n23",
+      "said": [
+        "Tôi, Bùi Thị Ngọc Anh, xin cấp lại giấy bị mất."
+      ],
+      "expect": {
+        "names": [
+          "Bùi Thị Ngọc Anh"
+        ]
+      },
+      "source": "Tên người xin cấp lại. Tên bịa."
+    }
+  ]
 }

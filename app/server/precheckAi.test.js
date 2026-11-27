@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
-import { FILL_TOOL, GUESS_TOOL, fillForm, guessFacts, saidVerbatim } from './precheckAi.js'
+import { FILL_TOOL, GUESS_TOOL, NAME_TOOL, fillForm, guessFacts, maskNames, officePreview, saidVerbatim } from './precheckAi.js'
 
 const SAID = ['tôi ly hôn ở Hàn Quốc năm 2019', 'tôi sinh ngày 5/3/1985, xin giấy để đăng ký kết hôn']
 const QUOTE = SAID[0]
@@ -219,4 +219,83 @@ test('an unknown cell, a long text and anything hidden are dropped', async () =>
     null,
   ], said)
   assert.deepEqual(res.values, [])
+})
+
+const TEXT = 'Tôi và chồng cũ Park Min Ho ly hôn, Park Min Ho ở Seoul'
+const mask = (names, text = TEXT) => maskNames({ chat: model(tool('che_ten_nguoi', { names })).chat, text })
+
+test('the name tool has the contract the prompt names', () => {
+  assert.equal(NAME_TOOL.function.name, 'che_ten_nguoi')
+  assert.deepEqual(NAME_TOOL.function.parameters.required, ['names'])
+})
+
+test('every occurrence of a name is hidden and the spans say where', async () => {
+  const res = await mask(['Park Min Ho'])
+  assert.equal(res.text, 'Tôi và chồng cũ [đã ẩn] ly hôn, [đã ẩn] ở Seoul')
+  assert.equal(res.down, false)
+  assert.equal(res.spans.length, 2)
+  assert.deepEqual(res.spans.map(({ start, length }) => TEXT.slice(start, start + length)), ['Park Min Ho', 'Park Min Ho'])
+})
+
+test('a name that is not in the text, or is too short or too long, is ignored', async () => {
+  const res = await mask(['Kim Soo', 'A', 'x'.repeat(61), 7, null, ''])
+  assert.deepEqual(res, { text: TEXT, spans: [], down: false })
+})
+
+test('the longer of two overlapping names is hidden first', async () => {
+  const res = await mask(['Min', 'Park Min Ho'])
+  assert.equal(res.text, 'Tôi và chồng cũ [đã ẩn] ly hôn, [đã ẩn] ở Seoul')
+  assert.equal(res.spans.length, 2)
+})
+
+test('a part already hidden is left alone', async () => {
+  const res = await mask(['ẩn', 'đã', 'Lan'], 'Lan gửi [đã ẩn] cho Lan')
+  assert.equal(res.text, '[đã ẩn] gửi [đã ẩn] cho [đã ẩn]')
+  assert.equal(res.spans.length, 2)
+})
+
+test('a model that fails leaves the text and says it is down', async () => {
+  for (const chat of [model(new Error('LLM HTTP 500')).chat, model({ content: 'xin chào' }).chat, model(tool('che_ten_nguoi', { names: 'Park' })).chat]) {
+    assert.deepEqual(await maskNames({ chat, text: TEXT }), { text: TEXT, spans: [], down: true })
+  }
+})
+
+test('numbers and addresses are hidden before the model sees the text', async () => {
+  const m = model(tool('che_ten_nguoi', { names: [] }))
+  const res = await maskNames({ chat: m.chat, text: 'Lan, CCCD 079123456789, thư lan@example.com' })
+  assert.ok(m.calls.every((c) => c.messages.every((x) => !x.content.includes('079123456789') && !x.content.includes('lan@example.com'))))
+  assert.equal(res.text, 'Lan, CCCD [đã ẩn], thư [đã ẩn]')
+})
+
+test('an empty text asks no model', async () => {
+  const chat = async () => { throw new Error('must not be called') }
+  assert.deepEqual(await maskNames({ chat, text: '  ' }), { text: '  ', spans: [], down: false })
+})
+
+const RULES = { facts: QUESTIONS, rules: [{ when: { all: [{ fact: 'tinh-trang-truoc' }, { fact: 'cap-lai' }] } }] }
+
+test('the preview words the answers as the rules do and hides what the citizen typed', async () => {
+  const m = model(tool('che_ten_nguoi', { names: ['Park Min Ho'] }))
+  const res = await officePreview({
+    chat: m.chat,
+    ruleSet: RULES,
+    facts: { 'tinh-trang-truoc': 'ly-hon' },
+    others: { 'cap-lai': 'Cấp lại sau khi Park Min Ho mất' },
+    unknownPapers: [{ source: 'anh-1', name: 'Giấy của Park Min Ho' }],
+  })
+  assert.deepEqual(res, {
+    lines: [
+      { kind: 'fact', id: 'tinh-trang-truoc', label: 'Trước đây bạn đã từng kết hôn chưa?', text: 'Đã ly hôn' },
+      { kind: 'other', id: 'cap-lai', label: 'Bạn xin cấp lại giấy đã được cấp trước đó?', text: 'Cấp lại sau khi [đã ẩn] mất' },
+      { kind: 'paper', id: 'anh-1', label: 'Giấy chưa biết loại', text: 'Giấy của [đã ẩn]' },
+    ],
+    named: true,
+  })
+  assert.equal(m.calls.length, 2, 'the answers are not sent to the model')
+})
+
+test('named is false when the model is down, and the text still has no number', async () => {
+  const res = await officePreview({ chat: model(new Error('LLM HTTP 500')).chat, ruleSet: RULES, others: { 'cap-lai': 'Số 079123456789 của Lan' } })
+  assert.equal(res.named, false)
+  assert.equal(res.lines[0].text, 'Số [đã ẩn] của Lan')
 })

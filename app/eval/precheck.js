@@ -20,7 +20,8 @@
 import { readFileSync } from 'node:fs'
 import { chat, providerInfo } from '../server/agent.js'
 import { precheckFields, questionsOf } from '../server/precheck.js'
-import { fillForm, guessFacts } from '../server/precheckAi.js'
+import { fillForm, guessFacts, maskNames } from '../server/precheckAi.js'
+import { redact } from '../server/redact.js'
 import { caseRows, summarize } from './precheckScore.js'
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -50,6 +51,12 @@ const calls = {
   fill: async (said) => {
     const { values, down } = await fillForm({ chat: counted, fields, said, log })
     return { returned: values, got: byKey(values, 'field'), down }
+  },
+  // Each hidden stretch of the original sentence is a name the model found.
+  names: async (said) => {
+    const { spans, down } = await maskNames({ chat: counted, text: said[0], log })
+    const text = redact(said[0])
+    return { returned: spans, got: { names: spans.map(({ start, length }) => text.slice(start, start + length)) }, down }
   },
 }
 

@@ -17,11 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { checkPrecheck, loadProcedure } from '../checklists.js'
+import { checkPrecheck, cleanFacts, loadProcedure } from '../checklists.js'
 import { createCatalog } from '../catalog.js'
 import { HttpError } from '../forms.js'
-import { precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
-import { fillForm, guessFacts } from '../precheckAi.js'
+import { cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
+import { fillForm, guessFacts, officePreview } from '../precheckAi.js'
 import { speechFor } from '../speech.js'
 import { BODY_LIMIT, keysOf, paperInput, serviceCodeOf, wardOf } from './checklists.js'
 
@@ -70,4 +70,19 @@ export default async function precheckRoutes(app, { gw, bffToken, chat, signer, 
   })
   suggestion('guess', ({ ruleSet, said, log }) => guessFacts({ chat, questions: questionsOf(ruleSet), said, log }))
   suggestion('fill', ({ service, said, log }) => fillForm({ chat, fields: precheckFields(service), said, log }))
+
+  // What the department would see of the file, with names hidden. Nothing is read from a form value and nothing is stored.
+  app.post('/public/precheck/:code/preview', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const serviceCode = serviceCodeOf(req.params.code)
+    const { facts, others, unknownPapers } = req.body ?? {}
+    const { service, ruleSet } = await loadProcedure({ gw, svc: await bffToken(), serviceCode })
+    if (!precheckReady(service, ruleSet)) throw new HttpError(404, 'Thủ tục này chưa kiểm trước hồ sơ được')
+    const clean = {
+      facts: cleanFacts(facts ?? {}, ruleSet),
+      others: cleanOthers(others ?? {}, { facts: questionsOf(ruleSet) }),
+      unknownPapers: cleanUnknownPapers(unknownPapers ?? []),
+    }
+    reply.header('Cache-Control', 'no-store')
+    return officePreview({ chat, ruleSet, ...clean, log: req.log })
+  })
 }

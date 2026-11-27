@@ -22,6 +22,13 @@ const folded = (value) => String(value ?? '').normalize('NFC').replace(/\s+/g, '
 
 /** How one answer compares with the answer key; an expected null means the model should have said nothing. */
 export function scoreCase(kind, expected, got) {
+  // A list of names is judged as a set: order and repeats do not matter.
+  if (Array.isArray(expected)) {
+    const want = new Set(expected.map(folded))
+    const have = new Set((got ?? []).map(folded))
+    if (want.size === have.size && [...want].every((n) => have.has(n))) return 'dung'
+    return have.size ? 'sai' : 'bo-trong'
+  }
   const have = folded(got)
   if (have === folded(expected)) return 'dung'
   return have ? 'sai' : 'bo-trong'
@@ -30,7 +37,7 @@ export function scoreCase(kind, expected, got) {
 /** One row for each question or cell of a case. A call that gave nothing usable earns no row for rightly saying nothing. */
 export function caseRows(kind, { id, expect }, { got, down }) {
   return Object.entries(expect)
-    .filter(([, expected]) => !down || expected !== null)
+    .filter(([, expected]) => !down || (expected !== null && expected?.length !== 0))
     .map(([key, expected]) => ({ kind, id, key, expected, got: got[key] ?? null, score: scoreCase(kind, expected, got[key]) }))
 }
 
