@@ -478,7 +478,7 @@ function filed(extra = {}, { outcome } = {}) {
     if (path.startsWith('/data/checklists?code=eq.') && !options.method) return decodeURIComponent(path.split('code=eq.')[1].split('&')[0]) === FILE ? [structuredClone(file)] : []
     if (path.startsWith('/data/checklists?code=eq.') && options.method === 'PATCH') { state.patches.push(options.body); Object.assign(file, options.body); return [file] }
     if (path.startsWith('/data/services?')) return [{ jsonld: PRE_SERVICE }]
-    if (path.startsWith('/data/areas?')) return [{ name: 'Phường 1' }]
+    if (path.startsWith('/data/areas?')) { state.calls.push({ method: 'GET', path }); return [{ name: 'Phường 1' }] }
     return inner(t, path, options)
   }
   return { gw, state, file, outcome }
@@ -497,6 +497,7 @@ test('a pre-check question carries the situation and no form value', async () =>
   const { notify_email: _address, ...stored } = row
   for (const bad of ['123456789', 'Trần Văn H', 'PCB-', MAIL]) assert.ok(!JSON.stringify(stored).includes(bad), bad)
   assert.equal(row.notify_email, MAIL)
+  assert.ok(state.calls.some((c) => c.path === '/data/areas?code=eq.26740&select=name'), 'the ward of the file is looked up')
   assert.deepEqual(state.patches, [{ question_code: made.code }])
   assert.equal(file.question_code, made.code)
 })

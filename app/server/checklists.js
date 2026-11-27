@@ -90,13 +90,19 @@ async function formFieldsOf(service, layoutOf, log) {
   }
 }
 
+/** The name of the ward a file is for, or undefined when it names none or the area is unknown. */
+export async function wardNameOf({ gw, svc, wardCode }) {
+  const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
+  return area?.name
+}
+
 // What a sheet needs from the platform, read once so an update can build the sheet twice without asking again.
 async function gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf = layoutFor, log }) {
   const { service, ruleSet } = loaded ?? await loadProcedure({ gw, svc, serviceCode })
-  const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
+  const ward = await wardNameOf({ gw, svc, wardCode })
   // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
   const formFields = await formFieldsOf(service, layoutOf, log)
-  return { service, ruleSet, ward: area?.name, formFields }
+  return { service, ruleSet, ward, formFields }
 }
 
 // issues are the stored warnings: kind, field and papers, never a value. The sheet shows their sentences only.

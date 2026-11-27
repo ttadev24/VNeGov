@@ -25,7 +25,7 @@ import { toolArgs } from './agent.js'
 import { sourceIdOf } from './rag.js'
 import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
-import { checklistRow, cleanFacts, evaluateRow, loadProcedure } from './checklists.js'
+import { checklistRow, cleanFacts, evaluateRow, loadProcedure, wardNameOf } from './checklists.js'
 import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
@@ -325,7 +325,8 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
   if (!row) throw new HttpError(404, FILE_NOT_FOUND)
   if (row.question_code) return { code: row.question_code }
   const loaded = await loadProcedure({ gw, svc: token, serviceCode: row.service_code })
-  const { precheck } = await evaluateRow({ row, loaded, catalog, log })
+  const ward = await wardNameOf({ gw, svc: token, wardCode: row.ward_code })
+  const { precheck } = await evaluateRow({ row, loaded, ward, catalog, log })
   if (precheck?.result.outcome !== 'chua-du-can-cu') throw new HttpError(409, 'Hồ sơ này không cần hỏi cán bộ')
   const sent = isRecord(lines) ? lines : {}
   const others = {}
@@ -342,7 +343,7 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
     context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
-  // ponytail: two sends at once could make two questions; a guarded PATCH after the fact cannot undo one, add a claim if it shows.
+  // Two sends at once could make two questions; a guarded PATCH after the fact cannot undo one, so add a claim if that shows.
   await gw(token, `/data/checklists?code=eq.${enc(saved)}`, { method: 'PATCH', body: { question_code: made.code } })
     .catch((err) => log?.error({ err, detail: err.detail }, 'the file was not linked to its question'))
   return made
