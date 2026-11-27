@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], messages = [], signer, log = [], env, mailer, chat, bffToken = async () => 't' } = {}) {
+async function build({ rows = [ROW], files = [], messages = [], signer, log = [], env, mailer, chat, bffToken = async () => 't' } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -36,6 +36,7 @@ async function build({ rows = [ROW], messages = [], signer, log = [], env, maile
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     if (method === 'POST') posts.push({ path, body })
     if (path.startsWith('/data/questions?code=eq.')) return rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
+    if (path.startsWith('/data/checklists?code=eq.')) return files.filter((f) => f.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
     if (path.startsWith('/data/question_messages?')) return messages
     if (path.startsWith('/data/service_rules?')) return []
     if (path === '/workflow/runtime/process-instances') return { id: 'pi-1' }
@@ -160,6 +161,23 @@ test('questions that give an address are limited to 5 an hour from one IP; quest
   assert.equal((await send()).statusCode, 200, 'a question without an address still goes')
   t.mock.timers.tick(3_600_000)
   assert.equal((await send('lan7@example.com')).statusCode, 200, 'an hour later an address is taken again')
+})
+
+// A pre-check question mails the address saved with the file, so it counts like a question that gives one; a file without an address does not.
+test('pre-check questions of an addressed file share the 5 an hour limit and are refused like a plain one', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-13T02:00:00Z') })
+  const { app } = await build({ env: SMTP, mailer: { send: async () => {} }, files: [{ code: 'PCB-7K2Q-9M', service_code: 'S1', notify_email: 'dan@example.test' }, { code: 'PCB-AAAA-BB', service_code: 'S1', notify_email: null }] })
+  const ask = (checklist) => app.inject({ method: 'POST', url: '/public/questions', payload: { checklist } })
+  for (let i = 1; i <= 5; i++) {
+    t.mock.timers.tick(61_000)
+    assert.notEqual((await ask('PCB-7K2Q-9M')).statusCode, 429, `question ${i}`)
+  }
+  t.mock.timers.tick(61_000)
+  const refused = await ask('PCB-7K2Q-9M')
+  assert.equal(refused.statusCode, 429)
+  assert.equal(refused.json().message, 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ')
+  assert.ok(!refused.body.includes('example.test'), 'the address stays out of the response')
+  assert.notEqual((await ask('PCB-AAAA-BB')).statusCode, 429, 'a file without an address is not counted')
 })
 
 test('without SMTP the address of a question is dropped unread and does not count', async (t) => {

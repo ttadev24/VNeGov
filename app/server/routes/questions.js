@@ -30,6 +30,7 @@ import {
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
   setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
+import { checklistRow } from '../checklists.js'
 import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
@@ -111,8 +112,13 @@ export default async function questionRoutes(app, {
 
   app.post('/public/questions', { bodyLimit: 16384, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
     const { question, context, email, checklist, lines } = req.body ?? {}
-    if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
+    // A pre-check question mails the address saved with the file, never the one in the body, so the file decides whether it counts.
+    const saved = typeof checklist === 'string' ? normalizeCode(checklist) : null
+    const addressed = typeof checklist === 'string'
+      ? mailOn(env) && saved?.startsWith('PCB-') && Boolean((await checklistRow({ gw, svc, code: saved }))?.notify_email)
+      : givesAddress(email)
+    if (mailOn(env) && addressed && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     // A pre-check question is made from the saved file alone: what the page sent as context, email or text is not used.
     if (typeof checklist === 'string') {
       const made = await submitPrecheckQuestion({ gw, token: svc, code: checklist, lines, now, log: req.log, env, mailer, budget })
