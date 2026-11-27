@@ -181,6 +181,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Tờ khai điền sẵn và PDF tiền kiểm giờ hiện đủ mọi chữ tiếng Việt (trước đây phần lớn chữ bị mất khi mở tệp PDF).
 - Xưởng: đề xuất quy tắc từ một Điều luật không còn giữ mô hình cục bộ tới 60 giây rồi báo «Chưa nhờ được mô hình» khi mô hình viết mãi không đóng lời gọi công cụ: câu trả lời nay dừng ở 1024 token, nên việc báo lỗi sớm và bấm «Thử lại» được ngay. Mô hình trả lời mà không có lời gọi công cụ dùng được thì câu lỗi ghi «Mô hình trả về kết quả không đọc được».
 - Xưởng: nhiều việc của trợ lý xong cùng lúc (như khi mở lại một lượt đang chạy) không còn khiến trang đọc lại thủ tục và phép kiểm gói một lần cho mỗi việc, dễ chạm giới hạn số yêu cầu của cổng dữ liệu: mỗi loạt chỉ tốn một lần đọc đang chạy và một lần đọc sau đó. Việc của trợ lý chỉ đọc (tra điều luật, trích căn cứ, kiểm cấu trúc, kiểm gói) không làm trang đọc lại gì.
 - Xưởng: một lượt chạy dài của trợ lý không còn kéo trang dài thêm một khoảng trống bên dưới.

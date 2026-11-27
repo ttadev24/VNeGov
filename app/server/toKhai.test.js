@@ -90,3 +90,8 @@ test('formFieldIds: the citizen fields of a layout, without the agency row and w
   assert.deepEqual(formFieldIds(genericLayout(marriage)), marriage['x:fields'].map((f) => f.id))
   assert.deepEqual(formFieldIds({ rows: [{ label: 'Kính gửi', field: '@provider' }, { label: 'A', field: 'a' }, { label: 'B' }, { label: 'A lại', field: 'a' }] }), ['a'])
 })
+
+test('embeds the fonts whole: a subset drops most Vietnamese glyphs from the drawn text', { skip: skipFont }, async () => {
+  const bytes = await renderToKhai({ service, layout: await layoutFor(service), values: { holderName: 'Trần Thị Mai' } })
+  assert.ok(bytes.length > 300_000, `PDF is ${bytes.length} bytes: the fonts look subset`) // whole Noto Serif is ~250 KB each, a subset about 10 KB in all
+})

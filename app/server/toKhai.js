@@ -51,11 +51,11 @@ export function wrap(text, font, size, maxWidth) {
 let fonts
 const fontBytes = () => (fonts ??= Promise.all([readFile(FONT_PATH), readFile(FONT_BOLD_PATH)]).catch((err) => { fonts = undefined; throw err }))
 
-/** Registers fontkit on a new document and embeds the regular and bold Vietnamese fonts (subset): [regular, bold]. */
+/** Registers fontkit on a new document and embeds the regular and bold Vietnamese fonts whole: [regular, bold]. Subsetting with fontkit 1.1.1 drops most Vietnamese glyphs from the drawn text. */
 export async function embedFonts(pdf) {
   const [regularBytes, boldBytes] = await fontBytes()
   pdf.registerFontkit(fontkit)
-  return Promise.all([pdf.embedFont(regularBytes, { subset: true }), pdf.embedFont(boldBytes, { subset: true })])
+  return Promise.all([pdf.embedFont(regularBytes, { subset: false }), pdf.embedFont(boldBytes, { subset: false })])
 }
 
 /** The official layout of a procedure, or null when the repository holds none for it. */
