@@ -47,7 +47,7 @@ const file = (over = {}) => ({
 })
 
 function fakeGw({ rules = withOption(), files = [file()], questions = [{ id: QID, code: 'HD-0001', merged_into: null }], failPatch = [] } = {}) {
-  const db = { files, patches: [], calls: [] }
+  const db = { files, patches: [], calls: [], busy: new Set() }
   const gw = async (_svc, path, { method = 'GET', body } = {}) => {
     db.calls.push({ method, path, body })
     const [route, query = ''] = path.split('?')
@@ -63,9 +63,13 @@ function fakeGw({ rules = withOption(), files = [file()], questions = [{ id: QID
     if (route === '/data/checklists' && method === 'PATCH') {
       const code = q.get('code').replace('eq.', '')
       if (failPatch.includes(code)) throw new Error('down')
-      db.patches.push({ code, body })
-      Object.assign(db.files.find((f) => f.code === code), body)
-      return null
+      const file = db.files.find((f) => f.code === code)
+      if (db.busy?.has(code)) return []
+      const wants = { updated_at: q.get('updated_at'), outcome: q.get('outcome') }
+      db.patches.push({ code, body, url: path })
+      if (wants.updated_at !== `eq.${file.updated_at}` || wants.outcome !== `eq.${file.outcome}`) return []
+      Object.assign(file, body)
+      return [structuredClone(file)]
     }
     if (route === '/data/checklists') {
       const cutoff = q.get('updated_at').replace('gte.', '')
@@ -196,4 +200,25 @@ test('no public question carries the question an option came from', () => {
   assert.ok(next.options.length > 0)
   assert.equal(JSON.stringify(next).includes(QID), false)
   assert.equal(next.options.some((o) => Object.hasOwn(o, 'from')), false)
+})
+
+test('the write is conditional on the file read, so two overlapping runs mail once', async () => {
+  const { gw, db } = fakeGw()
+  const mailer = mailerOf()
+  const [first, second] = await Promise.all([run(gw, { mailer }), run(gw, { mailer })])
+  assert.equal(mailer.sent.length, 1)
+  assert.equal(first.mailed + second.mailed, 1)
+  assert.equal(first.changed + second.changed, 1)
+  const { url } = db.patches[0]
+  assert.match(url, /updated_at=eq\.2026-11-25T05%3A00%3A00\.000Z/)
+  assert.match(url, /outcome=eq\.chua-du-can-cu/)
+})
+
+test('a write that matches no row (the citizen edited meanwhile) mails nothing and counts nothing', async () => {
+  const { gw, db } = fakeGw()
+  db.busy.add('PCB-AAAA-BB')
+  const mailer = mailerOf()
+  assert.deepEqual(await run(gw, { mailer }), { checked: 0, changed: 0, mailed: 0 })
+  assert.equal(mailer.sent.length, 0)
+  assert.equal(db.files[0].outcome, 'chua-du-can-cu')
 })

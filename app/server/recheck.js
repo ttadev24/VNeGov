@@ -88,7 +88,14 @@ async function recheckRow({ row, loaded, gw, svc, catalog, now, ttlDays, mailer,
   if (!precheck) return
   const { result } = precheck
   const at = now().toISOString()
-  await gw(svc, `/data/checklists?code=eq.${enc(row.code)}`, { method: 'PATCH', body: { ...adopted, outcome: result.outcome, checked_at: at, rechecked_at: at } })
+  // One conditional write: it lands only if the file is still the one read (same updated_at, still waiting), so a citizen's edit
+  // made meanwhile is not overwritten and a second overlapping re-check finds nothing to write, hence mails nothing.
+  const stamp = row.updated_at ? `updated_at=eq.${enc(row.updated_at)}` : 'updated_at=is.null'
+  const written = await gw(svc, `/data/checklists?code=eq.${enc(row.code)}&${stamp}&outcome=eq.chua-du-can-cu`, { method: 'PATCH', prefer: 'return=representation', body: { ...adopted, outcome: result.outcome, checked_at: at, rechecked_at: at } })
+  if (!written?.length) {
+    log?.info({ code: row.code }, 'saved pre-check file changed while it was checked again; left as it is')
+    return
+  }
   done.checked += 1
   if (result.outcome === row.outcome) return
   done.changed += 1
