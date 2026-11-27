@@ -83,7 +83,7 @@ export function sheetMail({ code, name, checklist, expiresAt, publicUrl }) {
     ...(until ? [`Phiếu được giữ đến ${until}.`] : []),
     'Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.',
     '',
-    'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư; chúng tôi không lưu địa chỉ của bạn và không gửi thêm thư nào.',
+    'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư. Địa chỉ được giữ cùng phiếu đến khi phiếu hết hạn và chỉ dùng cho thư về phiếu này.',
   ]
   return { subject: `Phiếu chuẩn bị ${code}: ${name}`, text: lines.join('\n') }
 }
@@ -97,11 +97,11 @@ export function recheckMail({ code, name, result, publicUrl, expiresAt }) {
     `Kết quả kiểm trước: ${resultText(result)}.`,
     ...section('Việc còn thiếu', (result.missing ?? []).map((m) => m.text)),
     '',
-    `Xem lại hồ sơ: ${publicUrl}/theo-doi?ma=${code}`,
+    `Xem lại hồ sơ: ${publicUrl}/phieu?ma=${code}`,
     ...(until ? [`Hồ sơ được giữ đến ${until}.`] : []),
     'Đây là kết quả kiểm trước của máy, không phải quyết định của cơ quan nào.',
     '',
-    'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư; chúng tôi không lưu địa chỉ của bạn và không gửi thêm thư nào.',
+    'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư. Địa chỉ được giữ cùng hồ sơ đến khi hồ sơ hết hạn và chỉ dùng cho thư về hồ sơ này (và thư trả lời nếu người nhập hỏi cán bộ).',
   ]
   return { subject: `Kết quả kiểm trước của hồ sơ ${code}: ${resultText(result)}`, text: lines.join('\n') }
 }
