@@ -445,6 +445,15 @@ test('a question without a pre-check has none in the detail', async (t) => {
   assert.equal((await call('GET', `/api/questions/${ID}`)).json().precheck, null)
 })
 
+test('the detail says when no rule could be suggested', async (t) => {
+  const none = await start(t, { rows: [row({ rule_suggested: false })] })
+  assert.equal((await none.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, false)
+  const made = await start(t, { rows: [row({ rule_suggested: true })] })
+  assert.equal((await made.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, true)
+  const untried = await start(t)
+  assert.equal((await untried.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, null)
+})
+
 test('approvals list the questions waiting for the leader, with no drafts yet', async (t) => {
   const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an' })] })
   const res = await call('GET', '/api/approvals')

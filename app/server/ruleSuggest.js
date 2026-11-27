@@ -75,7 +75,7 @@ function cleanOp(op) {
 }
 
 // Rebuilds the proposal from the parts it is allowed to have, so a stray key the model adds never reaches the editor.
-function cleanProposal(p, article) {
+export function cleanProposal(p, article) {
   if (!isRecord(p) || !isRecord(p.when) || !text(p.quote) || !Array.isArray(p.then) || p.then.length === 0) return null
   const any = p.when.any === undefined ? undefined : conditions(p.when.any)
   const all = p.when.all === undefined ? undefined : conditions(p.when.all)
