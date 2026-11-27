@@ -26,7 +26,7 @@ import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
-  submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
+  submitQuestion, submitPrecheckQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
   setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
@@ -90,6 +90,11 @@ export default async function questionRoutes(app, {
     }
   }
 
+  // The other cases with the rule question they answer, and the papers the machine did not know: only what the citizen wrote.
+  const precheckView = (precheck, ruleSet) => (precheck
+    ? { others: Object.entries(precheck.others ?? {}).map(([id, text]) => ({ id, question: ruleSet?.facts?.find((f) => f.id === id)?.question ?? id, text })), papers: precheck.papers ?? [] }
+    : null)
+
   // A usage count is not worth losing the citizen's question over.
   async function countUse(req, svc, serviceCode) {
     try {
@@ -104,10 +109,18 @@ export default async function questionRoutes(app, {
   const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
 
   app.post('/public/questions', { bodyLimit: 16384, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
-    const { question, context, email } = req.body ?? {}
+    const { question, context, email, checklist, lines } = req.body ?? {}
     if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
-    const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
+    // A pre-check question is made from the saved file alone: what the page sent as context, email or text is not used.
+    if (typeof checklist === 'string') {
+      const made = await submitPrecheckQuestion({ gw, token: svc, code: checklist, lines, now, log: req.log, env, mailer, budget })
+      await countUse(req, svc, null)
+      return made
+    }
+    // Only a pre-check file sets context.precheck, after hiding numbers; a page cannot.
+    const { precheck: _forged, ...plain } = context && typeof context === 'object' ? context : {}
+    const made = await submitQuestion({ gw, token: svc, question, context: plain, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)
     return made
   })
@@ -219,6 +232,7 @@ export default async function questionRoutes(app, {
       mergedInto: row.merged_into ?? null,
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
+      precheck: precheckView(row.context?.precheck, ruleSet),
       askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, papers), summarized: history.summarized === true } : null,
     }
   })

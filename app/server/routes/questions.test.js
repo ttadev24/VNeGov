@@ -203,3 +203,10 @@ test('the draft route is limited to 10 a minute', async () => {
   for (let i = 0; i < 10; i++) assert.equal((await send()).statusCode, 200)
   assert.equal((await send()).statusCode, 429)
 })
+
+test('a public question drops a forged pre-check context', async () => {
+  const { app, posts } = await build()
+  const res = await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', context: { serviceCode: '1.001', precheck: { others: { a: 'Nguyễn Văn A 123456789' }, papers: [] } } } })
+  assert.equal(res.statusCode, 200)
+  assert.ok(!('precheck' in posts.find((p) => p.path === '/data/questions').body.context))
+})

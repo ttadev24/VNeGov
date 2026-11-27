@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { HttpError } from './forms.js'
 import { createMailer, mailBudget } from './mail.js'
-import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete, fitExchange } from './questions.js'
+import { submitQuestion, submitPrecheckQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete, fitExchange } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -460,4 +460,89 @@ test('removing the address clears the column', async () => {
   await clearNotifyEmail({ gw, token: 't', code: question.code })
   assert.equal(state.rows[0].notify_email, null)
   assert.equal((await publicView({ gw, token: 't', code: question.code })).hasEmail, false)
+})
+
+// A saved pre-check file for a procedure with a declaration and approved rules, on top of the question stand-in.
+const PRE_SERVICE = { identifier: 'S1', name: 'Đổi hộ chiếu', provider: 'UBND', documentsRequired: [], 'x:fields': [{ id: 'holderName', label: 'Họ tên', type: 'text', required: true }] }
+const PRE_RULES = { facts: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', options: [{ value: 'co', label: 'Có' }] }, { id: 'khac-hoan-toan', question: 'Không dùng?', options: [{ value: 'a', label: 'A' }] }],
+  rules: [{ id: 'r1', when: { any: [{ fact: 'tinh-trang-truoc', in: ['co'] }] }, then: [{ op: 'note', text: 'Ghi chú' }] }] }
+const FILE = 'PCB-7K2Q-9M'
+const MAIL = 'dan@example.test'
+function filed(extra = {}, { outcome } = {}) {
+  const { gw: inner, state } = platform({ ruleSets: { S1: PRE_RULES } })
+  const file = { code: FILE, service_code: 'S1', ward_code: '26740', facts: {}, confirmed: [], ticked: [], issues: [], form: { holderName: 'Trần Văn H' },
+    others: { 'tinh-trang-truoc': 'ly hôn nước ngoài' }, unknown_papers: [{ source: 'anh-1', name: 'Bản án nước ngoài' }], question_code: null, notify_email: MAIL, ...extra }
+  state.file = file
+  state.patches = []
+  const gw = async (t, path, options = {}) => {
+    if (path.startsWith('/data/checklists?code=eq.') && !options.method) return decodeURIComponent(path.split('code=eq.')[1].split('&')[0]) === FILE ? [structuredClone(file)] : []
+    if (path.startsWith('/data/checklists?code=eq.') && options.method === 'PATCH') { state.patches.push(options.body); Object.assign(file, options.body); return [file] }
+    if (path.startsWith('/data/services?')) return [{ jsonld: PRE_SERVICE }]
+    if (path.startsWith('/data/areas?')) return [{ name: 'Phường 1' }]
+    return inner(t, path, options)
+  }
+  return { gw, state, file, outcome }
+}
+const send = (gw, lines, code = FILE) => submitPrecheckQuestion({ gw, token: 't', code, lines, catalog: [], now: () => NOW, env: { SMTP_HOST: 'x', MAIL_FROM: 'a@b.test' } })
+const LINES = { others: { 'tinh-trang-truoc': 'tôi ly hôn ở Hàn Quốc, hộ chiếu 123456789' }, papers: [] }
+
+test('a pre-check question carries the situation and no form value', async () => {
+  const { gw, state, file } = filed()
+  const made = await send(gw, LINES)
+  assert.match(made.code, /^HD-/)
+  const row = state.rows[0]
+  assert.deepEqual(row.context.precheck, { others: { 'tinh-trang-truoc': 'tôi ly hôn ở Hàn Quốc, hộ chiếu [đã ẩn]' }, papers: [] })
+  assert.equal(row.context.serviceCode, 'S1')
+  assert.equal(row.question, 'Đổi hộ chiếu: tôi ly hôn ở Hàn Quốc, hộ chiếu [đã ẩn]')
+  const { notify_email: _address, ...stored } = row
+  for (const bad of ['123456789', 'Trần Văn H', 'PCB-', MAIL]) assert.ok(!JSON.stringify(stored).includes(bad), bad)
+  assert.equal(row.notify_email, MAIL)
+  assert.deepEqual(state.patches, [{ question_code: made.code }])
+  assert.equal(file.question_code, made.code)
+})
+
+test('sending twice gives the same code and one question', async () => {
+  const { gw, state } = filed()
+  const first = await send(gw, LINES)
+  const second = await send(gw, LINES)
+  assert.equal(second.code, first.code)
+  assert.equal(state.rows.length, 1)
+})
+
+test('a file that is not "Chưa đủ căn cứ" is refused', async () => {
+  const { gw, state } = filed({ others: {}, unknown_papers: [], facts: { 'tinh-trang-truoc': 'co' }, form: { holderName: 'A' } })
+  await assert.rejects(send(gw, { others: {}, papers: [] }), (e) => e.status === 409 && e.message === 'Hồ sơ này không cần hỏi cán bộ')
+  assert.equal(state.rows.length, 0)
+})
+
+test('a line for a question the file did not mark as another case is dropped', async () => {
+  const { gw, state } = filed()
+  await send(gw, { others: { ...LINES.others, 'khac-hoan-toan': 'không liên quan', constructor: 'x' }, papers: ['a', 'b', 'c'] })
+  assert.deepEqual(Object.keys(state.rows[0].context.precheck.others), ['tinh-trang-truoc'])
+  assert.deepEqual(state.rows[0].context.precheck.papers, ['a'], 'one unknown paper on the file allows one line')
+})
+
+test('an unknown file code is 404', async () => {
+  const { gw, state } = filed()
+  for (const code of ['PCB-0000-00', 'nonsense']) await assert.rejects(send(gw, LINES, code), (e) => e.status === 404)
+  assert.equal(state.rows.length, 0)
+})
+
+test('a question that did not start in Flowable leaves the file unlinked', async () => {
+  const { gw: inner, state, file } = filed()
+  const gw = async (t, path, options) => { if (path === '/workflow/runtime/process-instances') throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 500' }); return inner(t, path, options) }
+  await assert.rejects(send(gw, LINES), (e) => e.status === 503)
+  assert.deepEqual(state.patches, [])
+  assert.equal(file.question_code, null)
+})
+
+test('a paper without a description is asked about by its name', async () => {
+  const { gw, state } = filed({ others: { 'tinh-trang-truoc': 'x' } })
+  await send(gw, { others: {}, papers: [] })
+  assert.match(state.rows[0].question, /giấy «Bản án nước ngoài» có dùng được không\?/)
+})
+
+test('cleanContext keeps the pre-check lines and nothing else under it', () => {
+  const out = cleanContext({ serviceCode: 'S1', precheck: { others: { a: 'x', b: 5, '': 'y' }, papers: ['p', 7], form: { holderName: 'A' } } })
+  assert.deepEqual(out.precheck, { others: { a: 'x' }, papers: ['p'] })
 })
