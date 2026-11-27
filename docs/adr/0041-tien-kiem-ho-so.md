@@ -22,6 +22,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 # ADR 0041: Tiền kiểm hồ sơ
 
 Trạng thái: chấp nhận; mã nguồn vào ở các commit sau. Sửa một phần [ADR 0025](0025-luong-moi.md) và [ADR 0032](0032-gui-phieu-qua-email.md). Thiết kế: [docs/design/2026-11-26-tien-kiem-design.md](../design/2026-11-26-tien-kiem-design.md); kế hoạch: [docs/design/2026-11-26-tien-kiem-plan.md](../design/2026-11-26-tien-kiem-plan.md).
+
 ## Bối cảnh
 
 Người dân hỏi, được trả lời kèm điều luật, rồi lập một phiếu chuẩn bị là danh sách giấy tờ. Còn ba khoảng trống:
@@ -41,7 +42,7 @@ Hệ thống vẫn phải chạy được không cần mạng ngoài với `qwen
 
 ### Ngoại lệ có chủ đích
 
-Hai ngoại lệ dưới đây chỉ áp dụng cho hồ sơ tiền kiểm. Dữ liệu được ghi chịu cùng thời hạn `CHECKLIST_TTL_DAYS` và việc dọn `purgeChecklists` như phiếu hiện nay.
+Hai ngoại lệ dưới đây chỉ áp dụng cho hồ sơ tiền kiểm. Dữ liệu được ghi trong hồ sơ chịu cùng thời hạn `CHECKLIST_TTL_DAYS` và việc dọn `purgeChecklists` như phiếu hiện nay. Địa chỉ email và chữ đã che chép sang bản ghi câu hỏi khi người dân hỏi cán bộ thì theo thời hạn giữ của câu hỏi, không theo `CHECKLIST_TTL_DAYS`.
 
 - **Giá trị đọc từ ảnh.** Ràng buộc «giá trị đọc từ ảnh không được ghi xuống cơ sở dữ liệu» được nới cho ô tờ khai người dân đã xác nhận (`form`), kể cả ô lấy thẳng từ giấy đã đọc, và chỉ ghi khi người dân lưu hồ sơ. Ô AI điền mà chưa xác nhận không có trong thân lưu. Với giấy máy chưa biết loại, người dân tự gõ tên giấy vào ô trống, tên không bao giờ được điền sẵn từ bản đọc; tên trong `unknown_papers` chỉ được ghi khi họ lưu hồ sơ. Ảnh và bản đọc thô vẫn không bao giờ được ghi.
 - **Địa chỉ email (sửa ADR 0032).** Hồ sơ giữ địa chỉ ở cột `notify_email` chỉ khi người dân nhập để được báo lúc máy kiểm lại và máy chủ đã cấu hình SMTP. Địa chỉ không vào nội dung câu hỏi, `context`, nhật ký hay phản hồi nào của `/api/questions*`.
