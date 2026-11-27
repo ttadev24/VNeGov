@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import nodemailer from 'nodemailer'
+import { resultText } from './precheck.js'
 
 const STATUS = { have: 'Đã có', missing: 'Chưa có', maybe: 'Có thể cần' }
 const ZONE = 'Asia/Ho_Chi_Minh'
@@ -85,6 +86,24 @@ export function sheetMail({ code, name, checklist, expiresAt, publicUrl }) {
     'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư; chúng tôi không lưu địa chỉ của bạn và không gửi thêm thư nào.',
   ]
   return { subject: `Phiếu chuẩn bị ${code}: ${name}`, text: lines.join('\n') }
+}
+
+/** The fixed mail for a saved file whose pre-check result changed: the procedure, the result, what is left and the link. Only the machine's reading, never a decision. */
+export function recheckMail({ code, name, result, publicUrl, expiresAt }) {
+  const until = dateOf(expiresAt)
+  const lines = [
+    name,
+    '',
+    `Kết quả kiểm trước: ${resultText(result)}.`,
+    ...section('Việc còn thiếu', (result.missing ?? []).map((m) => m.text)),
+    '',
+    `Xem lại hồ sơ: ${publicUrl}/theo-doi?ma=${code}`,
+    ...(until ? [`Hồ sơ được giữ đến ${until}.`] : []),
+    'Đây là kết quả kiểm trước của máy, không phải quyết định của cơ quan nào.',
+    '',
+    'Ai đó đã nhập địa chỉ này trên VNeGov. Nếu không phải bạn, hãy bỏ qua thư; chúng tôi không lưu địa chỉ của bạn và không gửi thêm thư nào.',
+  ]
+  return { subject: `Kết quả kiểm trước của hồ sơ ${code}: ${resultText(result)}`, text: lines.join('\n') }
 }
 
 /** Sends one plain mail over SMTP. The transport is built on the first send so a deployment without SMTP never builds it. */

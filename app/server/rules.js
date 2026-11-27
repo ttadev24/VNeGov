@@ -159,7 +159,8 @@ export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = []
 export function nextQuestion(ruleSet, facts = {}) {
   const used = new Set((ruleSet?.rules ?? []).flatMap((r) => whenFacts(r.when)))
   const fact = (ruleSet?.facts ?? []).find((f) => used.has(f.id) && !known(facts, f.id))
-  return fact ? { id: fact.id, question: fact.question, options: fact.options } : null
+  // `from` names the question an option came from; it is for the server only, never for a public client.
+  return fact ? { id: fact.id, question: fact.question, options: fact.options.map(({ from, ...option }) => option) } : null
 }
 
 export function validateRuleSet(ruleSet, { service, articles = {}, docTypes } = {}) {

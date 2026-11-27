@@ -56,7 +56,7 @@ const RULES = (quote) => ({
 const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
-async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban' } = {}) {
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban', recheck } = {}) {
   const state = { suggestionPaths: [], user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [], resets: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
@@ -68,6 +68,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
     bffToken: async () => 's',
     embed: async (texts) => texts.map(() => [1, 0]),
     sync: async () => { state.syncs += 1 },
+    recheck,
     putFile: async (name) => { state.files.push(name) },
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
@@ -595,4 +596,29 @@ test('reset answers 404 for an unknown procedure and 403 for a lanh-dao-so', asy
   const before = state.calls.length
   assert.equal((await call('POST', RESET)).statusCode, 403)
   assert.equal(state.calls.length, before, 'a lanh-dao-so never reaches the platform')
+})
+
+test('approving rules in force today asks for a re-check, future rules do not', async (t) => {
+  const asked = []
+  const body = RULES('Thời hạn đăng ký khai sinh là 60 ngày')
+  // The option an answer added carries `from`; it must come out of the approval as it went in.
+  body.facts[0].options.push({ value: 'khac-moi', label: 'Trường hợp mới', from: '3f2c1b8e-0000-4000-8000-000000000001' })
+  const today = await start(t, { recheck: async (code) => { asked.push(code) } })
+  const id = await draftSubmitted(today.call, today.state, { kind: 'quy-tac', ref: 'dv.1', body })
+  assert.equal((await today.call('POST', `/api/drafts/${id}/approve`)).statusCode, 200)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(asked, ['dv.1'])
+  assert.deepEqual(today.state.rules, [{ service_code: 'dv.1', body }])
+
+  const later = await start(t, { recheck: async (code) => { asked.push(code) } })
+  const future = await draftSubmitted(later.call, later.state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effectiveFrom: TOMORROW })
+  assert.equal((await later.call('POST', `/api/drafts/${future}/approve`)).statusCode, 200)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(asked, ['dv.1'], 'rules that are not in force yet leave the files alone')
+})
+
+test('a re-check that fails does not fail the approval', async (t) => {
+  const { state, call } = await start(t, { recheck: async () => { throw new Error('down') } })
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  assert.equal((await call('POST', `/api/drafts/${id}/approve`)).statusCode, 200)
 })

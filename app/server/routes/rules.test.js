@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
+import { isFact } from './rules.js'
 
 const CODE = '1.004873'
 const ARTICLE = {
@@ -271,4 +272,14 @@ test('doc-types lists the code and name of each paper type for the picker', asyn
   const { call } = await start(t)
   const types = (await call('GET', '/api/doc-types')).json()
   assert.ok(types.length > 0 && types.every((d) => typeof d.code === 'string' && typeof d.name === 'string' && !('fields' in d)))
+})
+
+test('an option that carries `from` is still a fact, and the public facts route never shows it', async (t) => {
+  const from = '3f2c1b8e-0000-4000-8000-000000000001'
+  const facts = [{ ...FACTS[0], options: [...FACTS[0].options, { value: 'moi', label: 'Trường hợp mới', from }] }]
+  assert.equal(isFact(facts[0]), true)
+  const { call } = await start(t, { rules: { ...STORED, facts } })
+  const res = await call('GET', `/public/services/${CODE}/facts`)
+  assert.ok(res.json().facts[0].options.some((o) => o.value === 'moi'))
+  assert.equal(res.body.includes(from), false)
 })

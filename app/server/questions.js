@@ -649,7 +649,7 @@ export function approvedContent(draft) {
   return { ...item, content_hash: approvedHash(item) }
 }
 
-export async function approveQuestion({ gw, token, row, username, sync, log }) {
+export async function approveQuestion({ gw, token, row, username, sync, log, onAnswered }) {
   // Checked before anything is written or called; the database refuses it too (P0403), the BFF gives the clear message first.
   if (row.drafted_by && row.drafted_by === username) throw new HttpError(409, SAME_PERSON)
   if (row.status !== 'cho-duyet' && !(row.status === 'da-tra-loi' && row.knowledge_id)) throw new HttpError(409, 'Câu hỏi chưa chờ duyệt')
@@ -663,7 +663,11 @@ export async function approveQuestion({ gw, token, row, username, sync, log }) {
     throw err
   }
   // Only the first approval makes an item; the new item reaches retrieval a moment later, the approval does not wait for the embedding model.
-  if (row.status === 'cho-duyet') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
+  if (row.status === 'cho-duyet') {
+    (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
+    // The files waiting for this answer are checked again a moment later; the approval does not wait for it.
+    Promise.resolve().then(() => onAnswered?.(row)).catch((err) => log?.error({ err }, 're-check after an answer failed'))
+  }
   // A second approval finds no open task and completes nothing; a first one whose task step failed is finished by the retry.
   const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
   if (task) await completeTask({ gw, token, id: task.id, variables: { decision: 'approve' } })

@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
-import { createMailer, mailBudget, mailOn, sheetMail, validAddress } from './mail.js'
+import { createMailer, mailBudget, mailOn, recheckMail, sheetMail, validAddress } from './mail.js'
 
 const ADDRESS = 'lan@example.com'
 const checklist = {
@@ -182,4 +182,16 @@ test('a refused mail does not use up the allowance', () => {
   assert.equal(budget.take('PCB-AAAA-AA'), false)
   assert.equal(budget.take('PCB-AAAA-AA'), false)
   assert.deepEqual(['PCB-BBBB-BB', 'PCB-CCCC-CC', 'PCB-DDDD-DD', 'PCB-EEEE-EE'].map((c) => budget.take(c)), [true, true, true, true])
+})
+
+test('the re-check mail speaks of a pre-check result, never of an approval', () => {
+  const result = { outcome: 'thieu', missing: [{ text: 'Chưa có: Biên bản hoà giải' }], unknown: [] }
+  const mail = recheckMail({ code: 'PCB-AAAA-BB', name: 'Cấp giấy xác nhận tình trạng hôn nhân', result, publicUrl: 'https://vnegov.test', expiresAt: '2026-12-20T00:00:00Z' })
+  assert.equal(mail.subject, 'Kết quả kiểm trước của hồ sơ PCB-AAAA-BB: Còn thiếu 1 việc')
+  assert.match(mail.text, /Cấp giấy xác nhận tình trạng hôn nhân/)
+  assert.match(mail.text, /Chưa có: Biên bản hoà giải/)
+  assert.match(mail.text, /https:\/\/vnegov\.test\/theo-doi\?ma=PCB-AAAA-BB/)
+  assert.match(mail.text, /20\/12\/2026/)
+  assert.match(mail.text, /Đây là kết quả kiểm trước của máy, không phải quyết định của cơ quan nào\./)
+  assert.doesNotMatch(`${mail.subject}\n${mail.text}`, /được duyệt/i)
 })
