@@ -94,7 +94,7 @@ export function paperInput(catalog) {
   return { catalogFor, readPapers }
 }
 
-export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }), now }) {
+export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }), now, renderPdf = renderPrecheckPdf }) {
   const { catalogFor, readPapers } = paperInput(catalog)
   // The page hides every mention of e-mail unless the server can send it.
   const withMail = (sheet) => ({ ...sheet, canEmail: mailOn(env) })
@@ -132,7 +132,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
 
   const publicUrl = () => (process.env.PUBLIC_URL || 'http://localhost:8000').replace(/\/+$/, '')
   // The two-page PDF of a pre-check file; a plain checklist has none.
-  const pdfOf = (code, found) => renderPrecheckPdf({
+  const pdfOf = (code, found) => renderPdf({
     service: { name: found.precheck.name },
     fields: found.precheck.fields,
     form: found.precheck.form,
@@ -190,7 +190,15 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     const { serviceCode } = found.checklist
     const [service] = await catalog.publishedServices(svc, `&code=eq.${encodeURIComponent(serviceCode)}`)
     const message = sheetMail({ code, name: service?.name ?? serviceCode, checklist: found.checklist, expiresAt: found.expiresAt, publicUrl: publicUrl() })
-    const attachments = found.precheck ? [{ filename: `ho-so-${code}.pdf`, content: Buffer.from(await pdfOf(code, found)) }] : undefined
+    let attachments
+    if (found.precheck) {
+      try {
+        attachments = [{ filename: `ho-so-${code}.pdf`, content: Buffer.from(await pdfOf(code, found)) }]
+      } catch (err) {
+        // The plain mail still goes; the log names the class only, never the text the citizen typed.
+        req.log.warn({ errName: err?.name }, 'checklist pdf not rendered, mail sent without it')
+      }
+    }
     // Taken right before the send, so only a send can use it up (and two at once cannot both pass); a failed send gives it back.
     if (!budget.take(code)) throw new HttpError(429, MAIL_NO_QUOTA)
     try {

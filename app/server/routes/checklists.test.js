@@ -466,3 +466,12 @@ test('the mail of a pre-check file carries the pdf, and a plain one carries none
   await email(await build(sheetGw().gw, { env: ON, mailer: plain, budget: open() }), { email: ADDRESS })
   assert.equal('attachments' in plain.sent[0], false)
 })
+
+test('a render that throws still sends the mail, without an attachment', async () => {
+  const mailer = fakeMailer()
+  const renderPdf = async () => { throw new Error('boom Nguyễn Văn An') }
+  const res = await email(await build(readyGw().gw, { env: ON, mailer, budget: open(), renderPdf }), { email: ADDRESS })
+  assert.equal(res.statusCode, 200)
+  assert.equal(mailer.sent.length, 1)
+  assert.equal('attachments' in mailer.sent[0], false)
+})

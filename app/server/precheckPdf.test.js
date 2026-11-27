@@ -98,3 +98,17 @@ test('the same input gives the same bytes', { skip }, async () => {
   const [a, b] = [await renderPrecheckPdf(input()), await renderPrecheckPdf(input())]
   assert.deepEqual(Buffer.from(a), Buffer.from(b))
 })
+
+test('a long form goes on further pages and loses nothing', { skip }, async () => {
+  const fields = Array.from({ length: 25 }, (_, i) => ({ id: `f${i}`, label: `Ô số ${i} của tờ khai`, type: 'text', required: false }))
+  const form = Object.fromEntries(fields.map((f, i) => [f.id, `Giá trị dài ${i} ${'chữ '.repeat(40)}cuối${i}`]))
+  const bytes = await renderPrecheckPdf({ ...input(), fields, form })
+  assert.ok((await PDFDocument.load(bytes)).getPageCount() > 2)
+  const text = textOf(bytes)
+  for (let i = 0; i < 25; i += 1) {
+    assert.ok(text.includes(`Ô số ${i} của tờ khai`), `label ${i}`)
+    assert.ok(text.includes(`cuối${i}`), `value ${i}`)
+  }
+  assert.match(text, /Giấy tờ mang theo/)
+  assert.match(text, /PCB-7K2Q-9M/)
+})

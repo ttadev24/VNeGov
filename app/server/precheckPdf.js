@@ -35,7 +35,7 @@ const WIDTH = PAGE.width - 2 * MARGIN
 /**
  * The pre-check file as two A4 pages to bring when filing: the declaration cells the citizen confirmed, then the papers, the
  * place, the machine's reading and the code with a QR. No emblem, motto, stamp or office box: it is never a paper from an office.
- * ponytail: a form with so many cells that page one overflows runs off the page; paginate if a procedure ever needs it.
+ * A part that does not fit its page goes on a further page; a file that fits is exactly two pages.
  */
 export async function renderPrecheckPdf({ service, fields, form = {}, checklist, result, code, expiresAt, publicUrl }) {
   const pdf = await PDFDocument.create()
@@ -49,8 +49,12 @@ export async function renderPrecheckPdf({ service, fields, form = {}, checklist,
     page = pdf.addPage([PAGE.width, PAGE.height])
     y = PAGE.height - MARGIN
   }
+  const room = (need) => {
+    if (y - need < MARGIN) start()
+  }
   const line = (text, { font = regular, size = SIZE, indent = 0, gap = LEAD } = {}) => {
     for (const l of wrap(clean(text), font, size, WIDTH - indent)) {
+      room(gap)
       page.drawText(l, { x: MARGIN + indent, y, size, font })
       y -= gap
     }
@@ -65,6 +69,7 @@ export async function renderPrecheckPdf({ service, fields, form = {}, checklist,
     const label = wrap(clean(field.label), regular, SIZE, LABEL_WIDTH - 8)
     const value = wrap(clean(form[field.id]), bold, SIZE, WIDTH - LABEL_WIDTH)
     const lines = Math.max(label.length, value.length)
+    room(lines * LEAD + 6)
     label.forEach((l, i) => page.drawText(l, { x: MARGIN, y: y - i * LEAD, size: SIZE, font: regular }))
     value.forEach((l, i) => page.drawText(l, { x: MARGIN + LABEL_WIDTH, y: y - i * LEAD, size: SIZE, font: bold }))
     const ruleY = y - (lines - 1) * LEAD - 3
@@ -89,6 +94,7 @@ export async function renderPrecheckPdf({ service, fields, form = {}, checklist,
   y -= 14
 
   const until = dateOf(expiresAt)
+  room(QR_SIZE + 14)
   const qr = QRCode.create(`${publicUrl}/phieu?ma=${code}`).modules
   const cell = QR_SIZE / qr.size
   for (let row = 0; row < qr.size; row += 1) {
