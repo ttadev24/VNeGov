@@ -254,8 +254,13 @@ test('a part already hidden is left alone', async () => {
   assert.equal(res.spans.length, 2)
 })
 
+test('a reply with no tool call means no names to hide', async () => {
+  const res = await maskNames({ chat: model({ content: 'Không có tên người.' }).chat, text: 'Tôi ly hôn, CCCD 079123456789' })
+  assert.deepEqual(res, { text: 'Tôi ly hôn, CCCD [đã ẩn]', spans: [], down: false })
+})
+
 test('a model that fails leaves the text and says it is down', async () => {
-  for (const chat of [model(new Error('LLM HTTP 500')).chat, model({ content: 'xin chào' }).chat, model(tool('che_ten_nguoi', { names: 'Park' })).chat]) {
+  for (const chat of [model(new Error('LLM HTTP 500')).chat, model(tool('dien_to_khai', { names: [] })).chat, model(tool('che_ten_nguoi', { names: 'Park' })).chat]) {
     assert.deepEqual(await maskNames({ chat, text: TEXT }), { text: TEXT, spans: [], down: true })
   }
 })
