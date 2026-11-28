@@ -63,8 +63,8 @@ Law file: `{ slug, number, title, issuer, effectiveFrom, effectiveTo?, checkedAt
 
 | File | Document | Text taken from |
 |---|---|---|
-| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 5, 11, 13, 16, 17, 18) | Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn |
-| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 2, 3, 9, 21, 22, 23) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn |
+| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 5, 11, 13, 16, 17, 18; Điều 48, 50 on ghi chú ly hôn added 26/11/2026) | Công báo số 1165+1166/2014 (PDF on congbao.chinhphu.vn, sha256 `0fcaae3feaa15b873847ed7d5c25879e453cb95d4ccd8e077bc4aad0f478a359`; the vanban.chinhphu.vn PDF is a scan) |
+| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 2, 3, 9, 21, 22, 23; Điều 37, 38, 39 on ghi chú ly hôn added 26/11/2026) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn (sha256 `58bb8e86d56860d23366139980ed33ca1cfe540169d1c9af997c9f239711cd42`) |
 | `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 21, 22) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn |
 | `luat-hon-nhan-gia-dinh-2014.json` | Luật Hôn nhân và gia đình 52/2014/QH13 (Điều 8) | Công báo số 681+682/2014 |
 | `nd-120-2025.json` | NĐ 120/2025/NĐ-CP, phân định thẩm quyền chính quyền 2 cấp (Điều 4, 5) | Công báo số 777+778/2025 |

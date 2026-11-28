@@ -49,7 +49,7 @@ Từ lúc gửi câu hỏi tới lúc bấm «Đã rõ, soạn trả lời», k�
 
 **6. Lãnh đạo Sở thấy cuộc trao đổi và duyệt (cửa sổ `lanhdao.so`).** Mở **Chờ duyệt** (`/so/duyet`), chọn câu vừa trình. Mở khung gập **Trao đổi với người dân**: hai tin kèm giờ, các lựa chọn Sở đưa ra và dữ kiện đã ghi. Nói: *Lãnh đạo biết câu trả lời dựa trên hoàn cảnh nào*. Bấm **Duyệt và phát hành**.
 
-**7. Người dân nhận câu trả lời (màn trái).** Trang theo dõi tự đổi thành **Đã có câu trả lời** với câu trả lời mang dấu «đã được Lãnh đạo Sở duyệt». Trong một chu kỳ đối soát (`QUESTION_SWEEP_SECONDS`, mặc định 60 giây), hộp thư nhận thư «Đã có câu trả lời» (thư không chứa nội dung câu trả lời, chỉ mời mở đường dẫn), và địa chỉ bị xoá khỏi câu hỏi. Bấm **Lập phiếu chuẩn bị**: phiếu mở với đúng thủ tục 1.004873. Dữ kiện đã làm rõ chưa đi theo sang phiếu (trang theo dõi công khai không trả dữ kiện của câu hỏi), nên người dân trả lời lại hoàn cảnh ở phiếu nếu phiếu cần.
+**7. Người dân nhận câu trả lời (màn trái).** Trang theo dõi tự đổi thành **Đã có câu trả lời** với câu trả lời mang dấu «đã được Lãnh đạo Sở duyệt». Trong một chu kỳ đối soát (`QUESTION_SWEEP_SECONDS`, mặc định 60 giây), hộp thư nhận thư «Đã có câu trả lời» (thư không chứa nội dung câu trả lời, chỉ mời mở đường dẫn), và địa chỉ bị xoá khỏi câu hỏi. Bấm **Chuẩn bị hồ sơ**: phiếu mở với đúng thủ tục 1.004873. Dữ kiện đã làm rõ chưa đi theo sang phiếu (trang theo dõi công khai không trả dữ kiện của câu hỏi), nên người dân trả lời lại hoàn cảnh ở phiếu nếu phiếu cần.
 
 Chứng minh địa chỉ đã bị xoá (terminal):
 

@@ -174,7 +174,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     // The kind and whether the type was unknown, never the title or a label: a generic paper's can name a person.
     req.log.info({ kind: reading.kind, ...(reading.unknown && { unknown: true }), docType: reading.docType, fields: fields?.length ?? 0, checked: fields?.filter((f) => f.checked).length ?? 0, provider, ms: Math.round(performance.now() - started) }, 'paper read')
     const shown = pages.map(({ width, height, preview }) => ({ width, height, ...(preview && { preview }) }))
-    if (reading.kind !== 'paper') return { kind: reading.kind, message: messageFor(reading), pages: shown, provider }
+    if (reading.kind !== 'paper') return { kind: reading.kind, ...(reading.unknown && { unknown: true }), message: messageFor(reading), pages: shown, provider }
     return { kind: 'paper', docType: reading.docType, name: reading.name, ...(reading.summary && { summary: reading.summary }), fields, pages: shown, provider }
   }
 }

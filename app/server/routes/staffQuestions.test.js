@@ -45,7 +45,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: null, draft: null, checks: null, return_reason: null, knowledge_id: null, merged_into: null, answered_at: null, ...extra })
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
-async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {} } = {}) {
+async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck } = {}) {
   const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy } }
   const app = await buildApp({
     logger: false,
@@ -56,6 +56,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
     retrieve,
     embed: async (texts) => texts.map(() => [1, 0]),
     sync: async () => {},
+    recheck,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       const byId = (id) => state.rows.find((r) => r.id === id)
@@ -423,6 +424,36 @@ test('the detail has no earlier words for a question without history', async (t)
   assert.equal((await call('GET', `/api/questions/${ID}`)).json().askedBefore, null)
 })
 
+const PRECHECK_RULES = { facts: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', options: [{ value: 'co', label: 'Có' }] }], rules: [] }
+const PRECHECK = { others: { 'tinh-trang-truoc': 'ly hôn ở Hàn Quốc' }, papers: ['Bản án nước ngoài'] }
+
+test('staffRow names the pre-check as the source', async (t) => {
+  const { call } = await start(t, { rows: [row({ context: { precheck: PRECHECK } }), row({ id: OTHER, code: 'HD-AAAA-BBBB', context: { reason: 'x' } })] })
+  const list = (await call('GET', '/api/questions')).json()
+  assert.deepEqual(list.map((q) => q.source), ['tien-kiem', 'tro-ly'])
+})
+
+test('the staff detail lists the other case and the unknown paper, and never the file code or the address', async (t) => {
+  const { call } = await start(t, { rows: [row({ notify_email: 'dan@example.test', context: { serviceCode: 'S1', precheck: PRECHECK } })], ruleSets: { S1: PRECHECK_RULES } })
+  const res = await call('GET', `/api/questions/${ID}`)
+  assert.deepEqual(res.json().precheck, { others: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', text: 'ly hôn ở Hàn Quốc' }], papers: ['Bản án nước ngoài'] })
+  assert.doesNotMatch(res.body, /PCB-|example\.test/)
+})
+
+test('a question without a pre-check has none in the detail', async (t) => {
+  const { call } = await start(t)
+  assert.equal((await call('GET', `/api/questions/${ID}`)).json().precheck, null)
+})
+
+test('the detail says when no rule could be suggested', async (t) => {
+  const none = await start(t, { rows: [row({ rule_suggested: false })] })
+  assert.equal((await none.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, false)
+  const made = await start(t, { rows: [row({ rule_suggested: true })] })
+  assert.equal((await made.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, true)
+  const untried = await start(t)
+  assert.equal((await untried.call('GET', `/api/questions/${ID}`)).json().ruleSuggested, null)
+})
+
 test('approvals list the questions waiting for the leader, with no drafts yet', async (t) => {
   const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an' })] })
   const res = await call('GET', '/api/approvals')
@@ -473,4 +504,13 @@ test('approvals carry the AI draft next to the answer submitted', async (t) => {
   const res = await call('GET', '/api/approvals')
   assert.equal(res.json().answers[0].aiDraft, 'Khai sinh trong 60 ngày.')
   assert.equal(res.json().answers[0].draft.text, DRAFT.text)
+})
+
+test('the first approval of an answer calls onAnswered once, a second approval does not', async (t) => {
+  const asked = []
+  const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an', context: { serviceCode: '1.004873' } })], tasks: { 'pi-1': 'duyet' }, recheck: async (...args) => { asked.push(args) } })
+  assert.equal((await call('POST', `/api/questions/${ID}/approve`, {})).statusCode, 200)
+  assert.equal((await call('POST', `/api/questions/${ID}/approve`, {})).statusCode, 200)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(asked, [['1.004873', 'HD-4F9K-2M0A']])
 })

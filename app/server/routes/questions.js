@@ -26,10 +26,11 @@ import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
-  submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
+  submitQuestion, submitPrecheckQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
   setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
+import { checklistRow } from '../checklists.js'
 import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
@@ -37,6 +38,7 @@ import { draftBody, draftQuestion } from '../officerDraft.js'
 import { paperNames } from '../officerHistory.js'
 import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
 import { chat as agentChat } from '../agent.js'
+import { afterAnswer } from '../answerSuggest.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
@@ -66,7 +68,7 @@ const waitClock = (row) => {
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
 export default async function questionRoutes(app, {
-  gw, bffToken, signer, now = () => new Date(), chat = agentChat, catalog, retrieve, sync, embed = embedTexts,
+  gw, bffToken, signer, now = () => new Date(), chat = agentChat, localChat, catalog, retrieve, sync, recheck, embed = embedTexts,
   env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
 }) {
   const similar = createSimilar({ embed, log: app.log })
@@ -90,6 +92,11 @@ export default async function questionRoutes(app, {
     }
   }
 
+  // The other cases with the rule question they answer, and the papers the machine did not know: only what the citizen wrote.
+  const precheckView = (precheck, ruleSet) => (precheck
+    ? { others: Object.entries(precheck.others ?? {}).map(([id, text]) => ({ id, question: ruleSet?.facts?.find((f) => f.id === id)?.question ?? id, text })), papers: precheck.papers ?? [] }
+    : null)
+
   // A usage count is not worth losing the citizen's question over.
   async function countUse(req, svc, serviceCode) {
     try {
@@ -104,10 +111,23 @@ export default async function questionRoutes(app, {
   const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
 
   app.post('/public/questions', { bodyLimit: 16384, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
-    const { question, context, email } = req.body ?? {}
-    if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
+    const { question, context, email, checklist, lines } = req.body ?? {}
     const svc = await bffToken()
-    const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
+    // A pre-check question mails the address saved with the file, never the one in the body, so the file decides whether it counts.
+    const saved = typeof checklist === 'string' ? normalizeCode(checklist) : null
+    const addressed = typeof checklist === 'string'
+      ? mailOn(env) && saved?.startsWith('PCB-') && Boolean((await checklistRow({ gw, svc, code: saved }))?.notify_email)
+      : givesAddress(email)
+    if (mailOn(env) && addressed && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
+    // A pre-check question is made from the saved file alone: what the page sent as context, email or text is not used.
+    if (typeof checklist === 'string') {
+      const made = await submitPrecheckQuestion({ gw, token: svc, code: checklist, lines, now, log: req.log, env, mailer, budget })
+      await countUse(req, svc, null)
+      return made
+    }
+    // Only a pre-check file sets context.precheck, after hiding numbers; a page cannot.
+    const { precheck: _forged, ...plain } = context && typeof context === 'object' ? context : {}
+    const made = await submitQuestion({ gw, token: svc, question, context: plain, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)
     return made
   })
@@ -219,6 +239,8 @@ export default async function questionRoutes(app, {
       mergedInto: row.merged_into ?? null,
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
+      precheck: precheckView(row.context?.precheck, ruleSet),
+      ruleSuggested: row.rule_suggested ?? null,
       askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, papers), summarized: history.summarized === true } : null,
     }
   })
@@ -300,7 +322,12 @@ export default async function questionRoutes(app, {
   app.post('/api/questions/:id/approve', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log })
+    // Not only a pre-check question: a file may be linked to one merged into this answer.
+    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log, onAnswered: (answered) => Promise.all([
+        recheck?.(answered.context?.serviceCode, answered.code),
+        // Only a pre-check question gets suggestions; each part may fail without the other or the approval.
+        afterAnswer({ gw, token: svc, row: answered, localChat, log: req.log }).catch((err) => req.log.error({ err }, 'suggestions after an answer failed')),
+      ]) })
   })
 
   app.post('/api/questions/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {

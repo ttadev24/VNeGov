@@ -236,3 +236,11 @@ export function holderSub(view) {
 }
 
 const stepTime = (label, step) => (fmtDateTime(step?.at) ? `${label} ${fmtDateTime(step.at)}` : '')
+
+export const FILE_STEP_LABEL = { 'da-gui': 'Đã gửi Sở', soan: 'Đang soạn', 'da-duyet': 'Đã duyệt', 'kiem-lai': 'Máy đã kiểm lại' }
+
+/** 'PCB' or 'HD' for a code typed loosely (spaces, case, missing dashes); null for anything else. */
+export function codeKind(raw) {
+  const text = typeof raw === 'string' ? raw.replace(/[\s-]/g, '').toUpperCase() : ''
+  return text.startsWith('PCB') && text.length > 3 ? 'PCB' : text.startsWith('HD') && text.length > 2 ? 'HD' : null
+}

@@ -387,9 +387,14 @@ test('every animation and transition of components.css and ask.css waits for pre
   }
 })
 
-// DESIGN.md section 5, Button: one action has one name, "Lập phiếu chuẩn bị".
+// DESIGN.md section 5, Button: one action has one name, "Chuẩn bị hồ sơ". The newest old name is banned in any letter case and
+// split so a search for it finds only real uses.
 test('no page names the checklist action by an old name', () => {
-  for (const [file, src] of webScripts()) assert.doesNotMatch(src, /Tính hồ sơ|Xem giấy cần mang/, file)
+  const newest = new RegExp(['lập phiếu', 'chuẩn bị'].join(' '), 'i')
+  for (const [file, src] of webScripts()) {
+    assert.doesNotMatch(src, /Tính hồ sơ|Xem giấy cần mang/, file)
+    assert.doesNotMatch(src, newest, file)
+  }
 })
 
 // DESIGN.md sections 4 and 7: signed in and in Chữ lớn the public bar still fits one row, and the sticky bar never covers a target.

@@ -53,7 +53,7 @@ export function askScreen({ messages, busy, composing }) {
 }
 
 /**
- * The answer card has its own primary button, "Lập phiếu chuẩn bị", when it offers the checklist of a procedure (AnswerActions);
+ * The answer card has its own primary button, "Chuẩn bị hồ sơ", when it offers the checklist of a procedure (AnswerActions);
  * otherwise the screen's "Hỏi tiếp" is the primary, so a screen always has one.
  */
 export const opensChecklist = (result) => Boolean(

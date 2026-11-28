@@ -18,14 +18,15 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from './forms.js'
-import { newCode } from './codes.js'
+import { newCode, normalizeCode } from './codes.js'
 import { startProcess, findTask, completeTask } from './workflow.js'
 import { ANSWER_TOOL, byNumber, citation, citationId, grounded } from './assistant.js'
 import { toolArgs } from './agent.js'
 import { sourceIdOf } from './rag.js'
 import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
-import { cleanFacts } from './checklists.js'
+import { checklistRow, cleanFacts, evaluateRow, loadProcedure, wardNameOf } from './checklists.js'
+import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
@@ -72,7 +73,26 @@ export function cleanContext(context, ruleSet) {
   if (typeof c.reason === 'string' && c.reason.trim()) out.reason = c.reason.trim().slice(0, 300)
   const history = cleanHistory(c.history)
   if (history) out.history = history
+  const precheck = cleanPrecheck(c.precheck)
+  if (precheck) out.precheck = precheck
   return out
+}
+
+const MAX_LINE = 200
+const MAX_LINES = 5
+const lineOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_LINE) : null)
+
+// What the citizen told the department about a file: a line for each other case and each paper the machine could not place.
+function cleanPrecheck(precheck) {
+  if (!isRecord(precheck)) return null
+  const others = {}
+  if (isRecord(precheck.others)) {
+    for (const [id, text] of Object.entries(precheck.others)) {
+      if (/^[\w.-]{1,40}$/.test(id) && lineOf(text)) others[id] = lineOf(text)
+    }
+  }
+  const papers = (Array.isArray(precheck.papers) ? precheck.papers : []).map(lineOf).filter(Boolean).slice(0, MAX_LINES)
+  return { others, papers }
 }
 
 // The facts as the officer reads them: the rule question and the label of the answer, in the rule set's order.
@@ -292,6 +312,43 @@ const MAX_SIMILAR_ROWS = 100
 const SIMILAR_MIN = 0.8
 const NOT_FOUND = 'Không tìm thấy câu hỏi'
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
+const FILE_NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
+
+/**
+ * A question made from a saved pre-check file that lacks grounds: the situation the citizen wrote (hidden of numbers and
+ * addresses here, whatever the page did), the procedure and the facts, never a form value, a paper value or the file code.
+ * The file keeps the question code, so the link runs one way. Sending a file again gives its code back.
+ */
+export async function submitPrecheckQuestion({ gw, token, code, lines, catalog = [], now = () => new Date(), log, env = process.env, mailer, budget }) {
+  const saved = normalizeCode(code)
+  const row = saved?.startsWith('PCB-') ? await checklistRow({ gw, svc: token, code: saved }) : null
+  if (!row) throw new HttpError(404, FILE_NOT_FOUND)
+  if (row.question_code) return { code: row.question_code }
+  const loaded = await loadProcedure({ gw, svc: token, serviceCode: row.service_code })
+  const ward = await wardNameOf({ gw, svc: token, wardCode: row.ward_code })
+  const { precheck } = await evaluateRow({ row, loaded, ward, catalog, log })
+  if (precheck?.result.outcome !== 'chua-du-can-cu') throw new HttpError(409, 'Hồ sơ này không cần hỏi cán bộ')
+  const sent = isRecord(lines) ? lines : {}
+  const others = {}
+  for (const id of Object.keys(precheck.others)) {
+    const text = lineOf(isRecord(sent.others) && Object.hasOwn(sent.others, id) ? sent.others[id] : null)
+    if (text) others[id] = redact(text)
+  }
+  const papers = (Array.isArray(sent.papers) ? sent.papers : []).map(lineOf).filter(Boolean).slice(0, precheck.unknownPapers.length).map(redact)
+  const described = [...Object.values(others), ...papers]
+  const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
+  if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  const made = await submitQuestion({
+    gw, token, question: `${precheck.name}: ${asked.join('; ')}`.slice(0, MAX_QUESTION),
+    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
+    email: row.notify_email ?? undefined, now, log, env, mailer, budget,
+  })
+  // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.
+  await gw(token, `/data/checklists?code=eq.${enc(saved)}&question_code=is.null`, { method: 'PATCH', body: { question_code: made.code } })
+    .catch((err) => log?.error({ err, detail: err.detail }, 'the file was not linked to its question'))
+  return made
+}
+
 export const NOT_CHECKED = 'Câu trả lời chưa qua máy kiểm'
 
 export const STAFF_COLUMNS = 'id,code,question,context,status,due_at,created_at,wait_expired,citizen_wrote_at,notify_email'
@@ -307,7 +364,7 @@ export const staffRow = (row, now, lastAskedAt = null) => ({
   // The clock stops while the department waits for the citizen (spec 7.2): the reply moves due_at by the time waited.
   overdue: isOpen(row) && row.status !== 'cho-dan' && new Date(row.due_at).getTime() < now.getTime(),
   // A question the assistant handed over carries the reason it had no basis to answer; one typed on the page does not.
-  source: row.context?.reason ? 'tro-ly' : 'nguoi-dan',
+  source: row.context?.precheck ? 'tien-kiem' : row.context?.reason ? 'tro-ly' : 'nguoi-dan',
   waitExpired: Boolean(row.wait_expired),
   citizenWrote: Boolean(row.citizen_wrote_at) && (!lastAskedAt || new Date(row.citizen_wrote_at) > new Date(lastAskedAt)),
   // Staff never see the address, only whether the citizen gets mail.
@@ -592,7 +649,7 @@ export function approvedContent(draft) {
   return { ...item, content_hash: approvedHash(item) }
 }
 
-export async function approveQuestion({ gw, token, row, username, sync, log }) {
+export async function approveQuestion({ gw, token, row, username, sync, log, onAnswered }) {
   // Checked before anything is written or called; the database refuses it too (P0403), the BFF gives the clear message first.
   if (row.drafted_by && row.drafted_by === username) throw new HttpError(409, SAME_PERSON)
   if (row.status !== 'cho-duyet' && !(row.status === 'da-tra-loi' && row.knowledge_id)) throw new HttpError(409, 'Câu hỏi chưa chờ duyệt')
@@ -606,7 +663,11 @@ export async function approveQuestion({ gw, token, row, username, sync, log }) {
     throw err
   }
   // Only the first approval makes an item; the new item reaches retrieval a moment later, the approval does not wait for the embedding model.
-  if (row.status === 'cho-duyet') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
+  if (row.status === 'cho-duyet') {
+    (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
+    // The files waiting for this answer are checked again a moment later; the approval does not wait for it.
+    Promise.resolve().then(() => onAnswered?.(row)).catch((err) => log?.error({ err }, 're-check after an answer failed'))
+  }
   // A second approval finds no open task and completes nothing; a first one whose task step failed is finished by the retry.
   const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
   if (task) await completeTask({ gw, token, id: task.id, variables: { decision: 'approve' } })

@@ -37,7 +37,7 @@ const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh
 const STEPS = [
   { title: 'Hỏi bằng lời của bạn', text: 'Gõ, nói hoặc chụp giấy tờ. Chỗ nào còn thiếu, trợ lý hỏi lại, không đoán.' },
   { title: 'Xem căn cứ', text: 'Mỗi con số kèm điều luật. Bấm vào là thấy nguyên văn đoạn luật đó.' },
-  { title: 'Lập phiếu chuẩn bị', text: 'Danh sách giấy cần mang, lệ phí và thời hạn. Mang đi nộp trên Cổng Dịch vụ công.' },
+  { title: 'Chuẩn bị hồ sơ', text: 'Danh sách giấy cần mang, lệ phí và thời hạn. Mang đi nộp trên Cổng Dịch vụ công.' },
 ]
 const TRUST = [
   { Icon: Scales, title: 'Câu trả lời nào cũng có căn cứ', text: 'Máy đối chiếu từng con số với văn bản luật trước khi hiện ra cho bạn.' },
@@ -68,7 +68,7 @@ function Ticket({ service }) {
         <div><dt>Lệ phí</dt><dd>{fee(service)}</dd></div>
         {time && <div><dt>Thời hạn</dt><dd>{time} ngày làm việc</dd></div>}
       </dl>
-      <p className="ticket-note">Phiếu của bạn được lập ở bước Lập phiếu chuẩn bị, theo hoàn cảnh bạn chọn.</p>
+      <p className="ticket-note">Phiếu của bạn được lập ở bước Chuẩn bị hồ sơ, theo hoàn cảnh bạn chọn.</p>
     </aside>
   )
 }
@@ -96,7 +96,7 @@ export default function HomePage() {
         <div className="home-copy">
           {data.place && <p className="chip home-place"><MapPin aria-hidden="true" />{data.place}{data.wards > 0 ? `: ${data.wards} xã, phường` : ''}</p>}
           <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.</h1>
-          <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và lập phiếu chuẩn bị. Không cần tài khoản.</p>
+          <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và chuẩn bị hồ sơ. Không cần tài khoản.</p>
           <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} primary />
           <ul className="home-examples" aria-label="Câu hỏi gợi ý">
             {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => go(e)}>{e}</button></li>)}

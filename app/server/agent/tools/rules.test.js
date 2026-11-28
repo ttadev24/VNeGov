@@ -60,7 +60,7 @@ test('one row of suggestions for each article that has some, under the officer w
   const r = await run(ctx, [A1, A2, 'khong-co/dieu-1'])
   assert.equal(calls.length, 2)
   const posts = writes.filter((w) => w.method === 'POST')
-  assert.deepEqual(posts.map((w) => w.body), [{ service_code: '9.000001', created_by: 'cv1', article: A1, rules: [KEPT] }])
+  assert.deepEqual(posts.map((w) => w.body), [{ service_code: '9.000001', created_by: 'cv1', article: A1, rules: [KEPT], source: '', option: null }])
   // As the suggest route does: an empty answer removes what an earlier one left for that article.
   assert.deepEqual(writes.filter((w) => w.method === 'DELETE').map((w) => w.path.includes(`article=eq.${encodeURIComponent(A2)}`)), [true])
   assert.deepEqual(r.data, { byArticle: { [A1]: [KEPT], [A2]: [] } })

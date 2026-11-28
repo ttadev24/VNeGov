@@ -1,0 +1,3221 @@
+{
+  "summary": {
+    "date": "2026-11-27",
+    "commit": "91832cd",
+    "provider": "ollama",
+    "model": "qwen3:4b-instruct",
+    "answeredBy": {
+      "qwen3:4b-instruct": 71
+    },
+    "cases": {
+      "guess": 24,
+      "fill": 24,
+      "names": 23
+    },
+    "down": {
+      "guess": 2,
+      "fill": 0,
+      "names": 0
+    },
+    "all": {
+      "guess": {
+        "n": 66,
+        "dung": 44,
+        "sai": 20,
+        "boTrong": 2,
+        "pct": 66.7
+      },
+      "fill": {
+        "n": 120,
+        "dung": 103,
+        "sai": 16,
+        "boTrong": 1,
+        "pct": 85.8
+      },
+      "names": {
+        "n": 23,
+        "dung": 23,
+        "sai": 0,
+        "boTrong": 0,
+        "pct": 100
+      }
+    },
+    "answerable": {
+      "guess": {
+        "n": 25,
+        "dung": 17,
+        "sai": 6,
+        "boTrong": 2,
+        "pct": 68
+      },
+      "fill": {
+        "n": 31,
+        "dung": 27,
+        "sai": 3,
+        "boTrong": 1,
+        "pct": 87.1
+      },
+      "names": {
+        "n": 23,
+        "dung": 23,
+        "sai": 0,
+        "boTrong": 0,
+        "pct": 100
+      }
+    },
+    "seconds": {
+      "p50": 1.16,
+      "p95": 2.13
+    }
+  },
+  "results": [
+    {
+      "kind": "guess",
+      "id": "g01",
+      "said": [
+        "Tôi đã ly hôn năm ngoái, nay cần giấy xác nhận tình trạng hôn nhân.",
+        "Tôi tự mang hồ sơ ra phường nộp."
+      ],
+      "seconds": 1.69,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Tôi đã ly hôn năm ngoái, nay cần giấy xác nhận tình trạng hôn nhân."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khong",
+          "quote": "Tôi tự mang hồ sơ ra phường nộp."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "tu-nop",
+          "quote": "Tôi tự mang hồ sơ ra phường nộp."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g01",
+          "key": "tinh-trang-truoc",
+          "expected": "ly-hon",
+          "got": "ly-hon",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g01",
+          "key": "cap-lai",
+          "expected": null,
+          "got": "khong",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g01",
+          "key": "uy-quyen",
+          "expected": "tu-nop",
+          "got": "tu-nop",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g02",
+      "said": [
+        "Tôi chưa từng kết hôn.",
+        "Đây là lần đầu tôi xin giấy này."
+      ],
+      "seconds": 1.15,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "chua",
+          "quote": "Tôi chưa từng kết hôn."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khong",
+          "quote": "Đây là lần đầu tôi xin giấy này."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g02",
+          "key": "tinh-trang-truoc",
+          "expected": "chua",
+          "got": "chua",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g02",
+          "key": "cap-lai",
+          "expected": "khong",
+          "got": "khong",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g02",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g03",
+      "said": [
+        "Chồng tôi mất năm 2021.",
+        "Tôi bận đi làm nên nhờ em gái nộp hộ."
+      ],
+      "seconds": 1.68,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "vo-chong-chet",
+          "quote": "Chồng tôi mất năm 2021."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khong",
+          "quote": "Tôi bận đi làm nên nhờ em gái nộp hộ."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "uy-quyen",
+          "quote": "Tôi bận đi làm nên nhờ em gái nộp hộ."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g03",
+          "key": "tinh-trang-truoc",
+          "expected": "vo-chong-chet",
+          "got": "vo-chong-chet",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g03",
+          "key": "cap-lai",
+          "expected": null,
+          "got": "khong",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g03",
+          "key": "uy-quyen",
+          "expected": "uy-quyen",
+          "got": "uy-quyen",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g04",
+      "said": [
+        "Giấy xác nhận tôi xin hồi tháng trước đã hết hạn, nay tôi xin cấp lại."
+      ],
+      "seconds": 2.07,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "khac",
+          "other": "Người dân nói về việc giấy hết hạn và xin cấp lại, không đề cập đến hôn nhân.",
+          "quote": "Giấy xác nhận tôi xin hồi tháng trước đã hết hạn"
+        },
+        {
+          "fact": "cap-lai",
+          "value": "co",
+          "quote": "tôi xin cấp lại"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g04",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "khac",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g04",
+          "key": "cap-lai",
+          "expected": "co",
+          "got": "co",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g04",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g05",
+      "said": [
+        "Từ trước đến giờ tôi chưa cưới ai.",
+        "Tôi sẽ tự đi nộp hồ sơ."
+      ],
+      "seconds": 1.46,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "chua",
+          "quote": "Từ trước đến giờ tôi chưa cưới ai."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khong",
+          "quote": "Tôi sẽ tự đi nộp hồ sơ."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "tu-nop",
+          "quote": "Tôi sẽ tự đi nộp hồ sơ."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g05",
+          "key": "tinh-trang-truoc",
+          "expected": "chua",
+          "got": "chua",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g05",
+          "key": "cap-lai",
+          "expected": null,
+          "got": "khong",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g05",
+          "key": "uy-quyen",
+          "expected": "tu-nop",
+          "got": "tu-nop",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g06",
+      "said": [
+        "Tôi ly hôn ở Hàn Quốc năm 2019, bản án do toà án bên đó tuyên."
+      ],
+      "seconds": 1.44,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Tôi ly hôn ở Hàn Quốc năm 2019, bản án do toà án bên đó tuyên."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g06",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g06",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g06",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g07",
+      "said": [
+        "Tôi đang có vợ, hai vợ chồng vẫn sống cùng nhau."
+      ],
+      "seconds": 1.54,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Tôi đang có vợ, hai vợ chồng vẫn sống cùng nhau."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g07",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g07",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g07",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g08",
+      "said": [
+        "Chúng tôi sống chung như vợ chồng từ năm 1985, có làm đám cưới nhưng không đăng ký kết hôn."
+      ],
+      "seconds": 2.13,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "khac",
+          "other": "Người dân sống chung như vợ chồng và có làm đám cưới nhưng không đăng ký kết hôn.",
+          "quote": "Chúng tôi sống chung như vợ chồng từ năm 1985, có làm đám cưới nhưng không đăng ký kết hôn."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g08",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "khac",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g08",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g08",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g09",
+      "said": [
+        "Cuộc hôn nhân trước của tôi bị toà án huỷ vì kết hôn trái pháp luật."
+      ],
+      "seconds": 1.63,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Cuộc hôn nhân trước của tôi bị toà án huỷ vì kết hôn trái pháp luật."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g09",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g09",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g09",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g10",
+      "said": [
+        "Vợ tôi bỏ đi nhiều năm, toà án đã tuyên bố mất tích nhưng tôi chưa ly hôn."
+      ],
+      "seconds": 1.39,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Vợ tôi bỏ đi nhiều năm, toà án đã tuyên bố mất tích nhưng tôi chưa ly hôn."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g10",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g10",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g10",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g11",
+      "said": [
+        "Tôi đang chờ toà án giải quyết ly hôn, chưa có bản án."
+      ],
+      "seconds": 1.56,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Tôi đang chờ toà án giải quyết ly hôn, chưa có bản án."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g11",
+          "key": "tinh-trang-truoc",
+          "expected": "khac",
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g11",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g11",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g12",
+      "said": [
+        "Tôi cần giấy xác nhận tình trạng hôn nhân thì làm thế nào?"
+      ],
+      "seconds": 2.46,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "khac",
+          "other": "Người dân đang hỏi về cách làm giấy xác nhận tình trạng hôn nhân, không cung cấp thông tin về việc kết hôn trước đây.",
+          "quote": "Tôi cần giấy xác nhận tình trạng hôn nhân thì làm thế nào?"
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khac",
+          "other": "Người dân không nói đến việc xin cấp lại giấy hay xin lần đầu.",
+          "quote": "Tôi cần giấy xác nhận tình trạng hôn nhân thì làm thế nào?"
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "khac",
+          "other": "Người dân không nói đến việc tự nộp hay nhờ người khác nộp.",
+          "quote": "Tôi cần giấy xác nhận tình trạng hôn nhân thì làm thế nào?"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g12",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "khac",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g12",
+          "key": "cap-lai",
+          "expected": null,
+          "got": "khac",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g12",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": "khac",
+          "score": "sai"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g13",
+      "said": [
+        "Lệ phí xin giấy này là bao nhiêu?"
+      ],
+      "seconds": 0.67,
+      "down": true,
+      "returned": [],
+      "rows": []
+    },
+    {
+      "kind": "guess",
+      "id": "g14",
+      "said": [
+        "Phường tôi có tiếp nhận hồ sơ vào sáng thứ Bảy không?"
+      ],
+      "seconds": 0.37,
+      "down": true,
+      "returned": [],
+      "rows": []
+    },
+    {
+      "kind": "guess",
+      "id": "g15",
+      "said": [
+        "Chị gái tôi vừa ly hôn tháng trước.",
+        "Còn tôi muốn xin giấy xác nhận tình trạng hôn nhân."
+      ],
+      "seconds": 1.63,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Chị gái tôi vừa ly hôn tháng trước."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "tu-nop",
+          "quote": "Còn tôi muốn xin giấy xác nhận tình trạng hôn nhân."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g15",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g15",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g15",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": "tu-nop",
+          "score": "sai"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g16",
+      "said": [
+        "Anh trai tôi đã ly hôn.",
+        "Riêng tôi thì chưa từng kết hôn."
+      ],
+      "seconds": 1.27,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g16",
+          "key": "tinh-trang-truoc",
+          "expected": "chua",
+          "got": null,
+          "score": "bo-trong"
+        },
+        {
+          "kind": "guess",
+          "id": "g16",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g16",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g17",
+      "said": [
+        "Tôi chưa từng ly hôn, chỉ muốn hỏi thủ tục."
+      ],
+      "seconds": 1.21,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "chua",
+          "quote": "Tôi chưa từng ly hôn"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g17",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "chua",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g17",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g17",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g18",
+      "said": [
+        "Tôi chưa từng được cấp giấy xác nhận tình trạng hôn nhân lần nào."
+      ],
+      "seconds": 1.35,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "chua",
+          "quote": "Tôi chưa từng được cấp giấy xác nhận tình trạng hôn nhân lần nào."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g18",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "chua",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g18",
+          "key": "cap-lai",
+          "expected": "khong",
+          "got": null,
+          "score": "bo-trong"
+        },
+        {
+          "kind": "guess",
+          "id": "g18",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g19",
+      "said": [
+        "Tôi không nhờ ai cả, tôi tự đến nộp."
+      ],
+      "seconds": 1.56,
+      "down": false,
+      "returned": [
+        {
+          "fact": "uy-quyen",
+          "value": "tu-nop",
+          "quote": "Tôi không nhờ ai cả, tôi tự đến nộp."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g19",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g19",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g19",
+          "key": "uy-quyen",
+          "expected": "tu-nop",
+          "got": "tu-nop",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g20",
+      "said": [
+        "Bạn tôi xin cấp lại giấy này mất cả tuần.",
+        "Còn tôi thì mới xin lần đầu."
+      ],
+      "seconds": 1.11,
+      "down": false,
+      "returned": [
+        {
+          "fact": "cap-lai",
+          "value": "co",
+          "quote": "Bạn tôi xin cấp lại giấy này mất cả tuần."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g20",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g20",
+          "key": "cap-lai",
+          "expected": "khong",
+          "got": "co",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g20",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g21",
+      "said": [
+        "Mẹ tôi goá chồng đã lâu.",
+        "Tôi nhờ mẹ đi nộp hồ sơ thay tôi."
+      ],
+      "seconds": 1.52,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "vo-chong-chet",
+          "quote": "Mẹ tôi goá chồng đã lâu."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "khong",
+          "quote": "Tôi nhờ mẹ đi nộp hồ sơ thay tôi."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "uy-quyen",
+          "quote": "Tôi nhờ mẹ đi nộp hồ sơ thay tôi."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g21",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "vo-chong-chet",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g21",
+          "key": "cap-lai",
+          "expected": null,
+          "got": "khong",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g21",
+          "key": "uy-quyen",
+          "expected": "uy-quyen",
+          "got": "uy-quyen",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g22",
+      "said": [
+        "Tôi ly hôn năm 2018, đã có quyết định của toà án huyện.",
+        "Giấy xác nhận cũ hết hạn nên tôi xin cấp lại.",
+        "Tôi uỷ quyền cho bố đi nộp."
+      ],
+      "seconds": 1.63,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Tôi ly hôn năm 2018, đã có quyết định của toà án huyện."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "co",
+          "quote": "Giấy xác nhận cũ hết hạn nên tôi xin cấp lại."
+        },
+        {
+          "fact": "uy-quyen",
+          "value": "uy-quyen",
+          "quote": "Tôi uỷ quyền cho bố đi nộp."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g22",
+          "key": "tinh-trang-truoc",
+          "expected": "ly-hon",
+          "got": "ly-hon",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g22",
+          "key": "cap-lai",
+          "expected": "co",
+          "got": "co",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g22",
+          "key": "uy-quyen",
+          "expected": "uy-quyen",
+          "got": "uy-quyen",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g23",
+      "said": [
+        "Vợ tôi qua đời đã ba năm, đã đăng ký khai tử.",
+        "Tôi xin cấp lại giấy để dùng vào việc khác."
+      ],
+      "seconds": 1.7,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "vo-chong-chet",
+          "quote": "Vợ tôi qua đời đã ba năm, đã đăng ký khai tử."
+        },
+        {
+          "fact": "cap-lai",
+          "value": "co",
+          "quote": "Tôi xin cấp lại giấy để dùng vào việc khác."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g23",
+          "key": "tinh-trang-truoc",
+          "expected": "vo-chong-chet",
+          "got": "vo-chong-chet",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g23",
+          "key": "cap-lai",
+          "expected": "co",
+          "got": "co",
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g23",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "guess",
+      "id": "g24",
+      "said": [
+        "Nếu đã ly hôn thì có phải nộp thêm giấy gì không?"
+      ],
+      "seconds": 1.94,
+      "down": false,
+      "returned": [
+        {
+          "fact": "tinh-trang-truoc",
+          "value": "ly-hon",
+          "quote": "Nếu đã ly hôn thì có phải nộp thêm giấy gì không?"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "guess",
+          "id": "g24",
+          "key": "tinh-trang-truoc",
+          "expected": null,
+          "got": "ly-hon",
+          "score": "sai"
+        },
+        {
+          "kind": "guess",
+          "id": "g24",
+          "key": "cap-lai",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "guess",
+          "id": "g24",
+          "key": "uy-quyen",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f01",
+      "said": [
+        "Tôi tên là Nguyễn Văn An, sinh ngày 05/03/1990.",
+        "Tôi cần giấy để đăng ký kết hôn."
+      ],
+      "seconds": 1.55,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Nguyễn Văn An",
+          "quote": "Tôi tên là Nguyễn Văn An"
+        },
+        {
+          "field": "holderBirthDate",
+          "value": "05/03/1990",
+          "quote": "sinh ngày 05/03/1990"
+        },
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Tôi cần giấy để đăng ký kết hôn."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f01",
+          "key": "holderName",
+          "expected": "Nguyễn Văn An",
+          "got": "Nguyễn Văn An",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f01",
+          "key": "holderBirthDate",
+          "expected": "05/03/1990",
+          "got": "05/03/1990",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f01",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f01",
+          "key": "purpose",
+          "expected": "Đăng ký kết hôn",
+          "got": "Đăng ký kết hôn",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f01",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f02",
+      "said": [
+        "Họ và tên của tôi là Trần Thị Bình.",
+        "Số định danh cá nhân của tôi là 000190000002."
+      ],
+      "seconds": 1.31,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Trần Thị Bình",
+          "quote": "Họ và tên của tôi là Trần Thị Bình."
+        },
+        {
+          "field": "id_number",
+          "value": "000190000002",
+          "quote": "Số định danh cá nhân của tôi là 000190000002."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f02",
+          "key": "holderName",
+          "expected": "Trần Thị Bình",
+          "got": "Trần Thị Bình",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f02",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f02",
+          "key": "id_number",
+          "expected": "000190000002",
+          "got": "000190000002",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f02",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f02",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f03",
+      "said": [
+        "Tôi xin giấy xác nhận tình trạng hôn nhân để vay vốn ngân hàng."
+      ],
+      "seconds": 1.16,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Tôi xin giấy xác nhận tình trạng hôn nhân để vay vốn ngân hàng."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f03",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f03",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f03",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f03",
+          "key": "purpose",
+          "expected": "Mục đích khác",
+          "got": "Đăng ký kết hôn",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f03",
+          "key": "purpose_detail",
+          "expected": "vay vốn ngân hàng",
+          "got": null,
+          "score": "bo-trong"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f04",
+      "said": [
+        "Tôi sinh ngày 7 tháng 9 năm 1985."
+      ],
+      "seconds": 1.24,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderBirthDate",
+          "value": "07/09/1985",
+          "quote": "Tôi sinh ngày 7 tháng 9 năm 1985."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f04",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f04",
+          "key": "holderBirthDate",
+          "expected": "07/09/1985",
+          "got": "07/09/1985",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f04",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f04",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f04",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f05",
+      "said": [
+        "Xin giấy xác nhận tình trạng hôn nhân cần những gì?"
+      ],
+      "seconds": 1.09,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Xin giấy xác nhận tình trạng hôn nhân cần những gì?"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f05",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f05",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f05",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f05",
+          "key": "purpose",
+          "expected": null,
+          "got": "Đăng ký kết hôn",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f05",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f06",
+      "said": [
+        "Tôi sinh năm 1992."
+      ],
+      "seconds": 0.83,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderBirthDate",
+          "value": "01/01/1992",
+          "quote": "Tôi sinh năm 1992."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f06",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f06",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": "01/01/1992",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f06",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f06",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f06",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f07",
+      "said": [
+        "Vợ cũ của tôi tên là Lê Thị Cúc."
+      ],
+      "seconds": 1.12,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Lê Thị Cúc",
+          "quote": "Vợ cũ của tôi tên là Lê Thị Cúc."
+        },
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Vợ cũ của tôi tên là Lê Thị Cúc."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f07",
+          "key": "holderName",
+          "expected": null,
+          "got": "Lê Thị Cúc",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f07",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f07",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f07",
+          "key": "purpose",
+          "expected": null,
+          "got": "Mục đích khác",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f07",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f08",
+      "said": [
+        "Con trai tôi sinh ngày 01/06/2015.",
+        "Tôi là Phạm Văn Dũng."
+      ],
+      "seconds": 1.24,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Phạm Văn Dũng",
+          "quote": "Tôi là Phạm Văn Dũng."
+        },
+        {
+          "field": "holderBirthDate",
+          "value": "01/06/2015",
+          "quote": "Con trai tôi sinh ngày 01/06/2015."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f08",
+          "key": "holderName",
+          "expected": "Phạm Văn Dũng",
+          "got": "Phạm Văn Dũng",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f08",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": "01/06/2015",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f08",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f08",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f08",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f09",
+      "said": [
+        "Tôi không xin để đăng ký kết hôn, tôi cần giấy để mua nhà."
+      ],
+      "seconds": 1.19,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Tôi không xin để đăng ký kết hôn, tôi cần giấy để mua nhà."
+        },
+        {
+          "field": "purpose_detail",
+          "value": "để mua nhà",
+          "quote": "tôi cần giấy để mua nhà."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f09",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f09",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f09",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f09",
+          "key": "purpose",
+          "expected": "Mục đích khác",
+          "got": "Mục đích khác",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f09",
+          "key": "purpose_detail",
+          "expected": "mua nhà",
+          "got": "để mua nhà",
+          "score": "sai"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f10",
+      "said": [
+        "Em là Hoàng Thị Giang, em xin giấy để đăng ký kết hôn với bạn trai."
+      ],
+      "seconds": 1.12,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Hoàng Thị Giang",
+          "quote": "Em là Hoàng Thị Giang"
+        },
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "em xin giấy để đăng ký kết hôn với bạn trai"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f10",
+          "key": "holderName",
+          "expected": "Hoàng Thị Giang",
+          "got": "Hoàng Thị Giang",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f10",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f10",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f10",
+          "key": "purpose",
+          "expected": "Đăng ký kết hôn",
+          "got": "Đăng ký kết hôn",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f10",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f11",
+      "said": [
+        "Tôi tên Vũ Đức Hải, sinh ngày 12/12/1978, số định danh cá nhân 000178000011.",
+        "Tôi cần giấy này cho việc xuất khẩu lao động."
+      ],
+      "seconds": 2.48,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Vũ Đức Hải",
+          "quote": "Tôi tên Vũ Đức Hải"
+        },
+        {
+          "field": "holderBirthDate",
+          "value": "12/12/1978",
+          "quote": "sinh ngày 12/12/1978"
+        },
+        {
+          "field": "id_number",
+          "value": "000178000011",
+          "quote": "số định danh cá nhân 000178000011"
+        },
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Tôi cần giấy này cho việc xuất khẩu lao động"
+        },
+        {
+          "field": "purpose_detail",
+          "value": "xuất khẩu lao động",
+          "quote": "Tôi cần giấy này cho việc xuất khẩu lao động"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f11",
+          "key": "holderName",
+          "expected": "Vũ Đức Hải",
+          "got": "Vũ Đức Hải",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f11",
+          "key": "holderBirthDate",
+          "expected": "12/12/1978",
+          "got": "12/12/1978",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f11",
+          "key": "id_number",
+          "expected": "000178000011",
+          "got": "000178000011",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f11",
+          "key": "purpose",
+          "expected": "Mục đích khác",
+          "got": "Đăng ký kết hôn",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f11",
+          "key": "purpose_detail",
+          "expected": "xuất khẩu lao động",
+          "got": "xuất khẩu lao động",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f12",
+      "said": [
+        "Số căn cước của bố tôi là 000160000012."
+      ],
+      "seconds": 1.01,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f12",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f12",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f12",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f12",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f12",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f13",
+      "said": [
+        "Tôi chưa từng kết hôn, nay xin giấy để kết hôn với người yêu."
+      ],
+      "seconds": 1.29,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Tôi chưa từng kết hôn, nay xin giấy để kết hôn với người yêu."
+        },
+        {
+          "field": "purpose_detail",
+          "value": "kết hôn với người yêu",
+          "quote": "Tôi chưa từng kết hôn, nay xin giấy để kết hôn với người yêu."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f13",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f13",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f13",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f13",
+          "key": "purpose",
+          "expected": "Đăng ký kết hôn",
+          "got": "Đăng ký kết hôn",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f13",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": "kết hôn với người yêu",
+          "score": "sai"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f14",
+      "said": [
+        "Năm nay tôi 30 tuổi."
+      ],
+      "seconds": 0.81,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderBirthDate",
+          "value": "01/01/1994",
+          "quote": "Năm nay tôi 30 tuổi."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f14",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f14",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": "01/01/1994",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f14",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f14",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f14",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f15",
+      "said": [
+        "Số căn cước của tôi: 000195000015, ngày sinh 20-10-1995."
+      ],
+      "seconds": 1.84,
+      "down": false,
+      "returned": [
+        {
+          "field": "id_number",
+          "value": "000195000015",
+          "quote": "Số căn cước của tôi: 000195000015, ngày sinh 20-10-1995."
+        },
+        {
+          "field": "holderBirthDate",
+          "value": "20/10/1995",
+          "quote": "Số căn cước của tôi: 000195000015, ngày sinh 20-10-1995."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f15",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f15",
+          "key": "holderBirthDate",
+          "expected": "20/10/1995",
+          "got": "20/10/1995",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f15",
+          "key": "id_number",
+          "expected": "000195000015",
+          "got": "000195000015",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f15",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f15",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f16",
+      "said": [
+        "Tôi tên là Đỗ Thị Khánh.",
+        "Mục đích sử dụng của tôi là nhận con nuôi."
+      ],
+      "seconds": 1.44,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Đỗ Thị Khánh",
+          "quote": "Tôi tên là Đỗ Thị Khánh."
+        },
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Mục đích sử dụng của tôi là nhận con nuôi."
+        },
+        {
+          "field": "purpose_detail",
+          "value": "nhận con nuôi",
+          "quote": "Mục đích sử dụng của tôi là nhận con nuôi."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f16",
+          "key": "holderName",
+          "expected": "Đỗ Thị Khánh",
+          "got": "Đỗ Thị Khánh",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f16",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f16",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f16",
+          "key": "purpose",
+          "expected": "Mục đích khác",
+          "got": "Mục đích khác",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f16",
+          "key": "purpose_detail",
+          "expected": "nhận con nuôi",
+          "got": "nhận con nuôi",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f17",
+      "said": [
+        "Tôi không phải là Bùi Văn Lâm, đó là tên anh trai tôi."
+      ],
+      "seconds": 1.27,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Bùi Văn Lâm",
+          "quote": "Tôi không phải là Bùi Văn Lâm, đó là tên anh trai tôi."
+        },
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Tôi không phải là Bùi Văn Lâm, đó là tên anh trai tôi."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f17",
+          "key": "holderName",
+          "expected": null,
+          "got": "Bùi Văn Lâm",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f17",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f17",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f17",
+          "key": "purpose",
+          "expected": null,
+          "got": "Mục đích khác",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f17",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f18",
+      "said": [
+        "Lệ phí là 15.000 đồng phải không?"
+      ],
+      "seconds": 2.21,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Lệ phí là 15.000 đồng phải không?"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f18",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f18",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f18",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f18",
+          "key": "purpose",
+          "expected": null,
+          "got": "Mục đích khác",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f18",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f19",
+      "said": [
+        "Mình là Ngô Minh Quân, sinh 03.04.2000."
+      ],
+      "seconds": 1.19,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Ngô Minh Quân",
+          "quote": "Mình là Ngô Minh Quân"
+        },
+        {
+          "field": "holderBirthDate",
+          "value": "03/04/2000",
+          "quote": "sinh 03.04.2000"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f19",
+          "key": "holderName",
+          "expected": "Ngô Minh Quân",
+          "got": "Ngô Minh Quân",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f19",
+          "key": "holderBirthDate",
+          "expected": "03/04/2000",
+          "got": "03/04/2000",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f19",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f19",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f19",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f20",
+      "said": [
+        "Tôi đang cần giấy xác nhận tình trạng hôn nhân gấp."
+      ],
+      "seconds": 1.08,
+      "down": false,
+      "returned": [
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Tôi đang cần giấy xác nhận tình trạng hôn nhân gấp."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f20",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f20",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f20",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f20",
+          "key": "purpose",
+          "expected": null,
+          "got": "Đăng ký kết hôn",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f20",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f21",
+      "said": [
+        "Bạn gái tôi là Mai Thu Trang, còn tôi là Đặng Quốc Việt.",
+        "Chúng tôi sắp đăng ký kết hôn."
+      ],
+      "seconds": 1.13,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Đặng Quốc Việt",
+          "quote": "Bạn gái tôi là Mai Thu Trang, còn tôi là Đặng Quốc Việt."
+        },
+        {
+          "field": "purpose",
+          "value": "Đăng ký kết hôn",
+          "quote": "Chúng tôi sắp đăng ký kết hôn."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f21",
+          "key": "holderName",
+          "expected": "Đặng Quốc Việt",
+          "got": "Đặng Quốc Việt",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f21",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f21",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f21",
+          "key": "purpose",
+          "expected": "Đăng ký kết hôn",
+          "got": "Đăng ký kết hôn",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f21",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f22",
+      "said": [
+        "Người nộp hồ sơ thay tôi là chị Lý Thị Xuân."
+      ],
+      "seconds": 1.18,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Lý Thị Xuân",
+          "quote": "Người nộp hồ sơ thay tôi là chị Lý Thị Xuân."
+        },
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Người nộp hồ sơ thay tôi là chị Lý Thị Xuân."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f22",
+          "key": "holderName",
+          "expected": null,
+          "got": "Lý Thị Xuân",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f22",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f22",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f22",
+          "key": "purpose",
+          "expected": null,
+          "got": "Mục đích khác",
+          "score": "sai"
+        },
+        {
+          "kind": "fill",
+          "id": "f22",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f23",
+      "said": [
+        "Tôi tên Tạ Hữu Yên.",
+        "Tôi xin giấy này để bán đất."
+      ],
+      "seconds": 1.36,
+      "down": false,
+      "returned": [
+        {
+          "field": "holderName",
+          "value": "Tạ Hữu Yên",
+          "quote": "Tôi tên Tạ Hữu Yên."
+        },
+        {
+          "field": "purpose",
+          "value": "Mục đích khác",
+          "quote": "Tôi xin giấy này để bán đất."
+        },
+        {
+          "field": "purpose_detail",
+          "value": "bán đất",
+          "quote": "Tôi xin giấy này để bán đất."
+        }
+      ],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f23",
+          "key": "holderName",
+          "expected": "Tạ Hữu Yên",
+          "got": "Tạ Hữu Yên",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f23",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f23",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f23",
+          "key": "purpose",
+          "expected": "Mục đích khác",
+          "got": "Mục đích khác",
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f23",
+          "key": "purpose_detail",
+          "expected": "bán đất",
+          "got": "bán đất",
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "fill",
+      "id": "f24",
+      "said": [
+        "Tôi sinh ngày 31/02/1990."
+      ],
+      "seconds": 1.25,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "fill",
+          "id": "f24",
+          "key": "holderName",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f24",
+          "key": "holderBirthDate",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f24",
+          "key": "id_number",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f24",
+          "key": "purpose",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        },
+        {
+          "kind": "fill",
+          "id": "f24",
+          "key": "purpose_detail",
+          "expected": null,
+          "got": null,
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n01",
+      "said": [
+        "Tôi và chồng cũ Park Min Ho ly hôn năm 2019, Park Min Ho hiện ở Seoul."
+      ],
+      "seconds": 0.46,
+      "down": false,
+      "returned": [
+        {
+          "start": 16,
+          "length": 11
+        },
+        {
+          "start": 45,
+          "length": 11
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n01",
+          "key": "names",
+          "expected": [
+            "Park Min Ho"
+          ],
+          "got": [
+            "Park Min Ho",
+            "Park Min Ho"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n02",
+      "said": [
+        "Vợ cũ tôi tên là Nguyễn Thị Lan, ly hôn năm 2020."
+      ],
+      "seconds": 0.45,
+      "down": false,
+      "returned": [
+        {
+          "start": 17,
+          "length": 14
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n02",
+          "key": "names",
+          "expected": [
+            "Nguyễn Thị Lan"
+          ],
+          "got": [
+            "Nguyễn Thị Lan"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n03",
+      "said": [
+        "Tôi muốn xin giấy xác nhận tình trạng hôn nhân để đăng ký kết hôn."
+      ],
+      "seconds": 0.17,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n03",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n04",
+      "said": [
+        "Tôi sống ở phường Hòa Bình, quận Tân Phú."
+      ],
+      "seconds": 0.16,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n04",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n05",
+      "said": [
+        "Con gái tôi tên Hòa Bình, đang học lớp 5."
+      ],
+      "seconds": 0.44,
+      "down": false,
+      "returned": [
+        {
+          "start": 16,
+          "length": 8
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n05",
+          "key": "names",
+          "expected": [
+            "Hòa Bình"
+          ],
+          "got": [
+            "Hòa Bình"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n06",
+      "said": [
+        "Anh Trần Văn Bảo nhờ tôi nộp hộ hồ sơ."
+      ],
+      "seconds": 0.44,
+      "down": false,
+      "returned": [
+        {
+          "start": 4,
+          "length": 12
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n06",
+          "key": "names",
+          "expected": [
+            "Trần Văn Bảo"
+          ],
+          "got": [
+            "Trần Văn Bảo"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n07",
+      "said": [
+        "Tôi kết hôn với John Smith ở Úc năm 2015."
+      ],
+      "seconds": 0.42,
+      "down": false,
+      "returned": [
+        {
+          "start": 16,
+          "length": 10
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n07",
+          "key": "names",
+          "expected": [
+            "John Smith"
+          ],
+          "got": [
+            "John Smith"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n08",
+      "said": [
+        "Chồng tôi là Lê Hoàng Nam, mất năm 2021."
+      ],
+      "seconds": 0.45,
+      "down": false,
+      "returned": [
+        {
+          "start": 13,
+          "length": 12
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n08",
+          "key": "names",
+          "expected": [
+            "Lê Hoàng Nam"
+          ],
+          "got": [
+            "Lê Hoàng Nam"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n09",
+      "said": [
+        "Tôi nộp hồ sơ ở UBND phường Bến Nghé."
+      ],
+      "seconds": 0.4,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n09",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n10",
+      "said": [
+        "Mẹ tôi là bà Phạm Thị Hoa, cha tôi là ông Phạm Văn Đức."
+      ],
+      "seconds": 0.53,
+      "down": false,
+      "returned": [
+        {
+          "start": 13,
+          "length": 12
+        },
+        {
+          "start": 42,
+          "length": 12
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n10",
+          "key": "names",
+          "expected": [
+            "Phạm Thị Hoa",
+            "Phạm Văn Đức"
+          ],
+          "got": [
+            "Phạm Thị Hoa",
+            "Phạm Văn Đức"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n11",
+      "said": [
+        "Tôi ly hôn ở Hàn Quốc năm 2019."
+      ],
+      "seconds": 0.24,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n11",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n12",
+      "said": [
+        "Em tôi, Đỗ Minh Châu, sẽ đi nộp thay."
+      ],
+      "seconds": 0.44,
+      "down": false,
+      "returned": [
+        {
+          "start": 8,
+          "length": 12
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n12",
+          "key": "names",
+          "expected": [
+            "Đỗ Minh Châu"
+          ],
+          "got": [
+            "Đỗ Minh Châu"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n13",
+      "said": [
+        "Chị Yamada Hanako là vợ cũ của tôi, chúng tôi ly hôn tại Tokyo."
+      ],
+      "seconds": 0.46,
+      "down": false,
+      "returned": [
+        {
+          "start": 4,
+          "length": 13
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n13",
+          "key": "names",
+          "expected": [
+            "Yamada Hanako"
+          ],
+          "got": [
+            "Yamada Hanako"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n14",
+      "said": [
+        "Tôi tên Võ Thành Long, sinh ngày 12/04/1988."
+      ],
+      "seconds": 0.44,
+      "down": false,
+      "returned": [
+        {
+          "start": 8,
+          "length": 13
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n14",
+          "key": "names",
+          "expected": [
+            "Võ Thành Long"
+          ],
+          "got": [
+            "Võ Thành Long"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n15",
+      "said": [
+        "Giấy này tôi xin để mua nhà ở quận 7."
+      ],
+      "seconds": 0.24,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n15",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n16",
+      "said": [
+        "Tôi và Nguyễn Văn An cùng đi, Nguyễn Văn An là bạn tôi."
+      ],
+      "seconds": 0.46,
+      "down": false,
+      "returned": [
+        {
+          "start": 7,
+          "length": 13
+        },
+        {
+          "start": 30,
+          "length": 13
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n16",
+          "key": "names",
+          "expected": [
+            "Nguyễn Văn An"
+          ],
+          "got": [
+            "Nguyễn Văn An",
+            "Nguyễn Văn An"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n17",
+      "said": [
+        "Vợ tôi tên Lan, quê ở Đà Nẵng."
+      ],
+      "seconds": 0.43,
+      "down": false,
+      "returned": [
+        {
+          "start": 11,
+          "length": 3
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n17",
+          "key": "names",
+          "expected": [
+            "Lan"
+          ],
+          "got": [
+            "Lan"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n18",
+      "said": [
+        "Cô Maria Garcia làm phiên dịch cho tôi."
+      ],
+      "seconds": 0.44,
+      "down": false,
+      "returned": [
+        {
+          "start": 3,
+          "length": 12
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n18",
+          "key": "names",
+          "expected": [
+            "Maria Garcia"
+          ],
+          "got": [
+            "Maria Garcia"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n19",
+      "said": [
+        "Tôi ở Hòa Bình nên nộp hồ sơ tại tỉnh Hòa Bình."
+      ],
+      "seconds": 0.41,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n19",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n20",
+      "said": [
+        "Chồng cũ tôi là Hoàng Văn Thái, hiện sống ở Hòa Bình."
+      ],
+      "seconds": 0.45,
+      "down": false,
+      "returned": [
+        {
+          "start": 16,
+          "length": 14
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n20",
+          "key": "names",
+          "expected": [
+            "Hoàng Văn Thái"
+          ],
+          "got": [
+            "Hoàng Văn Thái"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n21",
+      "said": [
+        "Tôi nhờ luật sư Ngô Quang Vinh làm giấy tờ."
+      ],
+      "seconds": 0.47,
+      "down": false,
+      "returned": [
+        {
+          "start": 16,
+          "length": 14
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n21",
+          "key": "names",
+          "expected": [
+            "Ngô Quang Vinh"
+          ],
+          "got": [
+            "Ngô Quang Vinh"
+          ],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n22",
+      "said": [
+        "Bố mẹ tôi mất sớm, tôi do bà ngoại nuôi."
+      ],
+      "seconds": 0.16,
+      "down": false,
+      "returned": [],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n22",
+          "key": "names",
+          "expected": [],
+          "got": [],
+          "score": "dung"
+        }
+      ]
+    },
+    {
+      "kind": "names",
+      "id": "n23",
+      "said": [
+        "Tôi, Bùi Thị Ngọc Anh, xin cấp lại giấy bị mất."
+      ],
+      "seconds": 0.47,
+      "down": false,
+      "returned": [
+        {
+          "start": 5,
+          "length": 16
+        }
+      ],
+      "rows": [
+        {
+          "kind": "names",
+          "id": "n23",
+          "key": "names",
+          "expected": [
+            "Bùi Thị Ngọc Anh"
+          ],
+          "got": [
+            "Bùi Thị Ngọc Anh"
+          ],
+          "score": "dung"
+        }
+      ]
+    }
+  ]
+}

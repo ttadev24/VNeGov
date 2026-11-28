@@ -51,7 +51,7 @@ export function actionHref(action, ctx = {}) {
   }
 }
 
-/** The address of "Lập phiếu chuẩn bị" for an answer's actions, or null when the answer offers no checklist of a real procedure. */
+/** The address of "Chuẩn bị hồ sơ" for an answer's actions, or null when the answer offers no checklist of a real procedure. */
 export const checklistHref = (items, serviceCode) => (
   Array.isArray(items) && items.some((a) => a.kind === 'checklist') ? actionHref({ kind: 'checklist' }, { serviceCode }) : null
 )
@@ -159,7 +159,7 @@ export function lawLinks(ld) {
 export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+json' ${origin}/id/service/${code}`
 
 /** Why a question reaches the officer from the model's own question back (choiceView's `officer`), in both modes of Hỏi đáp. */
-/** The id of the newest answer of the chat, or null: only it keeps "Lập phiếu chuẩn bị" as the primary button (DESIGN.md section 5). */
+/** The id of the newest answer of the chat, or null: only it keeps "Chuẩn bị hồ sơ" as the primary button (DESIGN.md section 5). */
 export const latestAnswerId = (messages) => messages.findLast((m) => m.role === 'bot' && m.result?.kind === 'answer')?.id ?? null
 
 export const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'

@@ -174,7 +174,7 @@ async function loadBundle({ gw, token, bundle }) {
  * Approves every part of a bundle: four eyes and every check run before the first approval, so a failure approves nothing.
  * Parts already approved by an earlier run only close their task, so a second call finishes what the first left.
  */
-export async function approveBundle({ gw, token, bundle, user, now = new Date(), sync, putFile, log }) {
+export async function approveBundle({ gw, token, bundle, user, now = new Date(), sync, putFile, log, onRulesLive }) {
   const rows = await loadBundle({ gw, token, bundle })
   if (rows.some((r) => r.drafted_by === user.username)) throw new HttpError(409, 'Người duyệt phải khác người soạn')
   if (rows.some((r) => !['cho-duyet', 'da-duyet'].includes(r.status))) throw new HttpError(409, 'Gói chưa chờ duyệt')
@@ -185,7 +185,7 @@ export async function approveBundle({ gw, token, bundle, user, now = new Date(),
   if (blockers.length) throw unprocessable(blockers.map((b) => b.message))
   const parts = []
   for (const row of rows) {
-    const done = await approveDraft({ gw, token, row, user, now, sync, putFile, log, service })
+    const done = await approveDraft({ gw, token, row, user, now, sync, putFile, log, service, onRulesLive })
     parts.push({ kind: row.kind, ref: row.ref, effectiveFrom: done.effectiveFrom ?? null })
   }
   return { status: 'da-duyet', parts }

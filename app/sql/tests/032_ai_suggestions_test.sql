@@ -38,7 +38,7 @@ DO $$ BEGIN
     ASSERT false, 'one suggestion per service, person and article';
   EXCEPTION WHEN unique_violation THEN NULL; END;
   INSERT INTO api.rule_suggestions (service_code, article, created_by, rules) VALUES ('t.sugg', 'Điều 5', 'chuyen.vien', '[{"k":3}]')
-    ON CONFLICT (service_code, created_by, article) DO UPDATE SET rules = EXCLUDED.rules;
+    ON CONFLICT (service_code, created_by, article, source) DO UPDATE SET rules = EXCLUDED.rules;
   ASSERT (SELECT rules FROM api.rule_suggestions WHERE service_code = 't.sugg') = '[{"k":3}]'::jsonb, 'a new suggestion replaces the old one';
   INSERT INTO api.rule_suggestions (service_code, article, created_by, rules) VALUES ('t.sugg', 'Điều 5', 'nguoi.khac', '[{"k":4}]');
   ASSERT (SELECT count(*) FROM api.rule_suggestions WHERE service_code = 't.sugg') = 2, 'each person keeps their own suggestion';

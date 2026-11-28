@@ -312,7 +312,7 @@ export default function TrackPage() {
   }
   const answered = view?.answer
 
-  // "Lập phiếu chuẩn bị" carries the procedure only: the public view of a question does not hand out its facts.
+  // "Chuẩn bị hồ sơ" carries the procedure only: the public view of a question does not hand out its facts.
   const answerPanel = answered && (
     <div className="card track-answer" role="region" aria-label="Câu trả lời của Sở">
       <p className="track-approved">
@@ -330,7 +330,7 @@ export default function TrackPage() {
         </Disclosure>
       )}
       {answered.serviceCode && (
-        <div><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answered.serviceCode)}`}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link></div>
+        <div><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answered.serviceCode)}`}><ListChecks aria-hidden="true" />Chuẩn bị hồ sơ</Link></div>
       )}
       <p className="track-meta">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
     </div>

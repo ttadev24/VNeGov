@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
+import { existsSync } from 'node:fs'
 import QRCode from 'qrcode'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from '../forms.js'
@@ -350,4 +351,137 @@ test('every sheet result says whether e-mail is on', async () => {
     assert.equal((await patch(app, { seen: true })).json().canEmail, canEmail)
     assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {} } })).json().canEmail, canEmail)
   }
+})
+
+// The same stored sheet, for a procedure that has a declaration and approved rules.
+function readyGw() {
+  const base = sheetGw()
+  const service = { identifier: 'S1', provider: 'UBND', documentsRequired: [{ key: 'cc', name: 'Căn cước', required: true, docType: 'can-cuoc' }], 'x:fields': [{ id: 'holderName', label: 'Họ tên', type: 'text', required: true }] }
+  const rules = { facts: [{ id: 'cap-lai', question: 'Cấp lại?', options: [{ value: 'co', label: 'Có' }] }], rules: [{ id: 'r1', when: { any: [{ fact: 'cap-lai', in: ['co'] }] }, then: [{ op: 'note', text: 'Ghi chú' }] }] }
+  const gw = async (svc, path, options = {}) => {
+    if (path.startsWith('/data/services')) return [{ jsonld: service }]
+    if (path.startsWith('/data/service_rules')) return [{ body: rules }]
+    if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
+    return base.gw(svc, path, options)
+  }
+  return { ...base, gw }
+}
+
+test('the form and the other case travel through POST and PATCH', async () => {
+  const { gw, row, writes } = readyGw()
+  const app = await build(gw, { env: ON })
+  const unknownPapers = [{ source: 'anh-1', name: 'Bản án nước ngoài' }]
+  const made = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, others: { 'cap-lai': 'Cấp lại ở nơi khác' }, form: { holderName: NAME }, unknownPapers, ticked: ['cc'], email: ADDRESS } })
+  assert.equal(made.statusCode, 200)
+  assert.equal(made.json().precheck.result.outcome, 'chua-du-can-cu')
+  assert.deepEqual(made.json().precheck.form, { holderName: NAME })
+  const posted = writes.find((w) => w.path === '/data/checklists').body
+  assert.deepEqual([posted.form, posted.others, posted.unknown_papers, posted.ticked, posted.notify_email], [{ holderName: NAME }, { 'cap-lai': 'Cấp lại ở nơi khác' }, unknownPapers, ['cc'], ADDRESS])
+  const res = await patch(app, { form: { holderName: 'Lê Thị B' }, others: {}, unknownPapers: [], ticked: [], email: 'moi@example.test' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().precheck.result.outcome, 'thieu')
+  assert.deepEqual([row.form, row.others, row.unknown_papers, row.ticked, row.notify_email], [{ holderName: 'Lê Thị B' }, {}, [], [], 'moi@example.test'])
+  const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.deepEqual(opened.json().precheck.form, { holderName: 'Lê Thị B' })
+  for (const answer of [made, res, opened]) assert.ok(!answer.body.includes('example.test'), 'the address is never sent back')
+  for (const payload of [{ email: 'lan' }, { ticked: 'cc' }, { ticked: [1] }, { tick: ['khong-co'] }]) assert.equal((await patch(app, payload)).statusCode, 400, JSON.stringify(payload))
+  assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: [1] } })).statusCode, 400)
+  // A well-formed tick for a paper that has left the list is dropped.
+  assert.equal((await patch(app, { ticked: ['khong-co', 'cc'] })).statusCode, 200)
+  assert.deepEqual(row.ticked, ['cc'])
+  const again = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: ['khong-co'] } })
+  assert.equal(again.statusCode, 200)
+  assert.deepEqual(writes.findLast((w) => w.path === '/data/checklists').body.ticked, [])
+})
+
+test('POST and PATCH ignore a file code in the body', async () => {
+  const { gw, writes, row } = readyGw()
+  const app = await build(gw)
+  const made = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, code: 'PCB-AAAA-BB' } })
+  assert.equal(made.statusCode, 200)
+  assert.notEqual(made.json().code, 'PCB-AAAA-BB')
+  assert.equal(writes.find((w) => w.path === '/data/checklists').body.code, made.json().code)
+  const own = row.code
+  const res = await patch(app, { code: 'PCB-AAAA-BB' }, own)
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().code, own)
+  const sent = writes.findLast((w) => w.method === 'PATCH')
+  assert.equal(sent.path, `/data/checklists?code=eq.${own}`)
+  assert.ok(!('code' in sent.body))
+})
+
+test('a linked file carries its track and the department\'s answer; an unreadable question leaves the file readable', async () => {
+  const { gw, row } = readyGw()
+  row.question_code = 'HD-4F9K-2M7Q'
+  row.rechecked_at = '2026-12-03T00:00:00.000Z'
+  const question = { id: 'q1', code: 'HD-4F9K-2M7Q', question: 'Hỏi', context: {}, status: 'da-tra-loi', created_at: '2026-12-01T00:00:00.000Z', answered_at: '2026-12-02T00:00:00.000Z', draft: { text: 'Trả lời', citations: [{ id: 'c1', uri: 'u', label: 'l', extra: 'x' }] }, notify_email: 'kin@example.test' }
+  let broken = false
+  const linked = async (svc, path, options) => {
+    if (path.startsWith('/data/questions?code=')) {
+      if (broken) throw new Error('down')
+      return [question]
+    }
+    if (path.startsWith('/data/question_messages')) return []
+    return gw(svc, path, options)
+  }
+  const app = await build(linked)
+  const body = (await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json()
+  assert.deepEqual(body.precheck.track.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['soan', 'done'], ['da-duyet', 'done'], ['kiem-lai', 'done']])
+  assert.deepEqual(body.precheck.answer, { text: 'Trả lời', citations: [{ id: 'c1', uri: 'u', label: 'l' }], approvedAt: '2026-12-02T00:00:00.000Z' })
+  assert.ok(!JSON.stringify(body).includes('example.test'))
+  broken = true
+  const res = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().precheck.track, res.json().precheck.answer], [null, null])
+  row.question_code = null
+  assert.equal('track' in (await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json().precheck, false)
+})
+
+const pdfSkip = existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') ? false : 'no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH'
+
+test('the pdf of a pre-check file is served and never cached', { skip: pdfSkip }, async () => {
+  const { gw } = readyGw()
+  const res = await build(gw).then((app) => app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' }))
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['content-type'], 'application/pdf')
+  assert.equal(res.headers['content-disposition'], 'inline; filename="ho-so-PCB-7K2Q-9M.pdf"')
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.equal(res.rawPayload.subarray(0, 4).toString(), '%PDF')
+})
+
+test('a render failure of the pdf is a clean 503 that does not quote the file', async () => {
+  const seen = []
+  const renderPdf = async (input) => { seen.push(input.publicUrl); throw new Error('boom Nguyễn Văn An') }
+  const res = await build(readyGw().gw, { renderPdf, env: { PUBLIC_URL: 'https://vnegov.test/' } }).then((app) => app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' }))
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Chưa tạo được bản PDF, hãy thử lại sau')
+  assert.ok(!res.body.includes('Nguyễn'))
+  assert.deepEqual(seen, ['https://vnegov.test'], 'the injected env decides the link')
+})
+
+test('a plain checklist has no pdf', async () => {
+  const { gw } = sheetGw()
+  const app = await build(gw)
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' })).statusCode, 404)
+  assert.equal((await app.inject({ url: '/public/checklists/nonsense/pdf' })).statusCode, 404)
+})
+
+test('the mail of a pre-check file carries the pdf, and a plain one carries none', { skip: pdfSkip }, async () => {
+  const ready = fakeMailer()
+  await email(await build(readyGw().gw, { env: ON, mailer: ready, budget: open() }), { email: ADDRESS })
+  assert.equal(ready.sent[0].attachments.length, 1)
+  assert.equal(ready.sent[0].attachments[0].filename, 'ho-so-PCB-7K2Q-9M.pdf')
+  assert.equal(Buffer.from(ready.sent[0].attachments[0].content).subarray(0, 4).toString(), '%PDF')
+  const plain = fakeMailer()
+  await email(await build(sheetGw().gw, { env: ON, mailer: plain, budget: open() }), { email: ADDRESS })
+  assert.equal('attachments' in plain.sent[0], false)
+})
+
+test('a render that throws still sends the mail, without an attachment', async () => {
+  const mailer = fakeMailer()
+  const renderPdf = async () => { throw new Error('boom Nguyễn Văn An') }
+  const res = await email(await build(readyGw().gw, { env: ON, mailer, budget: open(), renderPdf }), { email: ADDRESS })
+  assert.equal(res.statusCode, 200)
+  assert.equal(mailer.sent.length, 1)
+  assert.equal('attachments' in mailer.sent[0], false)
 })

@@ -34,6 +34,7 @@ import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
+import precheckRoutes from './routes/precheck.js'
 import questionRoutes from './routes/questions.js'
 import clarifyRoutes from './routes/clarify.js'
 import draftRoutes from './routes/drafts.js'
@@ -41,6 +42,8 @@ import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { checklistTtlDays, purgeChecklists } from './checklists.js'
+import { recheckChecklists } from './recheck.js'
+import { catalogOf } from './paperCatalog.js'
 import { oneAtATime, purgeQuestionMessages, sweepQuestions, sweepSeconds } from './questionSweep.js'
 import { migrateOpenQuestions } from './questionMigrate.js'
 import { createMcpAdmin } from './mcpAccess.js'
@@ -141,9 +144,20 @@ export async function buildApp(deps = {}) {
   // The agent's runs and the files dropped for them. `ready` turns true once the runs lost with the last process are ended.
   const agentRuns = { store: deps.runStore ?? createRunStore({ gw, bffToken, log: app.log, now: deps.now }), files: deps.runFiles ?? createRunFiles(), ready: deps.agentRunsReady ?? false }
   app.decorate('agentRuns', agentRuns)
-  const ctx = { ...mail, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat ?? agent.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled, agentRuns, agentRunner: deps.agentRunner, agentTools: deps.agentTools, agentPingMs: deps.agentPingMs }
+  // Files held as "Chưa đủ căn cứ" are checked again when rules go live or an answer is approved. It never throws and nobody waits for it.
+  const catalogs = createCatalog(gw)
+  const recheck = deps.recheck ?? (async (serviceCode, questionCode) => {
+    if (!serviceCode) return
+    const svc = await bffToken()
+    const catalog = catalogOf((await catalogs.publishedServices(svc)).map((r) => r.jsonld))
+    const done = await recheckChecklists({ gw, svc, serviceCode, questionCode, catalog, now: deps.now, ttlDays: checklistTtlDays(), mailer: mail.mailer, budget: mail.budget, env, log: app.log })
+    if (done.checked) app.log.info({ serviceCode, ...done }, 'saved pre-check files checked again')
+  })
+  app.decorate('recheck', recheck)
+  const ctx = { ...mail, recheck, trialFiles: trialStore, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, sketchChat: deps.sketchChat ?? agent.sketchChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled, agentRuns, agentRunner: deps.agentRunner, agentTools: deps.agentTools, agentPingMs: deps.agentPingMs }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
+  app.register(precheckRoutes, ctx)
   app.register(questionRoutes, ctx)
   app.register(clarifyRoutes, ctx)
   app.register(draftRoutes, ctx)
@@ -293,7 +307,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } catch (err) {
       app.log.error({ err }, 'promoting due procedure versions failed')
     }
-    await promoteDueParts({ gw: platform.gw, svc, log: app.log })
+    const due = await promoteDueParts({ gw: platform.gw, svc, log: app.log })
+    for (const code of due?.rules ?? []) await app.recheck(code).catch((err) => app.log.error({ err, code }, 're-check after promoting rules failed'))
   }
   promote()
   setInterval(promote, 3_600_000).unref()

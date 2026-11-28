@@ -105,7 +105,7 @@ let sketchClient = null
 const streamClient = () => injected ?? (sketchClient ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 90_000, maxRetries: 0 }))
 
 // The error message can quote the request, so only its class and status are logged.
-const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}`
+export const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}`
 
 const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content) }))
 
