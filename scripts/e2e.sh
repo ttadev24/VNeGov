@@ -22,6 +22,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
 set -a; . "./$ENV_FILE"; set +a
+# Whatever the run made (questions, approved items, a workflow) is removed when it ends, however it ends, with its exit code kept.
+# E2E_KEEP=1 keeps it all; a failed clean-up only warns.
+trap 'rc=$?; ./scripts/clean-test-data.sh || true; exit $rc' EXIT
 
 # Runs on a stack with the LLM: the assistant, the paper reader and the draft assistant all call the model.
 PUB=http://localhost:${APP_PORT:-8000}
