@@ -42,7 +42,7 @@ test('open readings and rule suggestions become blockers', async () => {
   const { args, calls } = start()
   const found = await pendingSuggestions({ ...args, user: CV })
   assert.deepEqual(found, [
-    { kind: 'thu-tuc', message: '«Tờ khai»: Còn 3 trường AI đọc từ «to-khai.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'giay-to' },
+    { kind: 'thu-tuc', message: '«Tờ khai»: Còn 3 trường AI đọc từ «to-khai.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'to-khai' },
     { kind: 'quy-tac', message: '«Quy tắc»: Còn 3 đề xuất của AI chưa dùng hoặc bỏ.', pending: true, part: 'quy-tac' },
   ])
   const reading = calls.find((p) => p.startsWith('/data/service_readings?'))

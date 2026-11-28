@@ -110,17 +110,17 @@ test('holderName and holderBirthDate are ordinary field ids, and a field named l
   assert.deepEqual(validateService(service({ 'x:fields': holder }), [], ARTICLES), [])
 })
 
-const STEP_ERROR = 'Các bước giải quyết cần từ 1 đến 10 bước'
+const STEP_ERROR = 'Các bước người dân thấy cần từ 1 đến 10 bước'
 test('x:steps is a list of 1 to 10 steps, each with a title of 1 to 120 characters and an optional note', () => {
   const steps = (n) => Array.from({ length: n }, (_, i) => ({ title: `Bước ${i + 1}` }))
   assert.deepEqual(validateService(service({ 'x:steps': steps(10) }), [], ARTICLES), [])
   for (const bad of [undefined, null, 'bước', [], steps(11)]) assert.deepEqual(validateService(service({ 'x:steps': bad }), [], ARTICLES), [STEP_ERROR], JSON.stringify(bad))
   assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'a'.repeat(120) }] }), [], ARTICLES), [])
   for (const title of ['', '  ', 'a'.repeat(121), 5, undefined]) {
-    assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'Đầu' }, { title }] }), [], ARTICLES), ['Bước giải quyết thứ 2: tiêu đề cần từ 1 đến 120 ký tự'], String(title))
+    assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'Đầu' }, { title }] }), [], ARTICLES), ['Bước người dân thấy thứ 2: tiêu đề cần từ 1 đến 120 ký tự'], String(title))
   }
-  assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'Đầu', note: 5 }] }), [], ARTICLES), ['Bước giải quyết thứ 1: ghi chú tối đa 300 ký tự'])
-  assert.deepEqual(validateService(service({ 'x:steps': [null] }), [], ARTICLES), ['Bước giải quyết thứ 1: tiêu đề cần từ 1 đến 120 ký tự'])
+  assert.deepEqual(validateService(service({ 'x:steps': [{ title: 'Đầu', note: 5 }] }), [], ARTICLES), ['Bước người dân thấy thứ 1: ghi chú tối đa 300 ký tự'])
+  assert.deepEqual(validateService(service({ 'x:steps': [null] }), [], ARTICLES), ['Bước người dân thấy thứ 1: tiêu đề cần từ 1 đến 120 ký tự'])
 })
 
 test('every sentence of validateService belongs to exactly one part of the procedure', () => {
@@ -140,10 +140,10 @@ test('every sentence of validateService belongs to exactly one part of the proce
   for (const message of errors) assert.equal(partsOf(message).length, 1, message)
   const expected = {
     'Cần ít nhất một giấy tờ bắt buộc': 'giay-to',
-    'Danh sách trường thông tin không hợp lệ': 'giay-to',
-    'Trường thứ 5 (no_label): thiếu nhãn (tối đa 200 ký tự)': 'giay-to',
-    'Các bước giải quyết cần từ 1 đến 10 bước': 'quy-trinh',
-    'Bước giải quyết thứ 2: ghi chú tối đa 300 ký tự': 'quy-trinh',
+    'Danh sách trường thông tin không hợp lệ': 'to-khai',
+    'Trường thứ 5 (no_label): thiếu nhãn (tối đa 200 ký tự)': 'to-khai',
+    'Các bước người dân thấy cần từ 1 đến 10 bước': 'quy-trinh',
+    'Bước người dân thấy thứ 2: ghi chú tối đa 300 ký tự': 'quy-trinh',
     'Thời hạn của giấy phải từ 1 đến 120 tháng': 'thong-tin',
   }
   for (const [message, part] of Object.entries(expected)) {
