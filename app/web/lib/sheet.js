@@ -56,14 +56,24 @@ export function locate(quote, chunks) {
   const q = normalize(quote)
   if (!q) return null
   const { text, map } = flatten(chunks)
-  const i = text.indexOf(q)
-  if (i < 0) return null
-  const first = map[i]
-  const last = map[i + q.length - 1]
-  return {
-    from: { chunk: first.chunk, offset: first.start },
-    to: { chunk: last.chunk, offset: last.end },
+  let hit = span(text, q, map)
+  const bareQ = q.replace(/ /g, '')
+  if (!hit && bareQ) {
+    // A word split across two items of the text has no space between its halves: retry with every space dropped.
+    const keep = [...text].flatMap((ch, i) => (ch === ' ' ? [] : [i]))
+    const j = keep.map((i) => text[i]).join('').indexOf(bareQ)
+    if (j >= 0) hit = [map[keep[j]], map[keep[j + bareQ.length - 1]]]
   }
+  if (!hit) return null
+  return {
+    from: { chunk: hit[0].chunk, offset: hit[0].start },
+    to: { chunk: hit[1].chunk, offset: hit[1].end },
+  }
+}
+
+function span(text, q, map) {
+  const i = text.indexOf(q)
+  return i < 0 ? null : [map[i], map[i + q.length - 1]]
 }
 
 export function placeCells(cells, chunks) {
@@ -85,10 +95,12 @@ function textValue(label) {
   return ''
 }
 
-export function citizenCopy(fields) {
+// `values[id]`, when it is a string, takes the place of the sample person's value for that field.
+export function citizenCopy(fields, { values } = {}) {
   return fields.map(({ id, label, type, required, options }) => {
     let value = ''
-    if (type === 'date') value = SAMPLE_PERSON.birthDate
+    if (typeof values?.[id] === 'string') value = values[id]
+    else if (type === 'date') value = SAMPLE_PERSON.birthDate
     else if (type === 'choice') value = options?.[0] ?? ''
     else if (type === 'number') value = '1'
     else if (type === 'file') value = '(tệp đính kèm)'

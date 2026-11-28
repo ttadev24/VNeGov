@@ -67,3 +67,10 @@ test('safeDocHtml drops scripts, handlers and unsafe links', () => {
   assert.ok(!/onclick|javascript:|<script|bad\(\)|data:text/.test(out), out)
   assert.ok(out.includes('href="https://x.vn"'))
 })
+test('locate finds a word split across two chunks', () => {
+  assert.deepEqual(locate('chữ đệm', ['Họ, ch', 'ữ đệm']), { from: { chunk: 0, offset: 4 }, to: { chunk: 1, offset: 4 } })
+})
+test('citizenCopy takes a given value over the sample person', () => {
+  const rows = citizenCopy([{ id: 'n', label: 'Họ tên', type: 'text' }, { id: 'd', label: 'Ngày sinh', type: 'date' }], { values: { n: 'Lê An', d: '' } })
+  assert.deepEqual(rows.map((r) => r.value), ['Lê An', ''])
+})
