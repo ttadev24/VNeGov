@@ -423,6 +423,27 @@ test('the detail has no earlier words for a question without history', async (t)
   assert.equal((await call('GET', `/api/questions/${ID}`)).json().askedBefore, null)
 })
 
+const PRECHECK_RULES = { facts: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', options: [{ value: 'co', label: 'Có' }] }], rules: [] }
+const PRECHECK = { others: { 'tinh-trang-truoc': 'ly hôn ở Hàn Quốc' }, papers: ['Bản án nước ngoài'] }
+
+test('staffRow names the pre-check as the source', async (t) => {
+  const { call } = await start(t, { rows: [row({ context: { precheck: PRECHECK } }), row({ id: OTHER, code: 'HD-AAAA-BBBB', context: { reason: 'x' } })] })
+  const list = (await call('GET', '/api/questions')).json()
+  assert.deepEqual(list.map((q) => q.source), ['tien-kiem', 'tro-ly'])
+})
+
+test('the staff detail lists the other case and the unknown paper, and never the file code or the address', async (t) => {
+  const { call } = await start(t, { rows: [row({ notify_email: 'dan@example.test', context: { serviceCode: 'S1', precheck: PRECHECK } })], ruleSets: { S1: PRECHECK_RULES } })
+  const res = await call('GET', `/api/questions/${ID}`)
+  assert.deepEqual(res.json().precheck, { others: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', text: 'ly hôn ở Hàn Quốc' }], papers: ['Bản án nước ngoài'] })
+  assert.doesNotMatch(res.body, /PCB-|example\.test/)
+})
+
+test('a question without a pre-check has none in the detail', async (t) => {
+  const { call } = await start(t)
+  assert.equal((await call('GET', `/api/questions/${ID}`)).json().precheck, null)
+})
+
 test('approvals list the questions waiting for the leader, with no drafts yet', async (t) => {
   const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an' })] })
   const res = await call('GET', '/api/approvals')

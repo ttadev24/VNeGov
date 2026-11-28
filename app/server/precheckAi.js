@@ -19,8 +19,8 @@
 // ============================================================================
 import { describe, toolArgs } from './agent.js'
 import { HttpError, isRecord } from './forms.js'
-import { OTHER, cleanForm } from './precheck.js'
-import { HIDDEN } from './redact.js'
+import { OTHER, cleanForm, questionsOf } from './precheck.js'
+import { HIDDEN, redact } from './redact.js'
 
 // The cap of ruleSuggest.js: a small model that never closes its tool call must not hold the model for a minute.
 const MAX_TOKENS = 1024
@@ -98,7 +98,7 @@ export const PROMPT_FILL = `Bạn điền tờ khai từ lời người dân đ�
 // The citizen's words travel in the user message, the part chat() redacts before a model outside this machine reads it.
 // Null stands for every way the call can fail: the step then goes on without a suggestion.
 async function ask({ chat, tool, prompt, heading, lines, said, key, log }) {
-  const content = `${heading}:\n${lines.join('\n')}\n\nLời người dân (mỗi dòng một câu):\n${said.map((s) => `- ${s}`).join('\n')}`
+  const content = `${heading}:\n${lines.join('\n')}${said.length ? `\n\nLời người dân (mỗi dòng một câu):\n${said.map((s) => `- ${s}`).join('\n')}` : ''}`
   // An error message can quote the request or the answer, so only its kind and status are logged.
   const failed = (error) => {
     log?.warn({ tool: tool.function.name, error }, 'pre-check model call gave nothing usable')
@@ -170,4 +170,73 @@ export async function fillForm({ chat, fields, said, log }) {
   const list = await ask({ chat, tool: FILL_TOOL, prompt: PROMPT_FILL, heading: 'Ô tờ khai (mã: nhãn (kiểu: lựa chọn))', lines, said: spoken, key: 'values', log })
   if (!list) return { values: [], down: true }
   return { values: keep(list, { idKey: 'field', targets: fields, said: spoken, partsOf: fillParts }), down: false }
+}
+
+const MIN_NAME = 2
+const MAX_NAME = 60
+// A name is hidden only where it stands alone: "An" is not hidden inside "Anh".
+const WORD = /[\p{L}\p{N}]/u
+
+export const NAME_TOOL = {
+  type: 'function',
+  function: {
+    name: 'che_ten_nguoi',
+    description: 'Liệt kê tên người có trong văn bản, chép đúng từng ký tự như trong văn bản.',
+    parameters: {
+      type: 'object',
+      properties: { names: { type: 'array', items: { type: 'string', description: 'Một tên người, chép NGUYÊN VĂN' } } },
+      required: ['names'],
+    },
+  },
+}
+
+export const PROMPT_NAMES = `Bạn tìm tên người (họ tên đầy đủ, tên riêng, tên nước ngoài) trong văn bản của người dân để che đi. Chép mỗi tên NGUYÊN VĂN, đúng từng ký tự và dấu như trong văn bản. Không liệt kê địa danh, tên cơ quan, tên thủ tục hay "${HIDDEN}". Không có tên người thì trả danh sách rỗng. Gọi công cụ che_ten_nguoi.`
+
+// Every place a name stands, the longer names first, so a short name inside a long one never splits it, a part
+// already hidden is never touched and a name inside a longer word is left. A model counts character positions badly, so only its strings are used.
+function placesOf(text, names) {
+  const taken = [...text.matchAll(new RegExp(HIDDEN.replace(/[[\]]/g, '\\$&'), 'g'))].map((m) => [m.index, m.index + HIDDEN.length])
+  const spans = []
+  const free = (a, b) => taken.every(([x, y]) => b <= x || a >= y)
+  for (const name of names) {
+    for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+      if (!free(at, at + name.length) || WORD.test(text[at - 1] ?? '') || WORD.test(text[at + name.length] ?? '')) continue
+      taken.push([at, at + name.length])
+      spans.push({ start: at, length: name.length })
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start)
+}
+
+/** Hides every name of a person in the text with the mark; spans say where each stood in the ORIGINAL text. Numbers and addresses are hidden too, before the model sees the text. Never throws: down says the text kept its names. */
+export async function maskNames({ chat, text, log }) {
+  const original = String(text ?? '')
+  const safe = redact(original)
+  if (!safe.trim()) return { text: safe, spans: [], down: false }
+  const list = await ask({ chat, tool: NAME_TOOL, prompt: PROMPT_NAMES, heading: 'Văn bản', lines: [safe], said: [], key: 'names', log })
+  if (!list) return { text: safe, spans: [], down: true }
+  const names = [...new Set(list.filter((n) => typeof n === 'string').map((n) => n.trim()).filter((n) => [...n].length >= MIN_NAME && [...n].length <= MAX_NAME && original.includes(n)))]
+    .sort((a, b) => b.length - a.length)
+  const spans = placesOf(original, names)
+  let out = ''
+  let from = 0
+  for (const { start, length } of spans) {
+    out += original.slice(from, start) + HIDDEN
+    from = start + length
+  }
+  // A name holds no digits or address, so hiding those after the names gives the same text as before.
+  return { text: redact(out + original.slice(from)), spans, down: false }
+}
+
+/** What the department will see: the questions and answers as the rules word them, and the citizen's own words with numbers and names hidden. */
+export async function officePreview({ chat, ruleSet, facts = {}, others = {}, unknownPapers = [], log }) {
+  const lines = []
+  const typed = []
+  for (const q of questionsOf(ruleSet, facts, others)) {
+    if (q.other) typed.push({ kind: 'other', id: q.id, label: q.question, text: q.other })
+    else if (q.answer) lines.push({ kind: 'fact', id: q.id, label: q.question, text: q.options.find((o) => o.value === q.answer)?.label ?? q.answer })
+  }
+  for (const { source, name } of unknownPapers) typed.push({ kind: 'paper', id: source, label: 'Giấy chưa biết loại', text: name })
+  const masked = await Promise.all(typed.map(({ text }) => maskNames({ chat, text, log })))
+  return { lines: [...lines, ...typed.map((line, i) => ({ ...line, text: masked[i].text }))], named: masked.every((m) => !m.down) }
 }

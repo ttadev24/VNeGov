@@ -209,3 +209,42 @@ test('guess and fill each allow ten requests a minute from one address', async (
     assert.deepEqual([codes[9], codes[10]], [200, 429], kind)
   }
 })
+
+const preview = (app, payload, code = '1.004873') => app.inject({ method: 'POST', url: `/public/precheck/${code}/preview`, payload })
+
+test('the preview has no form value, hides names, stores nothing and is not cached', async () => {
+  const { gw, calls } = fakeGw()
+  const seen = []
+  const chat = async (messages) => { seen.push(JSON.stringify(messages)); return tool('che_ten_nguoi', { names: [NAME] }) }
+  const app = await build(gw, { chat })
+  const res = await preview(app, { facts: { 'cap-lai': 'co' }, others: { 'tinh-trang-truoc': `Vợ cũ là ${NAME}` }, unknownPapers: [{ source: 'anh-2', name: 'Giấy lạ' }], form: { holderName: 'Giá-trị-tờ-khai' } })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  const body = res.json()
+  assert.equal(body.named, true)
+  assert.deepEqual(body.lines.map((l) => l.kind), ['fact', 'other', 'paper'])
+  assert.equal(body.lines[1].text, 'Vợ cũ là [đã ẩn]')
+  assert.ok(!res.body.includes('Giá-trị-tờ-khai') && !seen.join().includes('Giá-trị-tờ-khai'))
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('a preview with a model that is down is 200 with named false', async () => {
+  const app = await build(fakeGw().gw, { chat: async () => { throw new Error('LLM HTTP 500') } })
+  const res = await preview(app, { others: { 'cap-lai': 'một câu' } })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().named, false)
+})
+
+test('a bad preview body, or a procedure not ready, is refused', async () => {
+  const app = await build(fakeGw().gw, { chat: async () => { throw new Error('x') } })
+  for (const payload of [{ others: { 'cap-lai': 'a'.repeat(201) } }, { facts: 'x' }, { unknownPapers: 'x' }]) assert.equal((await preview(app, payload)).statusCode, 400, JSON.stringify(payload))
+  assert.equal((await preview(await build(fakeGw({ service: null }).gw), {})).statusCode, 404)
+  assert.equal((await preview(await build(fakeGw({ service: { ...jsonld, 'x:fields': [] } }).gw), {})).statusCode, 404)
+})
+
+test('the preview allows ten requests a minute', async () => {
+  const app = await build(fakeGw().gw, { chat: async () => { throw new Error('x') } }, { limited: true })
+  const codes = []
+  for (let i = 0; i < 11; i += 1) codes.push((await preview(app, {})).statusCode)
+  assert.deepEqual([codes[9], codes[10]], [200, 429])
+})
