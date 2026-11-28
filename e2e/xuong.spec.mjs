@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -33,27 +33,24 @@ const OTHER = '2.000815'
 const DIVORCE_ITEM = 'Thông tin Bản án/Quyết định ly hôn'
 const PARAPHRASE = 'Người đã ly hôn thì phải nộp thêm bản án ly hôn của tòa án cho cán bộ.'
 
-// 1600px wide, so a procedure opens on two columns: the chat on the left and the five cards on the right.
+// 1600px wide: the desk is one column of the cover, its four paper tabs and the strip of the assistant's jobs.
 test.use({ storageState: authFile('cv'), viewport: { width: 1600, height: 900 } })
 
-// The board lists the five parts as cards; each card has an h3, its state in words and one button.
-const card = (page, label) => page.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: label, level: 3, exact: true }) })
-const openPart = (page, label) => card(page, label).getByRole('button', { name: /^(Mở|Sửa) / }).click()
-const cardState = (page, label) => card(page, label).locator('.xb-state')
-// Back from a part screen to the board; a no-op when the board is already on screen. A part screen still opening may not show its
-// Back button at the first look: then the look is tried again.
-async function toBoard(page) {
-  const back = page.getByRole('button', { name: 'Bảng rà', exact: true })
-  const board = page.getByRole('list', { name: 'Các phần của thủ tục' })
-  await expect(async () => {
-    if (await back.isVisible()) await back.click({ timeout: 1000 })
-    await expect(board).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 15_000 })
+// The cover has four paper tabs, each with its ring and its state in words; «Chạy thử» is a button of the Quy trình tab.
+const tab = (page, label) => page.getByRole('tab').filter({ has: page.locator('.cv-tab-name', { hasText: new RegExp(`^${label}$`) }) })
+const tabState = (page, label) => tab(page, label).locator('.cv-tab-state')
+const openPart = async (page, label) => {
+  if (label === 'Chạy thử') {
+    await openPart(page, 'Quy trình')
+    return page.getByRole('button', { name: 'Chạy thử', exact: true }).click()
+  }
+  await tab(page, label).click()
+  await expect(tab(page, label)).toHaveAttribute('aria-selected', 'true')
 }
-// «Thông tin» opens in place on the board; its button says whether it is open.
+// «Thông tin» opens in place on the cover; its button says whether it is open.
 async function openInfo(page) {
-  await toBoard(page)
-  const button = card(page, 'Thông tin').getByRole('button', { name: 'Sửa Thông tin' })
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+  const button = page.getByRole('button', { name: /^(Sửa|Xem) thông tin$/ })
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
 }
 
@@ -61,14 +58,21 @@ async function openRules(page) {
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
   await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
   await openPart(page, 'Quy tắc')
-  const panel = page.getByRole('region', { name: 'Quy tắc', exact: true })
+  const panel = page.locator('#xs-panel-quy-tac')
   await expect(panel.getByRole('navigation', { name: 'Các quy tắc' })).toBeVisible()
   return panel
 }
 
 // A run that stopped half-way may leave a draft: one waiting would lock the tab, one with the paraphrase would open instead of the
 // rules in use. It is sent back and set to the rules in use, through the API, before anything is tested.
+// A bundle of OTHER that a run left waiting is sent back too, or the procedure would open locked.
+async function clearWaiting() {
+  const waiting = (await staffApi('cv', '/drafts')).filter((d) => d.ref === OTHER && d.status === 'cho-duyet')
+  for (const d of waiting) await staffApi('ld', d.bundle ? `/bundles/${d.bundle}/return` : `/drafts/${d.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+  if (waiting.length) await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
+}
 test.beforeAll(async () => {
+  await clearWaiting()
   const { draft, ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
   if (!draft) return
   if (draft.status === 'cho-duyet') await staffApi('ld', `/drafts/${draft.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
@@ -148,7 +152,7 @@ test('a paraphrased quote is flagged, the verbatim one matches, and the submitte
 
 test('the steps editor of the Quy trình step adds a step and moves it up', async ({ page }) => {
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await openPart(page, 'Quy trình')
   const steps = page.getByRole('group', { name: 'Các bước người dân thấy' })
   const titles = steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })
@@ -165,7 +169,6 @@ test('the steps editor of the Quy trình step adds a step and moves it up', asyn
   await steps.getByRole('button', { name: `Xoá bước ${n}` }).click()
   await expect(titles).toHaveCount(n)
   await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n}` })).toHaveValue(last)
-  await toBoard(page)
   await page.getByRole('button', { name: 'Quay lại danh sách' }).click()
   await expect(page.getByRole('button', { name: 'Thêm thủ tục', exact: true })).toBeVisible()
 })
@@ -189,12 +192,12 @@ test('an edit to the fee is saved on its own and survives a reload', async ({ pa
   await expect(page.getByRole('list', { name: 'Các thủ tục' }).getByRole('listitem').filter({ hasText: OTHER }).getByText('Bản nháp', { exact: true })).toBeVisible()
 })
 
-test('an existing procedure opens on the board', async ({ page }) => {
+test('an existing procedure opens on its cover', async ({ page }) => {
   // The tests above put OTHER's values back, which leaves a draft equal to the procedure in force: the board would then say
   // nothing changed. Thrown away first, so the run does not depend on what ran before.
   await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(page.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')).toHaveCount(5)
+  await expect(page.getByRole('tab')).toHaveCount(4)
   await expect(page.locator('#xb-todo')).toHaveText(/^Còn \d+ việc trước khi trình$|^Không còn việc nào trước khi trình$/)
   await expect(page.getByRole('button', { name: 'Trình duyệt' })).toBeVisible()
 })
@@ -205,11 +208,10 @@ test('an existing procedure opens on the board', async ({ page }) => {
 // work left, so the button opens, as the server takes the procedure without them.
 
 test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as one card', async ({ page, browser }) => {
-  const waiting = (await staffApi('cv', '/drafts')).filter((d) => d.ref === OTHER && d.status === 'cho-duyet')
-  for (const d of waiting) await staffApi('ld', d.bundle ? `/bundles/${d.bundle}/return` : `/drafts/${d.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+  await clearWaiting()
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(cardState(page, 'Quy tắc')).toHaveText('Chưa có quy tắc')
-  await expect(cardState(page, 'Quy trình')).toHaveText('Chưa có quy trình')
+  await expect(tabState(page, 'Quy tắc')).toHaveText('Chưa có quy tắc')
+  await expect(tabState(page, 'Quy trình')).toHaveText('Chưa có quy trình')
   await openInfo(page)
   const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
   await expect(fee).not.toHaveValue('')
@@ -225,9 +227,12 @@ test('a changed fee is submitted as a bundle and the Lãnh đạo approves it as
   // A waiting bundle reads only: the button stays shut and says why, and the chat takes no new request.
   await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
   await expect(page.getByRole('button', { name: 'Trình duyệt' })).toHaveAttribute('aria-disabled', 'true')
-  await expect(page.getByRole('textbox', { name: 'Nhắn cho trợ lý' })).toBeDisabled()
-  await expect(page.getByText('Thủ tục có phần đang chờ duyệt.')).toBeVisible()
   await expect(page.getByRole('spinbutton', { name: /^Lệ phí/ })).toBeDisabled()
+  // The chat takes no new request either: its note says so and its box is shut.
+  await openChat(page)
+  await expect(chatOf(page).getByText('Thủ tục có phần đang chờ duyệt.')).toBeVisible()
+  await expect(messageBox(page)).toBeDisabled()
+  await page.keyboard.press('Escape')
 
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   await ld.goto('/so/duyet')
@@ -397,79 +402,59 @@ async function mockAgent(page, { code, runs = [], events = [], upTo = Infinity, 
 
 const chatOf = (page) => page.getByRole('region', { name: 'Trợ lý dựng thủ tục' })
 const messageBox = (page) => page.getByRole('textbox', { name: 'Nhắn cho trợ lý' })
+// The jobs of a run that goes are the links of the strip under the stage; the card of a job in the chat is a drawer's.
+const job = (page, title) => page.locator('.job-link').filter({ has: page.locator('.job-title', { hasText: new RegExp(`^${title}$`) }) })
+const jobState = (page, title) => job(page, title).locator('.job-state')
 const toolCard = (page, title) => chatOf(page).locator('.ag-tool').filter({ has: page.getByText(title, { exact: true }) })
 const toolState = (page, title) => toolCard(page, title).locator('.ag-tool-state')
+const strip = (page) => page.locator('.job-strip')
+const chatButton = (page) => strip(page).getByRole('button', { name: 'Nhắn trợ lý' })
+async function openChat(page) {
+  await chatButton(page).click()
+  await expect(chatOf(page)).toBeVisible()
+}
 async function send(page, text) {
   await messageBox(page).fill(text)
   await messageBox(page).press('Enter')
 }
+// The empty desk of a new procedure: the code in its box and the files on the trays (the form, then the internal process).
+async function furnish(page, code, files = [FORM, PROCESS]) {
+  await page.goto('/thiet-ke')
+  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
+  await page.getByLabel('Mã thủ tục').fill(code)
+  for (const [i, file] of files.entries()) await page.locator('.desk-tray').nth(i).locator('input[type=file]').setInputFiles(file)
+}
+// The strip is stuck to the foot of the window while the stage scrolls under it: it ends in the lower half and inside the window.
+async function expectStripAtFoot(page) {
+  const { top, bottom, height } = await page.evaluate(() => ({ ...document.querySelector('.job-strip').getBoundingClientRect().toJSON(), height: innerHeight }))
+  expect(top).toBeGreaterThan(height / 2)
+  expect(bottom).toBeLessThanOrEqual(height + 1)
+}
+const build = (page) => page.getByRole('button', { name: 'Dựng', exact: true })
 
 // The code typed is one the system has, so the page also reads that procedure back as the run goes: nothing of it may be written.
-test('a new procedure starts from the chat with a code and two files', async ({ page }) => {
+test('a new procedure starts from the empty desk with a code and two files', async ({ page }) => {
   let started
   const agent = await mockAgent(page, { code: SERVICE, events: FULL_RUN, upTo: 28, onStart: (body) => { started = body } })
-  await page.goto('/thiet-ke')
-  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
-  const chat = chatOf(page)
-  await expect(chat.getByText('Chào bạn. Bạn muốn dựng thủ tục nào?', { exact: false })).toBeVisible()
-  const chooser = page.waitForEvent('filechooser')
-  await chat.getByRole('button', { name: 'Đính kèm tài liệu' }).click()
-  await (await chooser).setFiles([FORM, PROCESS])
-  await expect(chat.getByRole('combobox', { name: 'Loại tài liệu, to-khai-mau.docx' })).toHaveValue('to-khai')
-  await expect(chat.getByRole('combobox', { name: 'Loại tài liệu, qt-cap-ban-sao.docx' })).toHaveValue('quy-trinh')
-  await send(page, `${SERVICE} dựng từ hai tệp này`)
+  await furnish(page, SERVICE)
+  await expect(build(page)).toBeEnabled()
+  await build(page).click()
 
-  // The stream stops after the sketched workflow: the status line tells the last step that ended.
+  // The stage takes the desk; the strip lies along its foot and the stream stops after the sketched workflow.
+  await expect(page.locator('.stage')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Xong:' })).toHaveText('Xong: Phác quy trình')
-  expect(started).toEqual({ prompt: 'dựng từ hai tệp này', files: [{ id: 'file-1' }, { id: 'file-2' }] })
+  expect(started).toEqual({ prompt: 'Dựng thủ tục từ các tệp này', files: [{ id: 'file-1' }, { id: 'file-2' }] })
   expect(agent.calls.files.map((f) => `${f.name} ${f.label}`)).toEqual(['to-khai-mau.docx to-khai', 'qt-cap-ban-sao.docx quy-trinh'])
   await expect.poll(() => new URL(page.url()).searchParams.get('ma')).toBe(SERVICE)
+  await expect(jobState(page, 'Tra mã thủ tục')).toHaveText('Xong')
+  await expect(jobState(page, 'Phác quy trình')).toHaveText('Xong')
+  await expectStripAtFoot(page)
+
+  // The run ends: the stage gives way to the cover of the procedure with its four tabs and the strip folded to one line.
   agent.serve(Infinity)
-  await expect(toolState(page, 'Tra mã thủ tục')).toHaveText('Xong')
-  await expect(toolCard(page, 'Tự sửa cấu trúc quy trình').getByText(SELF_FIX)).toBeVisible()
-  const end = chat.locator('.ag-end')
-  await expect(end.getByText('Còn 3 việc trước khi trình', { exact: true })).toBeVisible()
-  await expect(end.getByRole('listitem')).toHaveText(TODO.map((t) => t.message))
-
-  // The page took the procedure it found; once the run is over it saves nothing of its own over it (the autosave waits 1.5 s).
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
-  await page.waitForTimeout(3000)
-  expect(agent.writes).toEqual([])
-  // Nothing was typed here, so there is nothing to say was left out.
-  await expect(page.getByText('đã có thủ tục trong hệ thống', { exact: false })).toHaveCount(0)
-})
-
-// A new procedure may be typed into before the chat gets its code. A code the system already has shows what is stored, whole:
-// nothing typed is saved over it, and the page says which boxes were left out.
-test('what was typed into a new procedure gives way to the stored one, and the page names it', async ({ page }) => {
-  const events = [
-    began(), start(2, 'tra_ma_thu_tuc'),
-    done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống, giữ nguyên nội dung đang có.', { source: 'row' }),
-    ev(4, 'run.done', { todo: [] }),
-  ]
-  const agent = await mockAgent(page, { code: SERVICE, events })
-  await page.goto('/thiet-ke')
-  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
-  await openInfo(page)
-  const name = page.getByRole('textbox', { name: /^Tên thủ tục/ })
-  await name.fill('Tên tôi tự gõ')
-  await openPart(page, 'Quy trình')
-  const steps = page.getByRole('group', { name: 'Các bước người dân thấy' })
-  await steps.getByRole('button', { name: 'Thêm bước' }).click()
-  await steps.getByRole('textbox', { name: 'Tiêu đề bước 1' }).fill('Bước tôi tự gõ')
-  await toBoard(page)
-  await send(page, SERVICE)
-
-  await expect(page.getByRole('status').filter({ hasText: 'đã có thủ tục trong hệ thống' })).toHaveText(
-    `Mã ${SERVICE} đã có thủ tục trong hệ thống, nên bạn đang thấy nội dung đã lưu của thủ tục đó. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục», «Các bước người dân thấy».`)
-  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
-  await expect(name).toHaveValue('Cấp Giấy xác nhận tình trạng hôn nhân')
-  const row = (await staffApi('cv', '/designer/services')).find((r) => r.code === SERVICE)
-  const stored = (row.draft ?? row.jsonld)['x:steps'] ?? []
-  await openPart(page, 'Quy trình')
-  await expect(steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })).toHaveCount(stored.length)
-  expect(await steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ }).evaluateAll((boxes) => boxes.map((box) => box.value))).toEqual(stored.map((s) => s.title))
-  // The autosave waits 1.5 s after a change: nothing of what was typed goes to the server.
+  await expect(strip(page).locator('.job-sum')).toHaveText(/^✓ \d+ việc · /)
   await page.waitForTimeout(3000)
   expect(agent.writes).toEqual([])
 })
@@ -478,19 +463,30 @@ test('a code outside the catalogue asks the name and the place', async ({ page }
   const code = '9.000001'
   let started
   const agent = await mockAgent(page, { code, lookup: 'missing', events: [began()], onStart: (body) => { started = body } })
-  await page.goto('/thiet-ke')
-  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
-  const chat = chatOf(page)
-  await send(page, code)
-  await expect(chat.getByText(`Mã ${code} chưa có trong danh mục quốc gia. Bạn vẫn dựng được. Thủ tục tên là gì?`)).toBeVisible()
-  await send(page, 'Thủ tục ngoài danh mục kiểm thử')
-  await expect(chat.getByText('Hồ sơ nộp ở đâu?')).toBeVisible()
-  await chat.getByRole('button', { name: 'Bất kỳ đâu', exact: true }).click()
-  await expect.poll(() => started).toMatchObject({ name: 'Thủ tục ngoài danh mục kiểm thử', jurisdiction: 'bat-ky', files: [] })
+  await furnish(page, code, [FORM])
+  await expect(page.getByText('Mã này chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên và nơi nộp.')).toBeVisible()
+  await expect(build(page)).toBeDisabled()
+  await page.getByLabel('Tên thủ tục').fill('Thủ tục ngoài danh mục kiểm thử')
+  await page.getByRole('button', { name: 'Bất kỳ đâu', exact: true }).click()
+  await expect(build(page)).toBeEnabled()
+  await build(page).click()
+  await expect.poll(() => started).toMatchObject({ name: 'Thủ tục ngoài danh mục kiểm thử', jurisdiction: 'bat-ky' })
   expect(agent.writes).toEqual([])
 })
 
-test('a failed step offers Thử lại and the retry reopens the stream', async ({ page }) => {
+test('a code that cannot be looked up offers Thử lại and keeps «Dựng» shut', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE })
+  let fail = true
+  await page.route(`**/designer/lookup/${SERVICE}`, (route) => (fail ? route.fulfill({ status: 500, json: { message: 'Máy chủ bận.' } }) : route.fallback()))
+  await furnish(page, SERVICE, [FORM])
+  await expect(page.getByText('Chưa tra được mã, bạn thử lại.', { exact: false }).first()).toBeVisible()
+  await expect(build(page)).toBeDisabled()
+  fail = false
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(build(page)).toBeEnabled()
+})
+
+test('a failed step offers Thử lại on the cover and the retry reopens the stream', async ({ page }) => {
   const failed = [
     began(),
     start(2, 'de_xuat_quy_tac'),
@@ -499,15 +495,16 @@ test('a failed step offers Thử lại and the retry reopens the stream', async 
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [runRow('loi')], events: failed })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Lỗi')
-  await toolCard(page, 'Đề xuất quy tắc').getByRole('button', { name: 'Thử lại' }).click()
+  const fails = strip(page).locator('.job-fails')
+  await expect(fails).toContainText('Lỗi: Đề xuất quy tắc')
+  // The red tab of the part it was for carries a dot.
+  await strip(page).getByRole('button', { name: 'Thử lại: Đề xuất quy tắc' }).click()
   await expect.poll(() => agent.calls.commands).toEqual([{ name: 'retry', body: { step: 'de_xuat_quy_tac' } }])
   await expect.poll(() => agent.calls.streams.length).toBeGreaterThan(1)
   expect(agent.calls.streams.at(-1)).toBe(4)
   agent.add([start(5, 'de_xuat_quy_tac'), done(6, 'de_xuat_quy_tac', 'Đề xuất 4 quy tắc từ 2 Điều luật.'), ev(7, 'run.done', { todo: [] })])
-  // The card of the first try keeps what it showed; the retry has a card of its own.
-  await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText(['Lỗi', 'Xong'])
-  await expect(chatOf(page).getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await expect(strip(page).locator('.job-sum')).toHaveText(/^✓ 1 việc · /)
+  await expect(strip(page).getByRole('button', { name: /^Thử lại/ })).toHaveCount(0)
 })
 
 test('an ask card waits for the officer', async ({ page }) => {
@@ -517,52 +514,50 @@ test('an ask card waits for the officer', async ({ page }) => {
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [runRow('cho')], events: asked })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  const ask = chatOf(page).locator('.ag-ask')
+  const ask = page.locator('.stage-ask')
   await expect(ask.getByRole('button')).toHaveText(['Làm phần còn thiếu', 'Làm lại tất cả'])
-  await openPart(page, 'Quy trình')
-  await expect(page.getByText('Trợ lý đang chờ bạn', { exact: true })).toBeAttached()
-  await page.getByRole('button', { name: 'Mở khung trợ lý' }).click()
+  await expect(page.getByText('Trợ lý đang chờ bạn', { exact: true })).toBeVisible()
   await ask.getByRole('button', { name: 'Làm phần còn thiếu' }).click()
   await expect.poll(() => agent.calls.commands).toEqual([{ name: 'answer', body: { choice: 'thieu' } }])
   agent.add([ev(3, 'answer', { id: 'da-co', choice: 'thieu' }), ev(4, 'run.done', { todo: [] })])
-  await expect(ask.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(page.getByText('Trợ lý đang chờ bạn', { exact: true })).toHaveCount(0)
 })
 
-// The status region stays in the page with a part open and the chat folded: a question of the run is still told.
-test('a question of the run is told while a part hides the chat', async ({ page }) => {
+// The status region stays on the stage while a drawer is open: a question of the run is still told.
+test('a question of the run is told while a drawer is open', async ({ page }) => {
   const events = [
     began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'),
     ev(4, 'ask', { id: 'mode', question: 'Thủ tục đã có quy trình. Bạn muốn làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }] }),
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events, upTo: 3 })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(toolState(page, 'Phác quy trình')).toHaveText('Xong')
-  await openPart(page, 'Giấy tờ và tờ khai')
-  await expect(messageBox(page)).toBeHidden()
+  await expect(jobState(page, 'Phác quy trình')).toHaveText('Xong')
+  await openChat(page)
   agent.serve(4)
   await expect(page.getByRole('status').filter({ hasText: 'Trợ lý đang chờ bạn:' })).toHaveText('Trợ lý đang chờ bạn: Thủ tục đã có quy trình. Bạn muốn làm gì?')
 })
 
-test('a reload in the middle of a run shows the same cards', async ({ page }) => {
+test('a reload in the middle of a run shows the same jobs', async ({ page }) => {
   const half = [began(), start(2, 'tra_ma_thu_tuc'), done(3, 'tra_ma_thu_tuc', 'Thủ tục này đã có trong hệ thống.'), start(4, 'doc_to_khai')]
   await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events: half })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  const cards = chatOf(page).locator('.ag-tool-title')
-  const states = chatOf(page).locator('.ag-tool-state')
-  await expect(cards).toHaveText(['Tra mã thủ tục', 'Đọc mẫu tờ khai'])
+  const titles = page.locator('.job-link .job-title')
+  const states = page.locator('.job-link .job-state')
+  await expect(titles).toHaveText(['Tra mã thủ tục', 'Đọc mẫu tờ khai'])
   await expect(states).toHaveText(['Xong', 'Đang chạy…'])
   await page.reload()
-  await expect(cards).toHaveText(['Tra mã thủ tục', 'Đọc mẫu tờ khai'])
+  await expect(titles).toHaveText(['Tra mã thủ tục', 'Đọc mẫu tờ khai'])
   await expect(states).toHaveText(['Xong', 'Đang chạy…'])
 })
 
-// Each message holds visually hidden words. A long talk scrolls inside the chat: none of it may make the page taller than the shell.
+// Each message holds visually hidden words. A long talk scrolls inside the chat drawer: none of it may make the page taller than the shell.
 test('a long run keeps the page as tall as the shell', async ({ page }) => {
   const sentence = 'Tôi đã đọc xong phần này của thủ tục và ghi lại những gì cần rà, bạn xem từng thẻ ở dưới rồi mở phần tương ứng để sửa.'
   const long = [began(), ...Array.from({ length: 30 }, (_, i) => say(i + 2, 'bat-dau', `${i + 1}. ${sentence}`)), ev(32, 'run.done', { todo: [] })]
   await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: long })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openChat(page)
   await expect(chatOf(page).locator('.ag-msg')).toHaveCount(30)
   const { doc, shell } = await page.evaluate(() => ({
     doc: document.documentElement.scrollHeight,
@@ -571,51 +566,37 @@ test('a long run keeps the page as tall as the shell', async ({ page }) => {
   expect(doc).toBeLessThanOrEqual(shell + 1)
 })
 
-test('opening a part folds the chat into the strip and the strip opens it again', async ({ page }) => {
+test('«Nhắn trợ lý» opens the chat in a drawer and Escape gives the focus back', async ({ page }) => {
   const sketched = [began(), start(2, 'phac_quy_trinh'), done(3, 'phac_quy_trinh', 'Đã phác 7 bước.'), ev(4, 'run.done', { todo: [] })]
   await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: sketched })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await toolCard(page, 'Phác quy trình').getByRole('button', { name: 'Rà Quy trình' }).click()
-  await expect(page.getByRole('heading', { name: 'Quy trình', level: 2, exact: true })).toBeVisible()
-  const strip = page.getByRole('button', { name: 'Mở khung trợ lý' })
   await expect(messageBox(page)).toBeHidden()
-  await expect(strip).toHaveAttribute('aria-expanded', 'false')
-  await strip.click()
+  const opener = chatButton(page)
+  await opener.click()
   await expect(messageBox(page)).toBeVisible()
-  await expect(strip).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Escape')
   await expect(messageBox(page)).toBeHidden()
-  await expect(strip).toBeFocused()
+  await expect(opener).toBeFocused()
 })
 
-test('a 409 on send offers the run that is going', async ({ page }) => {
-  // The list holds no run when the page opens; the one going shows once the start has been refused.
-  const agent = await mockAgent(page, {
-    code: OTHER, events: [began(), start(2, 'phac_quy_trinh')],
-    onStart: () => {
-      agent.setRuns([runRow('chay')])
-      return { status: 409, json: { message: BUSY } }
-    },
-  })
-  await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await send(page, 'Phác lại quy trình')
-  const chat = chatOf(page)
-  await expect(chat.getByText(BUSY)).toBeVisible()
-  await expect(messageBox(page)).toHaveValue('Phác lại quy trình')
-  const before = agent.calls.lists
-  await chat.getByRole('button', { name: 'Xem lượt đang chạy' }).click()
-  await expect(toolState(page, 'Phác quy trình')).toHaveText('Đang chạy…')
-  expect(agent.calls.lists).toBe(before + 1)
-  expect(agent.calls.streams[0]).toBe(0)
-  await expect(chat.getByRole('button', { name: 'Xem lượt đang chạy' })).toHaveCount(0)
+test('a 409 on «Dựng» says a run is going and where to open it', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE, events: [began()], onStart: () => ({ status: 409, json: { message: BUSY } }) })
+  await furnish(page, SERVICE, [FORM])
+  await expect(build(page)).toBeEnabled()
+  await build(page).click()
+  await expect(page.getByRole('alert').filter({ hasText: BUSY })).toContainText('Bạn mở lượt đó từ danh sách thủ tục.')
+  await expect(build(page)).toBeEnabled()
 })
 
-test('a part reloads only when its own step ends', async ({ page }) => {
+// While a run goes only the stage is drawn: no part is read for it but the chart the run is drawing. The parts are read when the
+// cover takes the desk again.
+test('a part is read only when its own step ends and the cover opens', async ({ page }) => {
   const events = [
     began(), start(2, 'phac_quy_trinh'), start(3, 'de_xuat_quy_tac'),
     done(4, 'phac_quy_trinh', 'Đã phác 7 bước.'),
     ev(5, 'step.progress', { step: 'de_xuat_quy_tac', text: 'Đang đề xuất quy tắc' }),
     done(6, 'de_xuat_quy_tac', 'Đề xuất 4 quy tắc từ 2 Điều luật.'),
+    ev(7, 'run.done', { todo: [] }),
   ]
   const reads = { workflow: 0, rules: 0, suggestions: 0 }
   const paths = { [`/api/designer/services/${OTHER}/workflow`]: 'workflow', [`/api/rules/${OTHER}`]: 'rules', [`/api/rules/${OTHER}/suggestions`]: 'suggestions' }
@@ -625,29 +606,22 @@ test('a part reloads only when its own step ends', async ({ page }) => {
   })
   const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events, upTo: 3 })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Đang chạy…')
-  await expect.poll(() => Object.values(reads).every((n) => n > 0)).toBe(true)
-  // A second read on opening would be counted before the base is taken; the waits below give a read that should not happen time to.
+  await expect(jobState(page, 'Đề xuất quy tắc')).toHaveText('Đang chạy…')
   await page.waitForTimeout(1000)
-  const base = { ...reads }
-  const afterWorkflow = { ...base, workflow: base.workflow + 1 }
+  const parts = () => reads.rules + reads.suggestions
+  const opened = parts() // whatever the page read on opening: the steps below add nothing to it
   agent.serve(4)
-  await expect.poll(() => reads).toEqual(afterWorkflow)
+  await expect.poll(() => reads.workflow).toBeGreaterThan(0)
+  await page.waitForTimeout(1000)
+  const chart = reads.workflow
   agent.serve(5)
-  await expect(toolCard(page, 'Đề xuất quy tắc').getByText('Đang đề xuất quy tắc')).toBeVisible()
+  await expect(page.locator('.job-link').filter({ hasText: 'Đề xuất quy tắc' })).toBeVisible()
   await page.waitForTimeout(1000)
-  expect(reads).toEqual(afterWorkflow)
-  agent.serve(6)
-  const afterRules = { ...afterWorkflow, suggestions: base.suggestions + 1 }
-  await expect.poll(() => reads).toEqual(afterRules)
-  await page.waitForTimeout(1000)
-  expect(reads).toEqual(afterRules)
-  // A check of the structure only reads the chart, so the chart is not read again after it.
-  agent.add([start(7, 'kiem_cau_truc'), done(8, 'kiem_cau_truc', 'Quy trình còn 1 lỗi cấu trúc.', { errors: ['Chưa có bước kết thúc'] })])
-  agent.serve(8)
-  await expect(toolState(page, 'Kiểm cấu trúc quy trình')).toHaveText('Xong')
-  await page.waitForTimeout(1000)
-  expect(reads).toEqual(afterRules)
+  expect(reads.workflow, 'a progress line reads nothing').toBe(chart)
+  expect(parts(), 'the rules are not read for a step of the chart or a progress line').toBe(opened)
+  agent.serve(Infinity)
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await expect.poll(parts).toBeGreaterThan(opened)
 })
 
 // A run still going brings all its finished steps at once when it is opened: the page reads the procedure and its check
@@ -662,7 +636,7 @@ test('the steps a running run replays at once cost a few reads, not one each', a
   })
   await mockAgent(page, { code: SERVICE, runs: [runRow('chay')], events: FULL_RUN.slice(0, -1) })
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
-  await expect(toolState(page, 'Kiểm gói trước khi trình')).toHaveText('Xong')
+  await expect(jobState(page, 'Kiểm gói trước khi trình')).toHaveText('Xong')
   await page.waitForTimeout(3000)
   // One list on opening, then at most one read in flight and one after it; one check on opening, then one for the burst,
   // which may wait behind the first.
@@ -671,7 +645,8 @@ test('the steps a running run replays at once cost a few reads, not one each', a
 })
 
 // What a failed read-back was for is still unread: a retry that left it out would take the server's copy as saved, and the
-// next autosave would write the old values over what the assistant wrote.
+// next autosave would write the old values over what the assistant wrote. The run ends before the form is touched, so the
+// cover is open when its steps are read back.
 test('a failed read-back is read again by «Thử lại», and the next save carries what the assistant wrote', async ({ page }) => {
   const written = 'Tên thủ tục trợ lý vừa ghi (kiểm thử đọc lại)'
   const events = [
@@ -680,19 +655,23 @@ test('a failed read-back is read again by «Thử lại», and the next save car
     ev(4, 'run.done', { todo: [] }),
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events, upTo: 2 })
-  // The list read at page open goes to the server; the one the step fires fails; the one after it holds what was written.
-  let list = 'open'
+  // The first list read opens the page; the one the step fires fails; the one after it holds what was written.
+  let reads = 0
   await page.route((url) => url.pathname === '/api/designer/services', async (route) => {
-    if (route.request().method() !== 'GET' || list === 'open') return route.fallback()
-    if (list === 'fail') {
-      list = 'written'
-      return route.fulfill({ status: 500, json: { message: 'Máy chủ đang bận.' } })
-    }
+    if (route.request().method() !== 'GET') return route.fallback()
+    reads += 1
+    if (reads === 1) return route.fallback()
+    if (reads === 2) return route.fulfill({ status: 500, json: { message: 'Máy chủ đang bận.' } })
     const response = await route.fetch()
     const rows = (await response.json()).map((row) => (row.code === OTHER ? { ...row, draft: { ...(row.draft ?? row.jsonld), name: written } } : row))
     return route.fulfill({ response, json: rows })
   })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(page.locator('.stage')).toBeVisible()
+  agent.serve(Infinity)
+  // The run ends on the stage; the cover that takes its place still says what could not be read back.
+  const unread = page.getByRole('alert').filter({ hasText: 'Chưa đọc lại được phần trợ lý vừa ghi' })
+  await expect(unread).toContainText('Máy chủ đang bận.')
   await openInfo(page)
   const name = page.getByRole('textbox', { name: /^Tên thủ tục/ })
   const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
@@ -701,11 +680,6 @@ test('a failed read-back is read again by «Thử lại», and the next save car
   const before = await name.inputValue()
   expect(before).not.toBe(written)
   const typed = String(Number(await fee.inputValue()) + 1)
-
-  list = 'fail'
-  agent.serve(Infinity)
-  const unread = page.getByRole('alert').filter({ hasText: 'Chưa đọc lại được phần trợ lý vừa ghi' })
-  await expect(unread).toContainText('Máy chủ đang bận.')
   await expect(name).toHaveValue(before)
 
   // Listened for from before the retry: a page that took the server's copy as saved would write at once.
@@ -727,7 +701,7 @@ const FAILED_RUN = [
   ev(6, 'run.error', { code: 'llm', message: 'Mô hình chưa dùng được.' }),
 ]
 
-test('older runs stand above as fold lines', async ({ page }) => {
+test('older runs stand above as fold lines in the chat', async ({ page }) => {
   const before = { id: 'run-0', created_by: 'chuyenvien.an', status: 'xong', started_at: '2026-11-24T02:05:00.000Z' }
   // Ended well with a failed step and things left: shown as the run on show, it would offer «Thử lại», «Rà …» and the links.
   const events = [...FAILED_RUN.slice(0, -1), ev(6, 'run.done', { todo: TODO })]
@@ -740,6 +714,7 @@ test('older runs stand above as fold lines', async ({ page }) => {
     return route.fulfill({ contentType: 'text/event-stream', body })
   })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openChat(page)
   const chat = chatOf(page)
   await expect(toolState(page, 'Tra mã thủ tục')).toHaveText('Xong')
   const fold = chat.locator('.ag-earlier')
@@ -757,11 +732,9 @@ test('older runs stand above as fold lines', async ({ page }) => {
   await expect(fold.getByText(TODO[0].message)).toBeVisible()
   // The two rows of the cards are its only buttons.
   await expect(fold.locator('button')).toHaveCount(2)
-  // A card of an earlier run opens in place: the trace is that of the run on show.
   const row = fold.locator('.ag-tool-row').first()
   await row.click()
   await expect(row).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('tab', { name: 'Thủ tục', exact: true })).toHaveAttribute('aria-selected', 'true')
 
   await line.click()
   await line.click()
@@ -788,15 +761,14 @@ test("the officer's own waiting run behind another officer's newer one opens fro
     return route.fulfill({ contentType: 'text/event-stream', body })
   })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openChat(page)
   const chat = chatOf(page)
   await expect(toolState(page, 'Tra mã thủ tục')).toHaveText('Xong')
   await expect(chat.locator('.ag-earlier > summary')).toHaveText(/chuyenvien\.an · Chờ bạn$/)
   await chat.getByRole('button', { name: /^Mở lượt này/ }).click()
-  const ask = chat.locator('.ag-ask')
+  // The run now on show waits for its officer, so the stage takes the desk and asks.
+  const ask = page.locator('.stage-ask')
   await expect(ask.getByRole('button')).toHaveText(['Phác lại từ đầu', 'Làm phần còn thiếu'])
-  // The other officer's run is now the fold line, and it offers nothing.
-  await expect(chat.locator('.ag-earlier > summary')).toHaveText(/chuyenvien\.khac · Xong$/)
-  await expect(chat.getByRole('button', { name: /^Mở lượt này/ })).toHaveCount(0)
   expect(agent.calls.commands).toEqual([])
 })
 
@@ -804,14 +776,14 @@ test("another officer's run has no controls", async ({ page }) => {
   const other = { ...runRow('loi'), created_by: 'chuyenvien.khac' }
   const agent = await mockAgent(page, { code: OTHER, runs: [other], events: FAILED_RUN })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(strip(page).locator('.job-fails')).toContainText('Lỗi: Đề xuất quy tắc')
+  await expect(page.getByRole('button', { name: /^Thử lại/ })).toHaveCount(0)
+  await openChat(page)
   const chat = chatOf(page)
-  await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Lỗi')
   const closed = chat.locator('.ag-closed')
   await expect(closed.getByText('Đây là lượt của chuyenvien.khac. Muốn nhờ trợ lý làm hay sửa, bạn bắt đầu lượt của bạn.')).toBeVisible()
   await expect(chat.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
-  // Nor the hint that sends the reader to it, on the card or on the board.
   await expect(chat.getByText('Bấm «Thử lại» để làm lại việc này.')).toHaveCount(0)
-  await expect(page.getByText('Mở phần này và điền tay, hoặc bắt đầu lượt mới trong khung trợ lý.')).toBeVisible()
   await expect(chat.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
   await expect(messageBox(page)).toHaveCount(0)
   await closed.getByRole('button', { name: 'Lượt mới' }).click()
@@ -828,30 +800,23 @@ test("another officer's waiting run moves on in the view without a reload", asyn
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [{ ...runRow('cho'), created_by: 'chuyenvien.khac' }], events: asked })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  const chat = chatOf(page)
-  await expect(chat.locator('.ag-ask')).toContainText('Thủ tục đã có quy trình.')
-  await expect(chat.locator('.ag-ask').getByRole('button')).toHaveCount(0)
+  const ask = page.locator('.stage-ask')
+  await expect(ask).toContainText('Thủ tục đã có quy trình.')
+  await expect(ask.getByRole('button')).toHaveCount(0)
+  await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toBeVisible()
   agent.add([ev(3, 'answer', { id: 'mode', choice: 'missing' }), ev(4, 'run.done', { todo: [] })])
-  await expect(chat.locator('.ag-end').getByText('Lúc lượt chạy xong, không còn việc nào', { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible({ timeout: 15000 })
   // Read again from the question on, not from the first event.
   expect(agent.calls.streams).toContain(2)
   expect(agent.calls.commands).toEqual([])
 })
 
-test.describe('under 1100px', () => {
-  test.use({ viewport: { width: 1280, height: 900 } })
-
-  test('one column under 1100px', async ({ page }) => {
-    await mockAgent(page, { code: OTHER, runs: [runRow('loi')], events: FAILED_RUN })
-    await page.goto(`/thiet-ke?ma=${OTHER}`)
-    const row = toolCard(page, 'Phác quy trình').locator('.ag-tool-row')
-    await expect(row).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByRole('tablist', { name: 'Thủ tục và dấu vết' })).toHaveCount(0)
-    await row.click()
-    await expect(row).toHaveAttribute('aria-expanded', 'true')
-    await expect(toolCard(page, 'Phác quy trình').locator('.ag-detail-body')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Xem toàn bộ thủ tục' })).toBeVisible()
-  })
+test('«← Danh sách thủ tục» takes the stage back to the list', async ({ page }) => {
+  await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events: [began(), start(2, 'tra_ma_thu_tuc')] })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(page.locator('.stage')).toBeVisible()
+  await page.getByRole('button', { name: '← Danh sách thủ tục' }).click()
+  await expect(page.getByRole('button', { name: 'Thêm thủ tục', exact: true })).toBeVisible()
 })
 
 // The same run with what the trace shows of the sketch: its skill and how long it took.
@@ -866,12 +831,13 @@ test('the trace shows the waterfall and the details of a step', async ({ page })
   await mockAgent(page, { code: SERVICE, runs: [runRow('xong')], events: TRACED_RUN })
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
 
-  await toolCard(page, 'Phác quy trình').locator('.ag-tool-row').click()
+  await strip(page).getByRole('button', { name: 'Xem dấu vết' }).click()
 
-  await expect(page.getByRole('tab', { name: 'Dấu vết' })).toHaveAttribute('aria-selected', 'true')
-  const trace = page.getByRole('tabpanel', { name: 'Dấu vết' })
+  const trace = page.getByRole('dialog', { name: 'Dấu vết' })
+  await expect(trace).toBeVisible()
   const detail = trace.getByRole('region', { name: 'Chi tiết việc đang chọn' })
   await expect(trace.locator('.ag-row')).toHaveCount(10)
+  await trace.locator('.ag-row').filter({ hasText: 'Phác quy trình' }).click()
   await expect(detail.getByText(SKETCH_SKILL)).toBeVisible()
   await expect(detail.getByText('16,5 s')).toBeVisible()
   await trace.locator('.ag-row[aria-current]').press('ArrowDown')
@@ -891,10 +857,14 @@ async function revise(page, events = REVISE_25_11) {
     return route.fulfill({ json: { approved: null, approvedAt: null, draft } })
   })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openChat(page)
   await expect(chatOf(page).locator('.ag-end')).toBeVisible()
   await send(page, REVISE_ASK)
   await expect.poll(() => agent.calls.commands).toEqual([{ name: 'messages', body: { prompt: REVISE_ASK } }])
+  // The revision runs on the stage; when it ends the cover is back and the chat is opened again for its cards.
   agent.add(events)
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await openChat(page)
   return toolCard(page, 'Sửa quy trình theo yêu cầu')
 }
 const chartOf = (page) => page.getByRole('region', { name: 'Biểu đồ quy trình' })
@@ -907,6 +877,7 @@ test('a revise card lists what changed', async ({ page }) => {
   const checked = toolCard(page, 'Kiểm lại cấu trúc quy trình').last()
   await expect(checked.getByRole('listitem')).toHaveText(['Bước «Lãnh đạo ký duyệt» không tới được từ bước bắt đầu.'])
   await checked.getByRole('button', { name: 'Rà Quy trình' }).click()
+  await page.keyboard.press('Escape')
 
   const added = chartOf(page).locator('g.wf-node[data-id="b8"]')
   await expect(added).toHaveClass(/wf-glow/)
@@ -921,6 +892,7 @@ test('a revise card says what could not be done, and a reload drops the marks', 
   const revised = await revise(page, reviseWith({ refused: [refused] }))
   await expect(revised.getByRole('listitem')).toHaveText(['Thêm: Lãnh đạo ký duyệt', 'Không đổi: 7 bước', `Không làm được: ${refused}`])
   await revised.getByRole('button', { name: 'Rà Quy trình' }).click()
+  await page.keyboard.press('Escape')
   await expect(chartOf(page).locator('g.wf-glow')).toHaveCount(1)
   await page.reload()
   await expect(chartOf(page).locator('g.wf-node[data-id="b8"]')).toBeVisible()
@@ -931,6 +903,7 @@ test('the tools fold lists the ten tools', async ({ page }) => {
   await mockAgent(page, { code: SERVICE })
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
 
+  await openChat(page)
   await chatOf(page).getByRole('button', { name: '10 công cụ' }).click()
 
   const fold = chatOf(page).getByRole('group', { name: 'Công cụ và kỹ năng của trợ lý' })
@@ -941,21 +914,21 @@ test('the tools fold lists the ten tools', async ({ page }) => {
   await expect(fold.locator('.ag-skill-body')).not.toBeEmpty()
 })
 
+// Under 1100px the stage is one column and the tabs of the cover are one row that scrolls sideways, with buttons to move it.
 test.describe('on one column', () => {
   test.use({ viewport: { width: 1000, height: 900 } })
 
-  test('one column shows the chat with «Xem toàn bộ thủ tục»', async ({ page }) => {
+  test('the stage is one column and the tabs of the cover scroll sideways', async ({ page }) => {
+    const agent = await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events: FULL_RUN.slice(0, 12), upTo: 17 })
     await page.goto(`/thiet-ke?ma=${OTHER}`)
-    const board = page.getByRole('list', { name: 'Các phần của thủ tục' })
-    await expect(messageBox(page)).toBeVisible()
-    await expect(board).toBeHidden()
-    await page.getByRole('button', { name: 'Xem toàn bộ thủ tục' }).click()
-    await expect(board.getByRole('listitem')).toHaveCount(5)
-    await expect(messageBox(page)).toBeHidden()
-    await expect(page).toHaveURL(/[?&]phan=bang-ra/)
-    await page.getByRole('button', { name: 'Về khung trợ lý' }).click()
-    await expect(messageBox(page)).toBeVisible()
-    await expect(board).toBeHidden()
+    await expect(page.locator('.stage')).toBeVisible()
+    const columns = await page.locator('.stage-main').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+    expect(columns).toBe(1)
+    agent.add([ev(46, 'run.done', { todo: [] })])
+    agent.serve(Infinity)
+    await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+    const tabs = page.locator('.cv-tabs')
+    expect(await tabs.evaluate((el) => getComputedStyle(el).overflowX)).toMatch(/auto|scroll/)
   })
 })
 
@@ -1021,9 +994,10 @@ async function mockTrial(page, { code, runBy }) {
 test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
   const calls = await mockTrial(page, { code: OTHER, runBy: 'chuyenvien.an' })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  // Opens on the board: no run of this workflow yet.
+  // Opens on the cover: no run of this workflow yet.
   await expect(page.locator('.xb-warn').getByText('Chưa chạy thử bản quy trình này')).toBeVisible()
-  await expect(cardState(page, 'Chạy thử')).toHaveText('Không bắt buộc, chưa chạy')
+  await openPart(page, 'Quy trình')
+  await expect(page.locator('.cover-trial')).toContainText('Không bắt buộc, chưa chạy')
   await openPart(page, 'Chạy thử')
   await page.getByLabel('Bộ hồ sơ mẫu').selectOption({ label: 'Bộ mẫu: Căn cước, Giấy khai sinh' })
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
@@ -1052,9 +1026,9 @@ test('a trial run stops at the gate and ends on a branch', async ({ page }) => {
   expect(calls.chosen).toEqual([{ branch: 't5' }])
 
   // The finished run is of the workflow now in the draft: the card says so and the board has no warning.
-  await toBoard(page)
-  await expect(cardState(page, 'Chạy thử')).toHaveText('Đã chạy thử khớp')
-  await expect(page.getByText(/^Đã chạy .* bởi chuyenvien\.an$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Quy trình', exact: true }).click()
+  await expect(page.locator('.cover-trial')).toContainText('Đã chạy thử khớp')
+  await expect(page.locator('.cover-trial')).toContainText(/Đã chạy .* bởi chuyenvien\.an$/)
   await expect(page.getByText('Chưa chạy thử bản quy trình này')).toHaveCount(0)
   expect(calls.latest.at(-1)).toBe(TRIAL_HASH)
 })
@@ -1068,47 +1042,124 @@ test.describe('as a lanh-dao-so', () => {
     await expect(page.getByRole('button', { name: 'Chạy', exact: true })).toBeEnabled()
   })
 
-  test('the Lãnh đạo reads the chat without a composer', async ({ page }) => {
+  test('the Lãnh đạo reads the run and the cover without any button that acts', async ({ page }) => {
     await mockAgent(page, { code: OTHER, runs: [runRow('loi')], events: FAILED_RUN })
     await page.goto(`/thiet-ke?ma=${OTHER}`)
-    const chat = chatOf(page)
-    await expect(toolState(page, 'Đề xuất quy tắc')).toHaveText('Lỗi')
-    await expect(chat.getByText('Lãnh đạo Sở chỉ xem lượt chạy của trợ lý.')).toBeVisible()
-    await expect(messageBox(page)).toHaveCount(0)
-    for (const name of ['Thử lại', 'Dừng', 'Lượt mới']) await expect(chat.getByRole('button', { name })).toHaveCount(0)
+    await expect(strip(page).locator('.job-fails')).toContainText('Lỗi: Đề xuất quy tắc')
+    for (const name of [/^Thử lại/, 'Dừng', 'Nhắn trợ lý', 'Trình duyệt']) await expect(page.getByRole('button', { name })).toHaveCount(0)
+    await expect(page.locator('#xb-todo')).toHaveCount(0)
+    await expect(page.getByRole('tab')).toHaveCount(4)
   })
 })
 
-test('the board shows five cards', async ({ page }) => {
-  await page.goto('/thiet-ke')
-  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
-  await toBoard(page)
-  const cards = page.getByRole('list', { name: 'Các phần của thủ tục' }).getByRole('listitem')
-  await expect(cards).toHaveCount(5)
-  const labels = ['Thông tin', 'Giấy tờ và tờ khai', 'Quy tắc', 'Quy trình', 'Chạy thử']
+test('the cover shows four tabs, each with its state in words', async ({ page }) => {
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const tabs = page.getByRole('tab')
+  await expect(tabs).toHaveCount(4)
+  const labels = ['Tờ khai', 'Giấy tờ', 'Quy trình', 'Quy tắc']
   for (const [i, label] of labels.entries()) {
-    await expect(cards.nth(i).getByRole('heading', { level: 3 })).toHaveText(label)
+    await expect(tabs.nth(i).locator('.cv-tab-name')).toHaveText(label)
     // Every state is told in words next to its icon, never by the icon or a colour alone.
-    await expect(cards.nth(i).locator('.xb-state')).not.toBeEmpty()
+    await expect(tabs.nth(i).locator('.cv-tab-state')).not.toBeEmpty()
   }
 })
 
-// The parts stay mounted and only hidden, and the screen on show is in the address: a reload comes back to it, Back to the board.
-test('a reload on a part screen comes back to it, and Back returns to the board', async ({ page }) => {
+// The tabs are all mounted and only hidden, and the tab on show is in the address: a reload comes back to it, Back to the one before.
+test('a reload on a tab comes back to it, and Back returns to the tab before', async ({ page }) => {
   await page.goto('/thiet-ke')
   await page.getByRole('list', { name: 'Các thủ tục' }).getByRole('listitem').filter({ hasText: OTHER }).getByRole('button', { name: /^Mở / }).click()
   await openPart(page, 'Quy trình')
   await expect(page).toHaveURL(/[?&]phan=quy-trinh/)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Quy trình', level: 2, exact: true })).toBeVisible()
+  await expect(tab(page, 'Quy trình')).toHaveAttribute('aria-selected', 'true')
   // Back over the page's own entries: the silent sign-in check of the shell sometimes leaves an entry of its hidden frame in
   // the session history after a reload (history.length grows by one, navigation.entries() does not), and page.goBack() would
   // step that one first.
   await page.evaluate(() => navigation.back().committed)
-  await expect(page.getByRole('list', { name: 'Các phần của thủ tục' })).toBeVisible()
-  await expect(page).not.toHaveURL(/[?&]phan=/)
-  await expect(card(page, 'Quy trình').getByRole('button', { name: 'Mở Quy trình' })).toBeFocused()
+  await expect(tab(page, 'Quy trình')).toHaveAttribute('aria-selected', 'false')
+  await expect(tab(page, 'Tờ khai')).toHaveAttribute('aria-selected', 'true')
 })
+
+test('Tab reaches «Dựng» and the arrows move between the tabs of the cover', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE, events: [began()] })
+  await furnish(page, SERVICE, [FORM])
+  await expect(build(page)).toBeEnabled()
+  await page.getByLabel('Mã thủ tục').focus()
+  let reached = false
+  for (let i = 0; i < 40 && !reached; i++) {
+    await page.keyboard.press('Tab')
+    reached = await build(page).evaluate((el) => el === document.activeElement)
+  }
+  expect(reached, 'Tab arrives at «Dựng»').toBe(true)
+
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await tab(page, 'Tờ khai').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(tab(page, 'Giấy tờ')).toBeFocused()
+  await expect(tab(page, 'Giấy tờ')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect(tab(page, 'Quy tắc')).toBeFocused()
+  await expect(tab(page, 'Quy tắc')).toHaveAttribute('aria-selected', 'true')
+})
+
+// Under reduced motion the cells of the form land at once and the stage shows its last state; no step of the chart flies.
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('the stage shows the cells at once', async ({ page }) => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ t: 'item', key: `f${i}`, kind: 'field', value: { id: `t${i}`, label: `Ô ${i + 1}`, type: 'text', required: true }, quote: `Ô ${i + 1}` }))
+    const events = [began(), start(2, 'doc_to_khai'), done(3, 'doc_to_khai', 'Đã đọc 10 ô cần điền.', { items })]
+    await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/thiet-ke?ma=${OTHER}`)
+    await expect(page.locator('.stage-count')).toHaveText('Đã thấy 10 ô', { timeout: 300 })
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+  })
+})
+
+// The three screens of the desk at the two widths the design is drawn for: nothing runs past the page sideways, every button is
+// 44px or more, and the job strip lies below the stage. Screenshots go to SHOTS when it is set, for a look by eye.
+for (const width of [1440, 900]) {
+  test(`the desk keeps its layout at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const shot = async (name) => {
+      if (!process.env.SHOTS) return
+      mkdirSync(process.env.SHOTS, { recursive: true })
+      await page.screenshot({ path: join(process.env.SHOTS, `${name}-${width}.png`), fullPage: true })
+    }
+    const sound = async (where) => {
+      const { wide, small } = await page.evaluate(() => ({
+        wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        small: [...document.querySelectorAll('.btn, .icon-btn, .cv-tab, .job-open')].filter((el) => el.offsetParent && !el.closest('[hidden]')).map((el) => [el.textContent.trim().slice(0, 30) || el.getAttribute('aria-label'), Math.round(el.getBoundingClientRect().height)]).filter(([, h]) => h < 44),
+      }))
+      expect(wide, `${where}: nothing runs past the page sideways`).toBeLessThanOrEqual(1)
+      expect(small, `${where}: buttons under 44px`).toEqual([])
+    }
+    const items = Array.from({ length: 5 }, (_, i) => ({ t: 'item', key: `f${i}`, kind: 'field', value: { id: `t${i}`, label: `Họ và tên ${i + 1}`, type: 'text', required: true }, quote: `Họ và tên ${i + 1}` }))
+    const events = [...FULL_RUN.slice(0, 7), ...FULL_RUN.slice(7).filter((e) => e.seq !== 17), done(17, 'doc_to_khai', 'Đã đọc 5 ô cần điền trong tệp «to-khai-mau.docx».', { items })]
+    const agent = await mockAgent(page, { code: SERVICE, events, upTo: 17 })
+    await furnish(page, SERVICE)
+    await expect(build(page)).toBeEnabled()
+    await shot('ban-trong')
+    await sound('empty desk')
+    await build(page).click()
+    await expect(page.locator('.stage')).toBeVisible()
+    await expect(jobState(page, 'Đọc mẫu tờ khai')).toHaveText('Xong')
+    await expect(page.locator('.stage-count')).toHaveText('Đã thấy 5 ô')
+    await shot('san-khau')
+    await sound('stage')
+    await expectStripAtFoot(page)
+    await chatButton(page).click()
+    await shot('san-khau-ngan-keo')
+    await page.keyboard.press('Escape')
+    agent.serve(Infinity)
+    await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+    await page.waitForTimeout(500)
+    await shot('bia')
+    await sound('cover')
+  })
+}
 
 // The sample uses the fixed code 2.000635, so its draft is thrown away around each test and no later run (nor main) keeps it.
 test.describe('the sample', () => {
@@ -1116,10 +1167,12 @@ test.describe('the sample', () => {
   const reset = () => staffApi('cv', `/designer/services/${SAMPLE}/reset`, { method: 'POST' }).catch((e) => { if (!/HTTP 404/.test(e.message)) throw e })
   const draftOf = async () => (await staffApi('cv', '/designer/services')).find((r) => r.code === SAMPLE)?.draft
   const sampleButton = (page) => page.getByRole('button', { name: 'Thử với tài liệu mẫu' })
-  // The box as the sample fills it: its sentence and the two files with their labels.
+  // The empty desk as the sample fills it: the code in its box and one file on each of the first two trays.
   async function expectFilled(page) {
-    await expect(messageBox(page)).toHaveValue('Dựng thủ tục từ hai tệp mẫu này')
-    await expect(chatOf(page).getByRole('combobox').locator('option:checked')).toHaveText(['Mẫu tờ khai', 'Quy trình nội bộ'])
+    await expect(page.getByLabel('Mã thủ tục')).toHaveValue(SAMPLE)
+    await expect(page.locator('.desk-tray').nth(0).locator('.desk-file-name')).toHaveCount(1)
+    await expect(page.locator('.desk-tray').nth(1).locator('.desk-file-name')).toHaveCount(1)
+    await expect(page.locator('.desk-tray').nth(2).locator('.desk-file-name')).toHaveCount(0)
   }
   test.beforeEach(reset)
   test.afterEach(async ({ page }) => {
@@ -1127,14 +1180,14 @@ test.describe('the sample', () => {
     await reset()
   })
 
-  test('Thử với tài liệu mẫu fills the composer', async ({ page }) => {
+  test('Thử với tài liệu mẫu fills the trays of the empty desk', async ({ page }) => {
     let starts = 0
     const agent = await mockAgent(page, { code: SAMPLE, onStart: () => { starts += 1 } })
     await page.goto('/thiet-ke')
     await sampleButton(page).click()
     await expectFilled(page)
     await expect.poll(() => new URL(page.url()).searchParams.get('ma')).toBe(SAMPLE)
-    await page.waitForTimeout(500) // nothing is sent until the officer presses «Gửi»
+    await page.waitForTimeout(500) // nothing is sent until the officer presses «Dựng»
     expect(starts).toBe(0)
     expect(agent.calls.files).toEqual([])
   })
@@ -1211,7 +1264,7 @@ test('rule suggestions survive a reload', async ({ page }) => {
   expect(puts[0].url).toContain(encodeURIComponent(ARTICLE))
 })
 
-// A form reading nobody applied or dropped is kept by the server: after a reload «Giấy tờ và tờ khai» offers it again, with every card.
+// A form reading nobody applied or dropped is kept by the server: after a reload «Tờ khai» offers it again, with every card.
 test('an unreviewed form reading survives a reload', async ({ page }) => {
   const id = '00000000-0000-4000-8000-00000000e2e7'
   const labels = ['Họ, chữ đệm, tên', 'Số định danh cá nhân']
@@ -1226,7 +1279,7 @@ test('an unreviewed form reading survives a reload', async ({ page }) => {
   await page.route(/\/designer\/services\/[^/]+\/readings\/[^/]+$/, (route) => route.fulfill({ json: { id, name: 'mau-don.docx', pages: 1, lines, items } }))
   for (const opening of ['first opening', 'after a reload']) {
     await page.goto(`/thiet-ke?ma=${OTHER}`) // the page opens from its address, as after a reload
-    await openPart(page, 'Giấy tờ và tờ khai')
+    await openPart(page, 'Tờ khai')
     await expect(page.getByText('Còn kết quả AI đọc từ «mau-don.docx» chưa rà.'), opening).toBeVisible()
     await page.getByRole('button', { name: 'Rà tiếp' }).click()
     await expect(result.getByText('Đã đọc xong 2 trường'), opening).toBeVisible()
