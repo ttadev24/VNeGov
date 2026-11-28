@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Kho luật có thêm Điều 32, 33, 34 của Luật Hộ tịch 2014 (thẩm quyền, thời hạn và thủ tục đăng ký khai tử) để thủ tục khai tử dẫn được căn cứ.
 - Xưởng: ô tìm căn cứ khớp cả tên văn bản và không phân biệt dấu (gõ «Luật Hộ tịch» hay «luat ho tich 32» đều ra Điều của luật đó, Điều có số vừa gõ xếp lên đầu).
 - `scripts/e2e.sh` tự tạo thủ tục thử `e2e-quy-trinh` cho phần quy trình, không còn duyệt quy trình trên thủ tục thật 1.004873; `scripts/clean-test-data.sh` in một dòng khi xong hoặc khi bỏ qua vì `E2E_KEEP=1`.
 - `scripts/clean-test-data.sh` dọn dữ liệu thử khỏi cơ sở dữ liệu của stack đang chạy (câu hỏi «(đợt thử» và «(kiểm thử», mục tri thức duyệt từ chúng (trừ mục mà câu hỏi thật cũng trỏ tới), thủ tục mã `e2e-` hay `9.`, quy trình `prompt: e2e`; không đụng sổ duyệt chỉ-thêm); `scripts/e2e.sh` gọi nó khi kết thúc, `E2E_KEEP=1` để giữ lại. Test SQL `037_clean_test.sql` kiểm việc dọn.
