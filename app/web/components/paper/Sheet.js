@@ -95,6 +95,7 @@ function wrapCells(placed, byId, nodeOf, lengths) {
       const mark = document.createElement('mark')
       mark.className = TINT[cell.mark] ?? 'sheet-plain'
       mark.dataset.cell = id
+      if (cell.fresh) mark.dataset.fresh = ''
       mark.setAttribute('role', 'button')
       mark.setAttribute('aria-label', nameOf(cell))
       const range = document.createRange()
@@ -232,7 +233,7 @@ function Original({ source, cells, size, selected, onSelect, setMissing }) {
     }
   }, [file, thumb])
 
-  const key = JSON.stringify(cells.map((c) => [c.id, c.label, c.quote, c.mark, c.edited, c.date]))
+  const key = JSON.stringify(cells.map((c) => [c.id, c.label, c.quote, c.mark, c.edited, c.date, c.fresh]))
   useEffect(() => {
     if (!file || error) return
     if (thumb) {

@@ -31,8 +31,8 @@ export const DESK_TABS = [
 /** What the desk shows: 'stage' while a run goes or waits, 'empty' for a new procedure without a run, else the 'cover'. */
 export const deskMode = ({ isNew, hasRun, status }) => (['chay', 'cho'].includes(status) ? 'stage' : isNew && !hasRun ? 'empty' : 'cover')
 
-const WORDS = { done: 'xong', now: 'đang làm', todo: 'chưa tới', error: 'lỗi', skip: 'bỏ qua' }
-const STATES = { xong: 'done', chay: 'now', loi: 'error', 'bo-qua': 'skip' }
+const WORDS = { done: 'xong', now: 'đang làm', todo: 'chưa tới', error: 'lỗi', skip: 'bỏ qua', stopped: 'đã dừng' }
+const STATES = { xong: 'done', chay: 'now', loi: 'error', 'bo-qua': 'skip', dung: 'stopped' }
 
 const count = (n, unit) => `${n} ${unit}`
 // What a finished step tells in a few words, from the `data` of its result; null for a step that has nothing to count.
@@ -58,11 +58,28 @@ export function jobChain(view, tools) {
       title: stepTitle(run, tools),
       state,
       words: WORDS[state],
+      because: state === 'skip' ? run.because ?? null : null,
       ms: state === 'done' ? run.ms ?? null : null,
       summary: state === 'done' ? SUMMARIES[run.id]?.(run.data) ?? null : null,
     })
   }
   return chain
+}
+
+const SHEET_OF = { doc_to_khai: 'to-khai', phac_quy_trinh: 'quy-trinh', sua_quy_trinh: 'quy-trinh', trich_can_cu: 'quyet-dinh', tra_dieu_luat: 'quyet-dinh' }
+
+/** The label of the sheet the stage shows large: the one a running tool reads, else the one of the last tool that read one. */
+export function sheetInFocus(view) {
+  const runs = (view?.items ?? []).filter((item) => item.kind === 'step' && SHEET_OF[item.step]).map((item) => view.steps?.[item.step] ?? item.run)
+  return SHEET_OF[(runs.find((run) => run.state === 'chay') ?? runs.at(-1))?.id] ?? 'to-khai'
+}
+
+/** Where on the height of its sheet the line a chart step came from lies, 0 to 1, or null when it names no line. */
+export function sourceRatio(step, sources) {
+  const lines = sources?.find((s) => s.id === step?.src?.source)?.lines
+  const lineCount = Array.isArray(lines) ? lines.length : lines
+  const from = step?.src?.from
+  return Number.isFinite(from) && lineCount > 0 ? Math.min(1, Math.max(0, from / lineCount)) : null
 }
 
 const TONES_WITH_DOT = ['review', 'warn', 'error']

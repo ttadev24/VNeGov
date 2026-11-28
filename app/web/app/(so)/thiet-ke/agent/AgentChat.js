@@ -29,6 +29,7 @@ import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
 import { revisionBase, revisionLines } from '../../../../lib/stepDiff.js'
 import AgentInfo, { useAgentInfo } from './AgentInfo.js'
+import AskCard from './AskCard.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
 import { useEarlierRun } from './useAgentRun.js'
@@ -407,18 +408,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           />
         )
       case 'ask':
-        return (
-          <div className="ag-ask">
-            <p>{item.question}</p>
-            {canAnswer(of.view, item, controls) && (
-              <div className="ag-choices">
-                {(item.choices ?? []).map((choice) => (
-                  <button key={choice.id} type="button" className="btn" aria-disabled={busy || undefined} onClick={() => press(() => agent.answer(choice.id))}>{choice.label}</button>
-                ))}
-              </div>
-            )}
-          </div>
-        )
+        return <AskCard item={item} busy={busy} onAnswer={canAnswer(of.view, item, controls) ? (choice) => press(() => agent.answer(choice)) : undefined} />
       // The answer or the message of a pass, in the words it was given; the event of the answer itself holds only an id.
       case 'pass':
         return item.label === 'retry'

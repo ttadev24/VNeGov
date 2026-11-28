@@ -44,6 +44,7 @@ import TrialStep from './TrialStep.js'
 import AgentScreen from './agent/AgentScreen.js'
 import AgentChat from './agent/AgentChat.js'
 import EmptyDesk from './desk/EmptyDesk.js'
+import RunDesk from './desk/RunDesk.js'
 import { deskMode } from '../../../lib/desk.js'
 import TraceTab from './agent/TraceTab.js'
 import { useAgentRun } from './agent/useAgentRun.js'
@@ -86,7 +87,7 @@ export default function DesignerPage() {
   const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
-  const [deskFiles, setDeskFiles] = useState([]) // the files dropped on the empty desk, [{ file, name, label }], kept for the stage
+  const [deskFiles, setDeskFiles] = useState({ code: null, files: [] }) // the files dropped on the empty desk, [{ file, name, label }], and the code they started, kept for the stage
   const [prefill, setPrefill] = useState(null) // what fills the chat's box once: the sample's sentence and files, or a linked code
   const [reveal, setReveal] = useState(null) // { step, focus }: a part to show (step is its id), and what to focus there
   const [focusNext, setFocusNext] = useState(null) // the id to focus once the screen holding it is shown
@@ -829,10 +830,16 @@ export default function DesignerPage() {
               <EmptyDesk key={openings} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
                 sampleAsk={sampleAsk} onSample={startSample}
                 onStarted={(code, files) => {
-                  setDeskFiles(files)
+                  setDeskFiles({ code, files })
                   history.replaceState(null, '', urlFor({ code }))
                   takeCode(code)
                 }} />
+            </div>
+          ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'stage' ? (
+            <div className="desk">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
+              <RunDesk agent={agent} files={deskFiles.code === chatCode ? deskFiles.files : []} code={chatCode} role={role}
+                chat={{ code: chatCode, name: isNew ? null : s.name, locked: waiting, onOpenPart: openPart, onCode: takeCode }} />
             </div>
           ) : s ? (
             // Enter in a field must never submit: the form's submit does nothing; submitting is a button plus a confirmation.

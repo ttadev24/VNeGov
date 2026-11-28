@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary, canBuild } from './desk.js'
+import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary, canBuild, sheetInFocus, sourceRatio } from './desk.js'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 
 test('the desk has four tabs in the order of the cover', () => {
@@ -119,4 +119,33 @@ test('canBuild: a valid code, at least one file, and a name and a place for a co
   assert.match(canBuild(out).why, /Tên thủ tục/)
   assert.match(canBuild({ ...out, name: 'Cấp bản sao' }).why, /Nơi nộp/)
   assert.deepEqual(canBuild({ ...out, name: 'Cấp bản sao', jurisdiction: 'bat-ky' }), { ok: true, why: null })
+})
+
+test('the job chain: a step the run stopped on reads «đã dừng»', () => {
+  const v = view(
+    ev('run.start', { agent: 'a', model: 'm', provider: 'p', files: [] }),
+    start('doc_to_khai'),
+    ev('run.cancel', {}),
+  )
+  const [link] = jobChain(v, null)
+  assert.deepEqual([link.state, link.words, link.ms, link.summary], ['stopped', 'đã dừng', null, null])
+})
+
+test('the sheet in focus: the one a running tool reads, else the last one read', () => {
+  assert.equal(sheetInFocus(RUN_IDLE), 'to-khai')
+  const reading = view(start('trich_can_cu'), done('trich_can_cu', {}), start('doc_to_khai'))
+  assert.equal(sheetInFocus(reading), 'to-khai')
+  const sketching = view(start('doc_to_khai'), done('doc_to_khai', {}), start('phac_quy_trinh'))
+  assert.equal(sheetInFocus(sketching), 'quy-trinh')
+  const after = view(start('phac_quy_trinh'), done('phac_quy_trinh', {}), start('kiem_cau_truc'))
+  assert.equal(sheetInFocus(after), 'quy-trinh')
+})
+
+test('the source ratio: where a step\'s line lies on the height of its sheet', () => {
+  const sources = [{ id: 's1', lines: new Array(40).fill('x') }, { id: 's2', lines: 10 }]
+  assert.equal(sourceRatio({ src: { source: 's1', from: 10 } }, sources), 0.25)
+  assert.equal(sourceRatio({ src: { source: 's2', from: 20 } }, sources), 1)
+  assert.equal(sourceRatio({ src: { source: null, from: null } }, sources), null)
+  assert.equal(sourceRatio({ src: { source: 's9', from: 3 } }, sources), null)
+  assert.equal(sourceRatio({}, undefined), null)
 })

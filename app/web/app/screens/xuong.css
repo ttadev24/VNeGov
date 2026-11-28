@@ -428,4 +428,78 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .desk-trays { grid-template-columns: minmax(0, 1fr); }
     .desk-tray { min-height: 0; }
   }
+
+  /* DESIGN.md Assembly desk, stage: the three sheets, the column «Quy trình đang mọc», the job strip and the two drawers. */
+  .run-desk { display: grid; gap: 12px; }
+  .run-desk:focus { outline: none; }
+  .stage { container-type: inline-size; }
+  .stage-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+  .stage-sheets { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }
+  .stage-sheet { display: grid; gap: 8px; min-width: 0; margin: 0; }
+  .stage-sheet[data-focus] { grid-column: 1 / -1; }
+  .stage-sheet figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; }
+  .stage-file { color: var(--ink-3); overflow-wrap: anywhere; }
+  .stage-reading { font-weight: 600; color: var(--warn); }
+  .stage-paper { position: relative; display: grid; gap: 8px; min-width: 0; }
+  .stage-sheet[data-focus] .stage-paper { max-height: 70dvh; overflow: auto; }
+  .stage-paper:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .stage-sheet:not([data-focus]) .stage-paper { max-height: 14rem; overflow: hidden; }
+  .stage-ph { display: grid; align-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; color: var(--ink-3); }
+  .stage-ph svg { width: 32px; height: 32px; }
+  .stage-ph-name { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; color: var(--ink-2); }
+  .stage-ph-cells { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink); }
+  .stage-result { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); font-size: 15px; font-weight: 700; color: var(--ink); }
+  .stage-count { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .stage-ask { position: absolute; inset: auto 0 16px; z-index: 2; margin-inline: 16px; box-shadow: var(--shadow-2); border-radius: var(--r); }
+  .stage-ask .ag-ask { background: var(--warn-soft); }
+  .stage-grow { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .stage-grow h2 { margin: 0; font-size: 18px; }
+  .stage-chart { min-width: 0; overflow: auto; }
+  .stage-note { margin: 0; font-size: 14px; color: var(--ink-3); }
+  @container (min-width: 1100px) {
+    .stage-main { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+    .stage-sheets { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .stage-sheet[data-focus] { grid-column: 1; grid-row: 1 / span 2; }
+    .stage-sheet:not([data-focus]) { grid-column: 2; }
+  }
+  .large-text .stage-main { grid-template-columns: minmax(0, 1fr); }
+  .large-text .stage-sheets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .large-text .stage-sheet[data-focus] { grid-column: 1 / -1; grid-row: auto; }
+  .large-text .stage-sheet:not([data-focus]) { grid-column: auto; }
+  .large-text :is(.stage-sheet figcaption, .stage-count, .stage-note, .stage-ph-name, .stage-ph-cells, .job-state, .job-time, .job-why, .job-name) { font-size: 20px; }
+  .large-text .stage-result { font-size: 22px; }
+
+  .job-strip { position: sticky; bottom: 0; z-index: 3; display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-2); }
+  .job-strip[data-collapsed] { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; box-shadow: none; }
+  .job-sum { margin: 0; font-weight: 600; }
+  .job-say { margin: 0; font-size: 15px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .job-chain { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .job-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .job-link[data-state='error'] { border-color: var(--accent); }
+  .job-link[data-state='skip'], .job-link[data-state='stopped'] { color: var(--ink-3); }
+  .job-open { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 44px; padding: 6px 12px; border: 0; border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .job-open:hover { background: var(--surface); }
+  .job-open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .job-title { font-size: 15px; font-weight: 600; }
+  .job-name { font-size: 13px; color: var(--ink-3); }
+  .job-state { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
+  .job-state svg { width: 18px; height: 18px; }
+  .job-time { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .job-why { flex-basis: 100%; font-size: 13px; color: var(--ink-3); }
+  .job-link > .btn { margin-right: 4px; }
+  .job-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .job-link[data-state='now'] { position: relative; overflow: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .job-link[data-state='now'] .job-state svg { animation: xs-turn 1s linear infinite; }
+    .job-link[data-state='now']::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, var(--accent-soft), transparent); pointer-events: none; animation: job-band 1.8s linear infinite; }
+  }
+  @keyframes job-band { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(32rem, 100vw); border-left: 1px solid var(--line); background: var(--surface-2); box-shadow: var(--shadow-2); }
+  .drawer[hidden] { display: none; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .drawer-head h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+  .drawer-head .icon-btn { flex: none; width: 44px; height: 44px; }
+  .drawer-body { min-height: 0; padding: 16px; overflow: auto; }
+  .drawer-body .ag-chat { max-height: none; border: 0; padding: 0; background: none; }
 }
