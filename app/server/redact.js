@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const HIDDEN = '[đã ẩn]'
+export const HIDDEN = '[đã ẩn]'
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
 // A run of digits with up to three spaces, dots, hyphens, underscores or brackets between them, as people write numbers:
 // "0901 234 567", "090.123.4567", "(028) 3829 1234", "0901_234_567".

@@ -73,7 +73,7 @@ export function cleanFacts(facts, ruleSet) {
   return kept
 }
 
-async function load({ gw, svc, serviceCode }) {
+export async function loadProcedure({ gw, svc, serviceCode }) {
   const [service] = await gw(svc, `/data/services?code=eq.${enc(serviceCode)}&status=eq.xuat-ban&select=jsonld`)
   if (!service) throw new HttpError(404, 'Không tìm thấy thủ tục')
   const [rules] = await gw(svc, `/data/service_rules?service_code=eq.${enc(serviceCode)}&select=body`)
@@ -92,7 +92,7 @@ async function formFieldsOf(service, layoutOf, log) {
 
 // What a sheet needs from the platform, read once so an update can build the sheet twice without asking again.
 async function gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf = layoutFor, log }) {
-  const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
+  const { service, ruleSet } = loaded ?? await loadProcedure({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
   // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
   const formFields = await formFieldsOf(service, layoutOf, log)
@@ -234,7 +234,7 @@ async function storedWarnings({ gw, svc, code, serviceCode }) {
 // the warnings, which name a kind, a field and the papers.
 async function draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log }) {
   const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
-  const loaded = await load({ gw, svc, serviceCode })
+  const loaded = await loadProcedure({ gw, svc, serviceCode })
   const row = {
     service_code: serviceCode,
     ward_code: wardCode ?? null,
@@ -284,7 +284,7 @@ export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, c
 // The procedure was withdrawn since the sheet was saved: the sheet is gone for the citizen too.
 async function loadOrNull(args) {
   try {
-    return await load(args)
+    return await loadProcedure(args)
   } catch (err) {
     if (err instanceof HttpError && err.status === 404) return null
     throw err

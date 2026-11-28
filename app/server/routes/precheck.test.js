@@ -143,3 +143,69 @@ test('the check allows thirty requests a minute from one address', async () => {
   for (let i = 0; i < 31; i += 1) codes.push((await check(app)).statusCode)
   assert.deepEqual([codes[29], codes[30]], [200, 429])
 })
+
+const SAID = ['tôi ly hôn ở Hàn Quốc năm 2019']
+const tool = (name, args) => ({ tool_calls: [{ function: { name, arguments: args } }] })
+const ask = (app, kind, payload, code = '1.004873') => app.inject({ method: 'POST', url: `/public/precheck/${code}/${kind}`, payload })
+
+test('guess answers what the model read in the words of the citizen, stores nothing and is not cached', async () => {
+  const guesses = [{ fact: 'tinh-trang-truoc', value: 'ly-hon', quote: SAID[0] }]
+  const { gw, calls } = fakeGw()
+  const res = await ask(await build(gw, { chat: async () => tool('doan_hoan_canh', { guesses }) }), 'guess', { said: SAID })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.deepEqual(res.json(), { guesses, down: false })
+  assert.ok(calls[0].path.includes('status=eq.xuat-ban'))
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('fill answers the cells of the approved declaration', async () => {
+  const values = [{ field: 'holderName', value: 'An', quote: 'tên tôi là An' }]
+  const { gw, calls } = fakeGw()
+  const res = await ask(await build(gw, { chat: async () => tool('dien_to_khai', { values }) }), 'fill', { said: ['tên tôi là An'] })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.deepEqual(res.json(), { values, down: false })
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('a model that is down still answers 200 with down true', async () => {
+  const app = await build(fakeGw().gw, { chat: async () => { throw new Error('LLM HTTP 500') } })
+  for (const [kind, empty] of [['guess', { guesses: [] }], ['fill', { values: [] }]]) {
+    const res = await ask(app, kind, { said: SAID })
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.json(), { ...empty, down: true })
+  }
+})
+
+test('21 lines or a line of 501 characters is 400', async () => {
+  let asked = 0
+  const app = await build(fakeGw().gw, { chat: async () => { asked += 1; return tool('doan_hoan_canh', { guesses: [] }) } })
+  for (const kind of ['guess', 'fill']) {
+    for (const payload of [{ said: Array(21).fill('tôi ly hôn') }, { said: ['a'.repeat(501)] }, { said: [7] }, { said: 'tôi ly hôn' }, {}]) {
+      const res = await ask(app, kind, payload)
+      assert.equal(res.statusCode, 400, JSON.stringify(payload).slice(0, 60))
+      assert.equal(res.json().message, 'Lời kể không hợp lệ')
+    }
+  }
+  assert.equal(asked, 0)
+  assert.equal((await ask(app, 'guess', { said: Array(20).fill('a'.repeat(500)) })).statusCode, 200)
+})
+
+test('a procedure that is unknown or not ready for a pre-check is 404', async () => {
+  const chat = async () => { throw new Error('must not be called') }
+  for (const service of [null, { ...jsonld, 'x:fields': [] }]) {
+    const app = await build(fakeGw({ service }).gw, { chat })
+    for (const kind of ['guess', 'fill']) assert.equal((await ask(app, kind, { said: SAID })).statusCode, 404)
+  }
+  assert.equal((await ask(await build(fakeGw().gw, { chat }), 'guess', { said: SAID }, 'a%20b')).statusCode, 400)
+})
+
+test('guess and fill each allow ten requests a minute from one address', async () => {
+  const app = await build(fakeGw().gw, {}, { limited: true })
+  for (const kind of ['guess', 'fill']) {
+    const codes = []
+    for (let i = 0; i < 11; i += 1) codes.push((await ask(app, kind, { said: [] })).statusCode)
+    assert.deepEqual([codes[9], codes[10]], [200, 429], kind)
+  }
+})
