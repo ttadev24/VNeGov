@@ -26,11 +26,14 @@ plugin_configs:
         discovery: http://keycloak:8080/realms/vnegov/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
+      # The BFF is the only caller and all its calls share one container IP, so the limit is per token; the public limits live in the BFF.
       limit-count:
-        count: 600
+        count: 6000
         time_window: 60
         key_type: var
-        key: remote_addr
+        key: http_authorization
+        rejected_code: 429
+        rejected_msg: "Quá nhiều yêu cầu"
 
   # Workflow runs with Flowable admin rights, so only the platform service identity may call it.
   # The claim check runs first (before proxy-rewrite swaps the Authorization header);
