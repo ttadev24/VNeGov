@@ -353,6 +353,17 @@ test('the legislation picker finds articles by the name of their law, with or wi
   assert.deepEqual(await found('60/2014'), ['luat-ho-tich-2014/dieu-16', 'luat-ho-tich-2014/phu-luc', 'luat-ho-tich-2014/dieu-32'])
 })
 
+test('the legislation picker filters by a bare number: a whole token of the law number, the article or the title', async (t) => {
+  const decree = { slug: 'nd-123-2015', number: '123/2015/NĐ-CP', title: 'Nghị định hướng dẫn', effective_from: '2016-01-01' }
+  const dd = { id: 'nd-123-2015/dieu-3', law_slug: 'nd-123-2015', number: 3, title: 'Giải thích', replaced_by: null, text: 'x' }
+  const d13 = { id: 'luat-ho-tich-2014/dieu-13', law_slug: 'luat-ho-tich-2014', number: 13, title: 'Đăng ký lại', replaced_by: null, text: 'x' }
+  const { call } = await app(t, ['chuyen-vien-so'], [], { laws: [...LAW_ROWS, decree], articles: [...ARTICLE_ROWS, dd, d13] })
+  const found = (q) => call('GET', `/api/designer/articles?q=${encodeURIComponent(q)}`).then((r) => r.json().map((a) => a.id))
+  assert.deepEqual(await found('123'), ['nd-123-2015/dieu-3'])
+  assert.deepEqual(await found('2014'), ['luat-ho-tich-2014/dieu-16', 'luat-ho-tich-2014/phu-luc', 'luat-ho-tich-2014/dieu-13'])
+  assert.deepEqual(await found('điều 3'), ['nd-123-2015/dieu-3'], 'Điều 13 and a 3 inside 2014 do not match')
+})
+
 test('the legislation picker offers both laws of the same name on a day when both are in force', async (t) => {
   const { call } = await app(t, ['chuyen-vien-so'], [], { ...withFutureLaw, now: () => new Date('2027-03-01T00:00:00+07:00') })
   const found = (await call('GET', `/api/designer/articles?q=${encodeURIComponent('Luật Hộ tịch')}`)).json().map((a) => a.id)

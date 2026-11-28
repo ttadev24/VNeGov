@@ -88,14 +88,16 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to')])
     const law = new Map(laws.filter((l) => lawInForce(l, asOf)).map((l) => [l.slug, l]))
     const terms = fold(String(req.query.q ?? '').slice(0, 100)).split(/\s+/).filter(Boolean)
-    // A bare number only lifts the article it names; «điều 16» also requires it.
-    const folded = terms.join(' ')
-    const words = [...terms.filter((w) => !/^\d+$/.test(w)), ...[...folded.matchAll(/dieu (\d+)/g)].map((m) => m[1])]
+    // A bare number must equal a whole token of the law number, the article or the title («123» finds 123/2015/NĐ-CP, not 2123); one that is an article number also lifts it.
+    const words = terms.filter((w) => !/^\d+$/.test(w))
     const asked = new Set(terms.filter((w) => /^\d+$/.test(w)))
     const rows = articles.filter((a) => !a.replaced_by && law.has(a.law_slug)).map((a) => ({
       id: a.id, law: law.get(a.law_slug).number, article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title, asked: asked.has(String(a.number)),
       hay: fold(`${law.get(a.law_slug).title} ${law.get(a.law_slug).number} Điều ${a.number ?? ''} ${a.title}`),
-    })).filter((a) => words.every((w) => a.hay.includes(w)))
+    })).filter((a) => {
+      const tokens = new Set(a.hay.split(/[\s/.-]+/))
+      return words.every((w) => a.hay.includes(w)) && [...asked].every((n) => tokens.has(n))
+    })
     // A number in the question that is an article number lifts that article; the sort is stable, so the rest keep their order.
     return rows.sort((x, y) => y.asked - x.asked).slice(0, 30).map(({ asked: _a, hay: _h, ...a }) => a)
   })
