@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 export function markWords(mark, { edited = false, date } = {}) {
   if (mark === 'ai') return 'AI đề xuất, chưa xem'
   if (mark === 'kept') return edited ? 'Đã giữ, đã sửa' : 'Đã giữ'

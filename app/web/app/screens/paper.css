@@ -94,8 +94,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .seal[data-stamp] { animation: seal-stamp var(--reveal) var(--ease-spring) both; }
   .sheet-scan { position: relative; overflow: hidden; }
   .sheet-scan::after { content: ''; position: absolute; inset: 0 0 auto; height: 24%; background: var(--warn-soft); opacity: .7; pointer-events: none; animation: sheet-scan 1.6s linear infinite; }
-  .sheet-flip { position: relative; transform-style: preserve-3d; transition: transform 600ms var(--ease); }
-  .sheet-flip[data-flipped] { transform: rotateY(180deg); }
+  .sheet-flip { position: relative; transform: perspective(1200px) rotateY(0); transform-style: preserve-3d; transition: transform 600ms var(--ease); }
+  .sheet-flip[data-flipped] { transform: perspective(1200px) rotateY(180deg); }
   .sheet-face-front, .sheet-face-back { backface-visibility: hidden; }
   .sheet-face-back { position: absolute; inset: 0; transform: rotateY(180deg); }
 
