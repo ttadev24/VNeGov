@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LUONG_IDLE, canSubmit, citizenSteps, luongKey, luongReducer, pathSummary, stepsText, wrap } from './luongView.js'
+import { LUONG_IDLE, canSubmit, citizenSteps, headLines, luongKey, luongReducer, pathSummary, stepsText, wrap } from './luongView.js'
 
 const run = (events, from = LUONG_IDLE) => events.reduce(luongReducer, from)
 const lanes = [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'cong-chuc', name: 'Công chức được phân công', color: 1 }]
@@ -264,4 +264,10 @@ test('stepsText writes hours with a decimal comma', () => {
 
 test('a step without an id does not loop pathSummary', { timeout: 1000 }, () => {
   assert.equal(pathSummary({ steps: [{ id: 's', kind: 'start', next: [] }, { next: [] }] }).missing, 2)
+})
+
+test('headLines speaks plainly and drops empty lines', () => {
+  assert.deepEqual(headLines({ hours: 24, missing: 0, aiSteps: [], gates: 0 }), ['Tổng 24 giờ làm việc'])
+  assert.deepEqual(headLines({ hours: 8.5, missing: 1, aiSteps: [3, 5], gates: 2 }),
+    ['Tổng 8,5 giờ làm việc (1 bước chưa ghi thời gian)', 'AI làm bước 3, 5', '2 chỗ cán bộ xác nhận'])
 })

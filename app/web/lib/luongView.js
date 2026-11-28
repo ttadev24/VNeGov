@@ -152,6 +152,12 @@ export const canSubmit = (state) => state.status === 'done' && state.steps.lengt
 /** A number the Vietnamese way: «0,5», «20,5». */
 export const viNum = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 
+export const headLines = ({ hours, missing, aiSteps, gates }) => [
+  `Tổng ${viNum(hours)} giờ làm việc${missing ? ` (${missing} bước chưa ghi thời gian)` : ''}`,
+  aiSteps.length ? `AI làm bước ${aiSteps.join(', ')}` : '',
+  gates ? `${gates} chỗ cán bộ xác nhận` : '',
+].filter(Boolean)
+
 const hoursOf = (s) => s.time?.hours ?? (s.time?.days != null ? s.time.days * 8 : null)
 
 /** Main path = from `start`, first branch of every step that is not yet on the path; hours of the steps with a number, slowest of all steps. */

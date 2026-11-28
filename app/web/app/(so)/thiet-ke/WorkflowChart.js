@@ -21,7 +21,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { Certificate, Check, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
-import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
+import { AI_LANE, headLines as headLinesOf, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
 
 const MARGIN = 12
 const ICON = 32
@@ -29,7 +29,7 @@ const BADGE = 15
 const TEXT = { fontFamily: 'var(--font-body)', fontSize: 12 }
 const MOVE = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 const MARKS = { kept: ['✓'], edited: ['✓'], ai: ['AI'], unsourced: ['?'] }
-const LEGEND_TAIL = ['✦ bước do AI làm', 'Máy kiểm: máy đối chiếu theo quy tắc', 'Con dấu: cổng người chốt']
+const LEGEND_TAIL = ['✦ AI làm', 'Máy kiểm: máy tự đối chiếu', 'Con dấu: cán bộ xác nhận']
 const HEAD_H = 64
 const EXPORT_MIN_W = 560
 const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
@@ -175,7 +175,7 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, 
 
 /**
  * The workflow of a luong as an infographic: one SVG of tiles on a staircase joined by gradient arrows, with a
- * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
+ * head of one to three lines above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
  * At step "Chạy thử" `runState` maps a step id to done | now | todo (a step it does not name is todo), and `taken` holds the
  * branches the file went down as `<from>><to>` keys, whose labels are drawn bold. `highlight` is the Set of the step ids
@@ -193,11 +193,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   const colorOf = new Map(lanes.map((l) => [l.id, l.color]))
   const colorStep = (s) => colorOf.get(s?.lane) ?? (s?.kind === 'ai' ? AI_LANE.color : 0)
   const stepOf = new Map(steps.map((s) => [s.id, s]))
-  const headLines = [
-    `Tổng ${viNum(hours)} giờ làm việc ở đường chính${missing ? ` · chưa tính ${missing} bước không có số` : ''}`,
-    aiSteps.length ? `AI làm ở bước ${aiSteps.join(', ')}` : 'Chưa có bước nào giao cho AI',
-    `${gates} cổng người chốt`,
-  ]
+  const headLines = headLinesOf({ hours, missing, aiSteps, gates })
   const legend = [...lanes.map((l) => ({ text: l.name, color: l.color })), ...LEGEND_TAIL.map((text) => ({ text }))]
   // Export parts (head and legend as SVG text); hidden on screen, `serialize` puts them into the file.
   let lx = 0
@@ -238,12 +234,10 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   return (
     <>
       <div className="wf-head">
-        <p>{headLines[0]}</p>
-        <p>{headLines[1]}</p>
-        <p>{headLines[2]}</p>
+        {headLines.map((t) => <p key={t}>{t}</p>)}
       </div>
       <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={vw} height={vh} viewBox={`${vx} ${vy} ${vw} ${vh}`}
-        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${viNum(hours)} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${headLines.join(', ')}`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           {COLORS.map((c) => (
             <linearGradient key={c} id={`${mid}-t${c}`} x1="0" y1="0" x2="0" y2="1">
