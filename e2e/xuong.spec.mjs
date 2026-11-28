@@ -292,7 +292,7 @@ const done = (seq, step, summary, data = {}) => ev(seq, 'step.done', { step, sum
 
 const SELF_FIX = 'Tôi đã tự sửa một lỗi. Quy trình chưa có bước kết thúc, nên tôi đặt bước «Trả kết quả» làm bước kết thúc.'
 const TODO = [
-  { kind: 'thu-tuc', part: 'giay-to', message: '«Tờ khai»: Còn 5 trường AI đọc từ «to-khai-mau.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true },
+  { kind: 'thu-tuc', part: 'to-khai', message: '«Tờ khai»: Còn 5 trường AI đọc từ «to-khai-mau.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true },
   { kind: 'quy-tac', part: 'quy-tac', message: '«Quy tắc»: Còn 4 đề xuất của AI chưa dùng hoặc bỏ.', pending: true },
   { kind: 'quy-trinh', part: 'quy-trinh', message: '«Quy trình»: Còn 7 bước chưa giữ', pending: true },
 ]

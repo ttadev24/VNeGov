@@ -402,7 +402,7 @@ export default function DesignerPage() {
     latest.current.isNew = false
     setIsNew(false)
     // A form the assistant read waits under «Rà tiếp».
-    if (parts.includes('giay-to')) loadReadings(code)
+    if (parts.includes('to-khai')) loadReadings(code)
   }
   // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
   // that write the legislation: a step copies the articles without their status, and the officer is warned before submitting.
@@ -704,7 +704,7 @@ export default function DesignerPage() {
     latest.current.part = at
     history.pushState(null, '', address(lookupCode(latest.current.s?.identifier), at))
   }
-  const goTo = (id) => { show(id); setFocusNext(id === 'thong-tin' ? 'xb-h-thong-tin' : `xs-h-${id}`) }
+  const goTo = (id) => { show(id); setFocusNext(id === 'thong-tin' ? 'xb-h-thong-tin' : `xs-h-${id === 'to-khai' ? 'giay-to' : id}`) }
   // A line of the chat or of the head may name no part (a reason of the whole procedure): it leads to the board.
   const openPart = (id) => {
     if (id) return goTo(id)
@@ -781,16 +781,19 @@ export default function DesignerPage() {
     code: chatCode, listed: agent.listed, run: agent.run, items: agent.view.items.length,
     trouble: agent.lost ? 'Mất kết nối với trợ lý.' : agent.error || (agent.fault ? FAULT_LINE : null),
   }
+  // Until the screens of the form and of the papers part, `to-khai` opens the screen of `giay-to`, which hosts both.
+  const partOn = (id) => part === id || (id === 'giay-to' && part === 'to-khai')
+  const busyIn = (id) => agentBusy.has(id) || (id === 'giay-to' && agentBusy.has('to-khai'))
   const panel = (id, children, props = {}) => (
-    <section id={`xs-panel-${id}`} className="xs-panel sheet" aria-labelledby={`xs-h-${id}`} hidden={part !== id} {...props}>
-      <PartScreen id={id} label={labelOf(id)} todo={todo} empty={empty} savedLine={part === id ? status : null} onBack={toBoard}>
-        {agentBusy.has(id) && <p className="rule-note" role="status">{BUSY_PART}</p>}
+    <section id={`xs-panel-${id}`} className="xs-panel sheet" aria-labelledby={`xs-h-${id}`} hidden={!partOn(id)} {...props}>
+      <PartScreen id={id} label={id === 'giay-to' ? 'Giấy tờ và tờ khai' : labelOf(id)} todo={todo} empty={empty} savedLine={partOn(id) ? status : null} onBack={toBoard}>
+        {busyIn(id) && <p className="rule-note" role="status">{BUSY_PART}</p>}
         {children}
       </PartScreen>
     </section>
   )
   // A part the assistant is writing is shut until its step ends.
-  const shut = (id) => locked || agentBusy.has(id)
+  const shut = (id) => locked || busyIn(id)
   const notSaved = (what) => <p className="rule-note" role="status">{what} mở sau khi thủ tục được tự lưu lần đầu: cần mã thủ tục hợp lệ, tên thủ tục và nơi nộp hồ sơ.</p>
 
   return (

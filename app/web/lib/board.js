@@ -19,13 +19,14 @@
 // ============================================================================
 export const CARDS = [
   { id: 'thong-tin', label: 'Thông tin' },
-  { id: 'giay-to', label: 'Giấy tờ và tờ khai' },
+  { id: 'to-khai', label: 'Tờ khai' },
+  { id: 'giay-to', label: 'Giấy tờ' },
   { id: 'quy-tac', label: 'Quy tắc' },
   { id: 'quy-trinh', label: 'Quy trình' },
   { id: 'chay-thu', label: 'Chạy thử' },
 ]
 
-export const PART_SCREENS = ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
+export const PART_SCREENS = ['to-khai', 'giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
 // The five cards as a screen of their own, where the chat takes the whole width.
 export const BOARD_SCREEN = 'bang-ra'
 
@@ -51,11 +52,18 @@ const RULES = {
     }
     return { tone: 'done', text: 'Đã rà' }
   },
-  'giay-to': ({ service, reading }, mine) => {
+  'to-khai': ({ service, reading }, mine) => {
     const warn = warning(mine)
     if (warn) return warn
     if (reading === 'form' || mine.length > 0) return review('AI đã điền, cần rà', mine)
-    if (empty(service?.documentsRequired) || empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' }
+    if (empty(service?.['x:fields'])) return { tone: 'todo', text: 'Thiếu trường tờ khai' }
+    return { tone: 'done', text: 'Đã rà' }
+  },
+  'giay-to': ({ service }, mine) => {
+    const warn = warning(mine)
+    if (warn) return warn
+    if (mine.length > 0) return review('Cần rà', mine)
+    if (empty(service?.documentsRequired)) return { tone: 'todo', text: 'Thiếu giấy tờ' }
     return { tone: 'done', text: 'Đã rà' }
   },
   'quy-tac': ({ rules }, mine) => {

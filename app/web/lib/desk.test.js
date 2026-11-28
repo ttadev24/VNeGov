@@ -1,0 +1,108 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary } from './desk.js'
+import { RUN_IDLE, runReducer } from './agentRun.js'
+
+test('the desk has four tabs in the order of the cover', () => {
+  assert.deepEqual(DESK_TABS.map((t) => t.id), ['to-khai', 'giay-to', 'quy-trinh', 'quy-tac'])
+})
+
+test('desk mode: a run that goes or waits is the stage', () => {
+  const table = [
+    [{ isNew: true, hasRun: true, status: 'chay' }, 'stage'],
+    [{ isNew: true, hasRun: true, status: 'cho' }, 'stage'],
+    [{ isNew: false, hasRun: true, status: 'cho' }, 'stage'],
+    [{ isNew: true, hasRun: false, status: 'idle' }, 'empty'],
+    [{ isNew: true, hasRun: true, status: 'xong' }, 'cover'],
+    [{ isNew: false, hasRun: false, status: 'idle' }, 'cover'],
+    [{ isNew: false, hasRun: true, status: 'loi' }, 'cover'],
+  ]
+  for (const [input, mode] of table) assert.equal(deskMode(input), mode, JSON.stringify(input))
+})
+
+let seq = 0
+const ev = (type, data) => ({ seq: ++seq, at: '2026-11-28T08:00:00Z', type, data })
+const view = (...events) => events.reduce(runReducer, RUN_IDLE)
+const start = (step) => ev('step.start', { step, tool: step })
+const done = (step, data, ms = 1000) => ev('step.done', { step, summary: '', data, ms })
+
+test('the job chain: one link per step, with its words and summary', () => {
+  const v = view(
+    ev('run.start', { agent: 'a', model: 'm', provider: 'p', files: [] }),
+    ev('step.skip', { step: 'trich_can_cu', because: 'khong-co-tep' }),
+    start('doc_to_khai'), done('doc_to_khai', { count: 5, items: [] }, 5000),
+    start('tra_dieu_luat'), done('tra_dieu_luat', { articles: [] }, 2000),
+    start('phac_quy_trinh'), done('phac_quy_trinh', { steps: [1, 2, 3] }, 15000),
+    start('de_xuat_quy_tac'), ev('step.error', { step: 'de_xuat_quy_tac', code: 'x', message: 'm' }),
+    start('kiem_cau_truc'),
+  )
+  const chain = jobChain(v, null)
+  assert.deepEqual(chain.map((l) => [l.id, l.state, l.words]), [
+    ['trich_can_cu', 'skip', 'bỏ qua'], ['doc_to_khai', 'done', 'xong'], ['tra_dieu_luat', 'done', 'xong'],
+    ['phac_quy_trinh', 'done', 'xong'], ['de_xuat_quy_tac', 'error', 'lỗi'], ['kiem_cau_truc', 'now', 'đang làm'],
+  ])
+  assert.deepEqual(chain.map((l) => l.summary), [null, '5 ô', 'Không thấy Điều nào trong kho', '3 bước', null, null])
+  assert.equal(chain[1].title, 'Đọc mẫu tờ khai')
+  assert.equal(chain[1].ms, 5000)
+  assert.equal(chain[4].ms, null)
+})
+
+test('the job chain: articles found are counted, a step run again shows its latest try', () => {
+  const v = view(
+    start('trich_can_cu'), done('trich_can_cu', { articles: [{}, {}] }),
+    start('kiem_cau_truc'), ev('step.error', { step: 'kiem_cau_truc', code: 'x', message: 'm' }),
+    ev('run.error', { code: 'x', message: 'm' }),
+    start('kiem_cau_truc'), done('kiem_cau_truc', { errors: [] }),
+  )
+  const chain = jobChain(v, null)
+  assert.deepEqual(chain.map((l) => [l.id, l.state, l.summary]), [['trich_can_cu', 'done', '2 Điều'], ['kiem_cau_truc', 'done', null]])
+  assert.deepEqual(jobChain(RUN_IDLE, null), [])
+})
+
+const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: [{ name: 'Đơn' }, { name: '' }], 'x:fields': [{}, {}, {}] }
+const ctx = (o = {}) => ({ service: full, busy: new Set(), failed: new Set(), blockers: [], rules: { has: true, count: 3, pending: 1 }, workflow: { has: true, count: 4, review: 1 }, reading: null, trial: null, ...o })
+
+test('the rings count what each tab has settled', () => {
+  assert.deepEqual(tabRing('to-khai', ctx({ reading: 'form', fieldsPending: 2 })), { done: 1, total: 3, tone: 'review', text: 'AI đã điền, cần rà', dot: true })
+  assert.deepEqual(tabRing('to-khai', ctx()), { done: 3, total: 3, tone: 'done', text: 'Đã rà', dot: false })
+  assert.deepEqual(tabRing('giay-to', ctx()), { done: 1, total: 2, tone: 'done', text: 'Đã rà', dot: false })
+  assert.deepEqual(tabRing('quy-trinh', ctx()), { done: 3, total: 4, tone: 'review', text: 'Còn 1 bước cần rà', dot: true })
+  assert.deepEqual(tabRing('quy-tac', ctx()), { done: 3, total: 4, tone: 'review', text: 'Còn 1 đề xuất cần rà', dot: true })
+  const warn = tabRing('giay-to', ctx({ blockers: [{ part: 'giay-to', message: 'Thiếu' }] }))
+  assert.equal(warn.dot, true)
+  assert.equal(tabRing('quy-tac', ctx({ rules: { has: false, count: 0, pending: 0 } })).dot, false)
+})
+
+test('the first tab with work', () => {
+  assert.equal(firstTodoTab([{ part: 'to-khai', text: 'x' }, { part: 'quy-tac', text: 'y' }]), 'to-khai')
+  assert.equal(firstTodoTab([{ part: 'quy-tac', text: 'y' }]), 'quy-tac')
+  assert.equal(firstTodoTab([{ part: 'thong-tin', text: 'x' }]), null)
+  assert.equal(firstTodoTab([{ part: null, text: 'x' }]), null)
+  assert.equal(firstTodoTab([]), null)
+})
+
+test('the strip says how many jobs went and how long', () => {
+  const chain = Array.from({ length: 10 }, (_, i) => ({ state: 'done', ms: i < 2 ? 2000 : 2250 }))
+  assert.equal(stripSummary(chain), '✓ 10 việc · 22 s')
+  assert.equal(stripSummary([{ state: 'done', ms: 400 }, { state: 'error', ms: null }]), '✓ 1 việc · 400 ms')
+  assert.equal(stripSummary([{ state: 'done', ms: 22400 }]), '✓ 1 việc · 22,4 s')
+})

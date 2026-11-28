@@ -38,8 +38,8 @@ const ctx = (o = {}) => ({
 const st = (id, o) => cardState(id, ctx(o))
 
 test('the cards and the part screens are fixed', () => {
-  assert.deepEqual(CARDS.map((c) => c.id), ['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh', 'chay-thu'])
-  assert.deepEqual(PART_SCREENS, ['giay-to', 'quy-tac', 'quy-trinh', 'chay-thu'])
+  assert.deepEqual(CARDS.map((c) => c.id), ['thong-tin', 'to-khai', 'giay-to', 'quy-tac', 'quy-trinh', 'chay-thu'])
+  assert.deepEqual(PART_SCREENS, ['to-khai', 'giay-to', 'quy-tac', 'quy-trinh', 'chay-thu'])
 })
 
 const blocker = (part, message, extra = {}) => ({ kind: part === 'quy-tac' || part === 'quy-trinh' ? part : 'thu-tuc', part, message, ...extra })
@@ -90,24 +90,32 @@ test('a warning lists the pending lines of its part too', () => {
   assert.deepEqual(st('quy-tac', o), { tone: 'warn', text: 'Thiếu căn cứ', lines: ['Còn đề xuất', 'Thiếu căn cứ'] })
 })
 
-test('giay-to: review, todo, done', () => {
-  assert.deepEqual(st('giay-to', { reading: 'form' }), { tone: 'review', text: 'AI đã điền, cần rà' })
+test('to-khai: review, todo, done', () => {
+  assert.deepEqual(st('to-khai', { reading: 'form' }), { tone: 'review', text: 'AI đã điền, cần rà' })
+  assert.equal(st('to-khai', { blockers: [blocker('to-khai', 'x', { pending: true })] }).tone, 'review')
+  assert.deepEqual(st('to-khai', { service: { ...full, 'x:fields': undefined } }), { tone: 'todo', text: 'Thiếu trường tờ khai' })
+  assert.equal(st('to-khai', { service: { ...full, documentsRequired: [] } }).tone, 'done')
+  assert.deepEqual(st('to-khai'), { tone: 'done', text: 'Đã rà' })
+})
+
+test('giay-to: only the required papers count', () => {
+  assert.equal(st('giay-to', { reading: 'form' }).tone, 'done')
   assert.equal(st('giay-to', { blockers: [blocker('giay-to', 'x', { pending: true })] }).tone, 'review')
-  assert.deepEqual(st('giay-to', { service: { ...full, documentsRequired: [] } }), { tone: 'todo', text: 'Thiếu giấy tờ hoặc trường tờ khai' })
-  assert.equal(st('giay-to', { service: { ...full, 'x:fields': undefined } }).tone, 'todo')
+  assert.deepEqual(st('giay-to', { service: { ...full, documentsRequired: [] } }), { tone: 'todo', text: 'Thiếu giấy tờ' })
+  assert.equal(st('giay-to', { service: { ...full, 'x:fields': undefined } }).tone, 'done')
   assert.deepEqual(st('giay-to'), { tone: 'done', text: 'Đã rà' })
 })
 
 // DESIGN.md, Card states: when several states hold at once, «Cần sửa» is shown before «AI đã điền, cần rà».
-test('giay-to: a blocker is shown ahead of an open reader', () => {
-  const o = { reading: 'form', blockers: [blocker('giay-to', 'Thiếu giấy tờ')] }
-  assert.equal(st('giay-to', o).tone, 'warn')
+test('to-khai: a blocker is shown ahead of an open reader', () => {
+  const o = { reading: 'form', blockers: [blocker('to-khai', 'Thiếu trường')] }
+  assert.equal(st('to-khai', o).tone, 'warn')
   assert.equal(todoCount(ctx(o)), 1)
 })
 
 test('every pending line of a part left to review is shown', () => {
   const two = (part) => [blocker(part, 'Dòng một', { pending: true }), blocker(part, 'Dòng hai', { pending: true })]
-  for (const part of ['giay-to', 'quy-tac', 'quy-trinh']) {
+  for (const part of ['to-khai', 'giay-to', 'quy-tac', 'quy-trinh']) {
     const state = st(part, { blockers: two(part) })
     assert.equal(state.tone, 'review', part)
     assert.deepEqual(state.lines, ['Dòng một', 'Dòng hai'], part)
@@ -120,7 +128,7 @@ test('a part counting its own steps to review keeps the server lines', () => {
 })
 
 test('a pending blocker reads as review, a plain one as warn', () => {
-  for (const part of ['giay-to', 'quy-tac', 'quy-trinh']) {
+  for (const part of ['to-khai', 'giay-to', 'quy-tac', 'quy-trinh']) {
     assert.equal(st(part, { blockers: [blocker(part, 'x', { pending: true })] }).tone, 'review', part)
     assert.equal(st(part, { blockers: [blocker(part, 'x')] }).tone, 'warn', part)
   }
@@ -161,7 +169,7 @@ test('the trial run never counts as work left', () => {
 test('three todo items for the run of 25/11', () => {
   const c = ctx({ blockers: RUN_25_11.at(-1).data.todo })
   assert.equal(todoCount(c), 3)
-  assert.deepEqual(todoItems(c).map((i) => i.part), ['giay-to', 'quy-tac', 'quy-trinh'])
+  assert.deepEqual(todoItems(c).map((i) => i.part), ['to-khai', 'quy-tac', 'quy-trinh'])
 })
 
 test('each blocker line is one item, even two of the same part', () => {
@@ -179,7 +187,7 @@ test('each part left to review adds one item after the blockers', () => {
   assert.equal(todoCount(c), 4)
   assert.deepEqual(todoItems(c), [
     { part: 'thong-tin', text: 'Lệ phí chưa có căn cứ.' },
-    { part: 'giay-to', text: 'Giấy tờ và tờ khai: AI đã điền, cần rà', review: true },
+    { part: 'to-khai', text: 'Tờ khai: AI đã điền, cần rà', review: true },
     { part: 'quy-tac', text: 'Quy tắc: Còn 2 đề xuất cần rà', review: true },
     { part: 'quy-trinh', text: 'Quy trình: Còn 2 bước cần rà', review: true },
   ])
@@ -198,7 +206,7 @@ test('a busy or failed part is not an item of its own', () => {
 // something says so, but does not shut «Trình duyệt»; the server's check still blocks what it refuses.
 test('a card that only lacks something is not work left', () => {
   const c = ctx({ service: { ...full, name: '', documentsRequired: [] }, rules: { has: false, count: 0, pending: 0 }, workflow: { has: false, count: 0, review: 0 } })
-  assert.deepEqual(['thong-tin', 'giay-to', 'quy-tac', 'quy-trinh'].map((id) => cardState(id, c).tone), ['todo', 'todo', 'todo', 'todo'])
+  assert.deepEqual(['thong-tin', 'to-khai', 'giay-to', 'quy-tac', 'quy-trinh'].map((id) => cardState(id, c).tone), ['todo', 'done', 'todo', 'todo', 'todo'])
   assert.equal(todoCount(c), 0)
   assert.deepEqual(todoItems(c), [])
 })

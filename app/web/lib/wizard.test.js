@@ -59,7 +59,7 @@ test('unsavedStep names the first step still holding an unsaved edit', () => {
   assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: null }), null)
   assert.equal(unsavedStep({ unsaved: true, blocked: true, reading: 'form' }), 'thong-tin')
   assert.equal(unsavedStep({ unsaved: false, blocked: true, reading: 'form' }), 'quy-tac')
-  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: 'form' }), 'giay-to')
+  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: 'form' }), 'to-khai')
 })
 
 test('the save status puts a failed reload and its retry ahead of a failed save', () => {
