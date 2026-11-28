@@ -253,7 +253,7 @@ test('filterRows keeps one state', () => {
 
 test('screenFromUrl reads code, part and sample', () => {
   assert.deepEqual(screenFromUrl('?ma=2.000635&phan=quy-tac'), { code: '2.000635', part: 'quy-tac', sample: false })
-  assert.deepEqual(screenFromUrl('?phan=bang-ra&mau=1'), { code: null, part: 'bang-ra', sample: true })
+  assert.deepEqual(screenFromUrl('?phan=to-khai&mau=1'), { code: null, part: 'to-khai', sample: true })
   assert.deepEqual(screenFromUrl(''), { code: null, part: null, sample: false })
 })
 
@@ -263,10 +263,8 @@ test('screenFromUrl drops an unknown part', () => {
   assert.equal(screenFromUrl('?ma=2.000635&phan=bat-dau').part, null)
 })
 
-test('the board as its own screen has an address', () => {
-  assert.equal(urlFor({ code: '2.000635', part: 'bang-ra' }), '?ma=2.000635&phan=bang-ra')
-  assert.equal(screenFromUrl(urlFor({ code: '2.000635', part: 'bang-ra' })).part, 'bang-ra')
-  assert.ok(!PART_SCREENS.includes('bang-ra'))
+test('an old address of the board screen opens the own screen of the procedure', () => {
+  assert.equal(screenFromUrl('?ma=2.000635&phan=bang-ra').part, null)
 })
 
 test('a busy or failed card keeps every line the server gave its part', () => {

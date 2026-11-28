@@ -27,8 +27,6 @@ export const CARDS = [
 ]
 
 export const PART_SCREENS = ['to-khai', 'giay-to', 'quy-tac', 'quy-trinh', 'chay-thu']
-// The five cards as a screen of their own, where the chat takes the whole width.
-export const BOARD_SCREEN = 'bang-ra'
 
 const blank = (v) => v == null || v === ''
 const empty = (v) => !Array.isArray(v) || v.length === 0
@@ -141,7 +139,7 @@ export function screenFromUrl(search) {
   const part = p.get('phan')
   return {
     code: p.get('ma'),
-    part: part && (PART_SCREENS.includes(part) || part === BOARD_SCREEN) ? part : null,
+    part: part && (PART_SCREENS.includes(part)) ? part : null,
     sample: p.get('mau') === '1',
   }
 }
