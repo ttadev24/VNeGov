@@ -24,6 +24,7 @@ import { errorText } from '../../../../lib/agentIntake.js'
 import { jobChain } from '../../../../lib/desk.js'
 import AgentChat from '../agent/AgentChat.js'
 import StepDetail from '../agent/StepDetail.js'
+import TraceTab from '../agent/TraceTab.js'
 import { useAgentInfo } from '../agent/AgentInfo.js'
 import Drawer from './Drawer.js'
 import JobStrip from './JobStrip.js'
@@ -31,19 +32,22 @@ import Stage from './Stage.js'
 
 /**
  * The stage of a run with the job strip under it and the two drawers on the right: the trace of one job and the chat. `agent`
- * is useAgentRun(); `files` the files dropped on the empty desk; `chat` the props of AgentChat besides `agent`.
+ * is useAgentRun(); `files` the files dropped on the empty desk; `chat` the props of AgentChat besides `agent`. With `cover`
+ * there is no stage: only the one-line strip under the cover of a procedure, whose «Xem dấu vết» opens the whole trace of the
+ * latest run (`wait` is what TraceTab says while that run has no rows).
  */
-export default function RunDesk({ agent, files, code, role, chat }) {
+export default function RunDesk({ agent, files, code, role, chat, cover = false, wait }) {
   const info = useAgentInfo()
-  const [drawer, setDrawer] = useState(null) // { kind: 'trace', id } | { kind: 'chat' } | null
+  const [drawer, setDrawer] = useState(null) // { kind: 'job', id } | { kind: 'trace' } | { kind: 'chat' } | null
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const [pick, setPick] = useState(null) // the seq of the step the whole trace shows
   const root = useRef(null)
   const working = useRef(false)
   const { view } = agent
   const chain = jobChain(view, info.agent?.tools)
   const mine = role === 'cv' && agent.mine
-  const run = drawer?.kind === 'trace' ? view.steps[drawer.id] : null
+  const run = drawer?.kind === 'job' ? view.steps[drawer.id] : null
   const card = run && view.items.findLast((item) => item.kind === 'step' && item.step === run.id)
   const item = (id) => view.items.findLast((it) => it.kind === 'step' && it.step === id)
 
@@ -68,18 +72,21 @@ export default function RunDesk({ agent, files, code, role, chat }) {
 
   return (
     <div ref={root} className="run-desk" tabIndex={-1}>
-      <Stage view={view} files={files} code={code} tools={info.agent?.tools} mine={mine} busy={busy} highlight={agent.highlight} news={agent.news} onAnswer={(choice) => press(() => agent.answer(choice))} />
+      {!cover && <Stage view={view} files={files} code={code} tools={info.agent?.tools} mine={mine} busy={busy} highlight={agent.highlight} news={agent.news} onAnswer={(choice) => press(() => agent.answer(choice))} />}
       {problem && <p className="error-block" role="alert">{problem}</p>}
       <JobStrip
         chain={chain} running={view.status === 'chay'} waiting={waiting} busy={busy}
         say={view.items.findLast((it) => it.kind === 'say')?.text}
         retry={(id) => Boolean(item(id)) && canRetry(view, item(id), mine)}
-        onOpen={(id) => setDrawer({ kind: 'trace', id })} onRetry={(id) => press(() => agent.retry(id))}
+        collapsed={cover} onOpen={(id) => setDrawer({ kind: 'job', id })} onTrace={() => setDrawer({ kind: 'trace' })} onRetry={(id) => press(() => agent.retry(id))}
         onStop={mine && agent.live ? () => press(agent.cancel) : undefined}
         chat={role === 'cv'} onChat={() => setDrawer({ kind: 'chat' })}
       />
       <Drawer side="right" title={run ? `Dấu vết: ${stepTitle(run, info.agent?.tools)}` : 'Dấu vết'} open={Boolean(run)} onClose={close}>
         {run && <StepDetail step={run} agent={info.agent} said={run.id === 'tu_sua_cau_truc' ? fixSentences(view.items, card) : []} retry={canRetry(view, card, mine)} />}
+      </Drawer>
+      <Drawer side="right" title="Dấu vết" open={drawer?.kind === 'trace'} onClose={close}>
+        <TraceTab view={view} live={agent.live} retried={agent.retried} wait={wait} selected={pick} onSelect={setPick} />
       </Drawer>
       <Drawer side="right" title="Nhắn trợ lý" open={drawer?.kind === 'chat'} onClose={close}>
         <AgentChat {...chat} agent={agent} role={role} inline />

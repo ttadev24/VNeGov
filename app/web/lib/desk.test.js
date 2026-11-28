@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary, canBuild, sheetInFocus, sourceRatio } from './desk.js'
+import { DESK_TABS, coverFacts, coverPart, coverTab, deskMode, jobChain, tabRing, firstTodoTab, stripSummary, canBuild, sheetInFocus, sourceRatio } from './desk.js'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 
 test('the desk has four tabs in the order of the cover', () => {
@@ -148,4 +148,17 @@ test('the source ratio: where a step\'s line lies on the height of its sheet', (
   assert.equal(sourceRatio({ src: { source: null, from: null } }, sources), null)
   assert.equal(sourceRatio({ src: { source: 's9', from: 3 } }, sources), null)
   assert.equal(sourceRatio({}, undefined), null)
+})
+
+test('the cover opens the part the address names, else «Tờ khai»', () => {
+  assert.deepEqual(['quy-tac', 'chay-thu', 'bang-ra', null, 'x'].map(coverPart), ['quy-tac', 'chay-thu', 'to-khai', 'to-khai', 'to-khai'])
+  assert.deepEqual(['chay-thu', 'giay-to', null].map(coverTab), ['quy-trinh', 'giay-to', 'to-khai'])
+})
+
+test('the facts line of the cover leaves out what is not filled in', () => {
+  const places = { 'noi-cu-tru': 'Phường/xã nơi cư trú' }
+  assert.equal(coverFacts({ offers: { price: 0 }, processingTime: 'P5D', 'x:jurisdiction': 'noi-cu-tru' }, places), 'Miễn phí · 5 ngày làm việc · Phường/xã nơi cư trú')
+  assert.equal(coverFacts({ offers: { price: 1500000 }, processingTime: '' }, places), '1.500.000 đồng')
+  assert.equal(coverFacts({ offers: { price: '' } }, places), '')
+  assert.equal(coverFacts(null), '')
 })

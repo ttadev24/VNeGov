@@ -18,11 +18,12 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowClockwise, ChatCircleText, CheckCircle, CircleNotch, MinusCircle, Stop, StopCircle, XCircle } from '@phosphor-icons/react'
+import { ArrowClockwise, ChatCircleText, CheckCircle, Circle, CircleNotch, MinusCircle, Stop, StopCircle, XCircle } from '@phosphor-icons/react'
 import { fmtMs, skipText } from '../../../../lib/agentRun.js'
 import { stripSummary } from '../../../../lib/desk.js'
 
 const STATES = {
+  todo: { Icon: Circle, text: 'Chưa tới' },
   now: { Icon: CircleNotch, text: 'Đang chạy…' },
   done: { Icon: CheckCircle, text: 'Xong' },
   skip: { Icon: MinusCircle, text: 'Bỏ qua' },
@@ -34,15 +35,32 @@ const STATES = {
  * The jobs of a run as a chain along the foot of the stage. `chain` is jobChain(); a link opens the trace of its job
  * (`onOpen(id)`). `retry(id)` says whether a link has «Thử lại» (the run's own officer, once it ended); `onStop` is given only
  * to the officer whose run goes. `say` is the latest sentence of the assistant, `waiting` the line of a question that waits.
- * `collapsed` is the one line of a run that ended. `chat` is false where the reader may not message the assistant.
+ * `collapsed` is the one line of a run that ended: its sum, «Xem dấu vết» (`onTrace`), the jobs that failed with their «Thử lại»
+ * (`retry`, as above) and «Nhắn trợ lý»; with no job it says there is no run. `chat` is false where the reader may not message the assistant.
  */
-export default function JobStrip({ chain, running, say, waiting, retry, onOpen, onStop, onRetry, onChat, chat = true, busy, collapsed }) {
+export default function JobStrip({ chain, running, say, waiting, retry, onOpen, onStop, onRetry, onChat, onTrace, chat = true, busy, collapsed }) {
   if (collapsed) {
+    const failed = chain.filter((link) => link.state === 'error')
     return (
-      <div className="job-strip" data-collapsed="">
-        <p className="job-sum">{stripSummary(chain)}</p>
+      <section className="job-strip" data-collapsed="" aria-label="Các việc của trợ lý">
+        <p className="job-sum">{chain.length > 0 ? stripSummary(chain) : 'Chưa có lượt nào'}</p>
+        {chain.length > 0 && <button type="button" className="btn btn-sm" onClick={onTrace}>Xem dấu vết</button>}
         {chat && <button type="button" className="btn btn-sm" onClick={onChat}><ChatCircleText aria-hidden="true" />Nhắn trợ lý</button>}
-      </div>
+        {failed.length > 0 && (
+          <ul className="job-fails">
+            {failed.map((link) => (
+              <li key={link.id}>
+                <span className="job-state"><XCircle aria-hidden="true" />Lỗi: {link.title}</span>
+                {retry(link.id) && (
+                  <button type="button" className="btn btn-sm" aria-label={`Thử lại: ${link.title}`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onRetry(link.id) }}>
+                    <ArrowClockwise aria-hidden="true" />Thử lại
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     )
   }
   return (
@@ -50,7 +68,7 @@ export default function JobStrip({ chain, running, say, waiting, retry, onOpen, 
       {(say || waiting) && <p className="job-say">{waiting ?? say}</p>}
       <ol className="job-chain">
         {chain.map((link) => {
-          const { Icon, text } = STATES[link.state] ?? STATES.now
+          const { Icon, text } = STATES[link.state]
           return (
             <li key={link.id} className="job-link" data-state={link.state}>
               <button type="button" className="job-open" onClick={() => onOpen(link.id)}>

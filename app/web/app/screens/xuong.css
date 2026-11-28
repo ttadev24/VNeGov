@@ -144,15 +144,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-provenance ul { margin: 8px 0 0; padding-left: 20px; }
   .role-banner svg { vertical-align: -3px; }
 
-  /* Xưởng: the board of a procedure, the screens of its parts, the rules part and the trial box (DESIGN.md sections 3, 5 and 7). */
+  /* Xưởng: the cover of a procedure, the screens of its parts, the rules part and the trial box (DESIGN.md sections 3, 5 and 7). */
   .xs-panel { min-width: 0; container-type: inline-size; }
   .xs-panel[hidden] { display: none; }
-  .xs-panel :is(h2, h3):focus, .xb :is(h2, h3):focus { outline: none; }
+  .xs-panel :is(h2, h3):focus, .xb-head h2:focus { outline: none; }
   .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  /* The board (DESIGN.md, Xưởng board): one column at most 880px, its head holding the one submit. */
-  .xb { max-width: 880px; margin-inline: auto; }
-  .xb-head, .xb-part-head { display: grid; gap: 8px; margin: 0 0 20px; }
-  .xb-head h2, .xb-part-head h2 { margin: 0; overflow-wrap: anywhere; }
+  /* The head of the cover (DESIGN.md, Case cover): the name and the facts left, the one submit right. */
+  .xb-head { display: grid; gap: 8px; margin: 0; }
+  .xb-head h2 { margin: 0; overflow-wrap: anywhere; }
   .xb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
   .xb-save { flex: 1 1 14rem; margin: 0; color: var(--ink-3); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
   .xb-save[role='alert'] { color: var(--accent-ink); font-weight: 600; }
@@ -163,62 +162,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xb-go #d-submit { flex: none; white-space: nowrap; }
   .xb-go #d-submit[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
   .xb-todo { margin: 0; font-weight: 700; }
-  .xb-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  /* The things left are links to their part: their words may wrap, unlike a button's. */
-  .xb-head :is(.xb-lines, .error) .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  /* «Còn N việc» is a link to the first thing left: its words may wrap, unlike a button's. */
+  .xb-todo .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
   .xb-warn { margin: 0; }
   .xb-ask { margin: 0; }
   .xb-ask .choices { justify-content: end; }
-  .xb-cards { display: grid; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
-  .xb-card { padding: 16px; }
-  .xb-card-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-  .xb-card-body { display: grid; gap: 4px; flex: 1 1 20rem; min-width: 0; }
-  .xb-card h3 { margin: 0; font-size: 17px; }
-  .xb-card p { margin: 0; overflow-wrap: anywhere; }
-  .xb-state { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .xb-state svg { flex: none; width: 18px; height: 18px; }
-  .xb-state[data-tone='done'] svg { color: var(--ok); }
-  .xb-state[data-tone='review'] svg, .xb-state[data-tone='busy'] svg { color: var(--info); }
-  .xb-state[data-tone='warn'] svg, .xb-state[data-tone='error'] svg { color: var(--warn); }
-  .xb-state[data-tone='error'] { color: var(--accent-ink); }
-  .xb-next { font-size: 14px; color: var(--ink-2); }
-  .xb-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .xb-card-actions .btn { white-space: nowrap; }
   .xb-info { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .xb-part-head .xb-todo { font-weight: 600; color: var(--ink-2); font-size: 14px; }
 
-  /* The screen of one procedure (DESIGN.md, Xưởng agent screen): the chat beside the cards from a 1100px content width, a
-     part with the chat folded into a 56px strip, or the chat alone. The page drops the sheet so the body has the content width. */
-  .ag-screen { position: relative; container-type: inline-size; }
-  .ag-whole { margin: 0 0 16px; }
-  .ag-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
-  .ag-body [hidden] { display: none; }
-  @container (min-width: 1100px) {
-    .ag-body[data-two] { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
-    .ag-body[data-part] { grid-template-columns: 56px minmax(0, 1fr); }
-  }
-  .ag-col, .ag-right, .ag-part { min-width: 0; }
-  .ag-right .xb { margin-inline: 0; }
-  .ag-strip { position: sticky; top: 16px; display: grid; justify-items: center; }
-  .ag-strip .icon-btn { position: relative; width: 44px; height: 44px; }
-  .ag-dot { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
-  .ag-dot[data-wait] { background: var(--warn); }
-  /* The drawer has the chat column's width and stands over the left of the part, the strip under it. */
-  .ag-col[data-drawer] { position: absolute; top: 0; left: 0; z-index: 5; display: grid; gap: 8px; width: calc((100% - 24px) * 5 / 11); padding: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); box-shadow: var(--shadow-2); }
-  .ag-drawer-head { display: flex; justify-content: flex-end; margin: 0; }
-  .ag-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
-  .ag-tabs [role='tab'] { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
-  .ag-tabs [role='tab'][aria-selected='true'] { border-bottom-color: var(--accent); color: var(--ink); }
-  .ag-tabs [role='tab']:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  /* Below 1024px the board stays one column; the save status goes under the buttons and each button takes the row it needs. */
+  /* Below 1024px the cover stays one column; the save status goes under the buttons and each button takes the row it needs. */
   @media (max-width: 1023px) {
     .xb-save { flex-basis: 100%; text-align: left; }
     .xb-go #d-submit { flex: 1 1 100%; }
   }
   /* Chữ lớn: the same column, 20px text and 64px controls (large.css gives the buttons their height). */
-  .large-text .xb-card h3, .large-text .xb-part-head h2 { font-size: 24px; }
-  .large-text :is(.xb-state, .xb-next, .xb-meta, .xb-todo, .xb-save) { font-size: 20px; }
-  .large-text .xb-state svg { width: 24px; height: 24px; }
+  .large-text .xb-head h2 { font-size: 24px; }
+  .large-text :is(.xb-meta, .xb-todo, .xb-save, .cover-facts, .cover-basis, .cover-reasons, .cover-trial, .cv-tab-state, .job-fails) { font-size: 20px; }
+  .large-text .cv-tab-state svg { width: 24px; height: 24px; }
   /* The tab is its own container: its columns follow the room it has, which the sidebar and the window share. */
   .rules-tab { container-type: inline-size; display: grid; gap: 16px; }
   .rules-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -502,4 +461,38 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .drawer-head .icon-btn { flex: none; width: 44px; height: 44px; }
   .drawer-body { min-height: 0; padding: 16px; overflow: auto; }
   .drawer-body .ag-chat { max-height: none; border: 0; padding: 0; background: none; }
+
+  /* DESIGN.md Case cover: the head, the one-line job strip under it, the four paper tabs. */
+  .cover-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+  .cover-id { display: grid; flex: 1 1 24rem; justify-items: start; gap: 8px; min-width: 0; }
+  .cover-facts { margin: 0; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
+  .cover-basis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+  .cover-basis .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .cover-none { color: var(--ink-3); }
+  .cover-go { flex: 0 1 18rem; display: grid; justify-items: end; gap: 4px; padding: 0; border: 0; }
+  .cover-reasons { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
+  .cover-reasons li { display: flex; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+  .cover-reasons svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--warn); }
+  .cover-trial { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-size: 14px; color: var(--ink-2); }
+  .job-fails { display: grid; gap: 4px; flex-basis: 100%; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .job-fails li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .job-fails .job-state svg { color: var(--accent-ink); }
+  .cv-tabs { display: flex; gap: 4px; margin: 4px 0 -12px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .cv-tab { position: relative; display: flex; flex: 1 0 12rem; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .cv-tab[aria-selected='true'] { border-top: 3px solid var(--accent); background: var(--surface); }
+  .cv-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .cv-tab-text { display: grid; gap: 2px; min-width: 0; }
+  .cv-tab-name { font-weight: 700; }
+  .cv-tab-state { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); }
+  .cv-tab-state svg { flex: none; width: 18px; height: 18px; }
+  .cv-tab[data-tone='done'] .cv-tab-state svg { color: var(--ok); }
+  .cv-tab:is([data-tone='review'], [data-tone='busy']) .cv-tab-state svg { color: var(--info); }
+  .cv-tab:is([data-tone='warn'], [data-tone='error']) .cv-tab-state svg { color: var(--warn); }
+  .cv-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
+  .cv-tabs ~ .xs-panel { border-top-left-radius: 0; }
+  .large-text .cv-tab { flex: 0 0 auto; min-height: 64px; }
+  @media (max-width: 1023px) {
+    .cover-go { flex-basis: 100%; justify-items: stretch; }
+    .cover-go #d-submit { width: 100%; }
+  }
 }

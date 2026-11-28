@@ -19,6 +19,7 @@
 // ============================================================================
 import { cardState } from './board.js'
 import { fmtMs, stepTitle } from './agentRun.js'
+import { durationText } from './helpers.js'
 import { lookupCode } from './workshop.js'
 
 export const DESK_TABS = [
@@ -111,6 +112,20 @@ export function tabRing(id, ctx) {
 
 /** The tab to open first: the one of the first of `items` (todoItems), or null, meaning the Thông tin part of the cover. */
 export const firstTodoTab = (items) => (DESK_TABS.some((t) => t.id === items?.[0]?.part) ? items[0].part : null)
+
+/** The part the cover shows for `?phan=`: one of its four tabs, or «Chạy thử»; any other address opens «Tờ khai». */
+export const coverPart = (part) => (part === 'chay-thu' || DESK_TABS.some((t) => t.id === part) ? part : 'to-khai')
+
+/** The tab that stands selected: «Chạy thử» belongs to «Quy trình». */
+export const coverTab = (part) => (coverPart(part) === 'chay-thu' ? 'quy-trinh' : coverPart(part))
+
+/** The line under the name of the cover, «Miễn phí · 5 ngày làm việc · Phường/xã nơi cư trú»; what is not filled in is left out. */
+export function coverFacts(service, places = {}) {
+  const price = service?.offers?.price
+  const fee = price === 0 ? 'Miễn phí' : typeof price === 'number' && price > 0 ? `${price.toLocaleString('vi-VN')} đồng` : null
+  const time = service?.processingTime ? durationText(service.processingTime) : null
+  return [fee, time, places[service?.['x:jurisdiction']] ?? null].filter(Boolean).join(' · ')
+}
 
 /** The line of a strip of a finished run: «✓ 10 việc · 22 s». */
 export function stripSummary(chain) {

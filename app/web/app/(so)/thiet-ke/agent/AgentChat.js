@@ -478,7 +478,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
             )
             : <span className="skeleton" aria-hidden="true" />)}
       </div>
-      {/* Not read aloud line by line: the status region of the screen (AgentScreen) tells what needs telling. */}
+      {/* Not read aloud line by line: the status region of the screen (RunDesk) tells what needs telling. */}
       <div
         ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}
         onScroll={(e) => { atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80 }}

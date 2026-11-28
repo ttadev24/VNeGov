@@ -24,7 +24,7 @@ import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../.
 import { canBuild } from '../../../../lib/desk.js'
 import { lookUp } from '../../../../lib/lookUp.js'
 import { lookupCode } from '../../../../lib/workshop.js'
-import { Question } from '../BoardHeader.js'
+import { Question } from './Question.js'
 import Tray from './Tray.js'
 
 const TRAYS = LABELS.map((label) => ({ ...label, note: label.id === 'quyet-dinh' ? 'Không bắt buộc' : 'Cần cho thủ tục này' }))
