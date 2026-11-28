@@ -1171,6 +1171,15 @@ for (const width of [1440, 900]) {
       await next.click()
       await expect(prev).toBeVisible()
       await shot('bia-cuon')
+      // By keyboard to the end of the row: the button that hides hands the focus on, so it is never lost to the page.
+      await next.focus()
+      for (let i = 0; i < 8 && (await next.isVisible()); i++) {
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(600)
+        expect(await page.evaluate(() => document.activeElement === document.body), 'the focus is not lost').toBe(false)
+      }
+      await expect(next).toBeHidden()
+      await expect(prev).toBeFocused()
     } else {
       await expect(next).toBeHidden()
       await expect(prev).toBeHidden()

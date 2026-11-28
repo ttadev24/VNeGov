@@ -493,7 +493,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .cv-tab:is([data-tone='review'], [data-tone='busy']) .cv-tab-state svg { color: var(--info); }
   .cv-tab:is([data-tone='warn'], [data-tone='error']) .cv-tab-state svg { color: var(--warn); }
   .cv-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
-  .cv-tabs ~ .xs-panel { border-top-left-radius: 0; }
+  .cv-tabrow ~ .xs-panel { border-top-left-radius: 0; }
   .large-text .cv-tab { flex: 0 0 auto; min-height: 64px; }
   @media (max-width: 1099px) { .cv-tab { flex: 0 0 15rem; } }
   @media (max-width: 1023px) {

@@ -32,10 +32,18 @@ const ICONS = { busy: CircleNotch, error: XCircle, review: Sparkle, warn: Warnin
  */
 export default function CoverTabs({ tab, onTab, rings }) {
   const row = useRef(null)
+  const buttons = useRef({})
   const [can, setCan] = useState({ prev: false, next: false }) // whether the row has more tabs hidden on that side
   useEffect(() => {
     const el = row.current
-    const look = () => setCan({ prev: el.scrollLeft > 1, next: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 })
+    const look = () => {
+      const now = { prev: el.scrollLeft > 1, next: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+      // A button about to hide while it has the focus hands it to the other one, or to the tab on show, so it is never lost.
+      const { prev, next } = buttons.current
+      const held = [['prev', prev], ['next', next]].find(([way, b]) => !now[way] && b === document.activeElement)
+      if (held) (now[held[0] === 'prev' ? 'next' : 'prev'] ? buttons.current[held[0] === 'prev' ? 'next' : 'prev'] : el.querySelector('[aria-selected="true"]'))?.focus()
+      setCan(now)
+    }
     look()
     el.addEventListener('scroll', look, { passive: true })
     const watch = new ResizeObserver(look)
@@ -54,7 +62,7 @@ export default function CoverTabs({ tab, onTab, rings }) {
   }
   return (
     <div className="cv-tabrow">
-      <button type="button" className="icon-btn cv-slide" aria-label="Tab trước" hidden={!can.prev} onClick={() => slide(-1)}><CaretLeft aria-hidden="true" /></button>
+      <button ref={(b) => { buttons.current.prev = b }} type="button" className="icon-btn cv-slide" aria-label="Tab trước" hidden={!can.prev} onClick={() => slide(-1)}><CaretLeft aria-hidden="true" /></button>
       <div ref={row} className="cv-tabs" role="tablist" aria-label="Các phần của thủ tục" onKeyDown={move}>
       {DESK_TABS.map(({ id, label }) => {
         const ring = rings[id]
@@ -72,7 +80,7 @@ export default function CoverTabs({ tab, onTab, rings }) {
         )
       })}
       </div>
-      <button type="button" className="icon-btn cv-slide" aria-label="Tab sau" hidden={!can.next} onClick={() => slide(1)}><CaretRight aria-hidden="true" /></button>
+      <button ref={(b) => { buttons.current.next = b }} type="button" className="icon-btn cv-slide" aria-label="Tab sau" hidden={!can.next} onClick={() => slide(1)}><CaretRight aria-hidden="true" /></button>
     </div>
   )
 }
