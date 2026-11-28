@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { loadProcedure, evaluateRow, wardNameOf, checklistTtlDays } from './checklists.js'
 import { recheckMail, validAddress } from './mail.js'
 import { publicUrlOf } from './questionMail.js'

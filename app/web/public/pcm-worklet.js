@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 // Runs on the audio thread: hands the microphone to the page in blocks of 4096 samples (about 85 ms), at the device's own sample rate.
 class PcmTap extends AudioWorkletProcessor {
   constructor() {
