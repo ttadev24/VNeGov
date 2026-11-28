@@ -91,7 +91,7 @@ Bước `python3` cuối thay chữ mã trường Word «SHAPE \* MERGEFORMAT» 
 
 1. `./scripts/init-env.sh && docker compose up -d`, rồi `./scripts/smoke.sh` phải qua.
 2. Mô hình chạy trên máy: `open -a Ollama` (macOS), kiểm `curl -s http://localhost:11434/api/tags` có `qwen3:4b-instruct`. `.env` có `LLM_URL` trỏ tới Ollama của máy (`host.docker.internal:11434`).
-3. Mật khẩu các tài khoản là `DEMO_USER_PASSWORD` trong `.env`. Mở ba cửa sổ trình duyệt riêng (hoặc hồ sơ trình duyệt riêng): `chuyenvien.an`, `chuyenvien.binh`, `lanhdao.so`. Cửa sổ rộng từ 1410px trở lên để thấy hai cột.
+3. Mật khẩu các tài khoản là `DEMO_USER_PASSWORD` trong `.env`. Mở ba cửa sổ trình duyệt riêng (hoặc hồ sơ trình duyệt riêng): `chuyenvien.an`, `chuyenvien.binh`, `lanhdao.so`. Cửa sổ rộng từ 1100px trở lên để sân khấu có hai cột.
 4. Dọn bản nháp cũ: đăng nhập `chuyenvien.an`, vào **Xưởng**, mở 2.000635 và 1.004873; thủ tục nào đang có bản nháp thì bấm **Làm lại từ đầu**. Thủ tục 1.000656 nếu đã có từ lần chạy trước thì cũng làm lại từ đầu. Bản nháp sót lại của lần chạy dở làm lượt sau trả 409.
 
 ## 3. Luồng test
@@ -100,87 +100,87 @@ Bước `python3` cuối thay chữ mã trường Word «SHAPE \* MERGEFORMAT» 
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | **Xưởng** → **Thử với tài liệu mẫu** | Mở thủ tục 2.000635; ô nhắn đã điền sẵn câu «Dựng thủ tục từ hai tệp mẫu này» và hai chip tệp đã gắn nhãn (Mẫu tờ khai, Quy trình nội bộ) |
-| 2 | Bấm gửi | Hai chip hiện «Đang tải…» rồi thành tin của người với nhãn cố định; trợ lý bắt đầu lượt, đầu khung ghi «Trợ lý dựng thủ tục · qwen3:4b… · 10 công cụ» |
-| 3 | Nhìn chat trong lúc chạy | Mỗi việc là một thẻ công cụ (Tra mã thủ tục, Đọc tờ khai, Phác quy trình, Kiểm cấu trúc…) đổi từ «đang chạy» sang «Xong» kèm thời gian; cột phải giữ tab «Thủ tục» và các phần đổi trạng thái («Đang phác…» rồi có kết quả) |
-| 4 | Chờ lượt xong | Cuối chat có khối «Còn N việc trước khi trình» với danh sách việc; số N bằng số ở đầu trang (cùng người xem) |
-| 5 | Bấm thẻ «Phác quy trình» | Cột phải sang tab «Dấu vết», chọn đúng việc đó; khung chi tiết có kỹ năng `phac-quy-trinh-qd3424`, thời gian chạy, đầu vào và kết quả |
-| 6 | Trong «Dấu vết», bấm một dòng rồi dùng phím ↑ ↓ | Dòng chọn đổi theo phím, khung chi tiết đổi theo; tiêu đề chi tiết là tên việc |
-| 7 | Tải lại trang (F5) | Thấy lại đúng các thẻ và khối cuối lượt như trước khi tải lại |
+| 1 | **Xưởng** → **Thử với tài liệu mẫu** | Mở bàn trống của thủ tục 2.000635: ô «Mã thủ tục» đã có mã, khay «Mẫu tờ khai» và «Quy trình nội bộ» mỗi khay một tệp (hình trang đầu nhỏ), khay «Quyết định công bố» còn trống |
+| 2 | Bấm **Dựng** | Bàn trống nhường chỗ cho sân khấu: ba tờ giấy của ba tệp, cột «Quy trình đang mọc» bên phải, dải việc nằm dưới chân cửa sổ |
+| 3 | Nhìn sân khấu trong lúc chạy | Tờ giấy mà công cụ đang đọc được phóng to, tờ kia thu nhỏ; «Đọc tờ khai» có thanh quét, xong thì các ô hiện lần lượt kèm «Đã thấy N ô»; mỗi bước của sơ đồ bay từ dòng của nó trên tờ quy trình về cột «Quy trình đang mọc». Dải việc: mỗi việc một mắt xích đổi từ «Đang chạy…» sang «Xong» kèm thời gian |
+| 4 | Chờ lượt xong | Sân khấu gấp thành bìa hồ sơ với bốn tab giấy («Tờ khai», «Giấy tờ», «Quy trình», «Quy tắc»), mỗi tab có vòng tiến độ và chữ trạng thái; dải việc thu thành một dòng «✓ N việc · t»; số «Còn N việc» dưới «Trình duyệt» khớp với các tab còn dấu chấm |
+| 5 | Bấm **Xem dấu vết** | Ngăn kéo bên phải mở; chọn dòng «Phác quy trình»: khung chi tiết có kỹ năng `phac-quy-trinh-qd3424`, thời gian chạy, đầu vào và kết quả |
+| 6 | Trong «Dấu vết», bấm một dòng rồi dùng phím ↑ ↓ | Dòng chọn đổi theo phím, khung chi tiết đổi theo; `Esc` đóng ngăn kéo, focus về nút «Xem dấu vết» |
+| 7 | Tải lại trang (F5) giữa lượt (làm lại T1 từ bước 2 để thử) | Sân khấu và dải việc hiện lại đúng các việc đã xong và việc đang chạy |
 
 ### T2. Mã ngoài danh mục, tài liệu thật (`chuyenvien.an`)
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | **Xưởng** → **Thêm thủ tục** | Trợ lý chào: «Chào bạn. Bạn muốn dựng thủ tục nào? …» |
-| 2 | Bấm **Đính kèm tài liệu**, chọn ba tệp: `qt-1.000656-dang-ky-khai-tu.docx`, `to-khai-1.000656-dang-ky-khai-tu.docx`, `quyet-dinh-1833-QD-BTP.pdf` | Ba chip; nhãn đoán sẵn. Kiểm và sửa cho đúng: Quy trình nội bộ, Mẫu tờ khai, Quyết định công bố |
-| 3 | Gõ `1.000656 dựng thủ tục đăng ký khai tử từ ba tệp này`, gửi | Trợ lý: «Mã 1.000656 chưa có trong danh mục quốc gia. Bạn vẫn dựng được. Thủ tục tên là gì?» |
-| 4 | Gõ `Đăng ký khai tử`, gửi | Trợ lý: «Hồ sơ nộp ở đâu?» với hai nút «Nơi cư trú» và «Bất kỳ đâu» |
-| 5 | Bấm **Nơi cư trú** | Lượt bắt đầu; địa chỉ trang có `?ma=1.000656` |
-| 6 | Chờ «Đọc tờ khai» xong | Thẻ có nút «Rà …»; các ô đọc được là nhãn chép nguyên văn từ tờ khai (ví dụ «Họ, chữ đệm, tên», «Nơi cư trú cuối cùng», «Nguyên nhân chết»), không có ô bịa |
-| 7 | Chờ «Trích căn cứ» xong | Thẻ ghi «Chưa tìm thấy căn cứ trong tài liệu.»; «Tra điều luật» ghi không có Điều nào; «Đề xuất quy tắc» bị bỏ qua vì chưa có căn cứ. Không có Điều nào được đoán |
-| 8 | Chờ «Phác quy trình» + «Kiểm cấu trúc» xong | Sơ đồ có các bước theo QTNB 32 (Bộ phận một cửa → công chức hộ tịch → lãnh đạo ký → trả kết quả); nếu kiểm cấu trúc thấy lỗi thì có thẻ «Tự sửa cấu trúc quy trình» và «Kiểm lại cấu trúc quy trình» |
-| 9 | Lượt xong | Khối «Còn N việc trước khi trình»; ghi N vào bảng kết quả |
+| 1 | **Xưởng** → **Thêm thủ tục** | Bàn trống: ô «Mã thủ tục», ba khay, nút **Dựng** còn tắt kèm một dòng nói còn thiếu gì |
+| 2 | Gõ `1.000656` | Dòng dưới ô mã: «Mã này chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên và nơi nộp.»; hiện ô «Tên thủ tục» và hai nút «Nơi cư trú», «Bất kỳ đâu» |
+| 3 | Thả `qt-1.000656-dang-ky-khai-tu.docx`, `to-khai-1.000656-dang-ky-khai-tu.docx`, `quyet-dinh-1833-QD-BTP.pdf` vào khu ngoài các khay | Mỗi tệp vào khay máy đoán: Quy trình nội bộ, Mẫu tờ khai, Quyết định công bố; kéo hoặc chọn «Chuyển sang khay…» nếu đoán sai |
+| 4 | Gõ `Đăng ký khai tử`, bấm **Nơi cư trú**, rồi **Dựng** | Sân khấu mở; địa chỉ trang có `?ma=1.000656` |
+| 5 | Chờ «Đọc tờ khai» xong | Tờ «Mẫu tờ khai» ghi số ô; các ô đọc được là nhãn chép nguyên văn từ tờ khai (ví dụ «Họ, chữ đệm, tên», «Nơi cư trú cuối cùng», «Nguyên nhân chết»), không có ô bịa |
+| 6 | Chờ «Trích căn cứ» xong | Tờ «Quyết định công bố» ghi «Không thấy Điều nào trong kho»; mắt xích «Đề xuất quy tắc» ghi «Bỏ qua» vì chưa có căn cứ. Không có Điều nào được đoán |
+| 7 | Chờ «Phác quy trình» + «Kiểm cấu trúc» xong | Cột «Quy trình đang mọc» có các bước theo QTNB 32 (Bộ phận một cửa → công chức hộ tịch → lãnh đạo ký → trả kết quả); nếu kiểm cấu trúc thấy lỗi thì dải việc có «Tự sửa cấu trúc quy trình» và «Kiểm lại cấu trúc quy trình», bước được sửa sáng viền một lần |
+| 8 | Lượt xong | Bìa hồ sơ với «Còn N việc»; ghi N vào bảng kết quả |
 
 ### T3. Nhờ sửa quy trình, mỗi lần một yêu cầu (`chuyenvien.an`, trên 1.000656)
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | Nhắn: `Thêm bước Lãnh đạo UBND xã ký duyệt trước bước trả kết quả` | Thẻ «Sửa quy trình theo yêu cầu» liệt kê đúng: «Thêm: …», «Không đổi: N bước»; câu «Thấy chưa đúng ý? Nhắn lại, mỗi lần một yêu cầu.» |
+| 1 | Trên bìa bấm **Nhắn trợ lý**, nhắn: `Thêm bước Lãnh đạo UBND xã ký duyệt trước bước trả kết quả` | Ngăn kéo chat mở; lượt sửa chạy trên sân khấu, xong thì bìa trở lại. Mở lại **Nhắn trợ lý**: thẻ «Sửa quy trình theo yêu cầu» liệt kê đúng: «Thêm: …», «Không đổi: N bước»; câu «Thấy chưa đúng ý? Nhắn lại, mỗi lần một yêu cầu.» |
 | 2 | Đọc thẻ «Kiểm lại cấu trúc quy trình» ngay sau, rồi nhìn sơ đồ | Nếu bước mới không nối vào luồng, thẻ nói rõ «Bước … không tới được từ bước bắt đầu.» (lỗi đã thấy với `qwen3:4b` ngày 25/11); không được im lặng. Trên sơ đồ, bước mới phải nằm **giữa** hai bước cũ (một mũi tên vào, một mũi tên ra), không phải một nhánh rẽ thêm từ bước trước nó |
-| 3 | Bấm **Rà Quy trình** trên thẻ | Phần Quy trình chiếm cả màn, chat thu thành dải 56px bên trái; bước vừa thêm được tô sáng trên sơ đồ |
+| 3 | Bấm **Rà Quy trình** trên thẻ | Tab «Quy trình» mở; bước vừa thêm được tô sáng trên sơ đồ |
 | 4 | Bấm bước tô sáng → **Giữ** | Bước hết tô sáng |
-| 5 | Bấm dải trợ lý bên trái, rồi `Esc` | Ngăn kéo chat mở đè; `Esc` đóng và focus về dải |
+| 5 | Bấm **Nhắn trợ lý**, rồi `Esc` | Ngăn kéo chat mở; `Esc` đóng và focus về nút «Nhắn trợ lý» |
 | 6 | Thử câu hai yêu cầu: `Gộp bước 1 và bước 2, và thêm bước thu lệ phí` | Ghi lại thẻ nói gì. Mong đợi tối thiểu: thẻ liệt kê đúng cái đã đổi, không chỉ nói «đã sửa theo yêu cầu». Đây là điểm yếu đã biết của mô hình nhỏ: khi demo chỉ dùng câu một yêu cầu |
 
 ### T4. Rà và trình (`chuyenvien.an`, trên 1.000656)
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | Bảng rà: mở lần lượt Thông tin, Giấy tờ và tờ khai, Quy tắc, Quy trình | Mỗi đề xuất AI phải được Giữ hoặc Bỏ từng cái; **không** có nút «Giữ cả» trong chat |
-| 2 | Quy tắc: bấm **Lượt mới** trong chat nếu muốn trợ lý đề xuất quy tắc | Đề xuất quy tắc hiện trong phần Quy tắc, chưa áp dụng cho tới khi rà |
-| 3 | Làm hết việc cho tới «Còn 0 việc» | Nút **Trình duyệt** bấm được |
-| 4 | **Trình duyệt** | Thủ tục sang «chờ duyệt»; ô nhắn khoá kèm dòng giải thích |
+| 1 | Trên bìa: mở lần lượt các tab «Tờ khai», «Giấy tờ», «Quy trình», «Quy tắc» (và **Sửa thông tin**) | Mỗi đề xuất AI phải được Giữ hoặc Bỏ từng cái; **không** có nút «Giữ cả» |
+| 2 | Quy tắc: bấm **Nhắn trợ lý** rồi **Lượt mới** nếu muốn trợ lý đề xuất quy tắc | Đề xuất quy tắc hiện trong tab «Quy tắc», chưa áp dụng cho tới khi rà |
+| 3 | Bấm «Còn N việc» để nhảy tới việc đầu tiên, làm hết cho tới «Không còn việc nào trước khi trình» | Nút **Trình duyệt** bấm được |
+| 4 | **Trình duyệt** | Câu hỏi xác nhận mở ngay tại chỗ; xác nhận thì thủ tục sang «chờ duyệt», dòng dưới nút ghi «Đang chờ Lãnh đạo Sở duyệt.» và các ô sửa khoá |
 
 ### T5. Hai người, hai vai (`chuyenvien.binh`, `lanhdao.so`)
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | `chuyenvien.binh` mở 2.000635 (lượt của `chuyenvien.an` ở T1) | Đầu lượt ghi «Lượt của chuyenvien.an, <ngày giờ>»; không có Dừng, Thử lại, ô nhắn; có dòng «Đây là lượt của chuyenvien.an…» và nút **Lượt mới** |
-| 2 | `lanhdao.so` mở **Xưởng** → 1.000656 | Chat và dấu vết chỉ đọc, có dòng «Lãnh đạo Sở chỉ xem lượt chạy của trợ lý.»; không có Thử lại, Dừng, Lượt mới |
+| 1 | `chuyenvien.binh` mở 2.000635 (lượt của `chuyenvien.an` ở T1) | Bìa hồ sơ; dải việc một dòng, việc lỗi (nếu có) chỉ ghi chữ, không có Thử lại; mở **Nhắn trợ lý** thấy «Đây là lượt của chuyenvien.an…», không có ô nhắn, có nút **Lượt mới** |
+| 2 | `lanhdao.so` mở **Xưởng** → 1.000656 | Bìa chỉ đọc: không có «Trình duyệt», «Còn N việc», «Nhắn trợ lý», Thử lại; bốn tab đọc được |
 | 3 | `lanhdao.so` → **Chờ duyệt** | Gói 1.000656 là một thẻ; duyệt được (người duyệt khác người soạn). `chuyenvien.an` tự duyệt gói của mình thì bị chặn |
 
 ### T6. Lỗi và giới hạn
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | Tắt Ollama (`osascript -e 'quit app "Ollama"'`) giữa lượt | Thẻ việc dùng mô hình báo lỗi bằng tiếng Việt và có **Thử lại**; bật lại Ollama, bấm Thử lại thì dòng sự kiện mở lại |
-| 2 | Bấm **Dừng** khi lượt đang chạy | Lượt dừng, các thẻ đang chạy ghi đã dừng |
-| 3 | Thả tệp `.doc` hoặc tệp trên 10 MB | Chip báo lỗi, tin chưa gửi |
+| 1 | Tắt Ollama (`osascript -e 'quit app "Ollama"'`) giữa lượt | Mắt xích việc dùng mô hình báo «Lỗi» bằng tiếng Việt và có **Thử lại**; bật lại Ollama, bấm Thử lại thì dải việc chạy tiếp |
+| 2 | Bấm **Dừng** khi lượt đang chạy | Lượt dừng, các mắt xích đang chạy ghi «Đã dừng» |
+| 3 | Thả tệp `.doc` hoặc tệp trên 10 MB vào khay | Dưới khay có dòng báo lỗi, **Dựng** chưa gửi |
 | 4 | Thả 6 tệp | Báo quá 5 tệp |
-| 5 | Hai tệp cùng nhãn «Mẫu tờ khai» | Báo chỉ được một Mẫu tờ khai |
-| 6 | Gửi tin khi một lượt khác của mình đang chạy | Trợ lý trả câu 409 kèm nút «Xem lượt đang chạy» |
+| 5 | Hai tệp cùng nhãn «Mẫu tờ khai» | Báo chỉ được một Mẫu tờ khai, tệp cũ chuyển sang khay khác |
+| 6 | Bấm **Dựng** khi một lượt khác của mình đang chạy cho mã đó | Dòng báo «Đang có một lượt chạy cho thủ tục này. Bạn mở lượt đó từ danh sách thủ tục.» |
+| 7 | Bấm «← Danh sách thủ tục» khi trên bàn còn việc chưa lưu | Câu hỏi hiện ngay dưới nút: «Tiếp tục sửa» hoặc «Bỏ thay đổi» |
 
 ### T7. Bề rộng và trợ năng
 
 | # | Thao tác | Mong đợi |
 |---|---|---|
-| 1 | Thu cửa sổ dưới 1410px (hoặc bật «Chữ lớn») | Một cột: chat chiếm cả bề rộng, không có tab «Dấu vết», thẻ mở chi tiết tại chỗ, có nút «Xem toàn bộ thủ tục» |
-| 2 | Chỉ dùng bàn phím đi hết T1 | Mọi nút tới được bằng Tab; tab Thủ tục/Dấu vết đổi bằng phím mũi tên |
-| 3 | Bật «Giảm chuyển động» của hệ điều hành | Không có chuyển động trượt hay nhấp nháy |
+| 1 | Thu cửa sổ dưới 1100px (hoặc bật «Chữ lớn») | Sân khấu một cột (tờ đang đọc ở trên, quy trình đang mọc ở dưới); bốn tab của bìa thành một hàng cuộn ngang có nút |
+| 2 | Chỉ dùng bàn phím đi hết T1 | Mọi nút tới được bằng Tab (tới được «Dựng»); ← → đổi giữa các tab của bìa; `Esc` đóng ngăn kéo |
+| 3 | Bật «Giảm chuyển động» của hệ điều hành | Không có chuyển động bay hay nháy; các ô tờ khai hiện cùng lúc, sân khấu hiện trạng thái cuối |
 
 ## 4. Kịch bản demo (khoảng 6 phút)
 
 Chạy trước T1 và T2 một lần trên máy demo trong ngày, để Ollama đã nạp mô hình (lần đầu chậm).
 
 1. **(30 giây) Vấn đề.** «Mỗi tỉnh tự soạn quy trình nội bộ cho hàng trăm thủ tục. TP.HCM ban hành 201 quy trình trong một quyết định. Cán bộ Sở phải chép tay từ Word vào hệ thống.» Mở nhanh `qt-1.000656-dang-ky-khai-tu.docx` để khán giả thấy văn bản thật.
-2. **(2 phút) T2 rút gọn.** Thả ba tệp thật, gõ mã 1.000656, trả lời tên và nơi nộp. Trong lúc chạy, chỉ vào thẻ công cụ: «Trợ lý làm gì, bằng công cụ nào, mất bao lâu, đều hiện ở đây.»
-3. **(1 phút) Dấu vết.** Bấm thẻ «Phác quy trình»: kỹ năng, thời gian, kết quả. Bấm «Trích căn cứ»: «Văn bản này không nêu Điều nào có trong kho, nên trợ lý không đoán mà nói cán bộ tự chọn.»
-4. **(1 phút) Sửa một câu.** T3 bước 1–4: thêm bước Lãnh đạo ký duyệt, thẻ liệt kê đúng cái đã thêm, sơ đồ tô sáng, cán bộ bấm Giữ. «AI đề xuất, người duyệt từng cái.»
+2. **(2 phút) T2 rút gọn.** Gõ mã 1.000656, thả ba tệp thật vào ba khay, điền tên và nơi nộp, bấm **Dựng**. Trong lúc chạy, chỉ vào dải việc và các tờ giấy: «Trợ lý làm gì, bằng công cụ nào, mất bao lâu, đều hiện ở đây.»
+3. **(1 phút) Dấu vết.** Bấm **Xem dấu vết**, chọn dòng «Phác quy trình»: kỹ năng, thời gian, kết quả. Bấm «Trích căn cứ»: «Văn bản này không nêu Điều nào có trong kho, nên trợ lý không đoán mà nói cán bộ tự chọn.»
+4. **(1 phút) Sửa một câu.** T3 bước 1–4: nhắn thêm bước Lãnh đạo ký duyệt ở ngăn kéo «Nhắn trợ lý», thẻ liệt kê đúng cái đã thêm, sơ đồ tô sáng, cán bộ bấm Giữ. «AI đề xuất, người duyệt từng cái.»
 5. **(1 phút) Duyệt.** Chuyển sang cửa sổ `lanhdao.so`, mở **Chờ duyệt**, cho thấy gói một thẻ. (Nếu chưa kịp rà hết ở bước 4 thì dùng một thủ tục đã trình sẵn trước buổi demo.)
 6. **(30 giây) Mở.** Mô hình `qwen3:4b` chạy trên máy, không gửi dữ liệu ra ngoài; mã nguồn Apache-2.0.
 
-Phương án dự phòng: nếu mô hình chậm hay lỗi, dùng T1 (thủ tục mẫu, hai tệp nhỏ) thay cho bước 2, rồi mở một lượt đã chạy xong trước đó để nói về dấu vết.
+Phương án dự phòng: nếu mô hình chậm hay lỗi, dùng T1 (thủ tục mẫu, hai tệp nhỏ) thay cho bước 2, rồi mở một lượt đã chạy xong trước đó (bìa hồ sơ) để nói về dấu vết.
 
 ## 5. Bảng kết quả
 
