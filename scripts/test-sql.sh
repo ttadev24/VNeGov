@@ -21,9 +21,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
+psql_in() { docker compose --env-file "$ENV_FILE" exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q; }
 for f in app/sql/tests/*.sql; do
   echo "== $f"
-  psql_in() { docker compose --env-file "$ENV_FILE" exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q; }
   case "$f" in
     # The clean-up runs between the set-up and the checks, in the same session; it opens its own transaction.
     *_clean_test.sql) { sed '/^-- CLEAN$/,$d' "$f"; cat e2e/lib/clean.sql; sed '1,/^-- CLEAN$/d' "$f"; } | psql_in ;;
