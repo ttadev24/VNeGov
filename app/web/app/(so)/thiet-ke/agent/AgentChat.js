@@ -24,7 +24,7 @@ import { canAnswer, canRetry, canShowEarlier, endLine, fixSentences, runLine } f
 import { PLACES, errorText, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { FAULT_LINE } from '../../../../lib/agentEvents.js'
-import { api } from '../../../../lib/api.js'
+import { lookUp } from '../../../../lib/lookUp.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
 import { revisionBase, revisionLines } from '../../../../lib/stepDiff.js'
@@ -103,11 +103,6 @@ function EarlierRun({ row, entry, onOpen, onShow, busy }) {
     </>
   )
 }
-
-const lookUp = (code) => api(`/designer/lookup/${encodeURIComponent(code)}`).then(() => true, (err) => {
-  if (err.status === 404) return false
-  throw err
-})
 
 /**
  * The chat of «Trợ lý dựng thủ tục» for the procedure `code` (null for a new one): the opening talk, the run on show and
@@ -225,7 +220,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     let state = next
     try {
       if (state.phase === 'lookup') {
-        const found = await lookUp(state.code)
+        const found = (await lookUp(state.code)) !== null
         if (turn.current !== here) return
         state = intakeReducer(state, { type: 'looked', found })
         setTalk(state)

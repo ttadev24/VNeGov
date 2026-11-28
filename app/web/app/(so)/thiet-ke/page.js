@@ -43,6 +43,8 @@ import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
 import AgentScreen from './agent/AgentScreen.js'
 import AgentChat from './agent/AgentChat.js'
+import EmptyDesk from './desk/EmptyDesk.js'
+import { deskMode } from '../../../lib/desk.js'
 import TraceTab from './agent/TraceTab.js'
 import { useAgentRun } from './agent/useAgentRun.js'
 import { FAULT_LINE } from '../../../lib/agentEvents.js'
@@ -84,6 +86,7 @@ export default function DesignerPage() {
   const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
+  const [deskFiles, setDeskFiles] = useState([]) // the files dropped on the empty desk, [{ file, name, label }], kept for the stage
   const [prefill, setPrefill] = useState(null) // what fills the chat's box once: the sample's sentence and files, or a linked code
   const [reveal, setReveal] = useState(null) // { step, focus }: a part to show (step is its id), and what to focus there
   const [focusNext, setFocusNext] = useState(null) // the id to focus once the screen holding it is shown
@@ -820,7 +823,18 @@ export default function DesignerPage() {
           {!s && notice && <p className="status" role="status">{notice}</p>}
           {!s && busy && <p className="status" role="status">{busy}</p>}
 
-          {s ? (
+          {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'empty' ? (
+            <div className="desk">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
+              <EmptyDesk key={openings} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
+                sampleAsk={sampleAsk} onSample={startSample}
+                onStarted={(code, files) => {
+                  setDeskFiles(files)
+                  history.replaceState(null, '', urlFor({ code }))
+                  takeCode(code)
+                }} />
+            </div>
+          ) : s ? (
             // Enter in a field must never submit: the form's submit does nothing; submitting is a button plus a confirmation.
             <form className="designer" onSubmit={(e) => e.preventDefault()}>
               {(part === null || part === BOARD_SCREEN) && (

@@ -398,4 +398,34 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @keyframes wf-glow { 0% { transform: scale(1); opacity: 0; } 30% { opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-breath { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.08); opacity: 0; } }
   @keyframes trial-in { from { opacity: 0; transform: translateY(8px); } }
+
+  /* DESIGN.md Assembly desk, empty desk: the code box, three dashed trays, «Dựng». */
+  .desk { display: grid; gap: 12px; }
+  .desk-empty { display: grid; gap: 16px; max-width: 72rem; }
+  .desk-form { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .desk-code { max-width: 22rem; }
+  .desk-code input { font-family: var(--font-mono); }
+  .desk-note { margin: 0; font-size: 14px; color: var(--ink-3); overflow-wrap: anywhere; }
+  .desk-new { display: grid; gap: 12px; max-width: 32rem; }
+  .desk-label { font-size: 14px; font-weight: 600; }
+  .desk-places { display: flex; flex-wrap: wrap; gap: 8px; }
+  .desk-places .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .desk-trays { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .desk-tray { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; min-height: 14rem; padding: 16px; border: 2px dashed var(--line-2); border-radius: var(--r); background: var(--surface-2); }
+  .desk-tray[data-filled] { border-style: solid; background: var(--surface); }
+  .desk-tray[data-over] { border-color: var(--accent); background: var(--accent-soft); }
+  .desk-tray h3 { margin: 0; font-size: 16px; }
+  .desk-tray-note { margin: 0; font-size: 13px; color: var(--ink-3); }
+  .desk-file { display: grid; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+  .desk-thumb { max-height: 12rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  .desk-file-name { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .desk-file-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .desk-move { flex: 1 1 10rem; }
+  .desk-move select { font-size: 14px; }
+  .desk-said { margin: 0; padding-left: 20px; font-size: 14px; color: var(--ink-2); }
+  .desk-go { display: flex; flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 899px) {
+    .desk-trays { grid-template-columns: minmax(0, 1fr); }
+    .desk-tray { min-height: 0; }
+  }
 }

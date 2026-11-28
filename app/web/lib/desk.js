@@ -19,6 +19,7 @@
 // ============================================================================
 import { cardState } from './board.js'
 import { fmtMs, stepTitle } from './agentRun.js'
+import { lookupCode } from './workshop.js'
 
 export const DESK_TABS = [
   { id: 'to-khai', label: 'Tờ khai' },
@@ -98,4 +99,15 @@ export const firstTodoTab = (items) => (DESK_TABS.some((t) => t.id === items?.[0
 export function stripSummary(chain) {
   const done = chain.filter((link) => link.state === 'done')
   return `✓ ${done.length} việc · ${fmtMs(chain.reduce((sum, link) => sum + (link.ms ?? 0), 0)).replace(',0 s', ' s')}`
+}
+
+/** Whether «Dựng» can start; `why` says what is missing. `inCatalogue` is true or false once the lookup answered, else null. */
+export function canBuild({ code, inCatalogue, name, jurisdiction, files }) {
+  const no = (why) => ({ ok: false, why })
+  if (!lookupCode(code)) return no('Nhập mã thủ tục đủ dạng (ví dụ 1.004873).')
+  if (inCatalogue === null) return no('Đang tra mã thủ tục…')
+  if (!files?.length) return no('Thả ít nhất một tệp vào các khay.')
+  if (inCatalogue === false && !name?.trim()) return no('Mã này chưa có trong danh mục: nhập Tên thủ tục.')
+  if (inCatalogue === false && !jurisdiction) return no('Mã này chưa có trong danh mục: chọn Nơi nộp.')
+  return { ok: true, why: null }
 }

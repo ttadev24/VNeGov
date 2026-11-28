@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary } from './desk.js'
+import { DESK_TABS, deskMode, jobChain, tabRing, firstTodoTab, stripSummary, canBuild } from './desk.js'
 import { RUN_IDLE, runReducer } from './agentRun.js'
 
 test('the desk has four tabs in the order of the cover', () => {
@@ -105,4 +105,17 @@ test('the strip says how many jobs went and how long', () => {
   assert.equal(stripSummary(chain), '✓ 10 việc · 22 s')
   assert.equal(stripSummary([{ state: 'done', ms: 400 }, { state: 'error', ms: null }]), '✓ 1 việc · 400 ms')
   assert.equal(stripSummary([{ state: 'done', ms: 22400 }]), '✓ 1 việc · 22,4 s')
+})
+
+test('canBuild: a valid code, at least one file, and a name and a place for a code outside the catalogue', () => {
+  const file = { file: {}, name: 'a.docx', label: 'to-khai' }
+  const known = { code: '1.004873', inCatalogue: true, files: [file] }
+  assert.deepEqual(canBuild(known), { ok: true, why: null })
+  assert.match(canBuild({ ...known, code: '12' }).why, /mã thủ tục/)
+  assert.match(canBuild({ ...known, inCatalogue: null }).why, /Đang tra/)
+  assert.match(canBuild({ ...known, files: [] }).why, /tệp/)
+  const out = { code: '1.004873', inCatalogue: false, files: [file], name: '', jurisdiction: null }
+  assert.match(canBuild(out).why, /Tên thủ tục/)
+  assert.match(canBuild({ ...out, name: 'Cấp bản sao' }).why, /Nơi nộp/)
+  assert.deepEqual(canBuild({ ...out, name: 'Cấp bản sao', jurisdiction: 'bat-ky' }), { ok: true, why: null })
 })
