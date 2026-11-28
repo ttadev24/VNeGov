@@ -183,6 +183,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Xưởng không còn báo «Nền tảng từ chối yêu cầu» khi mở thủ tục nhiều phần: cổng vào giới hạn lời gọi theo từng token (6000 mỗi phút, quá thì trả 429) thay vì theo địa chỉ IP chung của máy chủ ứng dụng.
 - Sơ đồ quy trình: chữ trên đầu và chú giải nói bằng lời thường («Tổng 8,5 giờ làm việc», «AI làm bước 3, 5», «2 chỗ cán bộ xác nhận»), dòng không có gì để nói thì bỏ thay vì hiện câu rỗng.
 - Tờ khai điền sẵn và PDF tiền kiểm giờ hiện đủ mọi chữ tiếng Việt (trước đây phần lớn chữ bị mất khi mở tệp PDF).
 - Xưởng: đề xuất quy tắc từ một Điều luật không còn giữ mô hình cục bộ tới 60 giây rồi báo «Chưa nhờ được mô hình» khi mô hình viết mãi không đóng lời gọi công cụ: câu trả lời nay dừng ở 1024 token, nên việc báo lỗi sớm và bấm «Thử lại» được ngay. Mô hình trả lời mà không có lời gọi công cụ dùng được thì câu lỗi ghi «Mô hình trả về kết quả không đọc được».
