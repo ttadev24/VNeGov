@@ -53,7 +53,7 @@ export default function Cover({ service, code, state, savedLine, returnReason, r
           <div className="cover-basis">
             <span>Căn cứ:</span>
             {service.legislation?.length > 0 ? (
-              <ul className="chips">{service.legislation.map((id) => <li key={id} className="chip">{basisLabel(id)}</li>)}</ul>
+              <ul className="chips" tabIndex={0} aria-label="Căn cứ pháp lý">{service.legislation.map((id) => <li key={id} className="chip">{basisLabel(id)}</li>)}</ul>
             ) : <span className="cover-none">chưa có</span>}
             {!locked && <button type="button" className="btn btn-sm" aria-label="Thêm căn cứ" onClick={onAddBasis}><Plus aria-hidden="true" /></button>}
           </div>
@@ -66,9 +66,11 @@ export default function Cover({ service, code, state, savedLine, returnReason, r
             <button id="d-submit" type="button" className="btn btn-primary" aria-describedby="xb-todo" {...(shut ? { 'aria-disabled': true } : {})}
               onClick={() => { if (!shut) onSubmit() }}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>
           )}
-          <p id="xb-todo" className="xb-todo">
-            {said === null ? <button type="button" className="btn btn-ghost" onClick={onTodo}>Còn {todo} việc<span className="sr-only"> trước khi trình</span></button> : said}
-          </p>
+          {!readOnly && (
+            <p id="xb-todo" className="xb-todo">
+              {said === null ? <button type="button" className="btn btn-ghost" onClick={onTodo}>Còn {todo} việc<span className="sr-only"> trước khi trình</span></button> : said}
+            </p>
+          )}
         </div>
       </div>
       {returnReason && <p className="xb-return" role="status"><ArrowUUpLeft aria-hidden="true" />Lãnh đạo Sở trả về: {returnReason}</p>}
