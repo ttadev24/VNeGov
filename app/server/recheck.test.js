@@ -118,7 +118,7 @@ test('a file goes from "Chưa đủ căn cứ" to "Còn thiếu" once the rule s
   assert.equal(mailer.sent[0].to, 'dan@example.org')
   assert.match(mailer.sent[0].subject, /PCB-AAAA-BB/)
   assert.match(mailer.sent[0].subject, /Còn thiếu/)
-  assert.match(mailer.sent[0].text, /https:\/\/vnegov\.test\/theo-doi\?ma=PCB-AAAA-BB/)
+  assert.match(mailer.sent[0].text, /https:\/\/vnegov\.test\/phieu\?ma=PCB-AAAA-BB/)
   assert.doesNotMatch(mailer.sent[0].text, /được duyệt/)
 })
 

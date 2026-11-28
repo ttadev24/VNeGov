@@ -97,7 +97,8 @@ export const PROMPT_FILL = `Bạn điền tờ khai từ lời người dân đ�
 
 // The citizen's words travel in the user message, the part chat() redacts before a model outside this machine reads it.
 // Null stands for every way the call can fail: the step then goes on without a suggestion.
-async function ask({ chat, tool, prompt, heading, lines, said, key, log }) {
+// With emptyIfNoCall, a reply that arrived with no tool call at all means the model found nothing to list.
+async function ask({ chat, tool, prompt, heading, lines, said, key, log, emptyIfNoCall = false }) {
   const content = `${heading}:\n${lines.join('\n')}${said.length ? `\n\nLời người dân (mỗi dòng một câu):\n${said.map((s) => `- ${s}`).join('\n')}` : ''}`
   // An error message can quote the request or the answer, so only its kind and status are logged.
   const failed = (error) => {
@@ -106,6 +107,7 @@ async function ask({ chat, tool, prompt, heading, lines, said, key, log }) {
   }
   try {
     const message = await chat([{ role: 'system', content: prompt }, { role: 'user', content }], [tool], { maxTokens: MAX_TOKENS })
+    if (emptyIfNoCall && !message?.tool_calls?.length) return []
     const list = toolArgs(message, tool.function.name)[key]
     return Array.isArray(list) ? list : failed('no list')
   } catch (err) {
@@ -213,7 +215,7 @@ export async function maskNames({ chat, text, log }) {
   const original = String(text ?? '')
   const safe = redact(original)
   if (!safe.trim()) return { text: safe, spans: [], down: false }
-  const list = await ask({ chat, tool: NAME_TOOL, prompt: PROMPT_NAMES, heading: 'Văn bản', lines: [safe], said: [], key: 'names', log })
+  const list = await ask({ chat, tool: NAME_TOOL, prompt: PROMPT_NAMES, heading: 'Văn bản', lines: [safe], said: [], key: 'names', log, emptyIfNoCall: true })
   if (!list) return { text: safe, spans: [], down: true }
   const names = [...new Set(list.filter((n) => typeof n === 'string').map((n) => n.trim()).filter((n) => [...n].length >= MIN_NAME && [...n].length <= MAX_NAME && original.includes(n)))]
     .sort((a, b) => b.length - a.length)

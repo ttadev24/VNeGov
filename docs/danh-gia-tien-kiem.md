@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Đánh giá tiền kiểm hồ sơ
 
-Tài liệu này ghi lại cách đo hai lời gọi mô hình của tiền kiểm hồ sơ cho thủ tục 1.004873 (Cấp Giấy xác nhận tình trạng hôn nhân): đoán hoàn cảnh (`POST /public/precheck/:code/guess`) và điền tờ khai (`POST /public/precheck/:code/fill`). Cả hai chỉ gợi ý để người dân xác nhận; kết quả kiểm do quy tắc đã duyệt tính, không do mô hình. Việc che tên người chưa có bộ ca.
+Tài liệu này ghi lại cách đo hai lời gọi mô hình của tiền kiểm hồ sơ cho thủ tục 1.004873 (Cấp Giấy xác nhận tình trạng hôn nhân): đoán hoàn cảnh (`POST /public/precheck/:code/guess`) và điền tờ khai (`POST /public/precheck/:code/fill`). Cả hai chỉ gợi ý để người dân xác nhận; kết quả kiểm do quy tắc đã duyệt tính, không do mô hình. Che tên người có 23 ca riêng trong cùng bộ ca.
 
 ## 1. Cách đo
 
@@ -65,7 +65,17 @@ Mỗi câu hỏi hoàn cảnh và mỗi ô tờ khai của một ca là một m�
 
 ## 2. Kết quả
 
-**Chưa đo.** Chưa có lượt chạy nào với mô hình thật, nên tài liệu này không nêu số đúng, sai hay bỏ trống. Khi đã chạy, chép số từ tệp trong `app/eval/results/` vào đây cùng mô hình, ngày, commit và máy chạy.
+Lượt chạy đầu, `app/eval/results/precheck-2026-11-27.json`: mô hình `qwen3:4b-instruct` (Ollama trên máy thử, Mac arm64), commit `91832cd`, ngày 2026-11-27. Mô hình trả lời cả 71 lời gọi (24 đoán, 24 điền, 23 che tên).
+
+| Phép đo | Mọi mục | Mục có đáp án |
+|---|---|---|
+| Đoán hoàn cảnh | đúng 44/66 = 66,7%, sai 20, bỏ trống 2, lời gọi hỏng 2 | đúng 17/25 = 68%, sai 6, bỏ trống 2, lời gọi hỏng 2 |
+| Điền tờ khai | đúng 103/120 = 85,8%, sai 16, bỏ trống 1, lời gọi hỏng 0 | đúng 27/31 = 87,1%, sai 3, bỏ trống 1, lời gọi hỏng 0 |
+| Che tên người | đúng 23/23 = 100%, sai 0, bỏ trống 0, lời gọi hỏng 0 | đúng 23/23 = 100%, sai 0, bỏ trống 0, lời gọi hỏng 0 |
+
+Thời gian mỗi lời gọi: p50 1,16 giây, p95 2,13 giây.
+
+**Đọc kết quả.** Đoán hoàn cảnh yếu nhất: sai nhiều nhất ở câu «tình trạng trước» (`tinh-trang-truoc`) và «cấp lại» (`cap-lai`), phần lớn là đoán thừa ở các ca gây nhiễu (chuyện của người khác, phủ định, câu giả định) nơi đáp án là «không đoán». Vì thế con số trên mọi mục (66,7%) không cao hơn nhiều so với trên mục có đáp án; đây là lý do mọi đoán đều phải qua người dân xác nhận. Điền tờ khai tốt hơn, lỗi chủ yếu ở ô mục đích (`purpose`) và đôi khi điền họ tên hay ngày sinh khi đáp án là bỏ trống. Che tên người đúng cả 23 ca, kể cả các ca không có tên người, sau khi sửa lỗi coi câu trả lời không gọi công cụ là mô hình hỏng. Mẫu nhỏ (24 ca mỗi loại, một lượt chạy), nên chênh lệch vài điểm phần trăm chưa có ý nghĩa.
 
 ## 3. Giới hạn của phép đo
 

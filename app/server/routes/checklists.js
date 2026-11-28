@@ -27,7 +27,9 @@ import { createCatalog } from '../catalog.js'
 import { catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
 import { speechFor } from '../speech.js'
+import { renderPrecheckPdf } from '../precheckPdf.js'
 import { createMailer, dailyMax, mailBudget, mailOn, sheetMail, validAddress } from '../mail.js'
+import { publicUrlOf } from '../questionMail.js'
 
 const NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
 const CHECKS_DOWN = 'Chưa kiểm được giấy tờ lúc này, bạn hãy thử lại sau'
@@ -93,7 +95,7 @@ export function paperInput(catalog) {
   return { catalogFor, readPapers }
 }
 
-export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }), now }) {
+export default async function checklistRoutes(app, { gw, bffToken, signer, catalog = createCatalog(gw), env = process.env, mailer, budget = mailBudget({ dailyMax: dailyMax(env) }), now, renderPdf = renderPrecheckPdf }) {
   const { catalogFor, readPapers } = paperInput(catalog)
   // The page hides every mention of e-mail unless the server can send it.
   const withMail = (sheet) => ({ ...sheet, canEmail: mailOn(env) })
@@ -129,6 +131,18 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     return { ...found, precheck: { ...precheck, track: view ? precheckTrack({ question: view, recheckedAt: precheck.recheckedAt }) : null, answer } }
   }
 
+  // The two-page PDF of a pre-check file; a plain checklist has none.
+  const pdfOf = (code, found) => renderPdf({
+    service: { name: found.precheck.name },
+    fields: found.precheck.fields,
+    form: found.precheck.form,
+    checklist: found.checklist,
+    result: found.precheck.result,
+    code,
+    expiresAt: found.expiresAt,
+    publicUrl: publicUrlOf(env),
+  })
+
   app.get('/public/checklists/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
@@ -136,6 +150,23 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     if (!found) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(await withQuestion(found, svc))
+  })
+
+  app.get('/public/checklists/:code/pdf', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const code = checklistCode(req.params.code)
+    const svc = await bffToken()
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    if (!found?.precheck) throw new HttpError(404, NOT_FOUND)
+    let pdf
+    try {
+      pdf = Buffer.from(await pdfOf(code, found))
+    } catch (err) {
+      // Only the error name is logged: a render error may quote the citizen's text.
+      req.log.error({ errName: err?.name }, 'pre-check pdf not rendered')
+      throw new HttpError(503, 'Chưa tạo được bản PDF, hãy thử lại sau')
+    }
+    reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="ho-so-${code}.pdf"`).header('Cache-Control', 'no-store')
+    return pdf
   })
 
   // Not a usage event: the count of sheets made counts a sheet once, however often it is updated.
@@ -166,11 +197,20 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     if (!found) throw new HttpError(404, NOT_FOUND)
     const { serviceCode } = found.checklist
     const [service] = await catalog.publishedServices(svc, `&code=eq.${encodeURIComponent(serviceCode)}`)
-    const message = sheetMail({ code, name: service?.name ?? serviceCode, checklist: found.checklist, expiresAt: found.expiresAt, publicUrl: (process.env.PUBLIC_URL || 'http://localhost:8000').replace(/\/+$/, '') })
+    const message = sheetMail({ code, name: service?.name ?? serviceCode, checklist: found.checklist, expiresAt: found.expiresAt, publicUrl: publicUrlOf(env) })
+    let attachments
+    if (found.precheck) {
+      try {
+        attachments = [{ filename: `ho-so-${code}.pdf`, content: Buffer.from(await pdfOf(code, found)) }]
+      } catch (err) {
+        // The plain mail still goes; the log names the class only, never the text the citizen typed.
+        req.log.warn({ errName: err?.name }, 'checklist pdf not rendered, mail sent without it')
+      }
+    }
     // Taken right before the send, so only a send can use it up (and two at once cannot both pass); a failed send gives it back.
     if (!budget.take(code)) throw new HttpError(429, MAIL_NO_QUOTA)
     try {
-      await mailerOf().send({ to, ...message })
+      await mailerOf().send({ to, ...message, ...(attachments && { attachments }) })
     } catch (err) {
       budget.release(code)
       // Not the message, which may quote the address: the class, the SMTP code and the server's reply code say what went wrong.

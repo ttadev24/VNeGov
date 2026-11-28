@@ -343,8 +343,8 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
     context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
-  // Two sends at once could make two questions; a guarded PATCH after the fact cannot undo one, so add a claim if that shows.
-  await gw(token, `/data/checklists?code=eq.${enc(saved)}`, { method: 'PATCH', body: { question_code: made.code } })
+  // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.
+  await gw(token, `/data/checklists?code=eq.${enc(saved)}&question_code=is.null`, { method: 'PATCH', body: { question_code: made.code } })
     .catch((err) => log?.error({ err, detail: err.detail }, 'the file was not linked to its question'))
   return made
 }

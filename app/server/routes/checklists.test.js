@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
+import { existsSync } from 'node:fs'
 import QRCode from 'qrcode'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from '../forms.js'
@@ -434,4 +435,53 @@ test('a linked file carries its track and the department\'s answer; an unreadabl
   assert.deepEqual([res.json().precheck.track, res.json().precheck.answer], [null, null])
   row.question_code = null
   assert.equal('track' in (await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json().precheck, false)
+})
+
+const pdfSkip = existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') ? false : 'no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH'
+
+test('the pdf of a pre-check file is served and never cached', { skip: pdfSkip }, async () => {
+  const { gw } = readyGw()
+  const res = await build(gw).then((app) => app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' }))
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['content-type'], 'application/pdf')
+  assert.equal(res.headers['content-disposition'], 'inline; filename="ho-so-PCB-7K2Q-9M.pdf"')
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.equal(res.rawPayload.subarray(0, 4).toString(), '%PDF')
+})
+
+test('a render failure of the pdf is a clean 503 that does not quote the file', async () => {
+  const seen = []
+  const renderPdf = async (input) => { seen.push(input.publicUrl); throw new Error('boom Nguyễn Văn An') }
+  const res = await build(readyGw().gw, { renderPdf, env: { PUBLIC_URL: 'https://vnegov.test/' } }).then((app) => app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' }))
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Chưa tạo được bản PDF, hãy thử lại sau')
+  assert.ok(!res.body.includes('Nguyễn'))
+  assert.deepEqual(seen, ['https://vnegov.test'], 'the injected env decides the link')
+})
+
+test('a plain checklist has no pdf', async () => {
+  const { gw } = sheetGw()
+  const app = await build(gw)
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' })).statusCode, 404)
+  assert.equal((await app.inject({ url: '/public/checklists/nonsense/pdf' })).statusCode, 404)
+})
+
+test('the mail of a pre-check file carries the pdf, and a plain one carries none', { skip: pdfSkip }, async () => {
+  const ready = fakeMailer()
+  await email(await build(readyGw().gw, { env: ON, mailer: ready, budget: open() }), { email: ADDRESS })
+  assert.equal(ready.sent[0].attachments.length, 1)
+  assert.equal(ready.sent[0].attachments[0].filename, 'ho-so-PCB-7K2Q-9M.pdf')
+  assert.equal(Buffer.from(ready.sent[0].attachments[0].content).subarray(0, 4).toString(), '%PDF')
+  const plain = fakeMailer()
+  await email(await build(sheetGw().gw, { env: ON, mailer: plain, budget: open() }), { email: ADDRESS })
+  assert.equal('attachments' in plain.sent[0], false)
+})
+
+test('a render that throws still sends the mail, without an attachment', async () => {
+  const mailer = fakeMailer()
+  const renderPdf = async () => { throw new Error('boom Nguyễn Văn An') }
+  const res = await email(await build(readyGw().gw, { env: ON, mailer, budget: open(), renderPdf }), { email: ADDRESS })
+  assert.equal(res.statusCode, 200)
+  assert.equal(mailer.sent.length, 1)
+  assert.equal('attachments' in mailer.sent[0], false)
 })

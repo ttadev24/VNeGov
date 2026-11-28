@@ -538,5 +538,6 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0038](adr/0038-chay-thu-tren-flowable.md) | Chạy thử quy trình trên Flowable, BFF điều phối việc AI |
 | [0039](adr/0039-luu-de-xuat-ai-chua-ra.md) | Lưu đề xuất AI chưa rà phía máy chủ, giữ qua lần tải lại |
 | [0040](adr/0040-agent-theo-kich-ban.md) | Agent của Xưởng chạy theo kịch bản cố định, dấu vết lưu và phát qua SSE |
+| [0041](adr/0041-tien-kiem-ho-so.md) | Tiền kiểm hồ sơ: phiếu chuẩn bị thành hồ sơ có tờ khai, kết quả kiểm trước và câu hỏi nối với Sở |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

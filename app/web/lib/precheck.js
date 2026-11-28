@@ -173,8 +173,8 @@ const mergePapers = (stored, held) => [...new Map([...stored, ...held].map((p) =
 
 /**
  * The body of a check and of a save: only what the citizen confirmed, with the papers of the tab over those a reopened file stored.
- * A saved file also sends its code, so a check keeps the warnings stored with it; a save takes the code from the path and
- * ignores this one. An email is the caller's to add.
+ * A saved file also sends its code, so a check keeps the warnings stored with it; a first save (POST) has no code, and an update
+ * (PATCH) takes it from the path and ignores this one. An email is the caller's to add.
  */
 export function confirmedBody(state, session = sessionOf(state.serviceCode)) {
   const { code, facts, others, ticked, form, unknownPapers } = state

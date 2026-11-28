@@ -339,7 +339,7 @@ const MAX_TURN = 500
 const isService = (chunk, code) => Boolean(code) && chunk.source_kind === 'service' && !chunk.linked && sourceIdOf(chunk.source_id) === code
 const SHORT_QUESTION = 8
 const CONNECTOR = /^(nhung|con|vay|the|neu)(?= |$)/
-// ponytail: word-count and connector heuristic; swap in an LLM question rewrite if the follow-up eval cases show it missing.
+// Heuristic on word count and a leading connector; swap in an LLM question rewrite if the follow-up eval cases show it missing.
 const isFollowUp = (question) => question.trim().split(/\s+/).length <= SHORT_QUESTION || CONNECTOR.test(normalise(question).trim())
 
 const KIND_FIRST = /^(phuong|xa|thi tran|dac khu) (.+)$/

@@ -41,4 +41,7 @@ END $$;
 CREATE INDEX IF NOT EXISTS checklists_question_code_idx ON api.checklists (question_code);
 CREATE INDEX IF NOT EXISTS checklists_recheck_idx ON api.checklists (service_code, outcome);
 
+COMMENT ON TABLE api.checklists IS 'Phiếu chuẩn bị và hồ sơ tiền kiểm: câu trả lời, giấy đã xác nhận; hồ sơ tiền kiểm đã lưu giữ thêm ô tờ khai người dân xác nhận, dòng «Trường hợp khác», tên giấy chưa biết loại và địa chỉ email, đến khi hết hạn; không lưu ảnh hay giá trị đọc từ ảnh';
+COMMENT ON COLUMN api.checklists.notify_email IS 'Địa chỉ email người dân nhập cho hồ sơ này; giữ đến khi hồ sơ hết hạn, chỉ dùng cho thư của hồ sơ (và thư trả lời khi hỏi cán bộ)';
+
 NOTIFY pgrst, 'reload schema';
