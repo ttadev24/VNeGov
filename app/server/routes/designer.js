@@ -21,6 +21,7 @@ import { HttpError, refuse } from '../forms.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
+import { fold } from '../paperQuestions.js'
 import { parseAsOf } from '../asOf.js'
 import { KIND_ORDER } from '../bundles.js'
 import { withStates } from '../serviceList.js'
@@ -79,17 +80,24 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     return withStates(rows, open)
   })
 
-  // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
+  // Legislation picker: articles in force on ?asOf= (today without it) whose law name, law number, article or title contain every word of q, accents ignored (all of them without q).
   // A law that takes effect later is not offered: a service may not cite it yet.
   app.get('/api/designer/articles', { preHandler: staffAny }, async (req) => {
     const asOf = parseAsOf(req.query.asOf, now())
     const svc = await bffToken()
-    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from,effective_to')])
-    const lawNumber = new Map(laws.filter((l) => lawInForce(l, asOf)).map((l) => [l.slug, l.number]))
-    const words = String(req.query.q ?? '').slice(0, 100).toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
-    return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
-      id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
-    })).filter((a) => words.every((w) => `${a.law} ${a.article} ${a.title}`.toLocaleLowerCase('vi').includes(w))).slice(0, 30)
+    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to')])
+    const law = new Map(laws.filter((l) => lawInForce(l, asOf)).map((l) => [l.slug, l]))
+    const terms = fold(String(req.query.q ?? '').slice(0, 100)).split(/\s+/).filter(Boolean)
+    // A bare number only lifts the article it names; «điều 16» also requires it.
+    const folded = terms.join(' ')
+    const words = [...terms.filter((w) => !/^\d+$/.test(w)), ...[...folded.matchAll(/dieu (\d+)/g)].map((m) => m[1])]
+    const asked = new Set(terms.filter((w) => /^\d+$/.test(w)))
+    const rows = articles.filter((a) => !a.replaced_by && law.has(a.law_slug)).map((a) => ({
+      id: a.id, law: law.get(a.law_slug).number, article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title, asked: asked.has(String(a.number)),
+      hay: fold(`${law.get(a.law_slug).title} ${law.get(a.law_slug).number} Điều ${a.number ?? ''} ${a.title}`),
+    })).filter((a) => words.every((w) => a.hay.includes(w)))
+    // A number in the question that is an article number lifts that article; the sort is stable, so the rest keep their order.
+    return rows.sort((x, y) => y.asked - x.asked).slice(0, 30).map(({ asked: _a, hay: _h, ...a }) => a)
   })
 
   // Fills a new draft from a procedure code: the bundled snapshot, else the procedure the province already has; needs no network.
