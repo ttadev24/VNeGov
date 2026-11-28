@@ -102,7 +102,7 @@ Bước `python3` cuối thay chữ mã trường Word «SHAPE \* MERGEFORMAT» 
 |---|---|---|
 | 1 | **Xưởng** → **Thử với tài liệu mẫu** | Mở bàn trống của thủ tục 2.000635: ô «Mã thủ tục» đã có mã, khay «Mẫu tờ khai» và «Quy trình nội bộ» mỗi khay một tệp (hình trang đầu nhỏ), khay «Quyết định công bố» còn trống |
 | 2 | Bấm **Dựng** | Bàn trống nhường chỗ cho sân khấu: ba tờ giấy của ba tệp, cột «Quy trình đang mọc» bên phải, dải việc nằm dưới chân cửa sổ |
-| 3 | Nhìn sân khấu trong lúc chạy | Tờ giấy mà công cụ đang đọc được phóng to, tờ kia thu nhỏ; «Đọc tờ khai» có thanh quét, xong thì các ô hiện lần lượt kèm «Đã thấy N ô»; mỗi bước của sơ đồ bay từ dòng của nó trên tờ quy trình về cột «Quy trình đang mọc». Dải việc: mỗi việc một mắt xích đổi từ «Đang chạy…» sang «Xong» kèm thời gian |
+| 3 | Nhìn sân khấu trong lúc chạy | Tờ giấy mà công cụ đang đọc được phóng to, tờ kia thu nhỏ; «Đọc mẫu tờ khai» có thanh quét, xong thì các ô hiện lần lượt kèm «Đã thấy N ô»; mỗi bước của sơ đồ bay từ dòng của nó trên tờ quy trình về cột «Quy trình đang mọc». Dải việc: mỗi việc một mắt xích đổi từ «Đang chạy…» sang «Xong» kèm thời gian |
 | 4 | Chờ lượt xong | Sân khấu gấp thành bìa hồ sơ với bốn tab giấy («Tờ khai», «Giấy tờ», «Quy trình», «Quy tắc»), mỗi tab có vòng tiến độ và chữ trạng thái; dải việc thu thành một dòng «✓ N việc · t»; số «Còn N việc» dưới «Trình duyệt» khớp với các tab còn dấu chấm |
 | 5 | Bấm **Xem dấu vết** | Ngăn kéo bên phải mở; chọn dòng «Phác quy trình»: khung chi tiết có kỹ năng `phac-quy-trinh-qd3424`, thời gian chạy, đầu vào và kết quả |
 | 6 | Trong «Dấu vết», bấm một dòng rồi dùng phím ↑ ↓ | Dòng chọn đổi theo phím, khung chi tiết đổi theo; `Esc` đóng ngăn kéo, focus về nút «Xem dấu vết» |
@@ -116,8 +116,8 @@ Bước `python3` cuối thay chữ mã trường Word «SHAPE \* MERGEFORMAT» 
 | 2 | Gõ `1.000656` | Dòng dưới ô mã: «Mã này chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên và nơi nộp.»; hiện ô «Tên thủ tục» và hai nút «Nơi cư trú», «Bất kỳ đâu» |
 | 3 | Thả `qt-1.000656-dang-ky-khai-tu.docx`, `to-khai-1.000656-dang-ky-khai-tu.docx`, `quyet-dinh-1833-QD-BTP.pdf` vào khu ngoài các khay | Mỗi tệp vào khay máy đoán: Quy trình nội bộ, Mẫu tờ khai, Quyết định công bố; kéo hoặc chọn «Chuyển sang khay…» nếu đoán sai |
 | 4 | Gõ `Đăng ký khai tử`, bấm **Nơi cư trú**, rồi **Dựng** | Sân khấu mở; địa chỉ trang có `?ma=1.000656` |
-| 5 | Chờ «Đọc tờ khai» xong | Tờ «Mẫu tờ khai» ghi số ô; các ô đọc được là nhãn chép nguyên văn từ tờ khai (ví dụ «Họ, chữ đệm, tên», «Nơi cư trú cuối cùng», «Nguyên nhân chết»), không có ô bịa |
-| 6 | Chờ «Trích căn cứ» xong | Tờ «Quyết định công bố» ghi «Không thấy Điều nào trong kho»; mắt xích «Đề xuất quy tắc» ghi «Bỏ qua» vì chưa có căn cứ. Không có Điều nào được đoán |
+| 5 | Chờ «Đọc mẫu tờ khai» xong | Tờ «Mẫu tờ khai» ghi số ô; các ô đọc được là nhãn chép nguyên văn từ tờ khai (ví dụ «Họ, chữ đệm, tên», «Nơi cư trú cuối cùng», «Nguyên nhân chết»), không có ô bịa |
+| 6 | Chờ «Trích căn cứ» xong | Tờ «Quyết định công bố» ghi số Điều tìm thấy trong kho: kho có Điều 32, 33, 34 của Luật Hộ tịch 2014 cho thủ tục khai tử, nên quyết định dẫn các Điều đó thì được tìm thấy; chỉ khi quyết định không dẫn Điều nào có trong kho mới ghi «Không thấy Điều nào trong kho» và mắt xích «Đề xuất quy tắc» ghi «Bỏ qua». Không có Điều nào được đoán (chưa chạy lại với mô hình sau khi thêm Điều 32–34) |
 | 7 | Chờ «Phác quy trình» + «Kiểm cấu trúc» xong | Cột «Quy trình đang mọc» có các bước theo QTNB 32 (Bộ phận một cửa → công chức hộ tịch → lãnh đạo ký → trả kết quả); nếu kiểm cấu trúc thấy lỗi thì dải việc có «Tự sửa cấu trúc quy trình» và «Kiểm lại cấu trúc quy trình», bước được sửa sáng viền một lần |
 | 8 | Lượt xong | Bìa hồ sơ với «Còn N việc»; ghi N vào bảng kết quả |
 
@@ -155,11 +155,11 @@ Bước `python3` cuối thay chữ mã trường Word «SHAPE \* MERGEFORMAT» 
 |---|---|---|
 | 1 | Tắt Ollama (`osascript -e 'quit app "Ollama"'`) giữa lượt | Mắt xích việc dùng mô hình báo «Lỗi» bằng tiếng Việt và có **Thử lại**; bật lại Ollama, bấm Thử lại thì dải việc chạy tiếp |
 | 2 | Bấm **Dừng** khi lượt đang chạy | Lượt dừng, các mắt xích đang chạy ghi «Đã dừng» |
-| 3 | Thả tệp `.doc` hoặc tệp trên 10 MB vào khay | Dưới khay có dòng báo lỗi, **Dựng** chưa gửi |
+| 3 | Thả tệp `.doc` hoặc tệp trên 10 MB vào khay | Dòng báo lỗi hiện ở danh sách dưới cả ba khay, **Dựng** chưa gửi |
 | 4 | Thả 6 tệp | Báo quá 5 tệp |
 | 5 | Hai tệp cùng nhãn «Mẫu tờ khai» | Báo chỉ được một Mẫu tờ khai, tệp cũ chuyển sang khay khác |
 | 6 | Bấm **Dựng** khi một lượt khác của mình đang chạy cho mã đó | Dòng báo «Đang có một lượt chạy cho thủ tục này. Bạn mở lượt đó từ danh sách thủ tục.» |
-| 7 | Bấm «← Danh sách thủ tục» khi trên bàn còn việc chưa lưu | Câu hỏi hiện ngay dưới nút: «Tiếp tục sửa» hoặc «Bỏ thay đổi» |
+| 7 | Gõ một mã hoặc thả một tệp lên bàn trống, rồi bấm «← Danh sách thủ tục» | Câu hỏi hiện ngay dưới nút: «Tiếp tục sửa» giữ nguyên mã và tệp, «Bỏ thay đổi» về danh sách |
 
 ### T7. Bề rộng và trợ năng
 
