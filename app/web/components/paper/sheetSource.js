@@ -57,34 +57,57 @@ export async function loadPdf(blob, signal) {
       textBox.replaceChildren()
       textBox.style.setProperty('--total-scale-factor', String(viewport.scale))
       const layer = new lib.TextLayer({ textContentSource: page.streamTextContent(), container: textBox, viewport })
-      await layer.render()
+      running.add(layer)
+      try { await layer.render() } finally { running.delete(layer) }
       return Object.assign([...layer.textContentItemsStr], { divs: layer.textDivs })
     },
   }
 }
 
-const DROPPED_ATTRS = new Set(['style', 'srcset', 'formaction'])
-const GONE = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG'])
+const GONE = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT'])
+const KEEP = new Set('P H1 H2 H3 H4 H5 H6 STRONG B EM I U S SUB SUP BR UL OL LI TABLE THEAD TBODY TR TH TD A IMG SPAN'.split(' '))
+const CELL_ATTRS = ['colspan', 'rowspan']
 
-// Second pass in the browser, on the parsed tree: the regex pass of safeDocHtml is not trusted alone.
+// Second pass in the browser, on the parsed tree: only mammoth's tags and a few attributes survive; every other tag is unwrapped
+// (its text stays), script-like ones are removed with their content. Ids and names go, so a bookmark cannot shadow a page global.
 export function sanitizeDom(html) {
   const body = new DOMParser().parseFromString(String(html ?? ''), 'text/html').body
   for (const el of [...body.querySelectorAll('*')]) {
-    if (GONE.has(el.tagName.toUpperCase())) {
-      el.remove()
-      continue
-    }
-    for (const { name, value } of [...el.attributes]) {
-      const n = name.toLowerCase()
-      const v = value.trim().toLowerCase()
-      if (n.startsWith('on') || DROPPED_ATTRS.has(n)) el.removeAttribute(name)
-      else if (n === 'href' || n === 'src' || n === 'xlink:href') {
-        const ok = /^https?:/.test(v) || (n === 'src' && el.tagName === 'IMG' && v.startsWith('data:image/'))
+    const tag = el.tagName.toUpperCase()
+    if (GONE.has(tag)) el.remove()
+    else if (!KEEP.has(tag)) el.replaceWith(...el.childNodes)
+    else {
+      for (const { name } of [...el.attributes]) {
+        const n = name.toLowerCase()
+        const v = el.getAttribute(name).trim().toLowerCase()
+        const ok =
+          (tag === 'A' && n === 'href' && /^https?:/.test(v)) ||
+          (tag === 'IMG' && ((n === 'src' && v.startsWith('data:image/')) || n === 'alt')) ||
+          ((tag === 'TD' || tag === 'TH') && CELL_ATTRS.includes(n))
         if (!ok) el.removeAttribute(name)
+      }
+      if (tag === 'A') {
+        el.setAttribute('rel', 'noopener noreferrer')
+        el.setAttribute('target', '_blank')
+        el.setAttribute('tabindex', '-1')
       }
     }
   }
   return body.innerHTML
+}
+
+// Which loader a source needs: the caller's word, else the file name, else the blob type, else its first bytes.
+export async function kindOf(blob, { kind, name } = {}) {
+  if (kind) return kind
+  const ext = /\.(pdf|docx)$/i.exec(name ?? '')?.[1]?.toLowerCase()
+  if (ext) return ext
+  if (blob.type === 'application/pdf') return 'pdf'
+  if (blob.type.includes('wordprocessingml')) return 'docx'
+  const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
+  const sig = String.fromCharCode(...head)
+  if (sig.startsWith('%PDF')) return 'pdf'
+  if (sig.startsWith('PK')) return 'docx'
+  return 'pdf'
 }
 
 export async function loadDocx(blob) {
