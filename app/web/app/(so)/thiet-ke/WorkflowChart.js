@@ -175,7 +175,7 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, 
 
 /**
  * The workflow of a luong as an infographic: one SVG of tiles on a staircase joined by gradient arrows, with a
- * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
+ * head of one to three lines above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
  * At step "Chạy thử" `runState` maps a step id to done | now | todo (a step it does not name is todo), and `taken` holds the
  * branches the file went down as `<from>><to>` keys, whose labels are drawn bold. `highlight` is the Set of the step ids
@@ -237,7 +237,7 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
         {headLines.map((t) => <p key={t}>{t}</p>)}
       </div>
       <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={vw} height={vh} viewBox={`${vx} ${vy} ${vw} ${vh}`}
-        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${viNum(hours)} giờ làm việc, ${gates} chỗ cán bộ xác nhận`} style={{ fontFamily: 'var(--font-body)' }}>
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${headLines.join(', ')}`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           {COLORS.map((c) => (
             <linearGradient key={c} id={`${mid}-t${c}`} x1="0" y1="0" x2="0" y2="1">
