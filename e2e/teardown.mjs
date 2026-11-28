@@ -24,5 +24,6 @@ import { spawnSync } from 'node:child_process'
 export default async function teardown() {
   const root = new URL('..', import.meta.url)
   // scripts/clean-test-data.sh does nothing under E2E_KEEP=1 and prints its own warning on failure.
-  spawnSync('./scripts/clean-test-data.sh', { cwd: root, stdio: 'inherit' })
+  const done = spawnSync('./scripts/clean-test-data.sh', { cwd: root, stdio: 'inherit' })
+  if (done.error) console.warn(`WARN teardown: scripts/clean-test-data.sh did not run: ${done.error.message}`)
 }

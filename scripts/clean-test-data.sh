@@ -24,8 +24,9 @@ set -euo pipefail
 # A failure prints one WARN line and exits 1; callers that must not turn red because of it add `|| true`.
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
-[ "${E2E_KEEP:-}" = 1 ] && exit 0
+if [ "${E2E_KEEP:-}" = 1 ]; then echo "clean-test-data: E2E_KEEP=1, the test data stays"; exit 0; fi
 if ! out=$(docker compose --env-file "$ENV_FILE" exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q < e2e/lib/clean.sql 2>&1); then
   echo "WARN clean-test-data: the clean-up failed: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)" >&2
   exit 1
 fi
+echo "clean-test-data: done"
