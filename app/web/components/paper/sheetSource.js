@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { safeDocHtml } from '../../lib/sheet.js'
 
 let pdfLib
@@ -30,12 +31,16 @@ function pdfjs() {
   return pdfLib
 }
 
-export async function loadPdf(blob) {
+export async function loadPdf(blob, signal) {
   const lib = await pdfjs()
-  const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise
+  const task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) })
+  signal?.addEventListener('abort', () => task.destroy())
+  const doc = await task.promise
+  const running = new Set()
   return {
     pages: doc.numPages,
-    destroy: () => doc.destroy(),
+    cancel: () => { for (const t of running) t.cancel() },
+    destroy: () => task.destroy(),
     // Draws one page; resolves to the text of the text layer's spans in order (`.divs` holds the spans).
     async render(number, canvas, textBox, width) {
       const page = await doc.getPage(number)
@@ -45,7 +50,9 @@ export async function loadPdf(blob) {
       canvas.width = Math.floor(viewport.width * ratio)
       canvas.height = Math.floor(viewport.height * ratio)
       canvas.parentElement.style.aspectRatio = `${base.width} / ${base.height}`
-      await page.render({ canvas, viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] }).promise
+      const job = page.render({ canvas, viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] })
+      running.add(job)
+      try { await job.promise } finally { running.delete(job) }
       if (!textBox) return Object.assign([], { divs: [] })
       textBox.replaceChildren()
       textBox.style.setProperty('--total-scale-factor', String(viewport.scale))
@@ -56,6 +63,7 @@ export async function loadPdf(blob) {
   }
 }
 
+const DROPPED_ATTRS = new Set(['style', 'srcset', 'formaction'])
 const GONE = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG'])
 
 // Second pass in the browser, on the parsed tree: the regex pass of safeDocHtml is not trusted alone.
@@ -69,7 +77,7 @@ export function sanitizeDom(html) {
     for (const { name, value } of [...el.attributes]) {
       const n = name.toLowerCase()
       const v = value.trim().toLowerCase()
-      if (n.startsWith('on')) el.removeAttribute(name)
+      if (n.startsWith('on') || DROPPED_ATTRS.has(n)) el.removeAttribute(name)
       else if (n === 'href' || n === 'src' || n === 'xlink:href') {
         const ok = /^https?:/.test(v) || (n === 'src' && el.tagName === 'IMG' && v.startsWith('data:image/'))
         if (!ok) el.removeAttribute(name)

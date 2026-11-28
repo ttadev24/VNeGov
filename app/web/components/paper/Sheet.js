@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api.js'
@@ -131,8 +132,12 @@ function Original({ source, cells, size, selected, onSelect, setMissing }) {
   useEffect(() => {
     let dead = false
     let doc
+    const ctl = new AbortController()
     setFile(null)
     setError(false)
+    setDrawn(0)
+    setMissing([])
+    pdfRef.current = { spans: [], chunks: [] }
     ;(async () => {
       try {
         const blob = await api(`/readings/${source.readingId}/source`)
@@ -141,16 +146,20 @@ function Original({ source, cells, size, selected, onSelect, setMissing }) {
           const html = await src.loadDocx(blob)
           if (!dead) setFile({ kind: 'docx', html })
         } else {
-          doc = await src.loadPdf(blob)
+          doc = await src.loadPdf(blob, ctl.signal)
           if (dead) return doc.destroy()
           setFile({ kind: 'pdf', doc })
         }
       } catch {
-        if (!dead) setError(true)
+        if (!dead) {
+          setError(true)
+          setMissing([])
+        }
       }
     })()
     return () => {
       dead = true
+      ctl.abort()
       doc?.destroy()
     }
   }, [source.readingId, source.kind])
@@ -178,10 +187,13 @@ function Original({ source, cells, size, selected, onSelect, setMissing }) {
         if (!dead) setError(true)
       }
     })()
-    return () => { dead = true }
+    return () => {
+      dead = true
+      file.doc.cancel()
+    }
   }, [file, thumb])
 
-  const key = JSON.stringify(cells.map((c) => [c.id, c.quote, c.mark]))
+  const key = JSON.stringify(cells.map((c) => [c.id, c.label, c.quote, c.mark]))
   useEffect(() => {
     if (!file || thumb || error) return
     const byId = new Map(cells.map((c) => [c.id, c]))
