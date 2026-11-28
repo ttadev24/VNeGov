@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const clip = (x) => Math.max(-32768, Math.min(32767, Math.round(x * (x < 0 ? 32768 : 32767))))
 
 /**
