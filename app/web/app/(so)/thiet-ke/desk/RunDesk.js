@@ -28,7 +28,7 @@ import TraceTab from '../agent/TraceTab.js'
 import { useAgentInfo } from '../agent/AgentInfo.js'
 import Drawer from './Drawer.js'
 import JobStrip from './JobStrip.js'
-import Stage from './Stage.js'
+import Stage, { News } from './Stage.js'
 
 /**
  * The stage of a run with the job strip under it and the two drawers on the right: the trace of one job and the chat. `agent`
@@ -51,6 +51,12 @@ export default function RunDesk({ agent, files, code, role, chat, cover = false,
     const watch = new ResizeObserver(() => root.current?.style.setProperty('--strip-h', `${strip.offsetHeight}px`))
     watch.observe(strip)
     return () => watch.disconnect()
+  }, [cover])
+  // The one status region lives here, so it outlasts a change between the stage and the cover. When the mode changes, or the
+  // desk is first drawn, and the focus was lost with a removed control, it goes to the desk (the stage) or the heading (the cover).
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return
+    ;(cover ? document.getElementById('h-procedure') : root.current)?.focus({ preventScroll: true })
   }, [cover])
   const { view } = agent
   const chain = jobChain(view, info.agent?.tools)
@@ -80,14 +86,15 @@ export default function RunDesk({ agent, files, code, role, chat, cover = false,
 
   return (
     <div ref={root} className="run-desk" tabIndex={-1}>
-      {!cover && <Stage view={view} files={files} code={code} tools={info.agent?.tools} mine={mine} busy={busy} highlight={agent.highlight} news={agent.news} onAnswer={(choice) => press(() => agent.answer(choice))} />}
+      <News news={agent.news} />
+      {!cover && <Stage view={view} files={files} code={code} tools={info.agent?.tools} mine={mine} busy={busy} highlight={agent.highlight} onAnswer={(choice) => press(() => agent.answer(choice))} />}
       {problem && <p className="error-block" role="alert">{problem}</p>}
       <JobStrip
-        chain={chain} running={view.status === 'chay'} waiting={waiting} busy={busy}
+        chain={chain} running={['chay', 'cho'].includes(view.status)} waiting={waiting} busy={busy}
         say={view.items.findLast((it) => it.kind === 'say')?.text}
         retry={(id) => Boolean(item(id)) && canRetry(view, item(id), mine)}
         collapsed={cover} onOpen={(id) => setDrawer({ kind: 'job', id })} onTrace={() => setDrawer({ kind: 'trace' })} onRetry={(id) => press(() => agent.retry(id))}
-        onStop={mine && agent.live ? () => press(agent.cancel) : undefined}
+        onStop={mine && (agent.live || view.status === 'cho') ? () => press(agent.cancel) : undefined}
         chat={role === 'cv'} onChat={() => setDrawer({ kind: 'chat' })}
       />
       <Drawer side="right" title={run ? `Dấu vết: ${stepTitle(run, info.agent?.tools)}` : 'Dấu vết'} open={Boolean(run)} onClose={close}>

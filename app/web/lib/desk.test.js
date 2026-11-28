@@ -26,11 +26,14 @@ test('the desk has four tabs in the order of the cover', () => {
   assert.deepEqual(DESK_TABS.map((t) => t.id), ['to-khai', 'giay-to', 'quy-trinh', 'quy-tac'])
 })
 
-test('desk mode: a run that goes or waits is the stage', () => {
+test('desk mode: a run that goes, or waits for its own officer, is the stage', () => {
   const table = [
     [{ isNew: true, hasRun: true, status: 'chay' }, 'stage'],
-    [{ isNew: true, hasRun: true, status: 'cho' }, 'stage'],
-    [{ isNew: false, hasRun: true, status: 'cho' }, 'stage'],
+    [{ isNew: true, hasRun: true, status: 'cho', mine: true }, 'stage'],
+    [{ isNew: false, hasRun: true, status: 'cho', mine: true }, 'stage'],
+    [{ isNew: false, hasRun: true, status: 'cho', mine: false }, 'cover'],
+    [{ isNew: true, hasRun: true, status: 'cho' }, 'cover'],
+    [{ isNew: false, hasRun: true, status: 'chay', mine: false }, 'stage'],
     [{ isNew: true, hasRun: false, status: 'idle' }, 'empty'],
     [{ isNew: true, hasRun: true, status: 'xong' }, 'cover'],
     [{ isNew: false, hasRun: false, status: 'idle' }, 'cover'],

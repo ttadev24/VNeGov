@@ -32,9 +32,10 @@ const TRAYS = LABELS.map((label) => ({ ...label, note: label.id === 'quyet-dinh'
 /**
  * The empty desk: the code box, three trays for the source files and «Dựng». `start` is the agent's start(request) and
  * `onStarted(code, files)` hears that the run began. `prefill` ({ text, files }) is what «Thử với tài liệu mẫu» puts on the desk;
- * `sampleAsk` is the question it asks about a sample already drafted.
+ * `sampleAsk` is the question it asks about a sample already drafted. `onDirty(bool)` says whether the desk holds input (a code
+ * other than the one given, a name or files) that leaving would drop.
  */
-export default function EmptyDesk({ code: given = '', start, onStarted, onSample, sampleAsk, prefill, readOnly, busy }) {
+export default function EmptyDesk({ code: given = '', start, onStarted, onSample, sampleAsk, prefill, readOnly, busy, onDirty }) {
   const [typed, setTyped] = useState(given ?? '')
   const [files, setFiles] = useState([])
   const [found, setFound] = useState(null) // the lookup of the code typed: { code, service } | { code, service: null } | { code, failed: true } | null
@@ -94,6 +95,12 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
     set(held.current.filter((f) => f !== file))
     setSaid([])
   }
+
+  const dirty = typed !== (given ?? '') || name !== '' || files.length > 0
+  useEffect(() => {
+    onDirty?.(dirty)
+    return () => onDirty?.(false)
+  }, [dirty])
 
   const verdict = canBuild({ code, inCatalogue, name, jurisdiction, files })
   const typedOnlyName = inCatalogue === false
@@ -165,7 +172,7 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
         <p className="desk-note">Thả tệp PDF hoặc Word (.docx) vào một khay, hoặc thả ra ngoài khay để máy đoán khay. Tối đa 5 tệp, mỗi tệp 10 MB.</p>
         {said.length > 0 && <ul className="desk-said" role="status">{said.map((line, i) => <li key={i}>{line}</li>)}</ul>}
         <div className="desk-go">
-          <button type="button" className="btn btn-primary" disabled={!verdict.ok || off} aria-describedby="desk-why" onClick={build}>
+          <button type="button" className="btn btn-primary" aria-disabled={!verdict.ok || off || undefined} aria-describedby="desk-why" onClick={() => { if (verdict.ok && !off) build() }}>
             {sending ? 'Đang gửi…' : 'Dựng'}
           </button>
           {!readOnly && !sampleAsk && <button type="button" className="btn" disabled={off || !!busy} onClick={onSample}>Thử với tài liệu mẫu</button>}

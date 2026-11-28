@@ -793,22 +793,45 @@ test("another officer's run has no controls", async ({ page }) => {
 
 // The stream ends at the question, and only its own officer can answer it: the page of anyone else reads the run again now and
 // then (every 10 s), so it sees the run move on without a reload.
-test("another officer's waiting run moves on in the view without a reload", async ({ page }) => {
+test("another officer's waiting run holds nothing: the cover shows and moves on without a reload", async ({ page }) => {
   const asked = [
     began(),
     ev(2, 'ask', { id: 'mode', question: 'Thủ tục đã có quy trình. Bạn muốn làm gì?', choices: [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }] }),
   ]
   const agent = await mockAgent(page, { code: OTHER, runs: [{ ...runRow('cho'), created_by: 'chuyenvien.khac' }], events: asked })
   await page.goto(`/thiet-ke?ma=${OTHER}`)
-  const ask = page.locator('.stage-ask')
-  await expect(ask).toContainText('Thủ tục đã có quy trình.')
-  await expect(ask.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await expect(page.locator('.stage')).toHaveCount(0)
   await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
   agent.add([ev(3, 'answer', { id: 'mode', choice: 'missing' }), ev(4, 'run.done', { todo: [] })])
-  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toHaveCount(0, { timeout: 15000 })
   // Read again from the question on, not from the first event.
   expect(agent.calls.streams).toContain(2)
   expect(agent.calls.commands).toEqual([])
+})
+
+test('the officer can stop a run that waits for an answer', async ({ page }) => {
+  const asked = [began(), ev(2, 'ask', { id: 'da-co', question: 'Bạn muốn làm gì?', choices: [{ id: 'thieu', label: 'Làm phần còn thiếu' }] })]
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('cho')], events: asked })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(page.locator('.stage-ask')).toBeVisible()
+  await strip(page).getByRole('button', { name: 'Dừng' }).click()
+  await expect.poll(() => agent.calls.commands.map((c) => c.name)).toEqual(['cancel'])
+})
+
+test('the chat stays open when a message turns the cover into the stage, and the end of the run is told', async ({ page }) => {
+  const agent = await mockAgent(page, { code: OTHER, runs: [runRow('xong')], events: RUN_25_11 })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openChat(page)
+  await send(page, REVISE_ASK)
+  await expect.poll(() => agent.calls.commands.length).toBe(1)
+  agent.add(REVISE_25_11)
+  await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
+  await expect(chatOf(page)).toBeVisible()
+  // The status region outlives the change of mode, so it is still in the page after the run ended.
+  await expect(page.getByRole('status').filter({ hasText: /Xong|xong/ }).first()).toBeAttached()
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false)
 })
 
 test('«← Danh sách thủ tục» takes the stage back to the list', async ({ page }) => {
@@ -816,6 +839,27 @@ test('«← Danh sách thủ tục» takes the stage back to the list', async ({
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   await expect(page.locator('.stage')).toBeVisible()
   await page.getByRole('button', { name: '← Danh sách thủ tục' }).click()
+  await expect(page.getByRole('button', { name: 'Thêm thủ tục', exact: true })).toBeVisible()
+})
+
+test('a link to a procedure the province does not have opens the empty desk with its code', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE, events: [] })
+  await page.goto(`/thiet-ke?ma=${SERVICE}`)
+  await expect(page.locator('#desk-code')).toHaveValue(SERVICE)
+})
+
+test('«← Danh sách thủ tục» on the empty desk asks before it drops what was typed', async ({ page }) => {
+  await mockAgent(page, { code: SERVICE, events: [] })
+  await page.goto('/thiet-ke')
+  await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click()
+  await page.getByLabel('Mã thủ tục').fill(SERVICE)
+  await page.getByRole('button', { name: '← Danh sách thủ tục' }).click()
+  const keep = page.getByRole('button', { name: 'Tiếp tục sửa' })
+  await expect(keep).toBeVisible()
+  await keep.click()
+  await expect(page.getByLabel('Mã thủ tục')).toHaveValue(SERVICE)
+  await page.getByRole('button', { name: '← Danh sách thủ tục' }).click()
+  await page.getByRole('button', { name: 'Bỏ thay đổi' }).click()
   await expect(page.getByRole('button', { name: 'Thêm thủ tục', exact: true })).toBeVisible()
 })
 
@@ -861,10 +905,10 @@ async function revise(page, events = REVISE_25_11) {
   await expect(chatOf(page).locator('.ag-end')).toBeVisible()
   await send(page, REVISE_ASK)
   await expect.poll(() => agent.calls.commands).toEqual([{ name: 'messages', body: { prompt: REVISE_ASK } }])
-  // The revision runs on the stage; when it ends the cover is back and the chat is opened again for its cards.
+  // The revision runs on the stage; when it ends the cover is back and the chat is still open for its cards.
   agent.add(events)
   await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
-  await openChat(page)
+  await expect(chatOf(page)).toBeVisible()
   return toolCard(page, 'Sửa quy trình theo yêu cầu')
 }
 const chartOf = (page) => page.getByRole('region', { name: 'Biểu đồ quy trình' })

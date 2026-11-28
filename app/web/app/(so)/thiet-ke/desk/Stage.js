@@ -39,7 +39,7 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 
 // The status region of the stage: what ends, fails or is asked, told once. A new node each time, or the same words again would
 // not be read; a burst of events is told by its last.
-function News({ news }) {
+export function News({ news }) {
   const [told, setTold] = useState(null)
   useEffect(() => {
     if (!news) return undefined
@@ -175,9 +175,9 @@ function Growing({ code, view, highlight, from }) {
  * result of each job in words on its paper, and the column «Quy trình đang mọc». `view` is the run on show, `files` the
  * [{ file, name, label }] dropped on the empty desk (empty after the page was loaded again), `tools` the declaration of
  * the assistant's tools or null, `mine` that the reader ran it, `onAnswer(choiceId)` takes the answer to a question that
- * waits and `news` is useAgentRun().news for the status region.
+ * waits.
  */
-export default function Stage({ view, files = [], code, tools, mine, busy, highlight, news, onAnswer }) {
+export default function Stage({ view, files = [], code, tools, mine, busy, highlight, onAnswer }) {
   const chain = useMemo(() => jobChain(view, tools), [view, tools])
   const focus = sheetInFocus(view)
   const run = (id) => view.steps[id]
@@ -212,7 +212,6 @@ export default function Stage({ view, files = [], code, tools, mine, busy, highl
 
   return (
     <div className="stage">
-      <News news={news} />
       <div className="stage-main">
         <div className="stage-sheets">
           {LABELS.map(({ id, text }) => (

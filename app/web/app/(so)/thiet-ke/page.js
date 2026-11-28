@@ -85,6 +85,7 @@ export default function DesignerPage() {
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
   const [deskFiles, setDeskFiles] = useState({ code: null, files: [] }) // the files dropped on the empty desk, [{ file, name, label }], and the code they started, kept for the stage
+  const deskDirty = useRef(false) // the empty desk holds input that leaving would drop
   const [prefill, setPrefill] = useState(null) // what fills the chat's box once: the sample's sentence and files, or a linked code
   const [reveal, setReveal] = useState(null) // { step, focus }: a part to show (step is its id), and what to focus there
   const [focusNext, setFocusNext] = useState(null) // the id to focus once the screen holding it is shown
@@ -554,7 +555,7 @@ export default function DesignerPage() {
       return setAsking('discard')
     }
     const unsaved = JSON.stringify(latest.current.s) !== savedNow.current
-    if (unsaved || waitingKids || latest.current.reading !== null) return setAsking('discard')
+    if (unsaved || waitingKids || deskDirty.current || latest.current.reading !== null) return setAsking('discard')
     close()
   }
   // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
@@ -656,7 +657,7 @@ export default function DesignerPage() {
     if (latest.current.s !== null) return
     const r = list.find((x) => x.code === code)
     if (r) return edit(r, { part: at })
-    return edit(null, { fill: { text: code, files: [] } })
+    return edit(null, { code, fill: { text: code, files: [] } })
   }
 
   const loadList = () => {
@@ -749,7 +750,7 @@ export default function DesignerPage() {
   // `fieldsPending`: the fields of the form wait for review while a reading is open; its cells are not known to the page.
   const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
     fieldsPending: reading === null ? 0 : s?.['x:fields']?.length ?? 0,
-    failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
+    failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status, mine: agent.mine }) }
   const items = s ? todoItems(ctx) : []
   const todo = items.length
   const empty = Boolean(s) && emptyProcedure(ctx)
@@ -810,11 +811,11 @@ export default function DesignerPage() {
           {!s && notice && <p className="status" role="status">{notice}</p>}
           {!s && busy && <p className="status" role="status">{busy}</p>}
 
-          {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'empty' ? (
+          {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine }) === 'empty' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
               {asking === 'discard' && <Question question={question} busy={busy} />}
-              <EmptyDesk key={openings} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
+              <EmptyDesk key={openings} onDirty={(d) => { deskDirty.current = d }} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
                 sampleAsk={sampleAsk} onSample={startSample}
                 onStarted={(code, files) => {
                   setDeskFiles({ code, files })
@@ -822,11 +823,11 @@ export default function DesignerPage() {
                   takeCode(code)
                 }} />
             </div>
-          ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'stage' ? (
+          ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine }) === 'stage' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
               {asking === 'discard' && <Question question={question} busy={busy} />}
-              <RunDesk agent={agent} files={deskFiles.code === chatCode ? deskFiles.files : []} code={chatCode} role={role}
+              <RunDesk key="run-desk" agent={agent} files={deskFiles.code === chatCode ? deskFiles.files : []} code={chatCode} role={role}
                 chat={{ code: chatCode, name: isNew ? null : s.name, locked: waiting, onOpenPart: openPart, onCode: takeCode }} />
             </div>
           ) : s ? (
@@ -891,7 +892,7 @@ export default function DesignerPage() {
                     </ul>
                     <CitationWarnings lines={pendingWarnings} />
                     {!readOnly && <div className="field">
-                      <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
+                      <label htmlFor="d-law">Tìm Điều luật (tên hoặc số văn bản, số Điều hoặc tiêu đề)</label>
                       <div className="ask-line">
                         <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
                         <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
@@ -913,7 +914,7 @@ export default function DesignerPage() {
                   </fieldset>
                 </Locked>
               </Cover>
-              <RunDesk cover agent={agent} code={chatCode} role={role} wait={traceOf}
+              <RunDesk key="run-desk" cover agent={agent} code={chatCode} role={role} wait={traceOf}
                 chat={{ code: chatCode, name: isNew ? null : s.name, locked: waiting, onOpenPart: openPart, prefill, onCode: takeCode }} />
               <CoverTabs tab={coverTab(part)} onTab={show} rings={rings} />
               {panel('to-khai', (
