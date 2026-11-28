@@ -392,7 +392,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* DESIGN.md Assembly desk, stage: the three sheets, the column «Quy trình đang mọc», the job strip and the two drawers. */
   .run-desk { display: grid; gap: 12px; }
   .run-desk:focus { outline: none; }
-  .stage { container-type: inline-size; }
+  .stage { container-type: inline-size; padding-bottom: var(--strip-h, 0px); }
   .stage-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
   .stage-sheets { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }
   .stage-sheet { display: grid; gap: 8px; min-width: 0; margin: 0; }
@@ -478,7 +478,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .job-fails { display: grid; gap: 4px; flex-basis: 100%; margin: 0; padding: 0; list-style: none; font-size: 14px; }
   .job-fails li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .job-fails .job-state svg { color: var(--accent-ink); }
-  .cv-tabs { display: flex; gap: 4px; margin: 4px 0 -12px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .cv-tabrow { display: flex; min-width: 0; align-items: stretch; gap: 4px; margin: 4px 0 -12px; }
+  .cv-tabs { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .cv-slide { flex: none; align-self: center; width: 44px; height: 44px; }
+  .cv-slide[hidden] { display: none; }
   .cv-tab { position: relative; display: flex; flex: 1 0 12rem; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .cv-tab[aria-selected='true'] { border-top: 3px solid var(--accent); background: var(--surface); }
   .cv-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -492,6 +495,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .cv-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
   .cv-tabs ~ .xs-panel { border-top-left-radius: 0; }
   .large-text .cv-tab { flex: 0 0 auto; min-height: 64px; }
+  @media (max-width: 1099px) { .cv-tab { flex: 0 0 15rem; } }
   @media (max-width: 1023px) {
     .cover-go { flex-basis: 100%; justify-items: stretch; }
     .cover-go #d-submit { width: 100%; }

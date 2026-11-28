@@ -18,7 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { CheckCircle, Circle, CircleNotch, Minus, Sparkle, Warning, XCircle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import { CaretLeft, CaretRight, CheckCircle, Circle, CircleNotch, Minus, Sparkle, Warning, XCircle } from '@phosphor-icons/react'
 import { DESK_TABS } from '../../../../lib/desk.js'
 import ProgressRing from '../../../../components/checklist/ProgressRing.js'
 
@@ -30,6 +31,18 @@ const ICONS = { busy: CircleNotch, error: XCircle, review: Sparkle, warn: Warnin
  * are one row that scrolls sideways.
  */
 export default function CoverTabs({ tab, onTab, rings }) {
+  const row = useRef(null)
+  const [can, setCan] = useState({ prev: false, next: false }) // whether the row has more tabs hidden on that side
+  useEffect(() => {
+    const el = row.current
+    const look = () => setCan({ prev: el.scrollLeft > 1, next: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 })
+    look()
+    el.addEventListener('scroll', look, { passive: true })
+    const watch = new ResizeObserver(look)
+    watch.observe(el)
+    return () => { el.removeEventListener('scroll', look); watch.disconnect() }
+  }, [])
+  const slide = (way) => row.current.scrollBy({ left: way * Math.max(200, row.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   const move = (e) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
     if (!step) return
@@ -40,7 +53,9 @@ export default function CoverTabs({ tab, onTab, rings }) {
     e.currentTarget.querySelector(`#cv-tab-${next}`).focus()
   }
   return (
-    <div className="cv-tabs" role="tablist" aria-label="Các phần của thủ tục" onKeyDown={move}>
+    <div className="cv-tabrow">
+      <button type="button" className="icon-btn cv-slide" aria-label="Tab trước" hidden={!can.prev} onClick={() => slide(-1)}><CaretLeft aria-hidden="true" /></button>
+      <div ref={row} className="cv-tabs" role="tablist" aria-label="Các phần của thủ tục" onKeyDown={move}>
       {DESK_TABS.map(({ id, label }) => {
         const ring = rings[id]
         const Icon = ICONS[ring.tone]
@@ -56,6 +71,8 @@ export default function CoverTabs({ tab, onTab, rings }) {
           </button>
         )
       })}
+      </div>
+      <button type="button" className="icon-btn cv-slide" aria-label="Tab sau" hidden={!can.next} onClick={() => slide(1)}><CaretRight aria-hidden="true" /></button>
     </div>
   )
 }

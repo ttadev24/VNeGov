@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { canRetry, fixSentences, stepTitle } from '../../../../lib/agentRun.js'
 import { errorText } from '../../../../lib/agentIntake.js'
 import { jobChain } from '../../../../lib/desk.js'
@@ -44,6 +44,14 @@ export default function RunDesk({ agent, files, code, role, chat, cover = false,
   const [pick, setPick] = useState(null) // the seq of the step the whole trace shows
   const root = useRef(null)
   const working = useRef(false)
+  // The strip sticks to the foot of the window over the stage: the stage keeps that much room at its end, so its last content scrolls clear.
+  useEffect(() => {
+    const strip = root.current?.querySelector('.job-strip')
+    if (!strip || cover) return undefined
+    const watch = new ResizeObserver(() => root.current?.style.setProperty('--strip-h', `${strip.offsetHeight}px`))
+    watch.observe(strip)
+    return () => watch.disconnect()
+  }, [cover])
   const { view } = agent
   const chain = jobChain(view, info.agent?.tools)
   const mine = role === 'cv' && agent.mine

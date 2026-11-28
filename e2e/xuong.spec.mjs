@@ -1150,6 +1150,9 @@ for (const width of [1440, 900]) {
     await shot('san-khau')
     await sound('stage')
     await expectStripAtFoot(page)
+    // The stage keeps the height of the strip at its end, so its last content scrolls clear of it.
+    const room = await page.evaluate(() => ({ pad: parseFloat(getComputedStyle(document.querySelector('.stage')).paddingBottom), strip: document.querySelector('.job-strip').offsetHeight }))
+    expect(room.pad).toBeGreaterThanOrEqual(room.strip - 1)
     await chatButton(page).click()
     await shot('san-khau-ngan-keo')
     await page.keyboard.press('Escape')
@@ -1158,6 +1161,20 @@ for (const width of [1440, 900]) {
     await page.waitForTimeout(500)
     await shot('bia')
     await sound('cover')
+    // Under 1100px the tabs are a row that scrolls, with a button for each way it can still go; wide, nothing is hidden.
+    const next = page.getByRole('button', { name: 'Tab sau' })
+    const prev = page.getByRole('button', { name: 'Tab trước' })
+    if (width < 1100) {
+      await expect(next).toBeVisible()
+      await expect(prev).toBeHidden()
+      expect((await next.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      await next.click()
+      await expect(prev).toBeVisible()
+      await shot('bia-cuon')
+    } else {
+      await expect(next).toBeHidden()
+      await expect(prev).toBeHidden()
+    }
   })
 }
 
