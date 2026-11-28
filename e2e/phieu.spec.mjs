@@ -145,7 +145,7 @@ test('what the citizen answered in Hỏi đáp reaches the sheet', async ({ page
   test.setTimeout(3 * LLM_MS)
   await page.goto('/hoi-dap')
   const { reply } = await askMarriage(page)
-  await reply.getByRole('link', { name: 'Lập phiếu chuẩn bị' }).click()
+  await reply.getByRole('link', { name: 'Chuẩn bị hồ sơ' }).click()
   await expect(page).toHaveURL(CODE)
   // "Đã ly hôn" added the divorce decision by rule ly-hon of 1.004873; without that answer the sheet does not list it.
   const divorce = page.getByRole('listitem').filter({ hasText: DIVORCE_ITEM })

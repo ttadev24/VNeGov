@@ -516,6 +516,42 @@ test('checking writes nothing', async () => {
   assert.equal((await checkPrecheck({ gw, svc: 't', serviceCode: '1.004873' })).precheck.ready, true, 'an empty call is a check of an empty file')
 })
 
+const CARD = [{ docType: 'can-cuoc', source: 'anh-1' }]
+
+test('checking a saved file keeps the warnings it stored, as saving it again would', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, ...base, confirmed: CARD, papers: expiredCard(), now: NOW })
+  await updateChecklist({ gw, ...base, code: made.code, seen: true, now: NOW })
+  const stored = structuredClone(db.checklists)
+  db.calls.length = 0
+  // A reopened file has no readings: only the code says what was found when it was saved.
+  const args = { gw, ...base, confirmed: CARD, now: NOW }
+  const warns = ({ precheck }) => precheck.result.missing.some((t) => t.kind === 'issue' && t.text.includes('đã hết hạn'))
+  assert.ok(!warns(await checkPrecheck(args)))
+  const checked = await checkPrecheck({ ...args, code: made.code })
+  assert.ok(warns(checked))
+  assert.ok(warns(await checkPrecheck({ ...args, code: made.code.toLowerCase().replaceAll('-', ' ') })), 'a code is read as it is typed')
+  assert.equal(writesOf(db).length, 0)
+  assert.deepEqual(db.checklists, stored)
+  const renewed = [{ source: 'anh-2', docType: 'can-cuoc', fields: [{ id: 'expiresAt', value: '01/01/2035', checked: true }] }]
+  assert.ok(!warns(await checkPrecheck({ ...args, code: made.code, papers: renewed })), 'a new photo of the paper replaces its stored warning')
+  const saved = await updateChecklist({ ...args, code: made.code })
+  assert.deepEqual(checked.checklist.issues, saved.checklist.issues)
+  assert.deepEqual(checked.precheck.result, saved.precheck.result)
+})
+
+test('a check ignores a code that is malformed, unknown or of another procedure', async () => {
+  const { gw, db } = fakeGw()
+  db.checklists.push({ code: 'PCB-AAAA-BB', service_code: '1.000894', issues: [{ kind: 'expired', fieldId: 'expiresAt', papers: ['can-cuoc'] }] })
+  const args = { gw, ...base, confirmed: CARD }
+  const plain = await checkPrecheck(args)
+  for (const code of ['PCB-AAAA-BB', 'PCB-0000-00', 'HD-4F9K-2M7Q', 'PCB-1', 'x&select=*', '', 7, null, ['PCB-AAAA-BB'], { code: 'PCB-AAAA-BB' }]) {
+    assert.deepEqual(await checkPrecheck({ ...args, code }), plain, JSON.stringify(code))
+  }
+  const reads = db.calls.filter((c) => c.path.startsWith('/data/checklists')).map((c) => c.path.match(/code=eq\.([^&]+)/)[1])
+  assert.deepEqual(reads, ['PCB-AAAA-BB', 'PCB-0000-00'], 'only a well-formed file code is looked up')
+})
+
 test('checking an unknown procedure is 404, one that is not ready has no pre-check', async () => {
   const { gw } = fakeGw({ service: null })
   await assert.rejects(checkPrecheck({ gw, ...base }), (err) => err instanceof HttpError && err.status === 404)

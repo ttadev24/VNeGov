@@ -40,13 +40,14 @@ async function build(gw, extra = {}, { limited = false } = {}) {
   return app
 }
 
-function fakeGw({ service = jsonld } = {}) {
+function fakeGw({ service = jsonld, rows = [] } = {}) {
   const calls = []
   const gw = async (_svc, path, { method = 'GET', body } = {}) => {
     calls.push({ method, path, body })
     if (path.startsWith('/data/services?code=eq.')) return service ? [{ jsonld: service }] : []
     if (path.startsWith('/data/services')) return [{ code: '1.004873', jsonld }]
     if (path.startsWith('/data/service_rules')) return [{ body: rules }]
+    if (path.startsWith('/data/checklists')) return rows.filter((r) => path.includes(`code=eq.${r.code}&`))
     return []
   }
   return { gw, calls }
@@ -94,6 +95,22 @@ test('the check answers the outcome and is never stored', async () => {
   assert.equal(body.precheck.result.outcome, 'chua-du-can-cu')
   assert.equal(body.checklist.items.find((i) => i.key === 'to-khai').source, 'tu-danh-dau')
   assert.equal(body.speech, undefined, 'without a signer nothing can be read aloud')
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('a check naming a saved file keeps its stored warnings and writes nothing', async () => {
+  const row = { code: 'PCB-7K2Q-9M', service_code: '1.004873', issues: [{ kind: 'expired', fieldId: 'expiresAt', papers: ['can-cuoc'], seen: false }] }
+  const { gw, calls } = fakeGw({ rows: [row] })
+  const app = await build(gw)
+  const kept = await check(app, { code: 'PCB-7K2Q-9M', confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }] })
+  assert.equal(kept.statusCode, 200)
+  assert.equal(kept.json().checklist.issues.length, 1)
+  assert.ok(kept.json().precheck.result.missing.some((t) => t.kind === 'issue'))
+  for (const code of ['PCB-0000-00', 'nonsense', 7]) {
+    const res = await check(app, { code })
+    assert.equal(res.statusCode, 200, JSON.stringify(code))
+    assert.deepEqual(res.json().checklist.issues, [])
+  }
   assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
 })
 

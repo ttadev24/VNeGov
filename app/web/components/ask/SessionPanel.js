@@ -99,7 +99,7 @@ export default function SessionPanel({ turns, papers, sheets, sent, current, onS
             ))}
           </ul>
         ) : (
-          <p className="ask-side-empty">Khi bạn lập phiếu chuẩn bị hoặc gửi câu hỏi cho Sở, mã sẽ hiện ở đây.</p>
+          <p className="ask-side-empty">Khi bạn chuẩn bị hồ sơ hoặc gửi câu hỏi cho Sở, mã sẽ hiện ở đây.</p>
         )}
       </section>
       </>)}

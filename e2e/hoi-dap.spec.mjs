@@ -202,7 +202,7 @@ test('the marriage-status question asks back from the rules, then answers in blo
   await expect(chip).toHaveAttribute('aria-expanded', 'true')
   await expect(card.locator('.cite-quote').getByRole('link')).toHaveAttribute('href', /^\/id\//)
 
-  await expect(card.getByRole('link', { name: 'Lập phiếu chuẩn bị' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
+  await expect(card.getByRole('link', { name: 'Chuẩn bị hồ sơ' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
   // The paper upload is at the question box, as a button that opens the file picker in place, and the portal is left to the
   // procedure's page: neither is in the card any more.
   await expect(card.getByRole('link', { name: 'Tải giấy tờ' })).toHaveCount(0)
@@ -320,7 +320,7 @@ const PROCEDURE_ANSWER = {
   blocks: [{ type: 'actions', items: [{ kind: 'checklist' }, { kind: 'ask-officer' }] }],
 }
 
-test('only the newest answer keeps "Lập phiếu chuẩn bị" as the primary button', async ({ page }) => {
+test('only the newest answer keeps "Chuẩn bị hồ sơ" as the primary button', async ({ page }) => {
   await page.goto('/hoi-dap')
   const send = page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true })
   await expect(send).toHaveText('Hỏi')
@@ -331,7 +331,7 @@ test('only the newest answer keeps "Lập phiếu chuẩn bị" as the primary b
   const newest = await ask(page, `Câu hỏi thứ hai (kiểm thử ${Date.now()})`)
   const primary = chat(page).locator('.btn-primary')
   await expect(primary).toHaveCount(1)
-  await expect(newest.locator('.btn-primary')).toHaveText('Lập phiếu chuẩn bị')
+  await expect(newest.locator('.btn-primary')).toHaveText('Chuẩn bị hồ sơ')
 })
 
 test('the typed reply to a question asked back is sent with "Gửi"', async ({ page }) => {
@@ -630,7 +630,7 @@ test('copy and feedback stay on this device', async ({ page, context }) => {
   const tools = reply.locator('.answer-tools')
   const requests = []
   // Next prefetches the pages of the links in view (a HEAD, then _rsc requests and the chunks they need), and the prefetch of the
-  // answer's "Lập phiếu chuẩn bị" can still be under way; only the page's own calls count here.
+  // answer's "Chuẩn bị hồ sơ" can still be under way; only the page's own calls count here.
   const prefetch = (r, url) => r.method() === 'HEAD' || url.searchParams.has('_rsc') || url.pathname.startsWith('/_next/static/')
   page.on('request', (r) => { const url = new URL(r.url()); if (!prefetch(r, url)) requests.push(`${r.method()} ${url.pathname}`) })
 

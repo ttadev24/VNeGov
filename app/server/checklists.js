@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from './forms.js'
-import { newCode } from './codes.js'
+import { newCode, normalizeCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
 import { issueText, mergeIssues, nextStep, sheetIssues } from './sheetState.js'
 import { portalHref } from './blocks.js'
@@ -221,9 +221,18 @@ function stamp(precheck, now) {
 
 const keysOnSheet = (checklist) => new Set(checklist.items.map((i) => i.key))
 
+// The warnings a saved file of this procedure holds. A code that is malformed, unknown or of another procedure gives none
+// and no error, so a check says nothing about such a file.
+async function storedWarnings({ gw, svc, code, serviceCode }) {
+  const saved = normalizeCode(code)
+  if (!saved?.startsWith('PCB-')) return []
+  const row = await checklistRow({ gw, svc, code: saved })
+  return row?.service_code === serviceCode ? row.issues ?? [] : []
+}
+
 // The row a new file would be, with its sheet and pre-check. The values in papers only feed the checks here: the row keeps
 // the warnings, which name a kind, a field and the papers.
-async function draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log }) {
+async function draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log }) {
   const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
   const loaded = await load({ gw, svc, serviceCode })
   const row = {
@@ -232,7 +241,7 @@ async function draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, pape
     facts: cleanFacts(facts, loaded.ruleSet),
     confirmed: cleanedConfirmed,
     ticked: [...new Set(ticked)],
-    issues: mergeIssues([], sheetIssues(papers, catalog, expiryCheck(loaded, now)), papers.map((p) => p.docType)),
+    issues: mergeIssues(await storedWarnings({ gw, svc, code, serviceCode }), sheetIssues(papers, catalog, expiryCheck(loaded, now)), papers.map((p) => p.docType)),
     ...filedColumns({ others, form, unknownPapers }, loaded),
   }
   const gathered = await gather({ gw, svc, serviceCode, wardCode, loaded, layoutOf, log })
@@ -243,9 +252,12 @@ async function draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, pape
   return { row, ...evaluated }
 }
 
-/** The sheet and pre-check of a file as sent, written nowhere. 404 when there is no such published procedure. */
-export async function checkPrecheck({ gw, svc, serviceCode, wardCode, facts = {}, others = {}, confirmed = [], papers = [], ticked = [], form = {}, unknownPapers = [], catalog = [], now = () => new Date(), layoutOf, log }) {
-  const { checklist, precheck } = await draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
+/**
+ * The sheet and pre-check of a file as sent, written nowhere. code names the saved file it was reopened from: the warnings
+ * stored there are kept as an update would keep them. 404 when there is no such published procedure.
+ */
+export async function checkPrecheck({ gw, svc, serviceCode, code, wardCode, facts = {}, others = {}, confirmed = [], papers = [], ticked = [], form = {}, unknownPapers = [], catalog = [], now = () => new Date(), layoutOf, log }) {
+  const { checklist, precheck } = await draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
   return { checklist, precheck }
 }
 

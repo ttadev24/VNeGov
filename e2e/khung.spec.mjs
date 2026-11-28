@@ -210,7 +210,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
     await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill('Tôi cần giấy xác nhận tình trạng hôn nhân (kiểm thử)')
     await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Câu trả lời', level: 1 })).toBeVisible()
-    await aboveBottomBar(page, page.getByRole('link', { name: 'Lập phiếu chuẩn bị' }))
+    await aboveBottomBar(page, page.getByRole('link', { name: 'Chuẩn bị hồ sơ' }))
     await endNotUnderBar(page)
   })
 })

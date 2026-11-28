@@ -28,7 +28,7 @@ import { useLargeText } from '../LargeTextContext.js'
 const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
 
 /**
- * The actions row of the answer card: "Lập phiếu chuẩn bị" when the answer has a procedure, the read-aloud buttons when the server
+ * The actions row of the answer card: "Chuẩn bị hồ sơ" when the answer has a procedure, the read-aloud buttons when the server
  * can read, and "Hỏi cán bộ" as a small link, offered only while `officer` (this is the newest turn; `latest` can be an older answer), after that only its sent line stays. The ID-number reminder is in the dialog it opens.
  */
 export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts, latest = true, officer = true }) {
@@ -37,7 +37,7 @@ export default function AnswerActions({ items, read, speechTotal, question, serv
   // In Chữ lớn the answer fills the phone screen, so its main button rides in the action bar (DESIGN.md section 5).
   const large = useLargeText()
   // In the chat only the newest answer has the primary button; an older one keeps the action as a secondary button.
-  const primary = checklist && <Link className={latest ? 'btn btn-primary' : 'btn'} href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
+  const primary = checklist && <Link className={latest ? 'btn btn-primary' : 'btn'} href={checklist}><ListChecks aria-hidden="true" />Chuẩn bị hồ sơ</Link>
   return (
     <div className="answer-actions">
       {primary && (large ? <ActionBar>{primary}</ActionBar> : primary)}

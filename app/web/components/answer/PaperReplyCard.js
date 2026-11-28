@@ -31,7 +31,7 @@ const listOf = (v) => (Array.isArray(v) ? v : [])
  * The reply to a turn of photos (DESIGN.md section 5, Papers in the chat): the old-place pills, the short lead, the warnings the
  * server found, the actions, then the suggested questions. Every block comes from the server's own checks (POST
  * /public/papers/reply); the lead names no fee, deadline or article of law, so the card has no citation chip and no basis.
- * `latest` gives "Lập phiếu chuẩn bị" the primary button, as on the newest answer; onUpload opens the file picker again.
+ * `latest` gives "Chuẩn bị hồ sơ" the primary button, as on the newest answer; onUpload opens the file picker again.
  */
 export default function PaperReplyCard({ reply, latest = true, onAsk, onUpload, disabled = false }) {
   const titleId = useId()
@@ -52,7 +52,7 @@ export default function PaperReplyCard({ reply, latest = true, onAsk, onUpload, 
         </div>
       )}
       <div className="answer-actions">
-        {checklist && <Link className={latest ? 'btn btn-primary' : 'btn'} href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>}
+        {checklist && <Link className={latest ? 'btn btn-primary' : 'btn'} href={checklist}><ListChecks aria-hidden="true" />Chuẩn bị hồ sơ</Link>}
         {actions.some((a) => a.kind === 'upload') && <button type="button" className="btn" disabled={disabled} onClick={onUpload}><Paperclip aria-hidden="true" />Tải giấy tờ</button>}
       </div>
       <SuggestionChips questions={suggestions} onAsk={onAsk} disabled={disabled} />

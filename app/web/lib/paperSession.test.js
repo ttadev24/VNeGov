@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, hasConversations, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody, valuesFor } from './paperSession.js'
+import { FILE_KEY, GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, genericName, hasConversations, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -74,6 +74,13 @@ test('clear empties the session', () => {
   assert.equal(s.data.has(GIAY_KEY), false)
   assert.deepEqual(confirmed(s), [])
   assert.deepEqual(valuesFor(['holderName'], s), {})
+})
+
+test('clear() of the paper session removes the file too', () => {
+  const s = memory()
+  s.setItem(FILE_KEY, '{}')
+  clear(s)
+  assert.equal(s.data.has(FILE_KEY), false)
 })
 
 test('the sheet body carries the confirmed papers with their values for the checks', () => {

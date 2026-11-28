@@ -35,12 +35,13 @@ export default async function precheckRoutes(app, { gw, bffToken, signer, catalo
   // A check stores nothing and counts nothing: the file stays in the citizen's tab until they save it.
   app.post('/public/precheck/:code/check', { bodyLimit: BODY_LIMIT, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const serviceCode = serviceCodeOf(req.params.code)
-    const { wardCode, facts, others, confirmed, papers, ticked, form, unknownPapers } = req.body ?? {}
+    // code in the body is the saved file's own code; the one in the path is the procedure's.
+    const { code, wardCode, facts, others, confirmed, papers, ticked, form, unknownPapers } = req.body ?? {}
     wardOf(wardCode)
     const ticks = keysOf(ticked)
     const svc = await bffToken()
     const { readings, types } = await readPapers(papers, svc, req.log)
-    const checked = await checkPrecheck({ gw, svc, serviceCode, wardCode, facts, others, confirmed, papers: readings, ticked: ticks, form, unknownPapers, catalog: types, now, log: req.log })
+    const checked = await checkPrecheck({ gw, svc, serviceCode, code, wardCode, facts, others, confirmed, papers: readings, ticked: ticks, form, unknownPapers, catalog: types, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
     return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer) } : checked
   })

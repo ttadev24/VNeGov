@@ -392,3 +392,19 @@ test('the form and the other case travel through POST and PATCH', async () => {
   assert.equal(again.statusCode, 200)
   assert.deepEqual(writes.findLast((w) => w.path === '/data/checklists').body.ticked, [])
 })
+
+test('POST and PATCH ignore a file code in the body', async () => {
+  const { gw, writes, row } = readyGw()
+  const app = await build(gw)
+  const made = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, code: 'PCB-AAAA-BB' } })
+  assert.equal(made.statusCode, 200)
+  assert.notEqual(made.json().code, 'PCB-AAAA-BB')
+  assert.equal(writes.find((w) => w.path === '/data/checklists').body.code, made.json().code)
+  const own = row.code
+  const res = await patch(app, { code: 'PCB-AAAA-BB' }, own)
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().code, own)
+  const sent = writes.findLast((w) => w.method === 'PATCH')
+  assert.equal(sent.path, `/data/checklists?code=eq.${own}`)
+  assert.ok(!('code' in sent.body))
+})
