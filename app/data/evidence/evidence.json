@@ -34,6 +34,28 @@
       "note": "sha256 là của tệp PDF mà trang này liên kết (datafiles.chinhphu.vn/cpp/files/vbpq/2014/12/60.signed.pdf), tải ngày 10/11/2026: ảnh quét, không có lớp chữ. app/data/README.md ghi Điều 5, 11, 13, 16, 17, 18 trong kho được chép ở đợt trước từ «Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn»; M06 không đối chiếu lại được các điều đó với bản gốc và không đọc được Điều 7, 63, 64. Đoạn trích kiểu điều luật được máy so với văn bản trong kho."
     },
     {
+      "id": "luat-ho-tich-2014-cong-bao",
+      "title": "Luật Hộ tịch",
+      "number": "60/2014/QH13",
+      "issuer": "Quốc hội",
+      "url": "https://congbao.chinhphu.vn/van-ban/luat-so-60-2014-qh13-5264.htm",
+      "retrievedAt": "2026-11-26",
+      "sha256": "0fcaae3feaa15b873847ed7d5c25879e453cb95d4ccd8e077bc4aad0f478a359",
+      "textLayer": true,
+      "note": "sha256 là của tệp 2014_1165+1166-60_2014_QH13.pdf mà trang Công báo liên kết, tải ngày 26/11/2026, có lớp chữ. Điều 48 và 50 trong kho được chép từ tệp này; từng khoản đã được máy so với lớp chữ sau khi bỏ khoảng trắng."
+    },
+    {
+      "id": "nd-123-2015-vbhn-401",
+      "title": "Nghị định quy định chi tiết một số điều và biện pháp thi hành Luật Hộ tịch (văn bản hợp nhất)",
+      "number": "401/VBHN-BTP",
+      "issuer": "Bộ Tư pháp",
+      "url": "https://vanban.chinhphu.vn/?pageid=27160&docid=216777",
+      "retrievedAt": "2026-11-26",
+      "sha256": "58bb8e86d56860d23366139980ed33ca1cfe540169d1c9af997c9f239711cd42",
+      "textLayer": true,
+      "note": "sha256 là của tệp datafiles.chinhphu.vn/cpp/files/vbpq/2026/01/401-vbhn-btp.pdf mà trang này liên kết, tải ngày 26/11/2026, có lớp chữ. Điều 37, 38 và 39 trong kho được chép từ tệp này; từng khoản đã được máy so với lớp chữ sau khi bỏ khoảng trắng."
+    },
+    {
       "id": "tt-281-2016-btc",
       "title": "Thông tư quy định mức thu, chế độ thu, nộp, quản lý và sử dụng phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch, phí xác nhận có quốc tịch Việt Nam, phí xác nhận là người gốc Việt Nam, lệ phí quốc tịch",
       "number": "281/2016/TT-BTC",
@@ -481,6 +503,12 @@
       "question": "Từ 01/3/2027, NĐ 123/2015/NĐ-CP và NĐ 120/2025/NĐ-CP còn được áp dụng không, hay bị thay bằng nghị định mới?",
       "why": "Luật 2026 Điều 29 khoản 2 chỉ nêu Luật 60/2014/QH13 hết hiệu lực; luật không nhắc tên hai nghị định này. app/data/README.md (viết ở đợt trước) ghi NĐ 120/2025 hết hiệu lực từ 01/3/2027 theo Điều 23 của nghị định, nhưng Điều 23 chưa có trong kho nên dòng đó chưa được kiểm. Các thủ tục hộ tịch trong dữ liệu đang trích NĐ 123/2015.",
       "sources": ["luat-ho-tich-2026"]
+    },
+    {
+      "id": "tham-quyen-ghi-chu-ly-hon",
+      "question": "Từ 01/7/2025, ghi chú ly hôn (NĐ 123/2015 Điều 38, 39; Luật Hộ tịch 2014 Điều 48 khoản 2, Điều 50) do Ủy ban nhân dân cấp xã làm, và thời hạn giải quyết là 05 ngày làm việc (NĐ 123 Điều 39) hay 12 ngày (Luật Điều 50)?",
+      "why": "Văn bản hợp nhất 401/VBHN-BTP (22/01/2026) vẫn ghi «Ủy ban nhân dân cấp huyện» và «Phòng Tư pháp» ở Điều 38, 39, còn NĐ 120/2025 Điều 4 giao cho Ủy ban nhân dân cấp xã thẩm quyền của các Điều 38, 39 NĐ 123 và Chương III Luật Hộ tịch. Hai văn bản cũng ghi hai thời hạn khác nhau; kho giữ nguyên văn cả hai.",
+      "sources": ["nd-123-2015-vbhn-401", "luat-ho-tich-2014-cong-bao"]
     },
     {
       "id": "qd-163-btp",

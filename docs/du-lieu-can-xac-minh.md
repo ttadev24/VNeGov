@@ -96,6 +96,19 @@ Một số trang (cổng Văn phòng UBND TP.HCM, Cổng Dịch vụ công bản
 
 - [03/2026/QH16: Luật Hộ tịch](https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf), Quốc hội, đọc ngày 10/11/2026.
 
+### `tham-quyen-ghi-chu-ly-hon`
+
+**Câu hỏi.** Từ 01/7/2025, ghi chú ly hôn (NĐ 123/2015 Điều 38, 39; Luật Hộ tịch 2014 Điều 48 khoản 2, Điều 50) do Ủy ban nhân dân cấp xã làm, và thời hạn giải quyết là 05 ngày làm việc (NĐ 123 Điều 39) hay 12 ngày (Luật Điều 50)?
+
+**Vì sao cần hỏi.** Văn bản hợp nhất 401/VBHN-BTP (22/01/2026) vẫn ghi «Ủy ban nhân dân cấp huyện» và «Phòng Tư pháp» ở Điều 38, 39, còn NĐ 120/2025 Điều 4 giao cho Ủy ban nhân dân cấp xã thẩm quyền của các Điều 38, 39 NĐ 123 và Chương III Luật Hộ tịch. Hai văn bản cũng ghi hai thời hạn khác nhau; kho giữ nguyên văn cả hai.
+
+**Chỗ trong dữ liệu.** `app/data/laws/nd-123-2015.json` (Điều 37, 38, 39), `app/data/laws/luat-ho-tich-2014.json` (Điều 48, 50); câu trả lời của cán bộ và quy tắc nào dẫn các Điều này.
+
+**Nguồn.**
+
+- [401/VBHN-BTP: Nghị định quy định chi tiết một số điều và biện pháp thi hành Luật Hộ tịch (văn bản hợp nhất)](https://vanban.chinhphu.vn/?pageid=27160&docid=216777), Bộ Tư pháp, đọc ngày 26/11/2026.
+- [60/2014/QH13: Luật Hộ tịch](https://congbao.chinhphu.vn/van-ban/luat-so-60-2014-qh13-5264.htm), Quốc hội, Công báo số 1165+1166, đọc ngày 26/11/2026.
+
 ### `qd-163-btp`
 
 **Câu hỏi.** Toàn văn Quyết định 163/QĐ-BTP ngày 16/01/2026 của Bộ Tư pháp ghi gì cho thủ tục 2.000635: tên, thời hạn, phí, cơ quan thực hiện, thành phần hồ sơ? Có thể xin bản chính ở đâu?
