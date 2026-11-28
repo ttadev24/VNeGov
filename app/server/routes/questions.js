@@ -66,7 +66,7 @@ const waitClock = (row) => {
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
 export default async function questionRoutes(app, {
-  gw, bffToken, signer, now = () => new Date(), chat = agentChat, catalog, retrieve, sync, embed = embedTexts,
+  gw, bffToken, signer, now = () => new Date(), chat = agentChat, catalog, retrieve, sync, recheck, embed = embedTexts,
   env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
 }) {
   const similar = createSimilar({ embed, log: app.log })
@@ -314,7 +314,8 @@ export default async function questionRoutes(app, {
   app.post('/api/questions/:id/approve', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log })
+    // Not only a pre-check question: a file may be linked to one merged into this answer.
+    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log, onAnswered: (answered) => recheck?.(answered.context?.serviceCode, answered.code) })
   })
 
   app.post('/api/questions/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {

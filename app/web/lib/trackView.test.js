@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fmtDateTime } from './helpers.js'
-import { dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, noteStep, progressSummary, reasonLine, refreshMs, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
+import { codeKind, dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, noteStep, progressSummary, reasonLine, refreshMs, FILE_STEP_LABEL, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
 const dan = (text, at) => ({ from: 'dan', text, at })
@@ -336,4 +336,14 @@ test('holderSub gives the step the question is at, or the line of a question not
   assert.equal(holderSub({ holder: 'so-nhan', steps: [{ key: 'da-gui', state: 'done' }, { key: 'soan', state: 'todo' }, { key: 'duyet', state: 'todo' }, { key: 'da-tra-loi', state: 'todo' }] }), 'Đang chờ một chuyên viên nhận câu hỏi.')
   assert.equal(holderSub({ holder: 'da-tra-loi', steps: [{ key: 'da-tra-loi', state: 'done', at: T('04:30') }] }), `Trả lời lúc ${fmtDateTime(T('04:30'))}`)
   assert.equal(holderSub({ holder: 'da-dong', steps: [{ key: 'da-dong', state: 'done', at: T('06:00') }] }), `Đóng lúc ${fmtDateTime(T('06:00'))}`)
+})
+
+test('codeKind reads PCB and HD codes typed loosely and refuses others', () => {
+  assert.equal(codeKind('HD-4F9K-2M7Q'), 'HD')
+  assert.equal(codeKind(' hd 4f9k 2m7q '), 'HD')
+  assert.equal(codeKind('hd4f9k2m7q'), 'HD')
+  assert.equal(codeKind('PCB-7K2Q-9M'), 'PCB')
+  assert.equal(codeKind('pcb7k2q9m'), 'PCB')
+  for (const raw of ['', 'ABC-123', 'XPCB-7K2Q-9M', null, undefined, 5]) assert.equal(codeKind(raw), null, String(raw))
+  assert.deepEqual(Object.keys(FILE_STEP_LABEL), ['da-gui', 'soan', 'da-duyet', 'kiem-lai'])
 })

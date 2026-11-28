@@ -287,7 +287,7 @@ const ledgerHash = (row) => (row.kind === 'tri-thuc' ? approvedContent(row.body)
  * change and writes the ledger row, then what only the BFF can do (publish a procedure, rebuild retrieval chunks), and last
  * the Flowable task. A second call on an approved draft only finishes a task a first call left open.
  */
-export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log, service }) {
+export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log, service, onRulesLive }) {
   if (row.drafted_by === user.username) throw new HttpError(409, SAME_PERSON)
   const finishTask = async () => {
     const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
@@ -335,6 +335,8 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
   }
   // The new item reaches retrieval a moment later; the approval does not wait for the embedding model.
   if (row.kind === 'tri-thuc') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after a knowledge revision failed'))
+  // Files held as "Chưa đủ căn cứ" are checked against rules that are in force now; the approval does not wait for it.
+  if (row.kind === 'quy-tac' && effectiveFrom <= today) Promise.resolve().then(() => onRulesLive?.(row.ref)).catch((err) => log?.error({ err, code: row.ref }, 're-check after approving rules failed'))
   await finishTask()
   return { status: 'da-duyet', ref: result.ref, ...(row.kind === 'thu-tuc' ? { effectiveFrom, published } : effectiveFrom ? { effectiveFrom } : {}) }
 }

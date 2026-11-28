@@ -408,3 +408,30 @@ test('POST and PATCH ignore a file code in the body', async () => {
   assert.equal(sent.path, `/data/checklists?code=eq.${own}`)
   assert.ok(!('code' in sent.body))
 })
+
+test('a linked file carries its track and the department\'s answer; an unreadable question leaves the file readable', async () => {
+  const { gw, row } = readyGw()
+  row.question_code = 'HD-4F9K-2M7Q'
+  row.rechecked_at = '2026-12-03T00:00:00.000Z'
+  const question = { id: 'q1', code: 'HD-4F9K-2M7Q', question: 'Hỏi', context: {}, status: 'da-tra-loi', created_at: '2026-12-01T00:00:00.000Z', answered_at: '2026-12-02T00:00:00.000Z', draft: { text: 'Trả lời', citations: [{ id: 'c1', uri: 'u', label: 'l', extra: 'x' }] }, notify_email: 'kin@example.test' }
+  let broken = false
+  const linked = async (svc, path, options) => {
+    if (path.startsWith('/data/questions?code=')) {
+      if (broken) throw new Error('down')
+      return [question]
+    }
+    if (path.startsWith('/data/question_messages')) return []
+    return gw(svc, path, options)
+  }
+  const app = await build(linked)
+  const body = (await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json()
+  assert.deepEqual(body.precheck.track.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['soan', 'done'], ['da-duyet', 'done'], ['kiem-lai', 'done']])
+  assert.deepEqual(body.precheck.answer, { text: 'Trả lời', citations: [{ id: 'c1', uri: 'u', label: 'l' }], approvedAt: '2026-12-02T00:00:00.000Z' })
+  assert.ok(!JSON.stringify(body).includes('example.test'))
+  broken = true
+  const res = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().precheck.track, res.json().precheck.answer], [null, null])
+  row.question_code = null
+  assert.equal('track' in (await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).json().precheck, false)
+})

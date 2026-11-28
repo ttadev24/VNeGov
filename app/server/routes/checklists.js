@@ -21,6 +21,8 @@ import QRCode from 'qrcode'
 import { HttpError } from '../forms.js'
 import { normalizeCode } from '../codes.js'
 import { BAD_ADDRESS, checklistTtlDays, createChecklist, loadChecklist, updateChecklist } from '../checklists.js'
+import { publicView } from '../questions.js'
+import { precheckTrack } from '../precheck.js'
 import { createCatalog } from '../catalog.js'
 import { catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
@@ -117,13 +119,23 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     return spoken(made)
   })
 
+  // A file linked to a question also shows that question's track and answer, from its public view only. A question that
+  // cannot be read leaves the file open with no track.
+  const withQuestion = async (found, svc) => {
+    const { precheck } = found
+    if (!precheck?.questionCode) return found
+    const view = await publicView({ gw, token: svc, code: precheck.questionCode, env }).catch(() => null)
+    const answer = view?.answer ? { text: view.answer.text, citations: view.answer.citations, approvedAt: view.answer.approvedAt } : null
+    return { ...found, precheck: { ...precheck, track: view ? precheckTrack({ question: view, recheckedAt: precheck.recheckedAt }) : null, answer } }
+  }
+
   app.get('/public/checklists/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
     const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
-    return spoken(found)
+    return spoken(await withQuestion(found, svc))
   })
 
   // Not a usage event: the count of sheets made counts a sheet once, however often it is updated.

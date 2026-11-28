@@ -141,3 +141,17 @@ export function precheckResult({ checklist, fields, form = {}, others = {}, unkn
   const outcome = unknown.length ? 'chua-du-can-cu' : missing.length ? 'thieu' : 'du'
   return { outcome, missing, unknown }
 }
+
+/**
+ * The four marks of a file sent to the department. `question` is the public view of the linked question: the track stops at
+ * "soan" while it is open, and "da-duyet" carries the approval time once it is answered. "kiem-lai" waits for the machine's re-check.
+ */
+export function precheckTrack({ question, recheckedAt }) {
+  const answered = question.status === 'da-tra-loi'
+  return [
+    { key: 'da-gui', state: 'done' },
+    { key: 'soan', state: answered ? 'done' : 'now' },
+    answered ? { key: 'da-duyet', state: 'done', at: question.answer?.approvedAt } : { key: 'da-duyet', state: 'todo' },
+    recheckedAt ? { key: 'kiem-lai', state: 'done', at: recheckedAt } : { key: 'kiem-lai', state: 'todo' },
+  ]
+}

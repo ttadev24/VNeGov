@@ -45,7 +45,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: null, draft: null, checks: null, return_reason: null, knowledge_id: null, merged_into: null, answered_at: null, ...extra })
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
-async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {} } = {}) {
+async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck } = {}) {
   const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy } }
   const app = await buildApp({
     logger: false,
@@ -56,6 +56,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
     retrieve,
     embed: async (texts) => texts.map(() => [1, 0]),
     sync: async () => {},
+    recheck,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       const byId = (id) => state.rows.find((r) => r.id === id)
@@ -494,4 +495,13 @@ test('approvals carry the AI draft next to the answer submitted', async (t) => {
   const res = await call('GET', '/api/approvals')
   assert.equal(res.json().answers[0].aiDraft, 'Khai sinh trong 60 ngày.')
   assert.equal(res.json().answers[0].draft.text, DRAFT.text)
+})
+
+test('the first approval of an answer calls onAnswered once, a second approval does not', async (t) => {
+  const asked = []
+  const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an', context: { serviceCode: '1.004873' } })], tasks: { 'pi-1': 'duyet' }, recheck: async (...args) => { asked.push(args) } })
+  assert.equal((await call('POST', `/api/questions/${ID}/approve`, {})).statusCode, 200)
+  assert.equal((await call('POST', `/api/questions/${ID}/approve`, {})).statusCode, 200)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(asked, [['1.004873', 'HD-4F9K-2M0A']])
 })

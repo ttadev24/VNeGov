@@ -45,7 +45,7 @@ const dateOf = (v) => {
   return v ?? undefined
 }
 
-export default async function draftRoutes(app, { gw, bffToken, sync, putFile, now = () => new Date() }) {
+export default async function draftRoutes(app, { gw, bffToken, sync, putFile, recheck, now = () => new Date() }) {
   app.post('/api/drafts', { preHandler: cvOnly, bodyLimit: BODY_LIMIT }, async (req) => {
     const { kind, ref, body, effectiveFrom } = req.body ?? {}
     return createDraft({ gw, token: await bffToken(), kind, ref, body, effectiveFrom, user: req.user, now: now() })
@@ -66,7 +66,7 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
   app.post('/api/drafts/:id/approve', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const row = notBundled(await loadDraft(gw, svc, req.params.id))
-    return approveDraft({ gw, token: svc, row, user: req.user, now: now(), sync, putFile, log: req.log })
+    return approveDraft({ gw, token: svc, row, user: req.user, now: now(), sync, putFile, log: req.log, onRulesLive: recheck })
   })
 
   app.post('/api/drafts/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
@@ -100,7 +100,7 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, no
 
   app.post('/api/bundles/:id/approve', { preHandler: ldOnly }, async (req) => {
     const bundle = bundleOf(req)
-    return approveBundle({ gw, token: await bffToken(), bundle, user: req.user, now: now(), sync, putFile, log: req.log })
+    return approveBundle({ gw, token: await bffToken(), bundle, user: req.user, now: now(), sync, putFile, log: req.log, onRulesLive: recheck })
   })
 
   app.post('/api/bundles/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
