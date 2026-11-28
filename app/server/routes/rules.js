@@ -31,8 +31,9 @@ import { suggestRules } from '../ruleSuggest.js'
 
 const enc = encodeURIComponent
 const DRAFT_COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,created_at,updated_at'
+const SOURCE = /^HD-[\w-]{1,20}$/
 const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc'
-const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
+export const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
 export const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
 
@@ -76,18 +77,19 @@ async function articlesFor(gw, svc, ruleSet) {
 }
 
 /**
- * One row per officer and article, replaced by each new answer, so a reload finds the suggestions not yet used. An empty
- * answer removes the row.
+ * One row per officer, article and source, replaced by each new answer, so a reload finds the suggestions not yet used. An
+ * empty answer removes the row. `source` is the question code of an answer that gave the rules ('' for the officer's own
+ * request); `option` is the new situation option that came with them.
  */
-export async function storeSuggestions({ gw, token, code, user, article, rules }) {
+export async function storeSuggestions({ gw, token, code, user, article, rules, source = '', option = null }) {
   if (rules.length) {
-    await gw(token, '/data/rule_suggestions?on_conflict=service_code,created_by,article', {
+    await gw(token, '/data/rule_suggestions?on_conflict=service_code,created_by,article,source', {
       method: 'POST',
       prefer: 'resolution=merge-duplicates,return=minimal',
-      body: { service_code: code, created_by: user.username, article, rules },
+      body: { service_code: code, created_by: user.username, article, rules, source, option },
     })
   } else {
-    await gw(token, `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&article=eq.${enc(article)}`, { method: 'DELETE', prefer: 'return=minimal' })
+    await gw(token, `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&article=eq.${enc(article)}&source=eq.${enc(source)}`, { method: 'DELETE', prefer: 'return=minimal' })
   }
 }
 
@@ -161,7 +163,7 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
 
   app.get('/api/rules/:code/suggestions', { preHandler: staffAny }, async (req) => {
     const code = codeOf(req)
-    return gw(await bffToken(), `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&select=article,rules&order=created_at.asc`)
+    return gw(await bffToken(), `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&select=article,rules,source,option&order=created_at.asc`)
   })
 
   // The body is what is left after the officer used or dropped some; it can only shrink the stored set, never add to it.
@@ -170,12 +172,17 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
     const id = req.params.article
     if (!ARTICLE_ID.test(id)) throw new HttpError(404, 'Không tìm thấy đề xuất')
     const svc = await bffToken()
-    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}`
-    const [stored] = await gw(svc, `/data/rule_suggestions?${where}&select=rules`)
+    const source = req.query?.nguon ?? ''
+    if (typeof source !== 'string' || (source !== '' && !SOURCE.test(source))) throw new HttpError(400, 'Mã câu hỏi nguồn không hợp lệ')
+    const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}&article=eq.${enc(id)}&source=eq.${enc(source)}`
+    const [stored] = await gw(svc, `/data/rule_suggestions?${where}&select=rules,option`)
     if (!stored) throw new HttpError(404, 'Không tìm thấy đề xuất')
     const rules = req.body?.rules
     if (!isSubsetOf(stored.rules, rules)) throw new HttpError(400, 'Đề xuất không khớp với đề xuất đã lưu')
-    if (rules.length) await gw(svc, `/data/rule_suggestions?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { rules } })
+    // The option is kept as stored, or recorded as taken (null); it is never changed.
+    const sentOption = req.body?.option
+    if (sentOption !== undefined && sentOption !== null && !isDeepStrictEqual(sentOption, stored.option)) throw new HttpError(400, 'Đề xuất không khớp với đề xuất đã lưu')
+    if (rules.length) await gw(svc, `/data/rule_suggestions?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { rules, ...(sentOption === null && { option: null }) } })
     else await gw(svc, `/data/rule_suggestions?${where}`, { method: 'DELETE', prefer: 'return=minimal' })
     return { rules }
   })

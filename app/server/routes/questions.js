@@ -37,6 +37,7 @@ import { draftBody, draftQuestion } from '../officerDraft.js'
 import { paperNames } from '../officerHistory.js'
 import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
 import { chat as agentChat } from '../agent.js'
+import { afterAnswer } from '../answerSuggest.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
@@ -66,7 +67,7 @@ const waitClock = (row) => {
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
 export default async function questionRoutes(app, {
-  gw, bffToken, signer, now = () => new Date(), chat = agentChat, catalog, retrieve, sync, recheck, embed = embedTexts,
+  gw, bffToken, signer, now = () => new Date(), chat = agentChat, localChat, catalog, retrieve, sync, recheck, embed = embedTexts,
   env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
 }) {
   const similar = createSimilar({ embed, log: app.log })
@@ -233,6 +234,7 @@ export default async function questionRoutes(app, {
       messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
       precheck: precheckView(row.context?.precheck, ruleSet),
+      ruleSuggested: row.rule_suggested ?? null,
       askedBefore: history ? { turns: history.turns, papers: paperNames(history.papers, papers), summarized: history.summarized === true } : null,
     }
   })
@@ -315,7 +317,11 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     // Not only a pre-check question: a file may be linked to one merged into this answer.
-    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log, onAnswered: (answered) => recheck?.(answered.context?.serviceCode, answered.code) })
+    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log, onAnswered: (answered) => Promise.all([
+        recheck?.(answered.context?.serviceCode, answered.code),
+        // Only a pre-check question gets suggestions; each part may fail without the other or the approval.
+        afterAnswer({ gw, token: svc, row: answered, localChat, log: req.log }).catch((err) => req.log.error({ err }, 'suggestions after an answer failed')),
+      ]) })
   })
 
   app.post('/api/questions/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {

@@ -66,7 +66,8 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
       if (path.startsWith('/data/drafts')) return structuredClone(drafts)
       if (path.startsWith('/data/rule_suggestions')) {
         if (opts.method) { writes.push({ path, method: opts.method, prefer: opts.prefer, body: opts.body }); return [] }
-        return structuredClone(suggestions)
+        const source = /[?&]source=eq\.([^&]*)/.exec(path)?.[1]
+        return structuredClone(source === undefined ? suggestions : suggestions.filter((s) => (s.source ?? '') === decodeURIComponent(source)))
       }
       throw new Error(`unexpected ${path}`)
     },
@@ -192,9 +193,9 @@ test('suggest stores the answer per officer and article', async (t) => {
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(writes.length, 1)
   assert.equal(writes[0].method, 'POST')
-  assert.equal(writes[0].path, '/data/rule_suggestions?on_conflict=service_code,created_by,article')
+  assert.equal(writes[0].path, '/data/rule_suggestions?on_conflict=service_code,created_by,article,source')
   assert.equal(writes[0].prefer, 'resolution=merge-duplicates,return=minimal')
-  assert.deepEqual(writes[0].body, { service_code: CODE, created_by: 'chuyenvien.an', article: ARTICLE.id, rules: res.json().rules })
+  assert.deepEqual(writes[0].body, { service_code: CODE, created_by: 'chuyenvien.an', article: ARTICLE.id, rules: res.json().rules, source: '', option: null })
 })
 
 test('a suggestion with no rule clears the stored one', async (t) => {
@@ -203,7 +204,7 @@ test('a suggestion with no rule clears the stored one', async (t) => {
   assert.deepEqual(res.json(), { rules: [] })
   assert.equal(writes.length, 1)
   assert.equal(writes[0].method, 'DELETE')
-  assert.equal(writes[0].path, `/data/rule_suggestions?service_code=eq.${CODE}&created_by=eq.chuyenvien.an&article=eq.${encodeURIComponent(ARTICLE.id)}`)
+  assert.equal(writes[0].path, `/data/rule_suggestions?service_code=eq.${CODE}&created_by=eq.chuyenvien.an&article=eq.${encodeURIComponent(ARTICLE.id)}&source=eq.`)
 })
 
 test('get lists only the caller\'s suggestions', async (t) => {
@@ -214,6 +215,32 @@ test('get lists only the caller\'s suggestions', async (t) => {
   const url = calls.find((p) => p.startsWith('/data/rule_suggestions'))
   assert.ok(url.includes('created_by=eq.chuyenvien.an') && url.includes(`service_code=eq.${CODE}`) && url.includes('order=created_at.asc'), url)
   assert.equal((await call('GET', '/api/rules/KHONG_HOP_LE/suggestions')).statusCode, 404)
+})
+
+test('suggestions list their source and option', async (t) => {
+  const option = { fact: 'tinh-trang', value: 'ly-hon-nuoc-ngoai', label: 'Đã ly hôn ở nước ngoài', from: '11111111-1111-4111-8111-111111111111' }
+  const { call, calls } = await start(t, { suggestions: [{ article: ARTICLE.id, rules: [RULE], source: 'HD-AAAA-BBBB', option }] })
+  const res = await call('GET', `/api/rules/${CODE}/suggestions`)
+  assert.deepEqual(res.json(), [{ article: ARTICLE.id, rules: [RULE], source: 'HD-AAAA-BBBB', option }])
+  assert.ok(calls.find((p) => p.startsWith('/data/rule_suggestions')).includes('select=article,rules,source,option'))
+})
+
+test('the PUT of one source leaves the row of another source alone', async (t) => {
+  const option = { fact: 'tinh-trang', value: 'ly-hon-nuoc-ngoai', label: 'Đã ly hôn ở nước ngoài', from: 'x' }
+  const rows = [{ article: ARTICLE.id, rules: [RULE], source: '', option: null }, { article: ARTICLE.id, rules: [RULE, OTHER], source: 'HD-AAAA-BBBB', option }]
+  const { call, writes } = await start(t, { suggestions: rows })
+  const url = `/api/rules/${CODE}/suggestions/${encodeURIComponent(ARTICLE.id)}`
+  const res = await call('PUT', `${url}?nguon=HD-AAAA-BBBB`, { rules: [OTHER], option: null })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].method, 'PATCH')
+  assert.ok(writes[0].path.endsWith('&source=eq.HD-AAAA-BBBB'), writes[0].path)
+  assert.deepEqual(writes[0].body, { rules: [OTHER], option: null })
+  assert.equal((await call('PUT', `${url}?nguon=HD-AAAA-BBBB`, { rules: [OTHER], option: { ...option, label: 'Khác' } })).statusCode, 400)
+  assert.equal((await call('PUT', `${url}?nguon=khong-hop-le`, { rules: [] })).statusCode, 400)
+  const plain = await call('PUT', url, { rules: [] })
+  assert.equal(plain.statusCode, 200, plain.body)
+  assert.ok(writes[1].path.endsWith('&source=eq.') && writes[1].method === 'DELETE', writes[1].path)
 })
 
 test('put keeps the rules left and deletes an empty set', async (t) => {
