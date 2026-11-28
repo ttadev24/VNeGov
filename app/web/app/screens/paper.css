@@ -84,4 +84,28 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @container paper-card (min-width: 520px) {
     .paper-card-grid:has(.paper-view) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
   }
+
+  /* Marks and sheet motions (DESIGN.md Marks, Motion): only transform, opacity and clip-path change. */
+  .mark-ai { position: relative; display: inline-block; padding: 0 2px; border-radius: var(--r-xs); background: var(--warn-soft); }
+  .mark-ai-sign { position: absolute; top: -8px; right: -10px; color: var(--warn); }
+  .mark-ai[data-fresh] { animation: mark-stroke 240ms var(--ease) both; }
+  .mark-kept { display: inline-flex; align-items: center; color: var(--ink); }
+  .seal { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 72px; height: 72px; box-sizing: border-box; border: 3px solid var(--accent); border-radius: var(--pill); color: var(--accent); font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 11px; font-weight: 700; line-height: 1.2; text-transform: uppercase; text-align: center; }
+  .seal[data-stamp] { animation: seal-stamp var(--reveal) var(--ease-spring) both; }
+  .sheet-scan { position: relative; overflow: hidden; }
+  .sheet-scan::after { content: ''; position: absolute; inset: 0 0 auto; height: 24%; background: var(--warn-soft); opacity: .7; pointer-events: none; animation: sheet-scan 1.6s linear infinite; }
+  .sheet-flip { position: relative; transform-style: preserve-3d; transition: transform 600ms var(--ease); }
+  .sheet-flip[data-flipped] { transform: rotateY(180deg); }
+  .sheet-face-front, .sheet-face-back { backface-visibility: hidden; }
+  .sheet-face-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+
+  @keyframes mark-stroke { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes seal-stamp { from { transform: scale(1.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes sheet-scan { from { transform: translateY(-100%); } to { transform: translateY(420%); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mark-ai[data-fresh], .seal[data-stamp] { animation: none; }
+    .sheet-scan::after { animation: none; inset: 0; height: auto; background: none; opacity: 1; border: 2px solid var(--warn); }
+    .sheet-flip { transition: none; }
+  }
 }
