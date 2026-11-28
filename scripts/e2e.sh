@@ -377,7 +377,10 @@ check "rules: no login, no rules" 401 "$(curl -s -o /dev/null -w '%{http_code}' 
 
 # Workflow sketch: no model on this path. The sources are uploaded for real and the sketch is built by hand from the fixture's own lines,
 # as an officer's kept steps would be; the model's sketching is measured by app/eval/workflow-sketch.mjs, not here.
-WF_SERVICE=1.004873
+# A trial procedure the run makes itself (code e2e-…, removed by scripts/clean-test-data.sh), so no real procedure gets a workflow of the test.
+WF_SERVICE=e2e-quy-trinh
+check "workflow: the trial procedure is created" true \
+  "$(put chuyenvien.an "/designer/services/$WF_SERVICE" "$(jq -nc --arg c "$WF_SERVICE" '{identifier: $c, name: "Thủ tục thử quy trình", "x:jurisdiction": "bat-ky"}')" | jq -r '.saved // false')"
 DOCX_MIME=application/vnd.openxmlformats-officedocument.wordprocessingml.document
 src=$(curl -s -X POST -H "Authorization: Bearer $(token chuyenvien.an)" -H "Content-Type: $DOCX_MIME" -H 'X-File-Name: QT-cap-ban-sao.docx' \
   --data-binary @app/test-fixtures/qt-cap-ban-sao.docx "$APP/designer/services/$WF_SERVICE/workflow/sources")
