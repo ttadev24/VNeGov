@@ -41,6 +41,7 @@ import TrialStep from './TrialStep.js'
 import EmptyDesk from './desk/EmptyDesk.js'
 import RunDesk from './desk/RunDesk.js'
 import Cover from './desk/Cover.js'
+import { Question } from './desk/Question.js'
 import CoverTabs from './desk/CoverTabs.js'
 import { DESK_TABS, coverPart, coverTab, deskMode, firstTodoTab, tabRing } from '../../../lib/desk.js'
 import { useAgentRun } from './agent/useAgentRun.js'
@@ -812,6 +813,7 @@ export default function DesignerPage() {
           {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'empty' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
+              {asking === 'discard' && <Question question={question} busy={busy} />}
               <EmptyDesk key={openings} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
                 sampleAsk={sampleAsk} onSample={startSample}
                 onStarted={(code, files) => {
@@ -823,6 +825,7 @@ export default function DesignerPage() {
           ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status }) === 'stage' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
+              {asking === 'discard' && <Question question={question} busy={busy} />}
               <RunDesk agent={agent} files={deskFiles.code === chatCode ? deskFiles.files : []} code={chatCode} role={role}
                 chat={{ code: chatCode, name: isNew ? null : s.name, locked: waiting, onOpenPart: openPart, onCode: takeCode }} />
             </div>
