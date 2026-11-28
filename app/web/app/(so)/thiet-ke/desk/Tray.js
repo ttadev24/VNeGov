@@ -49,8 +49,8 @@ export default function Tray({ tray, files, trays, disabled, onAdd, onRemove, on
     >
       <h3 id={id}>{tray.text}</h3>
       <p className="desk-tray-note">{tray.note}</p>
-      {files.map((f) => (
-        <div key={f.name + f.file.size + f.file.lastModified} className="desk-file">
+      {files.map((f, i) => (
+        <div key={`${i}-${f.name}-${f.file.size}`} className="desk-file">
           <div className="desk-thumb" aria-hidden="true">
             <Sheet mode="original" size="thumb" source={{ blob: f.file, name: f.name }} cells={[]} />
           </div>

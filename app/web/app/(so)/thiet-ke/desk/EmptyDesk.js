@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { PLACES, DEFAULT_PROMPT, errorText, isBusyRun, request } from '../../../../lib/agentIntake.js'
+import { PLACES, DEFAULT_PROMPT, errorText, extractCode, isBusyRun, request } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { canBuild } from '../../../../lib/desk.js'
 import { lookUp } from '../../../../lib/lookUp.js'
@@ -37,7 +37,8 @@ const TRAYS = LABELS.map((label) => ({ ...label, note: label.id === 'quyet-dinh'
 export default function EmptyDesk({ code: given = '', start, onStarted, onSample, sampleAsk, prefill, readOnly, busy }) {
   const [typed, setTyped] = useState(given ?? '')
   const [files, setFiles] = useState([])
-  const [found, setFound] = useState(null) // the lookup of the code typed: { code, service } | { code, service: null } | null
+  const [found, setFound] = useState(null) // the lookup of the code typed: { code, service } | { code, service: null } | { code, failed: true } | null
+  const [again, setAgain] = useState(0) // «Thử lại» after a lookup that failed
   const [name, setName] = useState('')
   const [jurisdiction, setJurisdiction] = useState(null)
   const [said, setSaid] = useState([])
@@ -46,7 +47,8 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
   const held = useRef([])
   const working = useRef(false)
   const code = lookupCode(typed)
-  const inCatalogue = !code ? null : found?.code === code ? found.service !== null : null
+  const answer = code && found?.code === code ? found : null
+  const inCatalogue = !answer ? null : answer.failed ? 'error' : answer.service !== null
 
   useEffect(() => {
     if (!prefill) return
@@ -54,13 +56,16 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
     setFiles(held.current)
   }, [prefill])
 
-  // The code is looked up once it has its whole form; an answer for a code typed over meanwhile is dropped.
+  // A code of the catalogue's whole shape is looked up at once, any other after a pause in typing, so a part of a code
+  // is not looked up; an answer for a code typed over meanwhile is dropped. Only a 404 says the code is not in the catalogue.
   useEffect(() => {
     if (!code) return
     let dead = false
-    lookUp(code).then((service) => { if (!dead) setFound({ code, service }) }, () => { if (!dead) setFound({ code, service: null, failed: true }) })
-    return () => { dead = true }
-  }, [code])
+    const go = () => lookUp(code).then((service) => { if (!dead) setFound({ code, service }) }, () => { if (!dead) setFound({ code, failed: true }) })
+    if (extractCode(code).code === code) go()
+    const timer = extractCode(code).code === code ? null : setTimeout(go, 400)
+    return () => { dead = true; clearTimeout(timer) }
+  }, [code, again])
 
   const set = (next) => {
     held.current = next
@@ -92,15 +97,17 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
 
   const verdict = canBuild({ code, inCatalogue, name, jurisdiction, files })
   const typedOnlyName = inCatalogue === false
+  const failedLookup = inCatalogue === 'error'
 
   async function build() {
     if (!verdict.ok || working.current) return
     working.current = true
     setSending(true)
     setProblem('')
-    const sent = held.current
+    const sent = held.current.map(({ error, ...f }) => f)
+    set(sent)
     try {
-      const id = await start(request({ code, name: name.trim(), jurisdiction, prompt: DEFAULT_PROMPT, files: sent.map(({ error, ...f }) => f) }))
+      const id = await start(request({ code, name: name.trim(), jurisdiction, prompt: DEFAULT_PROMPT, files: sent }))
       if (id !== null) onStarted(code, sent)
     } catch (err) {
       setProblem(isBusyRun(err) ? `${errorText(err)} Bạn mở lượt đó từ danh sách thủ tục.` : errorText(err))
@@ -127,7 +134,9 @@ export default function EmptyDesk({ code: given = '', start, onStarted, onSample
           <p id="desk-code-note" className="desk-note" role="status">
             {!code && 'Gõ mã đủ dạng, ví dụ 1.004873.'}
             {code && inCatalogue === null && 'Đang tra mã thủ tục…'}
-            {code && inCatalogue && (found.service.service?.name ?? found.service.current?.name ?? 'Có trong danh mục.')}
+            {code && inCatalogue === true && (found.service.service?.name ?? found.service.current?.name ?? 'Có trong danh mục.')}
+            {code && failedLookup && 'Chưa tra được mã, bạn thử lại. '}
+            {code && failedLookup && <button type="button" className="btn btn-ghost btn-sm" disabled={off} onClick={() => { setFound(null); setAgain((n) => n + 1) }}>Thử lại</button>}
             {code && typedOnlyName && 'Mã này chưa có trong danh mục quốc gia. Bạn vẫn dựng được: nhập tên và nơi nộp.'}
           </p>
         </div>

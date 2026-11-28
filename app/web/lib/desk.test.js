@@ -113,6 +113,7 @@ test('canBuild: a valid code, at least one file, and a name and a place for a co
   assert.deepEqual(canBuild(known), { ok: true, why: null })
   assert.match(canBuild({ ...known, code: '12' }).why, /mã thủ tục/)
   assert.match(canBuild({ ...known, inCatalogue: null }).why, /Đang tra/)
+  assert.match(canBuild({ ...known, inCatalogue: 'error' }).why, /Chưa tra được/)
   assert.match(canBuild({ ...known, files: [] }).why, /tệp/)
   const out = { code: '1.004873', inCatalogue: false, files: [file], name: '', jurisdiction: null }
   assert.match(canBuild(out).why, /Tên thủ tục/)
