@@ -168,3 +168,23 @@ test('1.001193 missing giay-chung-sinh and can-cuoc photographs can-cuoc', () =>
   assert.equal(n.action, 'photo')
   assert.equal(n.key, 'can-cuoc')
 })
+
+const cardUntil = (date) => reading('anh-1', 'can-cuoc', [f('expiresAt', date)])
+const today = new Date('2026-12-01T00:00:00Z')
+
+test('without a date no paper is called expired', () => {
+  assert.deepEqual(sheetIssues([cardUntil('01/01/2025')], catalog), [])
+  assert.deepEqual(sheetIssues([cardUntil('01/01/2025')], catalog, { expiredAt: today }), [{ kind: 'expired', fieldId: 'expiresAt', papers: ['can-cuoc'] }])
+  assert.deepEqual(sheetIssues([cardUntil('01/01/2035')], catalog, { expiredAt: today }), [])
+})
+
+test('an expired generic paper is stored without the field id the browser sent', () => {
+  const paper = { source: 'anh-1', docType: 'giay-to-khac', name: 'Giấy phép', fields: [{ id: '079123456789', label: 'Có giá trị đến', value: '01/01/2025', checked: true }] }
+  assert.deepEqual(sheetIssues([paper], catalog, { expiredAt: today }), [{ kind: 'expired', fieldId: 'expiresAt', papers: ['giay-to-khac'] }])
+})
+
+test('the sentence of an expired paper names it', () => {
+  const warning = { kind: 'expired', fieldId: 'expiresAt', papers: ['can-cuoc'] }
+  assert.equal(issueText(warning, catalog), 'Căn cước đã hết hạn.')
+  assert.equal(issueText(warning, [{ code: 'can-cuoc', name: 'Căn cước/Căn cước công dân', fields: [] }]), 'Căn cước đã hết hạn.')
+})

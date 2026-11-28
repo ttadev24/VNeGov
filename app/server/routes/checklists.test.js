@@ -351,3 +351,44 @@ test('every sheet result says whether e-mail is on', async () => {
     assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {} } })).json().canEmail, canEmail)
   }
 })
+
+// The same stored sheet, for a procedure that has a declaration and approved rules.
+function readyGw() {
+  const base = sheetGw()
+  const service = { identifier: 'S1', provider: 'UBND', documentsRequired: [{ key: 'cc', name: 'Căn cước', required: true, docType: 'can-cuoc' }], 'x:fields': [{ id: 'holderName', label: 'Họ tên', type: 'text', required: true }] }
+  const rules = { facts: [{ id: 'cap-lai', question: 'Cấp lại?', options: [{ value: 'co', label: 'Có' }] }], rules: [{ id: 'r1', when: { any: [{ fact: 'cap-lai', in: ['co'] }] }, then: [{ op: 'note', text: 'Ghi chú' }] }] }
+  const gw = async (svc, path, options = {}) => {
+    if (path.startsWith('/data/services')) return [{ jsonld: service }]
+    if (path.startsWith('/data/service_rules')) return [{ body: rules }]
+    if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
+    return base.gw(svc, path, options)
+  }
+  return { ...base, gw }
+}
+
+test('the form and the other case travel through POST and PATCH', async () => {
+  const { gw, row, writes } = readyGw()
+  const app = await build(gw, { env: ON })
+  const unknownPapers = [{ source: 'anh-1', name: 'Bản án nước ngoài' }]
+  const made = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, others: { 'cap-lai': 'Cấp lại ở nơi khác' }, form: { holderName: NAME }, unknownPapers, ticked: ['cc'], email: ADDRESS } })
+  assert.equal(made.statusCode, 200)
+  assert.equal(made.json().precheck.result.outcome, 'chua-du-can-cu')
+  assert.deepEqual(made.json().precheck.form, { holderName: NAME })
+  const posted = writes.find((w) => w.path === '/data/checklists').body
+  assert.deepEqual([posted.form, posted.others, posted.unknown_papers, posted.ticked, posted.notify_email], [{ holderName: NAME }, { 'cap-lai': 'Cấp lại ở nơi khác' }, unknownPapers, ['cc'], ADDRESS])
+  const res = await patch(app, { form: { holderName: 'Lê Thị B' }, others: {}, unknownPapers: [], ticked: [], email: 'moi@example.test' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().precheck.result.outcome, 'thieu')
+  assert.deepEqual([row.form, row.others, row.unknown_papers, row.ticked, row.notify_email], [{ holderName: 'Lê Thị B' }, {}, [], [], 'moi@example.test'])
+  const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.deepEqual(opened.json().precheck.form, { holderName: 'Lê Thị B' })
+  for (const answer of [made, res, opened]) assert.ok(!answer.body.includes('example.test'), 'the address is never sent back')
+  for (const payload of [{ email: 'lan' }, { ticked: 'cc' }, { ticked: [1] }, { tick: ['khong-co'] }]) assert.equal((await patch(app, payload)).statusCode, 400, JSON.stringify(payload))
+  assert.equal((await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: [1] } })).statusCode, 400)
+  // A well-formed tick for a paper that has left the list is dropped.
+  assert.equal((await patch(app, { ticked: ['khong-co', 'cc'] })).statusCode, 200)
+  assert.deepEqual(row.ticked, ['cc'])
+  const again = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: 'S1', facts: {}, ticked: ['khong-co'] } })
+  assert.equal(again.statusCode, 200)
+  assert.deepEqual(writes.findLast((w) => w.path === '/data/checklists').body.ticked, [])
+})
