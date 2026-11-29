@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
+import { coverOf, RETURN_PARTS, approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
 
 const answers = [{ id: 'q1', code: 'HD-4F9K-2M', question: 'Hỏi gì?', draft: { title: 'Tiêu đề', text: 'x' }, checks: { citations: true }, draftedBy: 'an', dueAt: '2026-11-14T00:00:00Z' }]
 const drafts = [
@@ -183,4 +183,28 @@ test('a bundle lists every drafter of its parts and none of them may approve it'
   assert.equal(canApprove(item, 'lan'), false)
   assert.equal(canApprove(item, 'binh'), false)
   assert.equal(canApprove(item, 'nhung'), true)
+})
+
+test('coverOf takes the parts of the bundle and the rest from what is in use', () => {
+  const item = { kind: 'bundle', parts: [{ kind: 'thu-tuc', body: { name: 'N' } }, { kind: 'quy-tac', body: { rules: [] } }] }
+  const cur = { service: { name: 'old' }, ruleSet: { rules: [1] }, workflow: { steps: [] } }
+  const c = coverOf(item, cur)
+  assert.deepEqual(c.service, { name: 'N' })
+  assert.deepEqual(c.ruleSet, { rules: [] })
+  assert.deepEqual(c.workflow, { steps: [] })
+  assert.deepEqual(c.changed, { 'to-khai': true, 'giay-to': true, 'quy-trinh': false, 'quy-tac': true })
+  assert.equal(coverOf(item).workflow, undefined)
+})
+
+test('coverOf of a procedure draft marks only the form and the papers as changed', () => {
+  const c = coverOf({ kind: 'procedure', body: { name: 'N' } }, { ruleSet: 1 })
+  assert.deepEqual(c.service, { name: 'N' })
+  assert.equal(c.ruleSet, 1)
+  assert.deepEqual(c.changed, { 'to-khai': true, 'giay-to': true, 'quy-trinh': false, 'quy-tac': false })
+  assert.deepEqual(RETURN_PARTS.map((p) => p.id), [null, 'to-khai', 'giay-to', 'quy-trinh', 'quy-tac'])
+})
+
+test('ruleRows reads the label of an option that came from an answer', () => {
+  const body = { facts: [{ id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn', from: 'HD-1' }] }], rules: [{ id: 'r', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [], basis: {} }] }
+  assert.equal(ruleRows(body)[0].when, 'Tình trạng: Đã ly hôn')
 })

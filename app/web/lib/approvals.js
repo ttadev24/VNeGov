@@ -32,6 +32,23 @@ export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa t
 const DRAFT_KIND = { 'quy-tac': 'rule', 'thu-tuc': 'procedure', 'tri-thuc': 'revision', 'quy-trinh': 'workflow' }
 // The parts of a bundle in the order the leader reads them (the same as KIND_ORDER on the server, which the web may not import).
 const PART_ORDER = ['thu-tuc', 'quy-tac', 'quy-trinh']
+// The tabs a leader can send a bundle back to (the same as RETURN_PARTS of server/drafts.js, without the whole bundle, which is null here).
+export const RETURN_PARTS = [{ id: null, label: 'Cả gói' }, { id: 'to-khai', label: 'Tờ khai' }, { id: 'giay-to', label: 'Giấy tờ' }, { id: 'quy-trinh', label: 'Quy trình' }, { id: 'quy-tac', label: 'Quy tắc' }]
+
+/** What the read-only cover shows: the parts the item holds, the rest from what is in use (`current`), and which tabs the item changes. */
+export function coverOf(item, current = {}) {
+  const part = (kind) => (item.kind === 'bundle' ? item.parts?.find((p) => p.kind === kind) : undefined)
+  const service = item.kind === 'bundle' ? part('thu-tuc')?.body : item.body
+  const ruleSet = part('quy-tac')?.body
+  const workflow = part('quy-trinh')?.body
+  return {
+    service: service ?? current.service,
+    ruleSet: ruleSet ?? current.ruleSet,
+    workflow: workflow ?? current.workflow,
+    changed: { 'to-khai': !!service, 'giay-to': !!service, 'quy-trinh': !!workflow, 'quy-tac': !!ruleSet },
+  }
+}
+
 export const partKind = (draftKind) => DRAFT_KIND[draftKind]
 
 function draftTitle(d) {

@@ -131,8 +131,31 @@ export function optionsFromLines(text, before = []) {
     const kept = before.find((o) => o.label === label && !taken.includes(o.value))
     const value = kept ? kept.value : keyFromName(label, [...taken, ...before.map((o) => o.value)])
     taken.push(value)
-    return { value, label }
+    return kept ? { ...kept, value, label } : { value, label }
   })
+}
+
+/** A new option on a question, from an answer. Nothing changes when the option or the question is not there to add to. */
+export function addOption(ruleSet, { fact, value, label, from }) {
+  const f = ruleSet.facts.find((x) => x.id === fact)
+  if (!f || f.options.some((o) => o.value === value)) return ruleSet
+  const option = from ? { value, label, from } : { value, label }
+  return { ...ruleSet, facts: ruleSet.facts.map((x) => (x === f ? { ...x, options: [...x.options, option] } : x)) }
+}
+
+/** True when a condition of the rule, in `any` or in `all`, takes this option. */
+export const usesOption = (rule, { fact, value }) => [...(rule.when.any ?? []), ...(rule.when.all ?? [])].some((c) => c.fact === fact && c.in?.includes(value))
+
+/** The answer (`from`) of the first option the rule uses that has one, or null. */
+export function ruleOrigin(rule, facts) {
+  for (const c of [...(rule.when.any ?? []), ...(rule.when.all ?? [])]) {
+    const fact = facts.find((f) => f.id === c.fact)
+    for (const v of c.in ?? []) {
+      const from = fact?.options.find((o) => o.value === v)?.from
+      if (from) return from
+    }
+  }
+  return null
 }
 
 /** What a rule is missing before the server is asked: one sentence per gap, naming the rule by its position. */

@@ -72,7 +72,7 @@ export function jobChain(view, tools) {
   return chain
 }
 
-const SHEET_OF = { doc_to_khai: 'to-khai', phac_quy_trinh: 'quy-trinh', sua_quy_trinh: 'quy-trinh', trich_can_cu: 'quyet-dinh', tra_dieu_luat: 'quyet-dinh' }
+const SHEET_OF = { doc_to_khai: 'to-khai', phac_quy_trinh: 'quy-trinh', sua_quy_trinh: 'quy-trinh', trich_giay_to: 'quy-trinh', trich_can_cu: 'quyet-dinh', tra_dieu_luat: 'quyet-dinh' }
 
 /** The label of the sheet the stage shows large: the one a running tool reads, else the one of the last tool that read one. */
 export function sheetInFocus(view) {
@@ -113,7 +113,7 @@ export function tabRing(id, ctx) {
     done = ctx.rules?.count ?? 0
     total = done + pending
   }
-  return { done, total, tone, text, dot: TONES_WITH_DOT.includes(tone) }
+  return { done, total, tone, text, dot: TONES_WITH_DOT.includes(tone) || ctx.returnPart === id }
 }
 
 /** The tab to open first: the one of the first of `items` (todoItems), or null, meaning the Thông tin part of the cover. */

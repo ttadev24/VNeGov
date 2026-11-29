@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
+import { addOption, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
 
 const FACT = { id: 'tinh-trang', options: [{ value: 'chua' }, { value: 'ly-hon' }, { value: 'chet' }] }
 const OTHER = { id: 'cap-lai', options: [{ value: 'khong' }, { value: 'co' }] }
@@ -140,4 +140,32 @@ test('editing one condition group keeps the other', () => {
   assert.deepEqual(otherGroup(both), { mode: 'all', list: [{ fact: 'b', in: ['y'] }] })
   assert.equal(setMode(both, 'all'), both, 'moving would merge the groups, so it is refused')
   assert.equal(otherGroup(emptyRule('r2')), null)
+})
+
+test('an option keeps its origin when the labels are edited', () => {
+  const before = [{ value: 'a', label: 'A', from: 'HD-1' }, { value: 'b', label: 'B' }]
+  assert.deepEqual(optionsFromLines('A\nB\nC', before), [{ value: 'a', label: 'A', from: 'HD-1' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }])
+})
+
+test('addOption adds once and leaves the set it was given untouched', () => {
+  const set = { facts: [{ id: 'f', options: [{ value: 'a', label: 'A' }] }], rules: [] }
+  const next = addOption(set, { fact: 'f', value: 'b', label: 'B', from: 'HD-1' })
+  assert.deepEqual(next.facts[0].options.at(-1), { value: 'b', label: 'B', from: 'HD-1' })
+  assert.equal(set.facts[0].options.length, 1)
+  assert.equal(addOption(next, { fact: 'f', value: 'b', label: 'B' }), next)
+  assert.equal(addOption(set, { fact: 'none', value: 'b', label: 'B' }), set)
+})
+
+test('usesOption sees the option in "any" and in "all"', () => {
+  const o = { fact: 'f', value: 'b' }
+  assert.equal(usesOption({ when: { any: [{ fact: 'f', in: ['a', 'b'] }] } }, o), true)
+  assert.equal(usesOption({ when: { all: [{ fact: 'f', in: ['b'] }] } }, o), true)
+  assert.equal(usesOption({ when: { any: [{ fact: 'g', in: ['b'] }] } }, o), false)
+  assert.equal(usesOption({ when: { any: [{ fact: 'f', in: ['a'] }] } }, o), false)
+})
+
+test('ruleOrigin names the answer of the option a rule uses', () => {
+  const facts = [{ id: 'f', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', from: 'HD-9' }] }]
+  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a', 'b'] }] } }, facts), 'HD-9')
+  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a'] }] } }, facts), null)
 })
