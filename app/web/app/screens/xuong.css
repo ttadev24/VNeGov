@@ -188,7 +188,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-found li:not(.rule-proposal) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
   .rule-found .rule-proposal { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
   .rule-proposal p { margin: 0; }
-  .rule-proposal .rule-kw { display: inline-block; margin-right: 8px; }
+  .rules-tab .rule-proposal [aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
   .rules-nav-name { display: block; }
   .rule-card { display: grid; justify-items: start; gap: 4px; font-size: 14px; font-weight: 400; line-height: 1.5; }
   .rule-card .mark-ai { display: block; padding: 2px 6px; }

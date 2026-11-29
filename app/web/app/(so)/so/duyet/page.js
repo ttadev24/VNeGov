@@ -103,6 +103,9 @@ function Detail({ item, me, reveal, listRef, onChanged, onApproved, sealedOn = n
     scrollToPane(paneRef.current)
   }, [reveal, listRef])
 
+  // The approve button is gone once sealed: read on from the title, where the seal is.
+  useEffect(() => { if (sealedOn) headingRef.current?.focus() }, [sealedOn])
+
   const approve = () => run('Đang duyệt…', async () => {
     setProblems([])
     const res = await api(`${item.path}/approve`, { method: 'POST' })
@@ -182,6 +185,7 @@ export default function DuyetPage() {
   // The item just approved stays on screen with its seal until another one is picked; it has left the list by then.
   const [sealed, setSealed] = useState(null)
   const listRef = useRef(null)
+  const noticeRef = useRef(null)
 
   const load = useCallback(async () => {
     setError('')
@@ -210,6 +214,8 @@ export default function DuyetPage() {
     setSelectedKey(item.key)
   }
   const sealedShown = sealed && selectedKey === sealed.key
+  // A returned item leaves with the dialog and its button: the result notice takes the focus (an approved one keeps it on its title).
+  useEffect(() => { if (notice && !sealed) noticeRef.current?.focus() }, [notice])
   const changed = (message) => {
     setNotice(message)
     setPicked(false)
@@ -225,7 +231,7 @@ export default function DuyetPage() {
           <p className="so-sub">Câu trả lời, quy tắc và thủ tục đang chờ Lãnh đạo Sở. Người duyệt phải khác người soạn.</p>
         </div>
       </header>
-      <p className="so-banner" data-tone="ok" role="status" hidden={!notice}><CheckCircle aria-hidden="true" />{notice}</p>
+      <p ref={noticeRef} tabIndex={-1} className="so-banner" data-tone="ok" role="status" hidden={!notice}><CheckCircle aria-hidden="true" />{notice}</p>
       {error && (
         <ErrorBlock message="Không tải được danh sách chờ duyệt." kept="Các bản thảo vẫn còn nguyên." onRetry={load} />
       )}

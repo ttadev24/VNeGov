@@ -83,11 +83,11 @@ export default function ApprovalCover({ item, sealedOn = null }) {
   const labels = useLawLabels()
   const base = useMemo(() => coverOf(item), [item])
   const code = item.ref
-  // What the item lacks, read once: a value, or false when its call failed.
+  // What the item lacks, read once: undefined while loading, null when nothing is in use, false when its call failed.
   const [now, setNow] = useState({})
   useEffect(() => {
     let live = true
-    const get = (key, path, pick) => api(path).then((a) => pick(a) ?? false, () => false).then((v) => live && setNow((n) => ({ ...n, [key]: v })))
+    const get = (key, path, pick) => api(path).then((a) => pick(a) ?? null, () => false).then((v) => live && setNow((n) => ({ ...n, [key]: v })))
     setNow({})
     if (!base.service) get('service', '/designer/services', (list) => { const row = list.find((r) => r.code === code); return row && (row.draft ?? row.jsonld) })
     if (!base.ruleSet) get('ruleSet', `/rules/${enc(code)}`, (a) => a.ruleSet)
@@ -101,11 +101,15 @@ export default function ApprovalCover({ item, sealedOn = null }) {
   const [tab, setTab] = useState(first)
   const { service, ruleSet, workflow, changed } = cover
   const failed = (v) => v === false
+  const loading = (key) => !base[key] && now[key] === undefined
   const facts = coverFacts(service, JURISDICTIONS)
   const papers = service?.documentsRequired ?? []
   const steps = service?.['x:steps'] ?? []
-  const note = () => (changed[tab] ? null : <Same />)
+  const needs = { 'quy-tac': ['ruleSet'], 'quy-trinh': ['workflow', 'service'], 'giay-to': ['service'], 'to-khai': ['service'] }[tab]
+  const waiting = needs.some(loading)
+  const note = () => (changed[tab] || waiting ? null : <Same />)
   const panel = (() => {
+    if (waiting) return <p className="so-note" role="status">Đang tải bản đang dùng…</p>
     if (tab === 'quy-tac') return failed(now.ruleSet) ? <p className="so-note">{FAILED}</p> : <Rules ruleSet={ruleSet} labels={labels} />
     if (tab === 'quy-trinh') {
       if (failed(now.workflow)) return <p className="so-note">{FAILED}</p>
@@ -155,7 +159,7 @@ export default function ApprovalCover({ item, sealedOn = null }) {
         {sealedOn && <Seal date={sealedOn} stamp />}
       </div>
       <CoverTabs tab={tab} onTab={setTab} rings={coverRings(changed)} />
-      <div id={`xs-panel-${tab}`} role="tabpanel" aria-labelledby={`cv-tab-${tab}`} className="xs-panel approval-panel">
+      <div id={`xs-panel-${tab}`} role="tabpanel" aria-labelledby={`cv-tab-${tab}`} className="xs-panel approval-panel" aria-busy={waiting}>
         {note(tab)}
         {panel}
       </div>

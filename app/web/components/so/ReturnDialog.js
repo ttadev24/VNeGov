@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { ArrowUUpLeft } from '@phosphor-icons/react'
 import { REASON_MAX, reasonProblem } from '../../lib/approvals.js'
@@ -32,6 +32,7 @@ import ErrorBlock from '../ui/ErrorBlock.js'
 export default function ReturnDialog({ open, onOpenChange, subject, onSubmit, parts }) {
   const [reason, setReason] = useState('')
   const [part, setPart] = useState(null)
+  useEffect(() => { if (!open) setPart(null) }, [open])
   const [state, setState] = useState({ busy: false, error: '' })
   const problem = reasonProblem(reason)
 

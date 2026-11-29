@@ -24,6 +24,7 @@ import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { addFact, addOption, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
+import { MarkAi } from '../../../components/paper/Marks.js'
 import RuleCard from '../../../components/so/RuleCard.js'
 import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
@@ -92,7 +93,7 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onK
             <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <span className="chip">Từ câu trả lời {group.source}</span>}</p>
             {group.option && (
               <div className="rule-option" role="group" aria-label="Lựa chọn mới">
-                <p>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</p>
+                <p><MarkAi>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</MarkAi></p>
                 <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onKeepOption(group)}>Giữ lựa chọn</button>
                 <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDropOption(group)}>Bỏ lựa chọn</button>
               </div>
@@ -285,10 +286,14 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     const before = groups.find((g) => keyOf(g) === keyOf(group))
     if (!before || before.saving) return
     change(addOption(work, { ...before.option, from: before.source }))
-    await saveGroup(before, before.rules, null)
+    if (await saveGroup(before, before.rules, null) === false) {
+      // The option is already in the rule set on screen; say so, so the card coming back is not a surprise.
+      setGroups((gs) => gs.map((g) => (keyOf(g) === keyOf(before) ? { ...g, message: `Lựa chọn chưa được giữ lại trong danh sách đề xuất, nhưng đã thêm vào các sự kiện bên dưới. ${g.message}` } : g)))
+    }
   }
   const dropOption = (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
+    if (!before) return
     saveGroup(before, before.rules.filter((r) => !usesOption(r, before.option)), null)
   }
   const replaceRule = (rule) => change({ ...work, rules: work.rules.map((r) => (r.id === rule.id ? rule : r)) })
