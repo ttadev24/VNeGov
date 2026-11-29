@@ -24,6 +24,8 @@ DO $$ BEGIN
     VALUES ('t.kind', 'papers', 'a.docx', repeat('a', 64), 1, 1, 1, 'm', '[]', '[]', 'chuyen.vien');
   INSERT INTO api.service_readings (service_code, kind, model, lines, items, created_by)
     VALUES ('t.kind', 'steps', 'm', '[]', '[]', 'chuyen.vien');
+  INSERT INTO api.service_readings (service_code, kind, file_name, file_sha256, file_bytes, pages, chars, model, lines, items, created_by)
+    VALUES ('t.kind', 'steps', 'a.docx', repeat('a', 64), 1, 1, 1, 'm', '[]', '[]', 'chuyen.vien');
   BEGIN
     INSERT INTO api.service_readings (service_code, kind, model, lines, items, created_by) VALUES ('t.kind', 'form', 'm', '[]', '[]', 'chuyen.vien');
     ASSERT false, 'a form reading needs its file';
@@ -33,7 +35,8 @@ DO $$ BEGIN
     ASSERT false, 'a papers reading needs its file';
   EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN
-    INSERT INTO api.service_readings (service_code, kind, model, lines, items, created_by) VALUES ('t.kind', 'other', 'm', '[]', '[]', 'chuyen.vien');
+    INSERT INTO api.service_readings (service_code, kind, file_name, file_sha256, file_bytes, pages, chars, model, lines, items, created_by)
+      VALUES ('t.kind', 'other', 'a.docx', repeat('a', 64), 1, 1, 1, 'm', '[]', '[]', 'chuyen.vien');
     ASSERT false, 'an unknown kind is refused';
   EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;

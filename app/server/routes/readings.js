@@ -24,7 +24,7 @@ import { CODE, fieldErrors, documentErrors, stepErrors } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
 import { readDocument } from '../docReader.js'
-import { cleanText, fieldIds, hasExpression } from '../readerChecks.js'
+import { cleanText, fieldIds, hasExpression, sameName } from '../readerChecks.js'
 import { ReadError } from '../readErrors.js'
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024
@@ -147,7 +147,6 @@ function applyForm(stored, decided, context) {
   return { result: { kind: 'form', fields }, after: new Map(built.map((b) => [b.key, b.field])) }
 }
 
-const sameName = (a, b) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
 const slug = (name) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'giay-to'
 
 function applyPapers(stored, decided, context) {
@@ -157,7 +156,7 @@ function applyPapers(stored, decided, context) {
   const names = current.map((d) => String(d.name ?? ''))
   const added = []
   const after = new Map()
-  for (const it of stored) {
+  for (const it of stored.filter((it) => it.kind === 'paper')) {
     const v = decided.get(it.key).value
     if (!v) continue
     const name = cleanText(v.name, 1000).text
@@ -231,6 +230,33 @@ export async function readForm({ gw, token, putFile, chat, config, code, user, n
   return { id, items: result.items, sha256: doc.sha256 }
 }
 
+/**
+ * Reads the papers to hand in from the "Thành phần hồ sơ" part of a procedure's document, stored as a `papers` reading
+ * beside the form ones. `documents` holds the names already on the list, so a repeat is flagged. The rest is as readForm.
+ */
+export async function readPapers({ gw, token, putFile, chat, config, code, user, name, body, docKind, documents = [], signal, onItem, onReset, beforeStore }) {
+  const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
+  signal?.throwIfAborted()
+  const id = randomUUID()
+  if (doc.chars > config.maxChars) throw new ReadError('too-long', { chars: doc.chars, max: config.maxChars })
+  const result = await readDocument({ kind: 'papers', lines: doc.lines, context: { documents }, signal, chat, onItem, onReset })
+  signal?.throwIfAborted()
+  await beforeStore?.()
+  await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.papers&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id, service_code: code, kind: 'papers', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
+      chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
+    },
+  })
+  return { id, items: result.items, sha256: doc.sha256 }
+}
+
 export default async function readingRoutes(app, { gw, bffToken, getFile }) {
   // A designer sees only their own readings, as apply only takes their own.
   app.get('/api/designer/services/:code/readings', {
@@ -255,10 +281,10 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
     if (!CODE.test(code) || !UUID.test(id)) throw notFound
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
-    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,decisions,applied_at,dismissed_at`)
+    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,kind,file_name,pages,lines,items,decisions,applied_at,dismissed_at`)
     if (!row) throw notFound
     if (row.applied_at || row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
-    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items, decisions: row.decisions ?? {} }
+    return { id: row.id, kind: row.kind, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items, decisions: row.decisions ?? {} }
   })
 
   // One cell of the open reading, saved as the designer decides it, so a reload or another tab finds it there.

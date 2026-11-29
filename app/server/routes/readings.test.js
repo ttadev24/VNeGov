@@ -25,7 +25,7 @@ import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { readerConfig } from '../readerLlm.js'
 import { ReadError } from '../readErrors.js'
-import { fileName, readForm } from './readings.js'
+import { fileName, readForm, readPapers } from './readings.js'
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const sample = (name) => readFileSync(new URL(`../../eval/docs/${name}`, import.meta.url))
@@ -120,7 +120,11 @@ async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false,
     gw, token: async () => 'service', putFile, chat, config: { ...readerConfig({}), ...config }, code: '2.000528',
     user: { username: 'quantri' }, name, body, docKind, ...rest,
   })
-  return { app, read, rows: tables.service_readings, files }
+  const readP = (extra = {}) => readPapers({
+    gw, token: async () => 'service', putFile, config: { ...readerConfig({}), ...config }, code: '2.000528', user: { username: 'quantri' },
+    name: 'quy-trinh.docx', body: QT5, docKind: 'docx', chat: fakeChat([{ answer: JSON.stringify({ papers: [{ name: 'Giấy khai sinh', required: true, quote: 'Giấy khai sinh' }] }) }]).chat, ...extra,
+  })
+  return { app, read, readP, rows: tables.service_readings, files }
 }
 
 test('a reading stores the file and one row with its lines and each item as it was last sent', async (t) => {
@@ -430,7 +434,7 @@ test('get returns the lines and items of an open reading', async (t) => {
   rows[0].lines = [{ n: 1, text: 'Họ tên' }]
   const res = await call(app, 'GET', `${BASE}/${id}`)
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { id, name: 'to-khai.docx', pages: 1, lines: rows[0].lines, items, decisions: {} })
+  assert.deepEqual(res.json(), { id, kind: 'form', name: 'to-khai.docx', pages: 1, lines: rows[0].lines, items, decisions: {} })
   assert.equal(res.json().items.length, FORM.length)
 })
 
@@ -640,4 +644,44 @@ test('papers and steps need the context of their kind', async (t) => {
   const sid = seed(rows, { kind: 'steps', items: s })
   assert.equal((await applyTo(app, pid, accepted(p), { fields: [] })).statusCode, 400)
   assert.equal((await applyTo(app, sid, accepted(s), { documentsRequired: [] })).statusCode, 400)
+})
+
+test('a new papers reading dismisses the older open papers readings, not the form ones', async (t) => {
+  const { readP, rows } = await setup(t)
+  const oldPapers = seed(rows, { kind: 'papers', items: [paperItem(0, { name: 'Căn cước', required: true })] })
+  const form = seed(rows, { items: formItems() })
+  const first = (await readP()).id
+  const byId = (id) => rows.find((r) => r.id === id)
+  assert.ok(byId(oldPapers).dismissed_at)
+  assert.equal(byId(form).dismissed_at, null)
+  assert.equal(byId(first).kind, 'papers')
+  assert.equal(byId(first).items[0].kind, 'paper')
+})
+
+test('get returns the kind of a papers reading', async (t) => {
+  const { app, rows } = await setup(t)
+  const id = seed(rows, { kind: 'papers', items: [paperItem(0, { name: 'Căn cước', required: true })] })
+  const res = await call(app, 'GET', `${BASE}/${id}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().kind, 'papers')
+})
+
+test('a paper may be edited by name and type, but an empty name is a 422', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [paperItem(0, { name: 'Căn cước', required: true })]
+  const id = seed(rows, { kind: 'papers', items })
+  const apply = (value) => applyTo(app, id, accepted(items, { p1: { key: 'p1', action: 'edit', value: { ...items[0].value, ...value } } }), { documentsRequired: [] })
+  assert.equal((await apply({ name: '  ' })).statusCode, 422)
+  const ok = await apply({ name: 'Căn cước công dân', docType: 'can-cuoc' })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(ok.json().documentsRequired[0].name, 'Căn cước công dân')
+  assert.equal(ok.json().documentsRequired[0].docType, 'can-cuoc')
+})
+
+test('a paper already there is matched whichever way the tone mark is placed', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [paperItem(0, { name: 'Giấy ủy quyền', required: false })]
+  const id = seed(rows, { kind: 'papers', items })
+  const res = await applyTo(app, id, accepted(items), { documentsRequired: [{ key: 'uq', name: 'Giấy uỷ quyền', required: false }] })
+  assert.equal(res.json().documentsRequired.length, 1)
 })
