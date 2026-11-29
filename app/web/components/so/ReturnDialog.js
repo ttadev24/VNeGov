@@ -27,9 +27,9 @@ import ErrorBlock from '../ui/ErrorBlock.js'
 /**
  * Trả về kèm lý do: the reason is required (5 to 500 characters) before the button works. `onSubmit(reason, part)` returns a promise; the
  * dialog stays open and shows the error when it rejects. With `parts` ({ id, label }, the first is the whole) it asks which
- * part needs the change, «Cả gói» by default, and `onSubmit(reason, part)` gets its id. `subject` names what is sent back.
+ * part needs the change, `onClosed()` runs once the dialog has closed and returns true when it has put the focus elsewhere (otherwise it goes back to the button), «Cả gói» by default, and `onSubmit(reason, part)` gets its id. `subject` names what is sent back.
  */
-export default function ReturnDialog({ open, onOpenChange, subject, onSubmit, parts }) {
+export default function ReturnDialog({ open, onOpenChange, subject, onSubmit, parts, onClosed }) {
   const [reason, setReason] = useState('')
   const [part, setPart] = useState(null)
   useEffect(() => { if (!open) setPart(null) }, [open])
@@ -54,7 +54,7 @@ export default function ReturnDialog({ open, onOpenChange, subject, onSubmit, pa
     <Dialog.Root open={open} onOpenChange={(next) => !state.busy && onOpenChange(next)}>
       <Dialog.Portal>
         <Dialog.Overlay className="so-dialog-overlay" />
-        <Dialog.Content className="so-dialog">
+        <Dialog.Content className="so-dialog" onCloseAutoFocus={(e) => { if (onClosed?.()) e.preventDefault() }}>
           <Dialog.Title>Trả về kèm lý do</Dialog.Title>
           <Dialog.Description>Chuyên viên sẽ thấy lý do này khi mở lại: {subject}.</Dialog.Description>
           <form onSubmit={(event) => { event.preventDefault(); send() }} className="so-dialog-form">

@@ -87,12 +87,13 @@ function Body({ item, sealedOn }) {
   return null
 }
 
-function Detail({ item, me, reveal, listRef, onChanged, onApproved, sealedOn = null }) {
+function Detail({ item, me, reveal, listRef, onChanged, onApproved, onClosed, sealedOn = null }) {
   // A 422 carries the list of what the checker found wrong, one sentence each.
   const [problems, setProblems] = useState([])
   const { busy, error, run } = useBusy((e) => setProblems(e.errors ?? []))
   const [returning, setReturning] = useState(false)
   const paneRef = useRef(null)
+  const sent = useRef(false) // the item was returned: the focus goes to the notice once the dialog has closed
   const headingRef = useRef(null)
   const mine = !canApprove(item, me.username)
 
@@ -114,6 +115,7 @@ function Detail({ item, me, reveal, listRef, onChanged, onApproved, sealedOn = n
   })
   const sendBack = async (reason, part) => {
     await api(`${item.path}/return`, { method: 'POST', body: item.kind === 'bundle' ? { reason, part } : { reason } })
+    sent.current = true
     onChanged(`Đã trả "${item.title}" về chuyên viên kèm lý do.`)
   }
   const returnButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setReturning(true)}><ArrowUUpLeft aria-hidden="true" />Trả về kèm lý do</button>
@@ -147,7 +149,7 @@ function Detail({ item, me, reveal, listRef, onChanged, onApproved, sealedOn = n
           </div>
         </ActionBar>
       )}
-      {!sealedOn && <ReturnDialog open={returning} onOpenChange={setReturning} subject={item.title} onSubmit={sendBack} parts={item.kind === 'bundle' ? RETURN_PARTS : undefined} />}
+      {!sealedOn && <ReturnDialog open={returning} onOpenChange={setReturning} subject={item.title} onSubmit={sendBack} parts={item.kind === 'bundle' ? RETURN_PARTS : undefined} onClosed={() => { if (!sent.current) return false; onClosed(); return true }} />}
     </section>
   )
 }
@@ -215,7 +217,9 @@ export default function DuyetPage() {
   }
   const sealedShown = sealed && selectedKey === sealed.key
   // A returned item leaves with the dialog and its button: the result notice takes the focus (an approved one keeps it on its title).
-  useEffect(() => { if (notice && !sealed) noticeRef.current?.focus() }, [notice])
+  const focusNotice = useCallback(() => { if (!sealed) noticeRef.current?.focus() }, [sealed])
+  // Not while the return dialog is open (it holds the focus; its onClosed does this once it has closed).
+  useEffect(() => { if (notice && !document.querySelector('[role="dialog"]')) focusNotice() }, [notice, data])
   const changed = (message) => {
     setNotice(message)
     setPicked(false)
@@ -273,7 +277,7 @@ export default function DuyetPage() {
             {sealedShown
               ? <Detail key={sealed.key} item={sealed.item} me={me} reveal={false} listRef={listRef} onChanged={changed} onApproved={approved} sealedOn={sealed.on} />
               : selected
-              ? <Detail key={selected.key} item={selected} me={me} reveal={picked} listRef={listRef} onChanged={changed} onApproved={approved} />
+              ? <Detail key={selected.key} item={selected} me={me} reveal={picked} listRef={listRef} onChanged={changed} onApproved={approved} onClosed={focusNotice} />
               : shown.length > 0 && <p className="card so-blank">Chọn một mục để đọc và duyệt.</p>}
           </div>
         </div>
