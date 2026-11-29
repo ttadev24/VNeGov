@@ -43,8 +43,8 @@ const count = (n, unit) => `${n} ${unit}`
 const SUMMARIES = {
   doc_to_khai: (d) => count(d?.count ?? d?.items?.length ?? 0, 'ô'),
   phac_quy_trinh: (d) => count(d?.steps?.length ?? 0, 'bước'),
-  trich_giay_to: (d) => count(d?.items?.length ?? 0, 'giấy'),
-  phac_buoc_nguoi_dan: (d) => count(d?.items?.length ?? 0, 'bước'),
+  trich_giay_to: (d) => count(d?.count ?? 0, 'giấy'),
+  phac_buoc_nguoi_dan: (d) => count(d?.count ?? 0, 'bước'),
   trich_can_cu: (d) => articles(d),
   tra_dieu_luat: (d) => articles(d),
 }

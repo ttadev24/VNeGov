@@ -182,9 +182,9 @@ test('the rings of Giấy tờ and Quy trình add the items of the open reading'
 test('the new tools sum up what they found', () => {
   const v = [
     { t: 'step.start', d: { step: 'trich_giay_to', tool: 'trich_giay_to' } },
-    { t: 'step.done', d: { step: 'trich_giay_to', summary: 'x', data: { items: [{}, {}, {}] } } },
+    { t: 'step.done', d: { step: 'trich_giay_to', summary: 'x', data: { readingId: 1, count: 3 } } },
     { t: 'step.start', d: { step: 'phac_buoc_nguoi_dan', tool: 'phac_buoc_nguoi_dan' } },
-    { t: 'step.done', d: { step: 'phac_buoc_nguoi_dan', summary: 'x', data: { items: [{}, {}, {}, {}] } } },
+    { t: 'step.done', d: { step: 'phac_buoc_nguoi_dan', summary: 'x', data: { readingId: 2, count: 4 } } },
   ].reduce((s, e, i) => runReducer(s, { seq: i + 1, at: i, type: e.t, data: e.d }), RUN_IDLE)
   assert.deepEqual(jobChain(v, null).map((c) => c.summary), ['3 giấy', '4 bước'])
 })
