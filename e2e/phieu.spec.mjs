@@ -17,16 +17,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { LLM_MS, askMarriage } from './lib/citizen.mjs'
+import { gotoLimited } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
-// Designs 2026-11-13-luong-moi (section 6.3) and 2026-11-16-phieu-viec-can-lam: the sheet, its one code and QR, the next step, the manual ticks,
-// the prefilled declaration, and the portal button.
+// Designs 2026-11-13-luong-moi (section 6.3) and 2026-11-16-phieu-viec-can-lam: the sheet, its one code and QR, the next step, the manual ticks
+// and the portal button.
+// 1.004873 has an approved form and rules, so it opens the four steps of the pre-check (tien-kiem.spec.mjs). The plain list is for a
+// procedure without them: 1.000894.
+const LIST_SERVICE = '1.000894'
 const CODE = /PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/
-const DIVORCE_ITEM = 'Bản án/Quyết định ly hôn' // the title of its row; the rule's full wording sits in the fold under it
-const ID_ITEM = 'Căn cước của người yêu cầu' // x:shortName of the identity paper of 1.004873
+const ID_ITEM = 'Căn cước của hai bên nam, nữ' // x:shortName of the identity paper of 1.000894
 const STATE = /^(Đã có|Chưa có|Có thể cần)$/
 const ring = (page) => page.getByRole('img', { name: /giấy bắt buộc/ })
 
@@ -37,10 +38,10 @@ async function serviceRecord(page, code) {
 const portalOf = (ld) => [ld['x:portalUrl'], ld['dcterms:source']].find((u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)dichvucong\.gov\.vn$/.test(x.hostname) } catch { return false } }) ?? null
 
 test('a sheet opened for a procedure gets a code, a ring, its papers and a QR that opens it again', async ({ page }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(new RegExp(`/phieu\\?ma=${CODE.source}$`))
   const code = new URL(page.url()).searchParams.get('ma')
-  await expect(page.getByRole('heading', { level: 1, name: 'Cấp Giấy xác nhận tình trạng hôn nhân' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Đăng ký kết hôn' })).toBeVisible()
   await expect(page.getByRole('img', { name: /giấy bắt buộc/ })).toBeVisible() // the progress ring
   await expect(page.getByText(code, { exact: true })).toBeVisible()
   await expect(page.getByText('Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp')).toBeVisible()
@@ -70,41 +71,6 @@ test('a sheet opened for a procedure gets a code, a ring, its papers and a QR th
   await other.close()
 })
 
-test('with no paper confirmed the declaration downloads blank as "Tải tờ khai", and the same sheet counts it', async ({ page }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
-  await expect(page).toHaveURL(CODE)
-  const before = new URL(page.url()).searchParams.get('ma')
-  // The next-step card may offer the same button, so the one of the form's own row is picked.
-  const form = page.locator('.check-item').filter({ has: page.getByRole('button', { name: 'Tải tờ khai', exact: true }) })
-  const button = form.getByRole('button', { name: 'Tải tờ khai', exact: true })
-  await expect(form.getByText('Chưa có')).toBeVisible()
-  // Nothing was confirmed, so nothing may promise a prefilled form.
-  await expect(form.getByText('Tờ khai tải về để trống. Chụp giấy tờ của bạn trước thì máy điền sẵn tờ khai.')).toBeVisible()
-  await expect(page.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Tải tờ khai điền sẵn' })).toHaveCount(0)
-
-  const download = page.waitForEvent('download')
-  await button.click()
-  const file = await (await download).path()
-  expect((await readFile(file)).subarray(0, 4).toString('latin1')).toBe('%PDF')
-
-  // The sheet is updated in place: the row turns to "Đã có" and the code stays the one it was made with.
-  await expect(form.getByText('Đã có')).toBeVisible()
-  await expect(form.getByText('Tải từ phiếu này')).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('ma')).toBe(before)
-  await expect(button).toBeVisible() // still blank: the downloaded form holds no value
-})
-
-test('a confirmed paper with values turns the form into "Tải tờ khai điền sẵn"', async ({ page }) => {
-  // A paper as Hỏi đáp leaves it in this tab after "Xác nhận, thêm vào phiếu"; the values are made up.
-  const giay = [{ docType: 'can-cuoc', source: 'anh-1', fields: [{ id: 'holderName', value: 'Nguyễn Văn Mẫu' }] }]
-  await page.addInitScript((papers) => { if (!sessionStorage.getItem('vnegov.giay')) sessionStorage.setItem('vnegov.giay', JSON.stringify(papers)) }, giay)
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
-  await expect(page).toHaveURL(CODE)
-  const form = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Tải tờ khai điền sẵn' }) })
-  await expect(form.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toBeVisible()
-})
-
 test('the deadline is a short figure with the legal note under it, and a note of the procedure is not a paper', async ({ page }) => {
   const ld = await serviceRecord(page, '1.000894')
   const note = ld.documentsRequired.find((d) => d['x:kind'] === 'note')
@@ -127,9 +93,10 @@ test('the deadline is a short figure with the legal note under it, and a note of
 
 test('the portal button follows the procedure\'s own portal link, and is left out when it has none', async ({ page }) => {
   const services = await (await page.request.get('/public/services')).json()
-  for (const { code } of services) {
+  // 1.004873 opens the pre-check, whose end is the stamp and not the portal button.
+  for (const { code } of services.filter((svc) => svc.code !== SERVICE)) {
     const portal = portalOf(await serviceRecord(page, code))
-    await page.goto(`/phieu?thu-tuc=${code}`)
+    await gotoLimited(page, `/phieu?thu-tuc=${code}`)
     await expect(page).toHaveURL(CODE)
     const button = page.getByRole('link', { name: /Nộp trên Cổng Dịch vụ công/ })
     if (portal) {
@@ -141,20 +108,8 @@ test('the portal button follows the procedure\'s own portal link, and is left ou
   }
 })
 
-test('what the citizen answered in Hỏi đáp reaches the sheet', async ({ page }) => {
-  test.setTimeout(3 * LLM_MS)
-  await page.goto('/hoi-dap')
-  const { reply } = await askMarriage(page)
-  await reply.getByRole('link', { name: 'Chuẩn bị hồ sơ' }).click()
-  await expect(page).toHaveURL(CODE)
-  // "Đã ly hôn" added the divorce decision by rule ly-hon of 1.004873; without that answer the sheet does not list it.
-  const divorce = page.getByRole('listitem').filter({ hasText: DIVORCE_ITEM })
-  await expect(divorce).toBeVisible()
-  await expect(divorce.getByText('Chưa có')).toBeVisible()
-})
-
 test('ticking a paper by hand counts it and survives opening the code elsewhere', async ({ page }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(CODE)
   const code = new URL(page.url()).searchParams.get('ma')
   const row = (on) => on.locator('.check-item').filter({ hasText: ID_ITEM })
@@ -184,7 +139,7 @@ test('ticking a paper by hand counts it and survives opening the code elsewhere'
 })
 
 test('a sheet opened by its code is only read, and acting on it makes it this tab\'s sheet', async ({ page }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(CODE)
   const code = new URL(page.url()).searchParams.get('ma')
 
@@ -198,7 +153,7 @@ test('a sheet opened by its code is only read, and acting on it makes it this ta
   // Acting on it (a tick) adopts it: the primary button of the sheet, which leads to Hỏi đáp and back to "?thu-tuc=", finds the same sheet.
   await id.getByRole('button', { name: /^Tôi có sẵn/ }).click()
   await expect(id.getByText(STATE)).toHaveText('Đã có')
-  await there.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(there, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(there).toHaveURL(new RegExp(`/phieu\\?ma=${code}$`))
   await expect(there.locator('.check-item').filter({ hasText: ID_ITEM }).getByText(STATE)).toHaveText('Đã có')
   await expect(there.getByText('Bạn tự đánh dấu')).toBeVisible()
@@ -206,7 +161,7 @@ test('a sheet opened by its code is only read, and acting on it makes it this ta
 })
 
 test('leaving a sheet opened by its code through "Chụp" keeps it the sheet of this tab', async ({ page, browser }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(CODE)
   const code = new URL(page.url()).searchParams.get('ma')
   const other = await browser.newContext()
@@ -215,13 +170,13 @@ test('leaving a sheet opened by its code through "Chụp" keeps it the sheet of 
   await expect(there.getByRole('region', { name: 'Việc tiếp theo' })).toBeVisible()
   await there.getByRole('region', { name: 'Việc tiếp theo' }).getByRole('link', { name: /^Chụp/ }).click()
   await expect(there).toHaveURL(/\/hoi-dap\?/)
-  await there.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(there, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(there).toHaveURL(new RegExp(`/phieu\\?ma=${code}$`))
   await other.close()
 })
 
 test('the e-mail part is hidden when the server has no SMTP', async ({ page }) => {
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(CODE)
   const code = new URL(page.url()).searchParams.get('ma')
   const { canEmail } = await publicApi(`/checklists/${code}`)
@@ -243,4 +198,11 @@ test('the note of the procedure sits above the papers', async ({ page }) => {
   const above = await notes.evaluate((el, after) => Boolean(el.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING), await list.elementHandle())
   expect(above, 'the note comes before the paper list in the page').toBe(true)
   expect((await notes.boundingBox()).y).toBeLessThan((await list.boundingBox()).y)
+})
+
+test('a procedure without an approved form opens the plain list with its one-line reason', async ({ page }) => {
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
+  await expect(page).toHaveURL(CODE)
+  await expect(page.getByText('Thủ tục này chưa có tờ khai và quy tắc đã duyệt nên chỉ có danh sách giấy tờ.')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' })).toHaveCount(0)
 })

@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- «Chuẩn bị hồ sơ» của thủ tục có tờ khai và quy tắc đã duyệt (hiện là 1.004873) mở bốn bước «Hoàn cảnh», «Giấy tờ», «Tờ khai», «Kết quả» với tờ khai bản người dân ở bên cạnh (dưới 1100px hoặc Chữ lớn thì nằm sau nút «Xem tờ khai»). Hồ sơ nằm trong tab, chỉ gửi đi kiểm phần người dân đã xác nhận, và chỉ lưu khi bấm «Lưu hồ sơ, lấy mã». Kết quả là con dấu «KIỂM TRƯỚC» một trong ba trạng thái; «Tải PDF» mở bản PDF của hồ sơ đã lưu ở tab mới. Thủ tục chưa có gói đã duyệt vẫn mở danh sách giấy tờ, kèm một dòng giải thích.
 - Xưởng, tab «Tờ khai» hai trang như sách mở («Bản gốc» và «Bản người dân sẽ điền»): chọn một ô thì ô cùng tên bên kia sáng và có đường nối; Giữ, Sửa, Bỏ bằng nút hoặc phím Enter, E, Delete; hẹp hơn 960px hoặc bật Chữ lớn thì còn một trang với hai nút chuyển.
 - Xưởng: mỗi quyết định Giữ, Sửa, Bỏ trên một ô được lưu ngay về máy chủ (`PUT /api/designer/services/:mã/readings/:id/decisions/:ô`, cột `decisions`, migration 037), nên tải lại trang vẫn thấy đúng «Còn N/M» và các dấu; lần đọc chưa áp dụng tự mở khi vào thủ tục (đóng dở thì tab hiện nút «Rà tiếp»; bản nháp đang chờ duyệt chỉ cho xem bản người dân), phần còn lại của bản nháp vẫn tự lưu trong lúc đang rà, «Bỏ lần đọc này» bỏ nó sau khi hỏi lại.
 - Xưởng: quyết xong ô cuối thì phần đã giữ tự áp vào bản nháp và trang lật sang bản người dân; «Xem bản gốc» lật lại để xem tệp gốc.

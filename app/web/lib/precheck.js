@@ -213,6 +213,15 @@ export function sheetRows(fields, state) {
   })
 }
 
+/** The answered questions as lines of the sheet, in the shape of sheetRows: the line of an answer is ticked once the citizen has confirmed it. */
+export function answerRows(questions, state) {
+  return questions.map(({ id, question, options }) => {
+    const mark = own(state.marks.facts, id)
+    const value = mark?.value === OTHER ? (blank(mark.other) ? '' : `Trường hợp khác: ${mark.other}`) : options.find((o) => o.value === mark?.value)?.label ?? ''
+    return { id: `q:${id}`, label: question, value, state: value ? mark.state : 'empty', note: '' }
+  })
+}
+
 export const leftCount = (fields, state) => fields.filter((f) => f.required && !own(state.form, f.id)).length
 
 const CELL_SAID = { empty: 'đang trống', ai: 'đã điền, chờ bạn xác nhận', kept: 'đã xác nhận', edited: 'đã sửa' }

@@ -1,0 +1,339 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { expect, test } from '@playwright/test'
+import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
+import { SERVICE, lowContrast, watch } from './lib/stack.mjs'
+
+// Design 2026-11-26-tien-kiem-design, sections 5.2 to 5.6 and 10: the four steps of "Chuẩn bị hồ sơ", the declaration at the side, the check
+// stamp, and the code that is only made when the citizen asks for it. 1.004873 is the procedure with an approved form and rules.
+const CODE = /PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/
+const FIRST = 'Trước đây bạn đã từng kết hôn chưa?'
+const ANSWERS = ['Chưa từng', 'Không, xin lần đầu cho mục đích này', 'Tự nộp']
+const FORM = [
+  ['Họ, chữ đệm và tên', 'Nguyễn Văn Mẫu'],
+  ['Ngày, tháng, năm sinh', '12/03/1961'],
+  ['Số định danh cá nhân', '079061000000'],
+  ['Mục đích sử dụng', 'Đăng ký kết hôn'],
+]
+const WIDE = { width: 1440, height: 900 }
+
+const steps = (page) => page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' })
+const heading = (page, name) => page.getByRole('heading', { level: 2, name })
+const next = (page) => page.getByRole('button', { name: 'Tiếp tục', exact: true })
+const back = (page) => page.getByRole('button', { name: 'Quay lại', exact: true })
+const stamp = (page, text) => page.getByRole('img', { name: new RegExp(`^Kết quả kiểm trước: ${text instanceof RegExp ? text.source : text}$`) })
+const cells = (page) => page.getByRole('list', { name: 'Các ô của tờ khai' })
+const sheetRow = (page, label) => page.locator('.precheck-side .sheet-row').filter({ hasText: label })
+
+async function open(page, service = SERVICE) {
+  await gotoLimited(page, `/phieu?thu-tuc=${service}`)
+  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
+}
+
+/** Answers the three questions of step 1 with the given option labels and goes on to step 2. */
+async function answer(page, labels = ANSWERS) {
+  for (const label of labels) {
+    await page.getByRole('radio', { name: label, exact: true }).check()
+    await next(page).click()
+  }
+  await expect(heading(page, 'Giấy tờ')).toBeVisible()
+}
+
+async function fillForm(page, pairs = FORM) {
+  for (const [label, value] of pairs) {
+    await cells(page).getByRole('button', { name: new RegExp(`^${label}`) }).click()
+    const box = cells(page).getByLabel(label, { exact: true })
+    if (await box.evaluate((el) => el.tagName) === 'SELECT') await box.selectOption(value)
+    else await box.fill(value)
+  }
+}
+
+/** Steps 1 to 3 filled in, the paper step skipped, standing on step 4. */
+async function toResult(page, { labels, pairs } = {}) {
+  await answer(page, labels)
+  await next(page).click()
+  await expect(heading(page, 'Tờ khai')).toBeVisible()
+  await fillForm(page, pairs)
+  await next(page).click()
+  await expect(heading(page, 'Kết quả')).toBeVisible()
+}
+
+test('"Chuẩn bị hồ sơ" opens step 1 of 4 and stores nothing', async ({ page }) => {
+  const writes = []
+  page.on('request', (r) => { if (/\/public\/checklists/.test(r.url()) && r.method() !== 'GET') writes.push(`${r.method()} ${r.url()}`) })
+  await open(page)
+  await expect(page).toHaveURL(new RegExp(`/phieu\\?thu-tuc=${SERVICE}$`))
+  const list = steps(page).getByRole('listitem')
+  await expect(list).toHaveText([/Hoàn cảnh/, /Giấy tờ/, /Tờ khai/, /Kết quả/])
+  await expect(list.nth(0)).toHaveAttribute('aria-current', 'step')
+  await expect(page.getByRole('group', { name: FIRST })).toBeVisible()
+  await expect(back(page)).toBeDisabled()
+
+  await toResult(page)
+  await expect(list.nth(3)).toHaveAttribute('aria-current', 'step')
+  await expect(list.nth(0)).not.toHaveAttribute('aria-current', 'step')
+  expect(writes, 'nothing is saved before "Lưu hồ sơ, lấy mã"').toEqual([])
+})
+
+test('an answer ticks its line on the sheet', async ({ page }) => {
+  await page.setViewportSize(WIDE)
+  await open(page)
+  const line = sheetRow(page, FIRST)
+  await expect(line).toBeVisible()
+  await expect(line.locator('.mark-kept')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chưa từng', exact: true }).check()
+  await expect(line.locator('.mark-kept')).toBeVisible()
+  await expect(line).toContainText('Chưa từng')
+  // The status region says it for a reader who does not see the sheet.
+  await expect(page.getByRole('status').filter({ hasText: `Câu «${FIRST}»: đã trả lời` })).toHaveCount(1)
+})
+
+test('"Trường hợp khác" asks for one sentence and ends in "Chưa đủ căn cứ"', async ({ page }) => {
+  await open(page)
+  await page.getByRole('radio', { name: 'Trường hợp khác', exact: true }).check()
+  await page.getByRole('textbox', { name: 'Mô tả trường hợp của bạn trong một câu' }).fill('Tôi ly hôn ở nước ngoài, bản án chưa được công nhận ở Việt Nam')
+  await next(page).click()
+  for (const label of ANSWERS.slice(1)) {
+    await page.getByRole('radio', { name: label, exact: true }).check()
+    await next(page).click()
+  }
+  await expect(heading(page, 'Giấy tờ')).toBeVisible()
+  await next(page).click()
+  await fillForm(page)
+  await next(page).click()
+  await expect(heading(page, 'Kết quả')).toBeVisible()
+  await expect(stamp(page, 'Chưa đủ căn cứ')).toBeVisible()
+  await expect(page.locator('.btn-primary', { hasText: 'Hỏi cán bộ Sở' })).toBeVisible()
+  await expect(page.locator('.precheck-main .btn-primary')).toHaveCount(1)
+  const unknown = page.getByRole('region', { name: 'Chưa đủ căn cứ' })
+  await expect(unknown).toContainText('Tôi ly hôn ở nước ngoài')
+  // What is missing is still listed under it.
+  await expect(page.getByRole('region', { name: 'Còn thiếu' })).toBeVisible()
+})
+
+test('a missing required paper ends in "Còn thiếu" with a way back to step 2', async ({ page }) => {
+  await open(page)
+  await toResult(page)
+  await expect(stamp(page, 'Còn thiếu 1 việc')).toBeVisible()
+  await expect(page.locator('.precheck-main .btn-primary')).toHaveText('Lưu hồ sơ, lấy mã')
+  const todo = page.getByRole('region', { name: 'Còn thiếu' }).getByRole('listitem').first()
+  await expect(todo).toContainText('Chưa có: Căn cước của người yêu cầu')
+  await todo.getByRole('button', { name: /^Về bước 2/ }).click()
+  await expect(heading(page, 'Giấy tờ')).toBeFocused()
+  await expect(steps(page).getByRole('listitem').nth(1)).toHaveAttribute('aria-current', 'step')
+})
+
+test('an empty required cell is "Còn thiếu" with a way back to step 3, and a file with all of it is "Đủ điều kiện"', async ({ page }) => {
+  await open(page)
+  await answer(page)
+  await next(page).click()
+  await next(page).click()
+  await expect(heading(page, 'Kết quả')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Còn thiếu' }).getByRole('listitem').filter({ hasText: 'Tờ khai còn trống ô: Họ, chữ đệm và tên' }).getByRole('button', { name: /^Về bước 3/ })).toBeVisible()
+
+  // Tick the identity paper by hand and fill the form: nothing is missing and nothing is unknown.
+  await back(page).click()
+  await fillForm(page)
+  await steps(page).getByRole('button', { name: /Giấy tờ/ }).click()
+  await page.locator('.precheck-papers li').filter({ hasText: 'Căn cước của người yêu cầu' }).getByRole('button', { name: /^Tôi có sẵn/ }).click()
+  await next(page).click()
+  await next(page).click()
+  await expect(stamp(page, 'Đủ điều kiện theo căn cứ hiện có')).toBeVisible()
+  await expect(page.getByText('Đây không phải quyết định của cơ quan nào')).toBeVisible()
+})
+
+test('"Tải PDF" and "Gửi email" wait for the code', async ({ page }) => {
+  await open(page)
+  await toResult(page)
+  const pdf = page.getByRole('button', { name: 'Tải PDF', exact: true })
+  await expect(pdf).toBeDisabled()
+  await expect(page.getByText('Lưu hồ sơ trước để bản PDF có mã')).toBeVisible()
+  const mail = page.getByRole('button', { name: 'Gửi email', exact: true })
+  if (await mail.count()) await expect(mail).toBeDisabled() // drawn only when the server can send mail
+
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  const code = await page.locator('.check-code-text').textContent()
+  expect(code).toMatch(CODE)
+  const link = page.getByRole('link', { name: 'Tải PDF', exact: true })
+  await expect(link).toHaveAttribute('href', `/public/checklists/${code}/pdf`)
+  await expect(link).toHaveAttribute('target', '_blank')
+  const file = await page.request.get(`/public/checklists/${code}/pdf`)
+  expect(file.status()).toBe(200)
+  expect(file.headers()['content-type']).toMatch(/^application\/pdf/)
+  expect((await file.body()).subarray(0, 4).toString('latin1')).toBe('%PDF')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  if (await mail.count()) await expect(mail).toBeEnabled()
+})
+
+test('"Lưu hồ sơ, lấy mã" gives a PCB code that opens the same file in another context', async ({ page, browser }) => {
+  await open(page)
+  await toResult(page)
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  const code = (await page.locator('.check-code-text').textContent()).trim()
+  expect(code).toMatch(CODE)
+  await expect(page.getByRole('img', { name: `Mã QR mở lại phiếu ${code}` })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/phieu\\?thu-tuc=${SERVICE}$`)) // the page does not leave the file it is filling
+
+  const other = await browser.newContext()
+  const there = await other.newPage()
+  await there.goto(`/phieu?ma=${code}`)
+  await expect(heading(there, 'Kết quả')).toBeVisible()
+  await expect(stamp(there, 'Còn thiếu 1 việc')).toBeVisible()
+  await expect(there.locator('.check-code-text')).toHaveText(code)
+  await back(there).click()
+  await expect(cells(there).getByRole('listitem').filter({ hasText: 'Họ, chữ đệm và tên' })).toContainText('Đã xác nhận')
+  await cells(there).getByRole('button', { name: /^Họ, chữ đệm và tên/ }).click()
+  await expect(cells(there).getByLabel('Họ, chữ đệm và tên', { exact: true })).toHaveValue('Nguyễn Văn Mẫu')
+  await other.close()
+})
+
+test('each step moves focus to its heading and works with the keyboard alone', async ({ page }) => {
+  await open(page)
+  const keys = page.keyboard
+  for (const [i, label] of ANSWERS.entries()) {
+    await page.getByRole('radio', { name: label, exact: true }).focus()
+    await keys.press('Space')
+    // Out of the group by Tab: "Đọc to" (when the server can read aloud) and "Quay lại" (after the first question) come before "Tiếp tục".
+    for (let tabs = 0; tabs < 4 && !(await next(page).evaluate((el) => el === document.activeElement)); tabs++) await keys.press('Tab')
+    await expect(next(page)).toBeFocused()
+    await keys.press('Enter')
+  }
+  await expect(heading(page, 'Giấy tờ')).toBeFocused()
+  await next(page).focus()
+  await keys.press('Enter')
+  await expect(heading(page, 'Tờ khai')).toBeFocused()
+  await next(page).focus()
+  await keys.press('Enter')
+  await expect(heading(page, 'Kết quả')).toBeFocused()
+  await back(page).focus()
+  await keys.press('Enter')
+  await expect(heading(page, 'Tờ khai')).toBeFocused()
+  // A cell opens with the keyboard and takes the typing.
+  const cell = cells(page).getByRole('button', { name: /^Họ, chữ đệm và tên/ })
+  await cell.focus()
+  await keys.press('Enter')
+  await expect(cells(page).getByLabel('Họ, chữ đệm và tên', { exact: true })).toBeFocused()
+  await keys.type('Trần Văn H')
+  await expect(page.getByRole('status').filter({ hasText: 'Ô Họ, chữ đệm và tên: đã xác nhận' })).toHaveCount(1)
+})
+
+test('at 1000px the sheet folds into "Xem tờ khai"', async ({ page }) => {
+  await page.setViewportSize(WIDE)
+  await open(page)
+  await expect(page.locator('.precheck-side .sheet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Xem tờ khai' })).toBeHidden()
+
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await expect(page.locator('.precheck-side .sheet')).toBeHidden()
+  const view = page.getByRole('button', { name: 'Xem tờ khai' })
+  await expect(view).toBeVisible()
+  await view.click()
+  const drawer = page.getByRole('dialog', { name: 'Tờ khai' })
+  await expect(drawer.locator('.sheet')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await expect(view).toBeFocused()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('a paper read for its card fills the declaration, waits for the citizen, and a paper of another type is refused', async ({ page }) => {
+  let read = 0
+  await page.route('**/public/papers/read**', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    read++
+    const paper = read === 1
+      ? { kind: 'paper', docType: 'xac-nhan-cu-tru', name: 'Giấy xác nhận cư trú (kiểm thử)', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'NGUYEN VAN MAU', checked: true }] }
+      : { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước (kiểm thử)', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'NGUYEN VAN MAU', checked: true }, { id: 'id_number', label: 'Số', value: '079061000000', checked: true }] }
+    return route.fulfill({ json: { ...paper, provider: 'local', pages: [{ width: 100, height: 100 }] } })
+  })
+  await open(page)
+  await answer(page)
+  const card = page.locator('.precheck-papers li').filter({ hasText: 'Căn cước của người yêu cầu' })
+  const pick = async () => {
+    const chooser = page.waitForEvent('filechooser')
+    await card.getByRole('button', { name: /^Chụp hoặc chọn ảnh/ }).click()
+    await (await chooser).setFiles({ name: 'giay.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') })
+  }
+  await pick()
+  await expect(card).toContainText('Đây là Giấy xác nhận cư trú (kiểm thử), không phải Căn cước của người yêu cầu')
+  await expect(card.getByRole('button', { name: /^Xác nhận/ })).toHaveCount(0)
+  await pick()
+  await card.getByRole('button', { name: /^Xác nhận, thêm vào phiếu/ }).click()
+  await expect(card.getByText('Đã thêm vào phiếu')).toBeVisible()
+  await expect(card.locator('.chip', { hasText: 'Đã có' })).toBeVisible()
+
+  await next(page).click()
+  await expect(heading(page, 'Tờ khai')).toBeVisible()
+  // The value read from the paper waits behind a highlighter until the citizen says it is right.
+  const name = cells(page).getByRole('listitem').filter({ hasText: 'Họ, chữ đệm và tên' })
+  await expect(name).toContainText('Chờ bạn xác nhận')
+  await expect(name.locator('.precheck-note')).toContainText('từ Căn cước của người yêu cầu')
+  await name.getByRole('button', { name: /^Họ, chữ đệm và tên/ }).click()
+  await name.getByRole('button', { name: 'Đúng' }).click()
+  await expect(name).toContainText('Đã xác nhận')
+})
+
+test('a paper the machine cannot type is counted by name and ends the file in "Chưa đủ căn cứ"', async ({ page }) => {
+  await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ json: { kind: 'not-paper', unknown: true, message: 'Máy chưa biết loại giấy này.', pages: [{ width: 100, height: 100 }], provider: 'local' } })
+    : route.fallback()))
+  await open(page)
+  await answer(page)
+  const card = page.locator('.precheck-papers li').filter({ hasText: 'Căn cước của người yêu cầu' })
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('button', { name: /^Chụp hoặc chọn ảnh/ }).click()
+  await (await chooser).setFiles({ name: 'giay.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') })
+  await expect(card).toContainText('Máy chưa biết loại giấy này')
+  await card.getByRole('textbox', { name: 'Tên giấy' }).fill('Bản án ly hôn nước ngoài')
+  await card.getByRole('button', { name: 'Tính giấy này vào hồ sơ' }).click()
+  await expect(card.getByText('Đã tính vào hồ sơ')).toBeVisible()
+  await next(page).click()
+  await next(page).click()
+  await expect(stamp(page, 'Chưa đủ căn cứ')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Chưa đủ căn cứ' })).toContainText('Bản án ly hôn nước ngoài')
+})
+
+test('what the citizen answered in Hỏi đáp is already ticked at step 1', async ({ page }) => {
+  test.setTimeout(3 * LLM_MS)
+  await page.setViewportSize(WIDE)
+  await page.goto('/hoi-dap')
+  const { reply } = await askMarriage(page)
+  await reply.getByRole('link', { name: 'Chuẩn bị hồ sơ' }).click()
+  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
+  // "Đã ly hôn" was the answer given in the chat: the question is answered and its line on the sheet is ticked.
+  await expect(page.getByRole('radio', { name: 'Đã ly hôn', exact: true })).toBeChecked()
+  await expect(sheetRow(page, FIRST).locator('.mark-kept')).toBeVisible()
+})
+
+test('the four steps have no console error, no failed request and no text under AA', async ({ page }) => {
+  await page.setViewportSize(WIDE)
+  const seen = watch(page)
+  await open(page)
+  expect(await page.evaluate(lowContrast), 'Hoàn cảnh').toEqual([])
+  await answer(page)
+  expect(await page.evaluate(lowContrast), 'Giấy tờ').toEqual([])
+  await next(page).click()
+  await fillForm(page)
+  expect(await page.evaluate(lowContrast), 'Tờ khai').toEqual([])
+  await next(page).click()
+  await expect(stamp(page, /Còn thiếu \d+ việc/)).toBeVisible()
+  expect(await page.evaluate(lowContrast), 'Kết quả').toEqual([])
+  expect(seen).toEqual({ console: [], errors: [], requests: [] })
+})

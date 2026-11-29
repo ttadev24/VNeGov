@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, answerRows, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -429,4 +429,13 @@ test('five procedures are remembered, the oldest goes first', () => {
   remember(initial(codes[5]), tab)
   assert.equal(recall(codes[1], tab), null)
   for (const code of [codes[0], ...codes.slice(2)]) assert.equal(recall(code, tab).serviceCode, code)
+})
+
+test('answerRows ticks an answered question and leaves a blank other case empty', () => {
+  const questions = [{ id: FACT, question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }]
+  assert.deepEqual(answerRows(questions, initial(SERVICE)), [{ id: `q:${FACT}`, label: questions[0].question, value: '', state: 'empty', note: '' }])
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'answer', fact: FACT, value: 'ly-hon' }))[0].value, 'Đã ly hôn')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'answer', fact: FACT, value: 'ly-hon' }))[0].state, 'kept')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: '' }))[0].state, 'empty')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: 'ly hôn ở Hàn' }))[0].value, 'Trường hợp khác: ly hôn ở Hàn')
 })
