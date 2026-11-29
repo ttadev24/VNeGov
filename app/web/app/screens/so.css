@@ -269,7 +269,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .approval-panel { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
   .approval-panel h3 { margin: 0; }
   .approval-panel .so-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; }
-  .so-parts { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; padding: 0; margin: 0; }
+  .so-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 4px 16px; border: 0; padding: 0; margin: 0; }
   .so-parts legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
   @media (max-width: 1099px) {
     .approval-cover .wf-layout { grid-template-columns: minmax(0, 1fr); }
