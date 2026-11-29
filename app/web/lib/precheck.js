@@ -75,8 +75,10 @@ function setCell(state, id, mark) {
 }
 
 // A guess never replaces what the citizen answered.
+// A guess the citizen rejected is not shown again for the same value.
 function guessed(state, { fact, value, other, quote }) {
-  if (own(state.marks.facts, fact)?.state === 'kept') return state
+  const held = own(state.marks.facts, fact)
+  if (held?.state === 'kept' || (held?.state === 'rejected' && held.value === value)) return state
   return setAnswer(state, fact, { state: 'ai', value, ...(other && { other }), ...(quote && { quote }) })
 }
 
@@ -130,8 +132,10 @@ export function reduce(state, action) {
     case 'rejectGuess': {
       const mark = own(state.marks.facts, fact)
       if (mark?.state !== 'ai') return state
-      return setAnswer(state, fact, type === 'confirmGuess' ? { ...mark, state: 'kept' } : null)
+      return setAnswer(state, fact, { ...mark, state: type === 'confirmGuess' ? 'kept' : 'rejected' })
     }
+    case 'asked':
+      return { ...state, asked: action.count }
     case 'fill':
       return action.values.reduce((s, v) => filled(s, { source: action.source, ...v }, action.from), state)
     case 'confirmField': {
@@ -213,12 +217,21 @@ export function sheetRows(fields, state) {
   })
 }
 
+/** The answered questions as lines of the sheet, in the shape of sheetRows: the line of an answer is ticked once the citizen has confirmed it. */
+export function answerRows(questions, state) {
+  return questions.map(({ id, question, options }) => {
+    const mark = own(state.marks.facts, id)
+    const value = mark?.state === 'rejected' ? '' : mark?.value === OTHER ? (blank(mark.other) ? '' : `Trường hợp khác: ${mark.other}`) : options.find((o) => o.value === mark?.value)?.label ?? ''
+    return { id: `q:${id}`, label: question, value, state: value ? mark.state : 'empty', note: '' }
+  })
+}
+
 export const leftCount = (fields, state) => fields.filter((f) => f.required && !own(state.form, f.id)).length
 
 const CELL_SAID = { empty: 'đang trống', ai: 'đã điền, chờ bạn xác nhận', kept: 'đã xác nhận', edited: 'đã sửa' }
 const ANSWER_SAID = { empty: 'chưa trả lời', ai: 'đã đoán, chờ bạn xác nhận', kept: 'đã trả lời' }
 
-const answerState = (mark) => (!mark || (mark.value === OTHER && mark.state === 'kept' && blank(mark.other)) ? 'empty' : mark.state)
+const answerState = (mark) => (!mark || mark.state === 'rejected' || (mark.value === OTHER && mark.state === 'kept' && blank(mark.other)) ? 'empty' : mark.state)
 
 /** One short sentence for the status region when cells or answers changed state between two states; null when none did. */
 export function statusLine(before, after, fields, questions) {
@@ -279,4 +292,17 @@ const isState = (s, serviceCode) => s?.serviceCode === serviceCode && [s.facts, 
 export function recall(serviceCode, storage = globalThis.sessionStorage) {
   const state = own(loadFiles(storage), serviceCode)
   return isState(state, serviceCode) ? state : null
+}
+
+// Without a type to go by, a warning belongs to the card whose title starts with the same two words.
+const head = (text) => text.toLowerCase().split(/[\s/]+/).slice(0, 2).join(' ')
+const typed = (issue) => Array.isArray(issue.papers) && issue.papers.length > 0
+
+/**
+ * The warnings of the sheet shown on each card, and the ones no card takes. A warning that names paper types goes to the cards of
+ * those types only; one that names none goes to the card whose title starts with the same two words.
+ */
+export function issuesByCard(items, issues) {
+  const takes = (item, issue) => (typed(issue) ? Boolean(item.docType) && issue.papers.includes(item.docType) : issue.text.toLowerCase().includes(head(item.title ?? item.name)))
+  return { of: (item) => issues.filter((i) => takes(item, i)), homeless: issues.filter((i) => !items.some((item) => takes(item, i))) }
 }

@@ -26,6 +26,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- «Theo dõi» nhận cả mã hồ sơ `PCB-…` lẫn mã câu hỏi `HD-…` trong một ô «Mã theo dõi hoặc mã hồ sơ»: mã `PCB` mở con dấu kiểm của kết quả mới nhất, bốn mốc của hồ sơ gửi Sở (mốc cuối ghi «Máy đã kiểm lại: <kết quả>»), câu trả lời của Sở và nút «Mở hồ sơ»; mã lạ được báo «Mã bắt đầu bằng HD- hoặc PCB-».
+- «Chuẩn bị hồ sơ» mở từ Hỏi đáp đọc lời người dân đã gõ trong tab một lần: câu trả lời máy đoán được hiện bút dạ kèm câu người dân đã nói, với hai nút «Đúng vậy» và «Chọn lại»; ô tờ khai máy điền từ lời kể có bút dạ và ghi «từ câu hỏi của bạn». Chỉ phần người dân xác nhận mới được gửi đi kiểm hoặc lưu; mô hình tắt hoặc lỗi thì không có dấu và không có thông báo.
+- «Chuẩn bị hồ sơ» của thủ tục có tờ khai và quy tắc đã duyệt (hiện là 1.004873) mở bốn bước «Hoàn cảnh», «Giấy tờ», «Tờ khai», «Kết quả» với tờ khai bản người dân ở bên cạnh (dưới 1100px hoặc Chữ lớn thì nằm sau nút «Xem tờ khai»). Hồ sơ nằm trong tab, chỉ gửi đi kiểm phần người dân đã xác nhận, và chỉ lưu khi bấm «Lưu hồ sơ, lấy mã». Kết quả là con dấu «KIỂM TRƯỚC» một trong ba trạng thái; «Tải PDF» mở bản PDF của hồ sơ đã lưu ở tab mới. Thủ tục chưa có gói đã duyệt vẫn mở danh sách giấy tờ, kèm một dòng giải thích.
 - Xưởng, tab «Tờ khai» hai trang như sách mở («Bản gốc» và «Bản người dân sẽ điền»): chọn một ô thì ô cùng tên bên kia sáng và có đường nối; Giữ, Sửa, Bỏ bằng nút hoặc phím Enter, E, Delete; hẹp hơn 960px hoặc bật Chữ lớn thì còn một trang với hai nút chuyển.
 - Xưởng: mỗi quyết định Giữ, Sửa, Bỏ trên một ô được lưu ngay về máy chủ (`PUT /api/designer/services/:mã/readings/:id/decisions/:ô`, cột `decisions`, migration 037), nên tải lại trang vẫn thấy đúng «Còn N/M» và các dấu; lần đọc chưa áp dụng tự mở khi vào thủ tục (đóng dở thì tab hiện nút «Rà tiếp»; bản nháp đang chờ duyệt chỉ cho xem bản người dân), phần còn lại của bản nháp vẫn tự lưu trong lúc đang rà, «Bỏ lần đọc này» bỏ nó sau khi hỏi lại.
 - Xưởng: quyết xong ô cuối thì phần đã giữ tự áp vào bản nháp và trang lật sang bản người dân; «Xem bản gốc» lật lại để xem tệp gốc.
@@ -191,6 +194,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+
+- «Chuẩn bị hồ sơ»: câu trả lời máy đoán mà người dân đã bấm «Chọn lại» không hiện lại khi quay về trang (cùng giá trị thì thôi), và trang chỉ hỏi mô hình một lần cho mỗi lời đã nói thay vì hai lần mỗi lần mở; bấm vào đáp án đang được đoán là xác nhận nó; bấm «Đúng» ở một ô tờ khai thì tiêu điểm sang ô còn trống kế tiếp hoặc về dòng «Còn N ô»; câu máy đoán không có câu trích thì không hiện dòng trích.
+- «Theo dõi» mã `PCB-…`: tiêu điểm chuyển vào tiêu đề và dòng trạng thái đọc «Đã mở hồ sơ …» như mã `HD-…`, «Tra mã khác» đưa tiêu điểm về ô mã; có một câu nói ai đang giữ hồ sơ, và một câu cho phiếu danh sách chưa kiểm trước.
+- Chữ trên màn «Chuẩn bị hồ sơ» dùng đúng các cỡ chữ của DESIGN.md; nhật ký truy cập không còn ghi mã `PCB-…` trong đường dẫn.
 - Xưởng: `POST /api/designer/services/:code/reset` trả 404 (không còn 502) khi mã thủ tục chưa có; «← Danh sách thủ tục» ở bàn trống và sân khấu hỏi «Tiếp tục sửa» hay «Bỏ thay đổi» thay vì im lặng; Lãnh đạo Sở không thấy dòng «Còn N việc» trên bìa; ngăn dấu vết không lỗi khi lượt chạy chưa có dòng nào.
 - Xưởng không còn báo «Nền tảng từ chối yêu cầu» khi mở thủ tục nhiều phần: cổng vào giới hạn lời gọi theo từng token (6000 mỗi phút, quá thì trả 429) thay vì theo địa chỉ IP chung của máy chủ ứng dụng.
 - Sơ đồ quy trình: chữ trên đầu và chú giải nói bằng lời thường («Tổng 8,5 giờ làm việc», «AI làm bước 3, 5», «2 chỗ cán bộ xác nhận»), dòng không có gì để nói thì bỏ thay vì hiện câu rỗng.

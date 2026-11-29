@@ -70,8 +70,8 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
       <Step title="Bác nhập mã theo dõi" notice={loading ? 'Đang tìm câu hỏi…' : undefined} onNext={lookup.submit} nextLabel="Xem tiến độ" nextDisabled={loading || !lookup.code.trim()} after={recent}>
         <p className="step-lead">Mã bác nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
         <div className="field">
-          <label htmlFor="code">Mã theo dõi</label>
-          <input id="code" className="step-input" value={lookup.code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="Ví dụ: HD-4F9K-2M7Q" onChange={(e) => lookup.setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lookup.submit()} />
+          <label htmlFor="code">Mã theo dõi hoặc mã hồ sơ</label>
+          <input id="code" className="step-input" value={lookup.code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q hoặc PCB-7K2Q-9M" onChange={(e) => lookup.setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lookup.submit()} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </Step>

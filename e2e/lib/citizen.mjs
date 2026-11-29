@@ -51,6 +51,22 @@ async function nextReply(page, before) {
   return reply
 }
 
+/**
+ * Opens a page of the sheet. Its first call (the check of /phieu?thu-tuc=) takes 30 a minute from one address, and the suite opens more,
+ * so a page that says the citizen asked too fast is asked again with its own "Thử lại" after a pause, as a citizen would.
+ */
+export async function gotoLimited(page, path) {
+  await page.goto(path)
+  const limited = page.getByRole('alert').filter({ hasText: RATE_LIMITED })
+  await expect(async () => {
+    if (await limited.count() > 0) {
+      await page.getByRole('button', { name: 'Thử lại' }).click()
+      await page.waitForTimeout(1500)
+    }
+    expect(await limited.count(), 'still over the limit of the check').toBe(0)
+  }).toPass({ intervals: [10_000, 15_000, 20_000], timeout: 120_000 })
+}
+
 // The ask-officer dialog behind every "Hỏi cán bộ" (DESIGN.md section 5, Ask-officer dialog).
 export const officerDialog = (page) => page.getByRole('dialog', { name: 'Gửi câu hỏi cho cán bộ Sở' })
 export const OFFICER_BOX = 'Câu hỏi gửi Sở'

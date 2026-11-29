@@ -19,12 +19,13 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIAGE, MARRIED_BEFORE } from './lib/citizen.mjs'
+import { gotoLimited, LLM_MS, MARRIAGE, MARRIED_BEFORE } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.5 and DESIGN.md section 7: one task per screen, every control at least 64 px high,
 // answers read aloud. Runs at 1280 and 360 px.
 const TARGET = 64
+const LIST_SERVICE = '1.000894' // a procedure without an approved form: the plain list, one task per screen (tien-kiem.spec.mjs has the pre-check)
 const READ_CONTROLS = /^(Đọc to|Tạm dừng|Tiếp tục|Dừng)$/
 
 async function tallEnough(locator) {
@@ -58,7 +59,7 @@ test('the controls of the first screen are at least 64 px high', async ({ page }
 test('the sheet opens on its next step, and the controls of that screen and of a paper screen are at least 64 px high', async ({ page }) => {
   await page.goto('/?chu-lon=1')
   await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   const step = page.locator('section.step')
   // A new sheet has no paper: the first screen is the next step, with its own button and the portal link.
   await expect(page.getByText(/^Bước 1 trên \d+$/)).toBeVisible()
@@ -70,6 +71,41 @@ test('the sheet opens on its next step, and the controls of that screen and of a
   await expect(page.getByText(/^Bước 2 trên \d+$/)).toBeVisible()
   await expect(step.getByRole('button', { name: 'Tôi có sẵn' })).toBeVisible()
   await tallEnough(step.getByRole('button'))
+})
+
+test('the pre-check goes through its four steps in Chữ lớn', async ({ page }) => {
+  await page.goto('/?chu-lon=1')
+  await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+  await gotoLimited(page, `/phieu?thu-tuc=${SERVICE}`)
+  const file = page.locator('.precheck')
+  const heading = (name) => page.getByRole('heading', { level: 2, name })
+  const next = page.getByRole('button', { name: 'Tiếp tục', exact: true })
+  await expect(heading('Hoàn cảnh')).toBeVisible()
+  // One question on the screen, the sheet behind a button, every control 64 px high and the text 20 px.
+  await expect(page.locator('.precheck-side .sheet')).toBeHidden()
+  await tallEnough(file.getByRole('button'))
+  await tallEnough(file.locator('.precheck-choice'))
+  expect(await file.locator('.precheck-choice').first().evaluate((el) => getComputedStyle(el).fontSize)).toBe('20px')
+  await page.getByRole('button', { name: 'Xem tờ khai' }).click()
+  await expect(page.getByRole('dialog', { name: 'Tờ khai' }).locator('.sheet')).toBeVisible()
+  await page.keyboard.press('Escape')
+  for (const label of ['Chưa từng', 'Không, xin lần đầu cho mục đích này', 'Tự nộp']) {
+    await page.getByRole('radio', { name: label, exact: true }).check()
+    await next.click()
+  }
+  await expect(heading('Giấy tờ')).toBeFocused()
+  await tallEnough(file.getByRole('button'))
+  await next.click()
+  await expect(heading('Tờ khai')).toBeFocused()
+  await file.getByRole('list', { name: 'Các ô của tờ khai' }).getByRole('button', { name: /^Họ, chữ đệm và tên/ }).click()
+  await file.getByLabel('Họ, chữ đệm và tên', { exact: true }).fill('Nguyễn Văn Mẫu')
+  await tallEnough(file.getByRole('button'))
+  await tallEnough(file.getByRole('textbox'))
+  await next.click()
+  await expect(heading('Kết quả')).toBeFocused()
+  await expect(page.getByRole('img', { name: /^Kết quả kiểm trước: Còn thiếu \d+ việc$/ })).toBeVisible()
+  await tallEnough(file.getByRole('button'))
+  await expect(page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' })).toBeVisible()
 })
 
 test('the screen that asks back, and the summary of the sheet, can be read aloud', async ({ page }) => {
@@ -88,7 +124,7 @@ test('the screen that asks back, and the summary of the sheet, can be read aloud
   await tallEnough(choice.getByRole('button', { name: READ_CONTROLS }))
 
   // The sheet one paper per screen, then the summary with the fee, the deadline and the code.
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await gotoLimited(page, `/phieu?thu-tuc=${LIST_SERVICE}`)
   const next = page.getByRole('button', { name: 'Tiếp', exact: true })
   const code = page.getByRole('term').filter({ hasText: 'Mã phiếu' })
   await expect(next).toBeVisible()

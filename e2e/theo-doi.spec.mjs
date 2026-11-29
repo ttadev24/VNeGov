@@ -84,7 +84,7 @@ test('a question sent to the Sở is found by its code and shows where it stands
 
 test('an unknown code is told, and the form stays to try another', async ({ page }) => {
   await page.goto('/theo-doi?ma=HD-0000-0000')
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Không tìm thấy' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Mã theo dõi' })).toBeVisible()
 })
 

@@ -239,6 +239,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-approved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .track-answer { gap: 12px; }
   .track-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .file-track { display: grid; gap: 16px; justify-items: start; max-width: 640px; }
+  .file-track .card { justify-self: stretch; padding: 16px; }
+  .file-track .check-stamp { max-width: calc(100% - 24px); margin: 8px 12px; }
+  .file-track-marks { display: grid; gap: 8px; }
+  .file-track-marks h2 { margin: 0; font-size: 17px; }
+  .file-track-marks ol { display: grid; margin: 0; padding: 0; list-style: none; }
+  .file-track-marks li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; padding-bottom: 16px; }
+  .file-track-marks li::before { content: ''; position: absolute; left: 13px; top: 30px; bottom: 0; border-left: 2px solid var(--line-2); }
+  .file-track-marks li:last-child { padding-bottom: 4px; }
+  .file-track-marks li:last-child::before { display: none; }
+  .file-track-marks li > span:last-child { display: grid; gap: 2px; min-height: 28px; align-content: center; }
+  .file-mark { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--line-2); border-radius: var(--pill); background: var(--surface); }
+  .file-track-marks li[data-state='done'] .file-mark { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+  .file-track-marks li[data-state='now'] .file-mark { border-color: var(--ink); }
+  .file-track-marks li[data-state='todo'] b { color: var(--ink-3); font-weight: 600; }
+  .file-track-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   @media (min-width: 1024px) { .track-page { padding-top: 24px; } }
 
   /* The open question: below 1024px one column, the dossier, the main (holder card, answer, progress), the e-mail box. From 1024px
