@@ -260,6 +260,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-rules { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .rule-block { display: grid; gap: 8px; padding: 12px; border-radius: var(--r); background: var(--surface-2); font-size: 14px; line-height: 1.55; }
   .rule-block ul { margin: 0; padding-left: 20px; }
+  /* The read-only cover of an approval: the head with the seal in its right corner, the four tabs under it. */
+  .approval-cover { display: grid; gap: 16px; min-width: 0; container-type: inline-size; }
+  .approval-head { position: relative; display: grid; gap: 8px; padding-inline-end: 88px; min-height: 72px; }
+  .approval-id { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+  .approval-id h3 { margin: 0; overflow-wrap: anywhere; }
+  .approval-head .seal { position: absolute; top: 0; right: 0; }
+  .approval-panel { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
+  .approval-panel h3 { margin: 0; }
+  .approval-panel .so-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; }
+  .so-parts { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; padding: 0; margin: 0; }
+  .so-parts legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+  @media (max-width: 1099px) {
+    .approval-cover .wf-layout { grid-template-columns: minmax(0, 1fr); }
+  }
   .so-details summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; }
   .so-pre { max-height: 320px; margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font: 500 13px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
   .so-pre:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

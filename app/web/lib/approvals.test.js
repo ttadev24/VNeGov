@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { coverOf, RETURN_PARTS, approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
+import { coverOf, coverRings, RETURN_PARTS, approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
 
 const answers = [{ id: 'q1', code: 'HD-4F9K-2M', question: 'Hỏi gì?', draft: { title: 'Tiêu đề', text: 'x' }, checks: { citations: true }, draftedBy: 'an', dueAt: '2026-11-14T00:00:00Z' }]
 const drafts = [
@@ -207,4 +207,10 @@ test('coverOf of a procedure draft marks only the form and the papers as changed
 test('ruleRows reads the label of an option that came from an answer', () => {
   const body = { facts: [{ id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn', from: 'HD-1' }] }], rules: [{ id: 'r', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [], basis: {} }] }
   assert.equal(ruleRows(body)[0].when, 'Tình trạng: Đã ly hôn')
+})
+
+test('coverRings marks a tab the item changes and says the others stay', () => {
+  const r = coverRings({ 'to-khai': true, 'quy-tac': false })
+  assert.deepEqual(r['to-khai'], { done: 1, total: 1, tone: 'done', text: 'Có thay đổi', dot: false })
+  assert.equal(r['quy-tac'].text, 'Không đổi')
 })

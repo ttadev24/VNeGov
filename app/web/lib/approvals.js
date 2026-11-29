@@ -49,6 +49,9 @@ export function coverOf(item, current = {}) {
   }
 }
 
+/** The ring of each tab of the read-only cover: all of it seen (1 of 1), in words whether this item changes the tab. */
+export const coverRings = (changed) => Object.fromEntries(Object.entries(changed).map(([id, on]) => [id, { done: 1, total: 1, tone: 'done', text: on ? 'Có thay đổi' : 'Không đổi', dot: false }]))
+
 export const partKind = (draftKind) => DRAFT_KIND[draftKind]
 
 function draftTitle(d) {
