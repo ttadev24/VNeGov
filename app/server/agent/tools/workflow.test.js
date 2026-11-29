@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { extractText } from '../../docText.js'
-import { sketchConfig } from '../../agent.js'
+import { LOCAL_MODEL, sketchConfig } from '../../agent.js'
 import { readerConfig } from '../../readerLlm.js'
 import { ReadError } from '../../readErrors.js'
 import { insertedVars } from '../script.js'
@@ -323,6 +323,12 @@ test('phac_buoc_nguoi_dan keeps five steps of seven, cuts a long note, and store
   // The new reading is stored first; the older open ones are then dismissed.
   assert.deepEqual(writes.map((w) => w.method), ['POST', 'PATCH'])
   assert.match(writes[1].path, new RegExp(`kind=eq.steps&id=neq.${row.id}`))
+})
+
+test('the citizen steps record the local model that wrote them', async () => {
+  const { ctx, writes } = citizenCtx(asCall([{ title: 'Nộp hồ sơ' }]))
+  await citizen(ctx)
+  assert.equal(writes[0].body.model, LOCAL_MODEL)
 })
 
 test('phac_buoc_nguoi_dan keeps fewer than three steps with the too-few flag', async () => {

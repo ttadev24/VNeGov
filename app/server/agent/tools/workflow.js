@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
-import { sketchConfig, toolArgs } from '../../agent.js'
+import { LOCAL_MODEL, sketchConfig, toolArgs } from '../../agent.js'
 import { extractText } from '../../docText.js'
 import { createDraft, updateDraft } from '../../drafts.js'
 import { ReadError } from '../../readErrors.js'
@@ -226,7 +226,7 @@ async function sketchCitizen(_input, ctx) {
     return title ? [{ title, ...(note ? { note } : {}) }] : []
   }).slice(0, MAX_CITIZEN_STEPS)
   if (!items.length) throw new ToolError('no-steps')
-  const id = await storeSteps({ gw: ctx.gw, token: async () => guard(ctx), code: ctx.code, user: ctx.user, model: readerConfig().model, items })
+  const id = await storeSteps({ gw: ctx.gw, token: async () => guard(ctx), code: ctx.code, user: ctx.user, model: LOCAL_MODEL, items })
   return { summary: `${items.length} bước`, data: { readingId: id, count: items.length } }
 }
 
