@@ -550,6 +550,17 @@ test('P0409 is a 409, P0002 a 404, and a wrong code, id or role is refused', asy
   assert.equal((await call(app, 'PUT', `/api/designer/services/..x/readings/${id}/decisions/f1`, { body: { action: 'accept' } })).statusCode, 404)
   assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { user: 'dan', body: { action: 'accept' } })).statusCode, 403)
   assert.equal((await call(app, 'PUT', DECIDE(randomUUID(), 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  code = '22023'
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'accept' } })).statusCode, 422)
+})
+
+test("another officer's reading is a 404 to read or decide", async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const theirs = seed(rows, { items: formItems(), by: 'nguoi-khac' })
+  assert.equal((await call(app, 'GET', `${BASE}/${theirs}`)).statusCode, 404)
+  assert.equal((await call(app, 'PUT', DECIDE(theirs, 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  assert.equal(calls.length, 0)
 })
 
 test('the open reading comes back with its decisions, {} when there are none', async (t) => {

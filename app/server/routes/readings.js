@@ -225,7 +225,7 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
     if (!CODE.test(code) || !UUID.test(id)) throw notFound
     const body = req.body
-    if (!isRecord(body) || (body.action !== null && !ACTIONS.includes(body.action))) throw unapplied([`Mục ${key}: hành động phải là accept, edit, reject hoặc null`])
+    if (!isRecord(body) || (body.action !== null && !ACTIONS.includes(body.action))) throw unapplied([`Mục ${key}: hành động phải là accept, edit, reject hoặc null (null là bỏ quyết định)`])
     const svc = await bffToken()
     const [row] = await gw(svc, `/data/service_readings?id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}&select=items`)
     if (!row) throw notFound
@@ -243,6 +243,7 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     } catch (err) {
       if (/P0002/.test(err.detail ?? '')) throw notFound
       if (/P0409/.test(err.detail ?? '')) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
+      if (/22023/.test(err.detail ?? '')) throw unapplied([`Mục ${key} không có trong lần đọc này`])
       throw err
     }
   })

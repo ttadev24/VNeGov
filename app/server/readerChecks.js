@@ -196,10 +196,11 @@ export function cleanLabel(text) {
 export function checkField(raw, { lines, index, fromLine }) {
   const field = normalizeField(raw)
   if (!field) return null
-  const label = cleanText(cleanLabel(field.label), LABEL_MAX)
+  const cleaned = cleanLabel(field.label)
+  const label = cleanText(cleaned, LABEL_MAX)
   const options = field.options ?? []
   const ev = evidence(field.quote, lines, fromLine)
-  const flags = [...nameFlags([cleanLabel(field.label), ...options], label, LABEL_MAX), ...quoteFlags(ev)]
+  const flags = [...nameFlags([cleaned, ...options], label, LABEL_MAX), ...quoteFlags(ev)]
   if (field.type === 'choice' && !goodOptions(options)) {
     flags.push(flagOf('choice-options', `Trường lựa chọn cần từ 2 đến 20 phương án khác nhau, mỗi phương án tối đa ${OPTION_MAX} ký tự`))
   }
