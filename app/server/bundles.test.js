@@ -247,6 +247,11 @@ test('a return with an unknown part is refused and changes nothing', async () =>
   assert.deepEqual(state.completed, [])
 })
 
+test('an unknown part is refused even when no part is waiting', async () => {
+  const { args } = start({ drafts: [row('quy-tac', RULES('x'), { bundle: 'b1' })] })
+  await rejects(returnBundle({ gw: args.gw, token: 't', bundle: 'b1', reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'khac' }), 400, 'Phần cần sửa không hợp lệ')
+})
+
 test('a second return without a part clears the part of the first', async () => {
   const { args, state, B } = submitted('giay-moi')
   await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'quy-tac' })

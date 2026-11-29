@@ -450,6 +450,16 @@ test('a return sends the draft back to its drafter, and the resubmission goes to
   assert.equal(Object.keys(state.tasks).length, 1)
 })
 
+test('a single draft return stores a valid part and refuses an unknown one', async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  const reason = 'Thiếu căn cứ cho trường hợp ngoài tỉnh'
+  assert.equal((await call('POST', `/api/drafts/${id}/return`, { reason, part: 'khac' })).statusCode, 400)
+  assert.equal(state.drafts[0].status, 'cho-duyet')
+  assert.equal((await call('POST', `/api/drafts/${id}/return`, { reason, part: 'quy-tac' })).statusCode, 200)
+  assert.equal(state.drafts[0].return_part, 'quy-tac')
+})
+
 test('a draft that is waiting or approved cannot be edited', async (t) => {
   const { state, call } = await start(t)
   const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })

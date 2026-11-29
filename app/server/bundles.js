@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError, isCalendarDate } from './forms.js'
 import { contentHash } from './knowledge.js'
 import { pendingSuggestions } from './pending-suggestions.js'
-import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable } from './drafts.js'
+import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable, RETURN_PARTS } from './drafts.js'
 import { SERVICE_ERROR_PART } from './designer.js'
 
 const enc = encodeURIComponent
@@ -200,6 +200,7 @@ export async function approveBundle({ gw, token, bundle, user, now = new Date(),
 export async function returnBundle({ gw, token, bundle, reason, part = null, log }) {
   const why = typeof reason === 'string' ? reason.trim() : ''
   if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+  if (part !== null && !RETURN_PARTS.includes(part)) throw new HttpError(400, 'Phần cần sửa không hợp lệ')
   const rows = await loadBundle({ gw, token, bundle })
   if (rows.some((r) => r.status === 'da-duyet')) throw new HttpError(409, 'Gói đã duyệt một phần, hãy bấm Duyệt để hoàn tất.')
   for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, part, log })
