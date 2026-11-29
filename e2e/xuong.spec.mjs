@@ -1350,12 +1350,12 @@ const KHAI_ITEMS = KHAI_LABELS.map((label, i) => ({
 const sqlText = (value) => `'${JSON.stringify(value).replace(/'/g, "''")}'::jsonb`
 
 // A procedure with the given fields, and (when `reading`) an unreviewed reading of the sample form for it.
-async function seedKhai({ reading = true, fields = [] } = {}) {
+async function seedKhai({ reading = true, fields = [], items = KHAI_ITEMS } = {}) {
   await staffApi('cv', `/designer/services/${KHAI}`, { method: 'PUT', body: { ...SNAPSHOT, identifier: KHAI, name: 'Thủ tục thử tờ khai', 'x:fields': fields } })
   const lines = KHAI_LINES.map((text, i) => ({ n: i + 1, p: 1, text }))
   const sql = `DELETE FROM api.service_readings WHERE service_code='${KHAI}';${reading
     ? `INSERT INTO api.service_readings (id, service_code, kind, file_name, file_sha256, file_bytes, pages, chars, model, lines, items, created_by)
-       VALUES ('${READING}','${KHAI}','form','to-khai-mau.docx',repeat('a',64),1000,1,100,'e2e',${sqlText(lines)},${sqlText(KHAI_ITEMS)},'chuyenvien.an');`
+       VALUES ('${READING}','${KHAI}','form','to-khai-mau.docx',repeat('a',64),1000,1,100,'e2e',${sqlText(lines)},${sqlText(items)},'chuyenvien.an');`
     : ''}`
   const done = spawnSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'], { input: sql, encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) })
   if (done.status !== 0) throw new Error(`could not seed the reading: ${done.stderr}`)
@@ -1409,7 +1409,7 @@ test.describe('the form tab', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByLabel('Nhãn', { exact: true })).toHaveCount(0)
     await expect(count(page)).toHaveText('Còn 2/5')
-    await pagesBox(page).focus()
+    await expect(pagesBox(page)).toBeFocused() // Escape gives the focus back, so Delete works at once
     await page.keyboard.press('Delete')
     await expect(count(page)).toHaveText('Còn 1/5')
     await expect.poll(decisionsOf).toEqual({
@@ -1507,5 +1507,24 @@ test.describe('the form tab', () => {
     await page.reload()
     await expect(page.locator('.form-tab')).toBeVisible()
     await expect(page.locator('.book')).toHaveCount(0)
+  })
+
+  test('a reading with no cell turns straight to the citizen\'s copy', async ({ page }) => {
+    await seedKhai({ items: [], fields: KHAI_ITEMS.slice(0, 2).map((i) => i.value) })
+    await openKhai(page)
+    await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(page.locator('.citizen-editor .sheet-row')).toHaveCount(2)
+  })
+
+  test('a reading applied elsewhere closes the book and the tab shows the citizen\'s copy', async ({ page }) => {
+    await seedKhai({ fields: KHAI_ITEMS.slice(0, 2).map((i) => i.value) })
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await page.route(/\/readings\/[^/]+\/decisions\/f1$/, (route) => route.fulfill({ status: 409, json: { message: 'Lần đọc đã được áp dụng.' } }))
+    await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
+    await expect(page.locator('.citizen-editor .sheet-row')).toHaveCount(2)
   })
 })

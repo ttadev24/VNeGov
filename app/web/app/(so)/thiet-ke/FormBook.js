@@ -85,7 +85,11 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  useEffect(() => { heading.current?.focus() }, [])
+  // Focus moves to the heading when nobody is working elsewhere: after the page loads on its own, or from the button that opened the book.
+  useEffect(() => {
+    const at = document.activeElement
+    if (!at || at === document.body || at.closest('.form-tab')) heading.current?.focus()
+  }, [])
 
   const setDecisions = (next) => {
     now.current = next
@@ -105,7 +109,12 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
         setSelected(firstOpen(r.items, saved) ?? r.items.find((i) => i.kind === 'field')?.key ?? null)
         setReading(r)
       },
-      (e) => { if (current) setLoadError(readerHttpMessage(e)) },
+      (e) => {
+        if (!current) return
+        // Applied or dropped elsewhere: nothing to retry.
+        if (e.status === 404 || e.status === 409) return (onGone ?? onClose)()
+        setLoadError(readerHttpMessage(e))
+      },
     )
     return () => { current = false }
   }, [base, again])
@@ -296,7 +305,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
       </div>
       {!locked && picked && (
         <CellBar item={picked} value={valueOf(picked)} decision={decisions[picked.key]} flags={picked.flags} unseen={(!link.seen && mode === 'two') || picked.quoteStatus === 'missing'}
-          editing={editing} onEditing={setEditing} onKeep={() => keep(picked)} onEdit={(value) => keep(picked, value)}
+          editing={editing} onEditing={(on) => { setEditing(on); if (!on) pages.current?.focus({ preventScroll: true }) }} onKeep={() => keep(picked)} onEdit={(value) => keep(picked, value)}
           onDrop={() => drop(picked)} onUndo={() => takeBack(picked)} progress={count} />
       )}
     </>
