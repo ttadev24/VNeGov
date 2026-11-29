@@ -63,7 +63,7 @@ function Notify({ onSave, busy }) {
  * is "Hỏi cán bộ Sở" for a file without grounds and "Lưu hồ sơ, lấy mã" for any other. "Tải PDF" and "Gửi email" wait for the code.
  * `onAsk` opens the question to the Sở; without it the button says so instead of doing nothing.
  */
-export default function ResultStep({ checklist, precheck, pending, onGo, code, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
+export default function ResultStep({ checklist, precheck, pending, stale, onGo, code, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
   const labels = useLawLabels()
   const mailOn = useMailOn()
   const mail = useMailSend(onSend)
@@ -83,6 +83,7 @@ export default function ResultStep({ checklist, precheck, pending, onGo, code, d
 
   return (
     <div className="precheck-result">
+      {stale && <p className="help-line">Dấu và danh sách dưới đây là của lần kiểm trước, chưa tính các thay đổi gần nhất.</p>}
       <CheckSeal result={result} />
       {voice?.speak && speech?.length > 0 && <ReadBar total={speech.length} reading={voice.reading} {...voice.handlers(speech)} />}
 

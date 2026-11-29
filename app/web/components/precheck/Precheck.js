@@ -88,30 +88,42 @@ export default function Precheck({ serviceCode, name, first, opened }) {
   const cardsRef = useRef(cards)
   cardsRef.current = cards
   const { checklist, precheck } = checked.res
-  const pending = key !== checked.key
+  // A check that failed twice for this body is given up: the last good answer stays, said to be out of date.
+  const stale = Boolean(failure) && key !== checked.key
+  const pending = key !== checked.key && !stale
   const dirty = state.code !== null && saveKey.current !== key
 
   // Every confirmed change is checked again, gathered in 300 ms, on the screens that show the answer: the papers the answers ask for
   // (step 2) and the result (step 4), and the question the voice reads (step 1, when the server can read aloud). The check allows 30 a
-  // minute, and typing the declaration (step 3) needs none. A check that fails is tried once more later; the last good answer stays.
+  // minute, and typing the declaration (step 3) needs none. A check that fails is tried once more later, then given up (the person
+  // can ask again where it matters); the last good answer stays and says it is out of date.
   const wanted = state.step === 2 || state.step === 4 || (state.step === 1 && voice.speak)
   useEffect(() => {
+    setFailure('')
     if (!wanted || key === known.current) return undefined
     const ctl = new AbortController()
     let timer
+    let failed = 0
     const run = () => publicApi(`/precheck/${enc(serviceCode)}/check`, { method: 'POST', body, signal: ctl.signal }).then(
       (res) => { setChecked({ res, key }); setFailure('') },
       (e) => {
         if (ctl.signal.aborted || e?.superseded) return
-        setFailure(e.message)
-        timer = setTimeout(run, CHECK_AGAIN_MS)
+        failed += 1
+        setFailure(e.message || 'Chưa kiểm được')
+        if (failed < 2) timer = setTimeout(run, CHECK_AGAIN_MS)
       },
     )
     timer = setTimeout(run, 300)
     return () => { ctl.abort(); clearTimeout(timer) }
   }, [key, again, wanted])
 
-  useEffect(() => { remember(state) }, [state])
+  // A file opened by its code is not this tab's file until the citizen changes it: opening a mailed code leaves the tab's own file alone.
+  const untouched = useRef(Boolean(opened))
+  useEffect(() => {
+    if (untouched.current && state === begun.current.file) return
+    untouched.current = false
+    remember(state)
+  }, [state])
 
   useEffect(() => {
     const line = statusLine(before.current, state, precheck.fields, precheck.questions)
@@ -184,6 +196,11 @@ export default function Precheck({ serviceCode, name, first, opened }) {
   const send = (email) => publicApi(`/checklists/${enc(state.code)}/email`, { method: 'POST', body: { email } })
 
   const sheet = (list, size) => <PrecheckSheet rows={list} title={name} size={size} selected={state.step === 3 ? selected : null} onPick={pick} />
+  const sideSheet = (
+        <aside className="precheck-side" aria-label="Tờ khai">
+          {state.step === 3 ? sheet(rows, 'large') : sheet(withAnswers, 'small')}
+        </aside>
+  )
   const readable = voice.speak && state.step === 1 && next?.id === q?.id && !pending
   const speech = checked.res.speech
 
@@ -199,9 +216,15 @@ export default function Precheck({ serviceCode, name, first, opened }) {
 
       <h2 className="precheck-title" ref={heading} tabIndex={-1}>{STEPS[state.step - 1]}</h2>
       <p className="sr-only" role="status">{said}</p>
-      {failure && <p className="check-error" role="alert">{failure} <button type="button" className="btn btn-sm" onClick={() => setAgain((n) => n + 1)}>Kiểm lại</button></p>}
+      {stale && wanted && (
+        <p className="check-error" role="alert">
+          Kết quả chưa cập nhật được.{state.step === 4 ? ' Bạn vẫn lưu được hồ sơ.' : ''}
+          {' '}<button type="button" className="btn" onClick={() => setAgain((n) => n + 1)}>Kiểm lại</button>
+        </p>
+      )}
 
       <div className="precheck-body" data-step={state.step}>
+        {state.step === 3 && sideSheet}
         <div className="precheck-main">
           {state.step === 1 && q && (
             <FactStep question={q} index={Math.min(question, questions.length - 1)} total={questions.length} mark={Object.hasOwn(state.marks.facts, q.id) ? state.marks.facts[q.id] : undefined} dispatch={dispatch} voice={readable ? voice : null} speech={readable ? speech?.question : null} />
@@ -210,7 +233,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}
           {state.step === 3 && <FormStep fields={fields} rows={rows} left={left} selected={selected} onSelect={setSelected} dispatch={dispatch} focusSelected />}
           {state.step === 4 && (
-            <ResultStep checklist={checklist} precheck={precheck} pending={pending} onGo={go} code={state.code} dirty={dirty} saved={saved} onSave={save} onSend={send} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
+            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} dirty={dirty} saved={saved} onSave={save} onSend={send} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
           )}
           <button type="button" className="btn precheck-view" onClick={view}><Files aria-hidden="true" />Xem tờ khai</button>
           <div className="precheck-nav">
@@ -220,9 +243,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
             </ActionBar>
           </div>
         </div>
-        <aside className="precheck-side" aria-label="Tờ khai">
-          {state.step === 3 ? sheet(rows, 'large') : sheet(withAnswers, 'small')}
-        </aside>
+        {state.step !== 3 && sideSheet}
       </div>
 
       <dialog className="precheck-drawer" ref={drawer} aria-label="Tờ khai" onClose={() => setViewing(false)}>

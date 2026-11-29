@@ -46,9 +46,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck-view { justify-self: start; }
   @container (min-width: 1100px) {
     .precheck:not([data-large]) .precheck-body { grid-template-columns: minmax(0, 1fr) 360px; }
-    /* The cells to type in come first in the page (so the keyboard reaches them before the sheet) and sit on the right; the big sheet is on the left. */
+    /* The big sheet comes first in the page and sits on the left; the cells to type in are on the right, in that order for the keyboard too. */
     .precheck:not([data-large]) .precheck-body[data-step='3'] { grid-template-columns: minmax(0, 1fr) 420px; }
-    .precheck:not([data-large]) .precheck-body[data-step='3'] .precheck-side { order: -1; }
     .precheck:not([data-large]) .precheck-side { display: block; }
     .precheck:not([data-large]) .precheck-view { display: none; }
   }

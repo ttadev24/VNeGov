@@ -322,6 +322,44 @@ test('what the citizen answered in Hỏi đáp is already ticked at step 1', asy
   await expect(sheetRow(page, FIRST).locator('.mark-kept')).toBeVisible()
 })
 
+test('at 360px the buttons stay above the phone bar and the end of the result is not under it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await open(page)
+  const above = async (button) => {
+    await expect(button).toBeVisible()
+    const box = await button.boundingBox()
+    const bar = await page.evaluate(() => document.querySelector('.bottom-bar').getBoundingClientRect().top)
+    expect(box.y + box.height, 'the button ends above the phone bar').toBeLessThanOrEqual(bar + 0.5)
+  }
+  await above(next(page))
+  await toResult(page)
+  await expect(stamp(page, /Còn thiếu \d+ việc/)).toBeVisible()
+  await above(back(page))
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const m = await page.evaluate(() => {
+    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && el.children.length === 0 && el.getClientRects().length > 0)
+    return { bar: document.querySelector('.action-bar').getBoundingClientRect().top, end: Math.max(...leaves.map((el) => el.getBoundingClientRect().bottom)) }
+  })
+  expect(m.end, `the content ends at ${m.end}px, the action bar starts at ${m.bar}px`).toBeLessThanOrEqual(m.bar + 0.5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('a check that fails keeps the last result, says so, and still lets the file be saved', async ({ page }) => {
+  await open(page)
+  await toResult(page)
+  await expect(stamp(page, /Còn thiếu \d+ việc/)).toBeVisible()
+  await page.route('**/public/precheck/*/check', (route) => route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }))
+  await steps(page).getByRole('button', { name: /Giấy tờ/ }).click()
+  await page.locator('.paper-tile').filter({ hasText: 'Căn cước của người yêu cầu' }).getByRole('button', { name: /^Tôi có sẵn/ }).click()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(page.getByText('Kết quả chưa cập nhật được')).toBeVisible({ timeout: 40_000 })
+  await expect(stamp(page, /Còn thiếu \d+ việc/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Kiểm lại' })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  await expect(page.locator('.check-code-text')).toHaveText(CODE)
+})
+
 test('the four steps have no console error, no failed request and no text under AA', async ({ page }) => {
   await page.setViewportSize(WIDE)
   const seen = watch(page)
