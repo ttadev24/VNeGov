@@ -49,8 +49,7 @@ export const allDecided = (items, decisions) => open(items, decisions).length ==
 
 export function decisionBody(decision) {
   if (!decision) return { action: null }
-  const { was, ...body } = decision
-  return body
+  return decision.action === 'edit' ? { action: 'edit', value: decision.value } : { action: decision.action }
 }
 
 export function linkPath(a, b, box) {

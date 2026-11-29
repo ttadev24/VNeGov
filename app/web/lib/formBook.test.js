@@ -55,6 +55,7 @@ test('the body of a decision drops was; no decision is null', () => {
   assert.deepEqual(decisionBody({ action: 'reject', was: { action: 'accept' } }), { action: 'reject' })
   assert.deepEqual(decisionBody(undefined), { action: null })
   assert.deepEqual(decisionBody({ action: 'edit', value: { a: 1 } }), { action: 'edit', value: { a: 1 } })
+  assert.deepEqual(decisionBody({ action: 'accept', value: { a: 1 } }), { action: 'accept' })
 })
 
 test('the link runs from the right edge of a to the left edge of b', () => {
