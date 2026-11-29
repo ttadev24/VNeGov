@@ -17,7 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- A reading may now also be of the papers a procedure asks for ('papers', from a file) or of the steps a citizen sees ('steps', from typed text, so it has no file).
 ALTER TABLE api.service_readings DROP CONSTRAINT IF EXISTS service_readings_kind_check;
 ALTER TABLE api.service_readings ADD CONSTRAINT service_readings_kind_check CHECK (kind IN ('flow', 'form', 'papers', 'steps'));
 ALTER TABLE api.service_readings ALTER COLUMN file_name DROP NOT NULL, ALTER COLUMN file_sha256 DROP NOT NULL, ALTER COLUMN file_bytes DROP NOT NULL,
