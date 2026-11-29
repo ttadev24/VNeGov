@@ -151,7 +151,7 @@ export function ruleOrigin(rule, facts) {
   for (const c of [...(rule.when.any ?? []), ...(rule.when.all ?? [])]) {
     const fact = facts.find((f) => f.id === c.fact)
     for (const v of c.in ?? []) {
-      const from = fact?.options.find((o) => o.value === v)?.from
+      const from = fact?.options?.find((o) => o.value === v)?.from
       if (from) return from
     }
   }

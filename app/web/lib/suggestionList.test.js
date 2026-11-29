@@ -68,7 +68,7 @@ test('appliedList counts only the papers added', () => {
 test('appliedList adds the new papers to a stack edited meanwhile, once each', () => {
   const sent = { documentsRequired: [pap('A')] }
   const result = { documentsRequired: [pap('A'), pap('Đơn'), pap('X')] }
-  const current = [pap('A edited'), pap('don'.replace('don', 'đơn'))]
+  const current = [pap('A edited'), pap('đơn')]
   const r = appliedList({ kind: 'papers', current, sent, result })
   assert.deepEqual(r.list.map((p) => p.name), ['A edited', 'đơn', 'X'])
   assert.equal(r.changed, true)

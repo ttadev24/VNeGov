@@ -50,6 +50,7 @@ export function appliedList({ kind, current, sent, result }) {
   const field = kind === 'papers' ? 'documentsRequired' : 'steps'
   const same = JSON.stringify(current) === JSON.stringify(sent[field])
   if (kind === 'steps') return same ? { list: result.steps, count: result.steps.length, changed: false } : { list: current, count: 0, changed: true }
+  // The apply route only appends, so the papers after sent's length are the new ones.
   const count = result.documentsRequired.length - sent.documentsRequired.length
   if (same) return { list: result.documentsRequired, count, changed: false }
   const seen = new Set(current.map(nameKey))
