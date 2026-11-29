@@ -33,7 +33,7 @@ export async function pendingSuggestions({ gw, token, code, user }) {
   ])
   const blockers = readings.map(({ file_name, items }) => ({
     kind: 'thu-tuc',
-    part: 'giay-to',
+    part: 'to-khai',
     message: `«Tờ khai»: Còn ${items.length} trường AI đọc từ «${file_name}» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.`,
     pending: true,
   }))

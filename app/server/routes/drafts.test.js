@@ -566,12 +566,12 @@ test('a draft that belongs to a bundle cannot be submitted, approved or returned
 
 const RESET = '/api/designer/services/2.000635/reset'
 
-test('reset hands the procedure to the definer function in one call', async (t) => {
+test('reset looks the procedure up and hands it to the definer function', async (t) => {
   const open = { id: randomUUID(), kind: 'quy-tac', ref: '2.000635', body: RULES('x'), status: 'tra-ve', drafted_by: 'chuyenvien.an' }
   const { state, call } = await start(t, { services: ['2.000635'], serviceDraft: { identifier: 'dv.1' }, drafts: [open] })
   const res = await call('POST', RESET)
   assert.equal(res.statusCode, 204, res.body)
-  assert.deepEqual(state.calls.map((c) => [c.method, c.path, c.body]), [['POST', '/data/rpc/reset_service_draft', { p_code: '2.000635' }]])
+  assert.deepEqual(state.calls.map((c) => [c.method, c.path, c.body]), [['GET', '/data/services?code=eq.2.000635&select=code', undefined], ['POST', '/data/rpc/reset_service_draft', { p_code: '2.000635' }]])
   assert.deepEqual(state.resets, ['2.000635'])
   assert.deepEqual(state.drafts, [])
 })
@@ -592,6 +592,7 @@ test('reset answers 404 for an unknown procedure and 403 for a lanh-dao-so', asy
   assert.equal(res.statusCode, 404, res.body)
   assert.equal(res.json().message, 'Không tìm thấy thủ tục')
   assert.deepEqual(state.resets, [])
+  assert.ok(!state.calls.some((c) => c.path === '/data/rpc/reset_service_draft'), 'an unknown code never reaches the function')
   state.user = LD
   const before = state.calls.length
   assert.equal((await call('POST', RESET)).statusCode, 403)

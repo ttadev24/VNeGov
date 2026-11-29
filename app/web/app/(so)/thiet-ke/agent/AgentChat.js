@@ -24,11 +24,12 @@ import { canAnswer, canRetry, canShowEarlier, endLine, fixSentences, runLine } f
 import { PLACES, errorText, intakeReducer, intakeStart, isBusyRun, request, transcript, unsent } from '../../../../lib/agentIntake.js'
 import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { FAULT_LINE } from '../../../../lib/agentEvents.js'
-import { api } from '../../../../lib/api.js'
+import { lookUp } from '../../../../lib/lookUp.js'
 import { urlFor } from '../../../../lib/board.js'
 import { fmtDateTime } from '../../../../lib/helpers.js'
 import { revisionBase, revisionLines } from '../../../../lib/stepDiff.js'
 import AgentInfo, { useAgentInfo } from './AgentInfo.js'
+import AskCard from './AskCard.js'
 import Composer from './Composer.js'
 import ToolCard from './ToolCard.js'
 import { useEarlierRun } from './useAgentRun.js'
@@ -103,11 +104,6 @@ function EarlierRun({ row, entry, onOpen, onShow, busy }) {
     </>
   )
 }
-
-const lookUp = (code) => api(`/designer/lookup/${encodeURIComponent(code)}`).then(() => true, (err) => {
-  if (err.status === 404) return false
-  throw err
-})
 
 /**
  * The chat of «Trợ lý dựng thủ tục» for the procedure `code` (null for a new one): the opening talk, the run on show and
@@ -225,7 +221,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
     let state = next
     try {
       if (state.phase === 'lookup') {
-        const found = await lookUp(state.code)
+        const found = (await lookUp(state.code)) !== null
         if (turn.current !== here) return
         state = intakeReducer(state, { type: 'looked', found })
         setTalk(state)
@@ -412,18 +408,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
           />
         )
       case 'ask':
-        return (
-          <div className="ag-ask">
-            <p>{item.question}</p>
-            {canAnswer(of.view, item, controls) && (
-              <div className="ag-choices">
-                {(item.choices ?? []).map((choice) => (
-                  <button key={choice.id} type="button" className="btn" aria-disabled={busy || undefined} onClick={() => press(() => agent.answer(choice.id))}>{choice.label}</button>
-                ))}
-              </div>
-            )}
-          </div>
-        )
+        return <AskCard item={item} busy={busy} onAnswer={canAnswer(of.view, item, controls) ? (choice) => press(() => agent.answer(choice)) : undefined} />
       // The answer or the message of a pass, in the words it was given; the event of the answer itself holds only an id.
       case 'pass':
         return item.label === 'retry'
@@ -493,7 +478,7 @@ export default function AgentChat({ code, name, agent, role, locked, onOpenPart,
             )
             : <span className="skeleton" aria-hidden="true" />)}
       </div>
-      {/* Not read aloud line by line: the status region of the screen (AgentScreen) tells what needs telling. */}
+      {/* Not read aloud line by line: the status region of the screen (RunDesk) tells what needs telling. */}
       <div
         ref={log} className="ag-log" role="log" aria-live="off" aria-label="Hội thoại với trợ lý" aria-busy={reading || undefined} tabIndex={0}
         onScroll={(e) => { atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80 }}

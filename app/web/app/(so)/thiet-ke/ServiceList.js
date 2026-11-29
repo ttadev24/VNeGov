@@ -23,7 +23,7 @@ import { CheckCircle, Hourglass, MagnifyingGlass, PencilSimple, ArrowUUpLeft } f
 import { fmtDate } from '../../../lib/helpers.js'
 import { filterRows, LIST_STATES } from '../../../lib/board.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
-import { Question } from './BoardHeader.js'
+import { Question } from './desk/Question.js'
 
 const STATE_VIEW = {
   nhap: { Icon: PencilSimple, tone: 'muted' },

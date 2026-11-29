@@ -35,6 +35,7 @@ export function reviewLine(id, { service, count = 0 } = {}) {
   switch (id) {
     case 'thong-tin':
       return `${service?.name ?? ''} · ${durationText(service?.processingTime)} · ${service?.offers?.price ?? ''} đồng`
+    case 'to-khai':
     case 'giay-to':
       return `${service?.documentsRequired?.length ?? 0} giấy tờ · ${service?.['x:fields']?.length ?? 0} mục người dân khai`
     case 'quy-tac':
@@ -57,7 +58,7 @@ export const submitText = (parts, day) =>
 export const nothingChanged = (parts) => parts.length > 0 && parts.every((p) => !p.changed)
 
 /** The first step that still holds an edit no save has taken (null when none): the procedure, a blocked rule set, an open reading. */
-export const unsavedStep = ({ unsaved, blocked, reading }) => (unsaved ? 'thong-tin' : blocked ? 'quy-tac' : reading !== null ? 'giay-to' : null)
+export const unsavedStep = ({ unsaved, blocked, reading }) => (unsaved ? 'thong-tin' : blocked ? 'quy-tac' : reading !== null ? 'to-khai' : null)
 
 // Said while the page or a part keeps its saves back because the assistant may be writing the same draft.
 export const HELD_LINE = 'Chưa lưu: trợ lý đang ghi phần này, bản của bạn lưu sau khi xong.'

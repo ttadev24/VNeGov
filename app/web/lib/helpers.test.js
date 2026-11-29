@@ -166,7 +166,7 @@ test('a linked-data node becomes labelled rows; /id/ URIs become in-app links an
     { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x', href: 'https://vbpl.vn/x', external: true }] },
     { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND: Theo trang` }] },
     { label: 'Giá trị của giấy (tháng)', values: [{ text: '6' }] },
-    { label: 'Các bước giải quyết', values: [{ text: 'Nộp hồ sơ: trong ngày' }, { text: 'Nhận kết quả' }] },
+    { label: 'Các bước người dân thấy', values: [{ text: 'Nộp hồ sơ: trong ngày' }, { text: 'Nhận kết quả' }] },
   ])
 })
 

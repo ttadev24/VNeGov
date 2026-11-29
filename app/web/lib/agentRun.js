@@ -22,10 +22,10 @@ import { DRAWS_STEPS } from './stepDiff.js'
 
 /** The parts of the procedure each step works on, which stay locked while it runs. */
 export const PART_OF_STEP = {
-  tra_ma_thu_tuc: ['thong-tin', 'giay-to'],
+  tra_ma_thu_tuc: ['thong-tin', 'to-khai', 'giay-to'],
   trich_can_cu: ['thong-tin'],
   tra_dieu_luat: ['thong-tin'],
-  doc_to_khai: ['giay-to'],
+  doc_to_khai: ['to-khai'],
   phac_quy_trinh: ['quy-trinh'],
   sua_quy_trinh: ['quy-trinh'],
   kiem_cau_truc: ['quy-trinh'],
@@ -63,7 +63,7 @@ export function stepTitle(run, tools) {
 export const toolName = (run, tools) => run.tool ?? (tools?.some((t) => t.name === run.id) ? run.id : null)
 
 const REVIEW_PARTS = {
-  doc_to_khai: 'giay-to',
+  doc_to_khai: 'to-khai',
   phac_quy_trinh: 'quy-trinh',
   sua_quy_trinh: 'quy-trinh',
   tu_sua_cau_truc: 'quy-trinh',
@@ -190,7 +190,7 @@ export const busyParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'chay').flatMap((run) => PART_OF_STEP[run.id] ?? []),
 )
 
-const DRAFT_PARTS = ['thong-tin', 'giay-to']
+const DRAFT_PARTS = ['thong-tin', 'to-khai', 'giay-to']
 const TAB_PARTS = ['quy-tac', 'quy-trinh']
 // The steps that may write the legislation of the draft, whose articles then have a status to read again.
 const CITING = ['tra_ma_thu_tuc']

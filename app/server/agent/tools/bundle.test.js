@@ -36,7 +36,7 @@ function fakeCtx({ service = null, readings = [] } = {}) {
 test('kiem_goi gives every blocker, with what this officer still has open from the AI', async () => {
   const { ctx, paths } = fakeCtx({ readings: [{ file_name: 'tk.docx', items: [{}, {}] }] })
   const r = await tools[0].run({}, ctx)
-  assert.deepEqual(r.data, { blockers: [{ kind: 'thu-tuc', pending: true, part: 'giay-to', message: '«Tờ khai»: Còn 2 trường AI đọc từ «tk.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.' }], changed: false })
+  assert.deepEqual(r.data, { blockers: [{ kind: 'thu-tuc', pending: true, part: 'to-khai', message: '«Tờ khai»: Còn 2 trường AI đọc từ «tk.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.' }], changed: false })
   assert.equal(r.summary, 'Còn 1 việc trước khi trình.')
   assert.deepEqual(r.sources, [])
   assert.ok(paths.some((p) => p.startsWith('/data/service_readings?') && p.includes('created_by=eq.cv1')))

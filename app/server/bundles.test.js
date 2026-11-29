@@ -324,12 +324,14 @@ test('checkBundle says which part of the procedure each blocker belongs to', asy
     return (await checkBundle({ ...args, gw, user })).blockers.map((b) => [b.kind, b.part])
   }
   assert.deepEqual(await parts({ draft: withDocs() }), [['thu-tuc', 'giay-to']])
+  assert.deepEqual(await parts({ draft: { ...withDocs('a'), 'x:fields': undefined } }), [['thu-tuc', 'to-khai']])
   assert.deepEqual(await parts({ draft: { ...SERVICE, 'x:steps': [] } }), [['thu-tuc', 'quy-trinh']])
+  assert.deepEqual(await parts({ draft: { ...SERVICE, 'x:steps': Array.from({ length: 11 }, (_, i) => ({ title: `B${i}` })) } }), [['thu-tuc', 'quy-trinh']])
   assert.deepEqual(await parts({ draft: { ...SERVICE, processingTime: 'ba ngày' } }), [['thu-tuc', 'thong-tin']])
   // A sentence the checks add on top of validateService stays with the procedure's own facts.
   assert.deepEqual(await parts({ draft: { ...SERVICE, identifier: 'dv.2' } }), [['thu-tuc', 'thong-tin']])
   const workflow = await parts({ drafts: [row('quy-trinh', { steps: [], lanes: [] })] })
   assert.ok(workflow.length > 0)
   assert.deepEqual([...new Set(workflow.map(String))], ['quy-trinh,quy-trinh'])
-  assert.deepEqual(await parts({}, CV), [['thu-tuc', 'giay-to'], ['quy-tac', 'quy-tac']])
+  assert.deepEqual(await parts({}, CV), [['thu-tuc', 'to-khai'], ['quy-tac', 'quy-tac']])
 })

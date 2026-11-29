@@ -44,6 +44,10 @@ const openDrafts = (gw, token, code, statuses) =>
  * transaction.
  */
 export async function resetDraft({ gw, token, code }) {
+  // The gateway hides the body of the 500 that PostgREST gives the function's P0404, so the BFF cannot tell it from any other
+  // failure: an unknown code is answered here, and the function's own refusal only covers a procedure removed in between.
+  const [stored] = await gw(token, `/data/services?code=eq.${enc(code)}&select=code`)
+  if (!stored) throw new HttpError(404, 'Không tìm thấy thủ tục')
   try {
     await gw(token, '/data/rpc/reset_service_draft', { method: 'POST', body: { p_code: code } })
   } catch (err) {
