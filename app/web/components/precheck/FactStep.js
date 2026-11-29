@@ -54,7 +54,7 @@ export default function FactStep({ question, index, total, mark, dispatch, voice
         <legend ref={legend} tabIndex={-1}>{question.question}</legend>
         {question.options.map((o) => (
           <label key={String(o.value)} className="precheck-choice">
-            <input type="radio" name={question.id} checked={mark?.value === o.value} onChange={() => dispatch({ type: 'answer', fact: question.id, value: o.value })} />
+            <input type="radio" name={question.id} checked={mark?.value === o.value} onChange={() => dispatch({ type: 'answer', fact: question.id, value: o.value })} onClick={() => guessed && mark.value === o.value && decide('confirmGuess')} />
             {guessed && mark.value === o.value ? <MarkAi>{o.label}</MarkAi> : <span>{o.label}</span>}
           </label>
         ))}
@@ -65,7 +65,7 @@ export default function FactStep({ question, index, total, mark, dispatch, voice
       </fieldset>
       {guessed && (
         <div className="precheck-guess" role="group" aria-label="Máy đoán câu trả lời">
-          <p>{`${choice}, từ câu "${mark.quote}"`}</p>
+          <p>{mark.quote ? `${choice}, từ câu "${mark.quote}"` : choice}</p>
           <div className="precheck-guess-actions">
             <button type="button" className="btn" onClick={() => decide('confirmGuess')}>Đúng vậy</button>
             <button type="button" className="btn" onClick={() => decide('rejectGuess')}>Chọn lại</button>
