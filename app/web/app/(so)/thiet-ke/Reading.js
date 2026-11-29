@@ -23,7 +23,7 @@ import { ArrowClockwise } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
-import DocReader from './DocReader.js'
+import FormBook from './FormBook.js'
 
 export function Slot({ title, children }) {
   return (
@@ -34,9 +34,12 @@ export function Slot({ title, children }) {
   )
 }
 
-// `wait` is why applying must wait now, or null.
-export function readerFor(kind, s, onClose, onApply, resume, wait) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} wait={wait} />
+// `wait` is why applying must wait now, or null. `onGone` is called when the reading is no longer there to review.
+export function readerFor(kind, s, { onClose, onGone, onApply, onProgress, resume, wait, readOnly }) {
+  return (
+    <FormBook key={kind} code={s.identifier} title={s.name} context={{ fields: s['x:fields'] }} resume={resume} onClose={onClose} onGone={onGone}
+      onApply={onApply} onProgress={onProgress} wait={wait} readOnly={readOnly} />
+  )
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }

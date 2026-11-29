@@ -81,6 +81,7 @@ export default function DesignerPage() {
   const basisLabel = (id) => articleLabels.get(id) ?? citeLabel(id, lawLabels)
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
   const [resume, setResume] = useState(null) // id of the stored reading «Rà tiếp» reopened, else null
+  const [formLeft, setFormLeft] = useState(null) // { left, total }: the cells of the open reading, from the form book
   const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
@@ -510,6 +511,7 @@ export default function DesignerPage() {
   const openReader = (kind) => {
     setApplied(null)
     setResume(null)
+    setFormLeft(null)
     setReading(kind)
     if (kind) return
     // The reading just left may now be applied or dropped, so the reminder is asked again.
@@ -747,9 +749,10 @@ export default function DesignerPage() {
     // «Làm lại từ đầu» throws the sample's drafts away, so it looks like the other button that loses work.
     action: <button type="button" className={`btn ${sample?.waiting ? 'btn-primary' : 'btn-danger'}`} {...off} onClick={idle(sampleGo)}>{sampleAsked.go}</button> }
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
-  // `fieldsPending`: the fields of the form wait for review while a reading is open; its cells are not known to the page.
+  // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
   const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
-    fieldsPending: reading === null ? 0 : s?.['x:fields']?.length ?? 0,
+    fieldsPending: reading === null ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
+    ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
   const items = s ? todoItems(ctx) : []
   const todo = items.length
@@ -937,7 +940,12 @@ export default function DesignerPage() {
                       </Locked>
                     )}
                   </div>
-                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, resume, holdWrites ? HELD_APPLY : null)}</div>}
+                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, {
+                    onClose: () => openReader(null), onApply: applyReading, resume, wait: holdWrites ? HELD_APPLY : null, readOnly,
+                    onProgress: setFormLeft,
+                    // The reading was applied or dropped elsewhere: close the review and read the procedure again.
+                    onGone: () => { openReader(null); reloadDraft(['to-khai']) },
+                  })}</div>}
                 </>
               ), { className: 'xs-panel sheet workshop', 'data-reading': reading ?? undefined })}
               {panel('giay-to', (
