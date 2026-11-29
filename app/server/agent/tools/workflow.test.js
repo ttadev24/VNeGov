@@ -255,6 +255,19 @@ test('sua_quy_trinh puts a step it adds after a step in series instead of an unl
   )
 })
 
+test('a new step that already leads on is left as an unlabelled fork for the check', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const answer = JSON.stringify({ ops: [
+    { op: 'add', step: { id: 'n', title: 'Thu phí', lane: 'Công chức', kind: 'task', next: ['c'], source: 's3', quote: LINE.text } },
+    { op: 'link', from: 'a', to: 'n' },
+  ] })
+  const { ctx, state } = fakeCtx({ drafts: [old], answer })
+  state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(ctx)
+  assert.deepEqual(r.data.fixes, [])
+  assert.deepEqual(r.data.steps.find((s) => s.id === 'a').next.map((e) => e.to), ['c', 'n'])
+})
+
 test('sua_quy_trinh leaves a branch alone when its edges are labelled, and makes no fix without a fork', async () => {
   const old = stored([step('a', 'start', ['c']), step('c', 'end')])
   const labelled = fakeCtx({ drafts: [old], answer: linkOps({ label: 'Đủ' }) })

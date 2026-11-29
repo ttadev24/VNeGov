@@ -78,10 +78,10 @@ function insertInSeries(before, revised) {
     const added = edges.filter((e) => !old.has(e.to))
     const added1 = added.length === 1 && byId.get(added[0].to)
     if (!old.has(id) || !added1) continue
+    // A new step that already leads somewhere keeps its own way on: the fork stays for the check to report.
+    if (edgesOf(added1.next).length) continue
     const prev = structuredClone(p)
-    const onward = edges.filter((e) => old.has(e.to))
-    // A new step that already leads somewhere keeps its own way on.
-    if (!edgesOf(added1.next).length) added1.next = onward
+    added1.next = edges.filter((e) => old.has(e.to))
     p.next = [added[0]]
     fixes.push({ rule: 'nhanh-khong-nhan', stepId: id, before: prev, after: structuredClone(p) })
   }
