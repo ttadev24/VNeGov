@@ -203,7 +203,6 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
         </span>
         {dirty && <span className="chip" data-tone="warn">Có thay đổi chưa lưu</span>}
       </p>
-      {draft?.status === 'tra-ve' && draft.returnReason && <p className="rule-error" role="status">Lãnh đạo Sở trả về: {draft.returnReason}</p>}
       {draft?.status === 'cho-duyet' && <p className="rule-note" role="status">Quy trình đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được.</p>}
       {(conflict || behind) && (
         <div className="error" role="alert">

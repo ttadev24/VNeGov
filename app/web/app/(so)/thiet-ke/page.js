@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, ArrowLeft, Info, Warning, X } from '@phosphor-icons/react'
+import NoteSheet from '../../../components/paper/NoteSheet.js'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDateTime, moved } from '../../../lib/helpers.js'
 import { mergeApplied, openReading, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
@@ -55,7 +56,7 @@ import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 const SAMPLE = '2.000635' // the code «Thử với tài liệu mẫu» opens, with the two sample files of ServiceList
 const SAMPLE_ASK = 'Dựng thủ tục từ hai tệp mẫu này'
-const NO_CHECK = { parts: [], blockers: [], returnReason: null }
+const NO_CHECK = { parts: [], blockers: [], returnReason: null, returnPart: null }
 const NO_AFTER = { check: false, citations: false }
 // Said while the page keeps its writes back because the assistant may be writing the same draft.
 const HELD_APPLY = 'Trợ lý đang ghi thủ tục này; bạn áp dụng được khi việc đó xong.'
@@ -798,8 +799,8 @@ export default function DesignerPage() {
     action: <button type="button" className={`btn ${sample?.waiting ? 'btn-primary' : 'btn-danger'}`} {...off} onClick={idle(sampleGo)}>{sampleAsked.go}</button> }
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
   // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
-  const ctx = { service: s, blockers: check.blockers, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
-    stepsPending: openSteps ? listLeft.steps?.left ?? 1 : 0, papersPending: listLeft.papers?.left ?? 0,
+  const ctx = { service: s, blockers: check.blockers, returnPart: check.returnPart, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
+    stepsPending: openSteps ? listLeft.steps?.left ?? 1 : 0, papersPending: openPapers ? listLeft.papers?.left ?? 1 : 0,
     fieldsPending: reading === null && !parked ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
     ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
@@ -831,6 +832,7 @@ export default function DesignerPage() {
       {check.blockers.some((b) => b.part === id && !b.pending) && (
         <ul className="cover-reasons">{check.blockers.filter((b) => b.part === id && !b.pending).map((b, i) => <li key={i}><Warning aria-hidden="true" />{b.message}</li>)}</ul>
       )}
+      {check.returnReason && check.returnPart === id && <NoteSheet reason={check.returnReason} />}
       {children}
     </section>
   )
@@ -884,7 +886,7 @@ export default function DesignerPage() {
             </div>
           ) : s ? (
             <div className="desk designer">
-              <Cover service={s} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason} readOnly={readOnly} locked={locked} busy={busy}
+              <Cover service={s} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason} returnPart={check.returnPart} onTab={show} readOnly={readOnly} locked={locked} busy={busy}
                 waiting={waiting} cannotSubmit={cannotSubmit} todo={todo} empty={empty} reasons={reasons} question={question} places={JURISDICTIONS} basisLabel={basisLabel}
                 warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                 infoOpen={infoOpen} onEditInfo={() => setInfoOpen((o) => !o)} onAddBasis={() => { setInfoOpen(true); setFocusNext('d-law') }}
