@@ -1588,6 +1588,19 @@ test.describe('the paper stack and the papers the assistant read', () => {
     await putService(GT, { documentsRequired: [{ key: 'giay-to-1', name: 'Giấy một', required: true }, { key: 'giay-to-2', name: 'Giấy hai', required: false }] })
     await page.goto(`/thiet-ke?ma=${GT}&phan=giay-to`)
     await expect(stack(page).locator('.pile-card')).toHaveCount(2)
+    if (process.env.SHOTS) {
+      // A long name shows whole, on two lines, on a row of its own.
+      const long = 'Giấy tờ tùy thân (xuất trình bản chính): Hộ chiếu, Thẻ căn cước, Thẻ căn cước công dân hoặc giấy chứng minh nhân dân còn giá trị sử dụng'
+      await page.getByRole('textbox', { name: 'Giấy tờ 2', exact: true }).fill(long)
+      mkdirSync(process.env.SHOTS, { recursive: true })
+      for (const width of [1440, 900]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: join(process.env.SHOTS, `giay-to-${width}.png`), fullPage: true })
+      }
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.getByRole('textbox', { name: 'Giấy tờ 2', exact: true }).fill('Giấy hai')
+    }
     await page.getByRole('button', { name: 'Thêm giấy tờ' }).click()
     await expect(stack(page).locator('.pile-card')).toHaveCount(3)
     await page.getByRole('textbox', { name: 'Giấy tờ 3', exact: true }).fill('Giấy ba')
