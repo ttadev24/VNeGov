@@ -21,7 +21,7 @@
 import { ArrowDown, ArrowUp, DotsSixVertical, Warning } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
-import { FIELD_TYPES, durationText } from '../../../lib/helpers.js'
+import { durationText } from '../../../lib/helpers.js'
 import { isNote } from '../../../lib/paperProcedures.js'
 import { DURATION_UNITS, durationIso, durationParts, fieldIdFromLabel, renameDocument } from '../../../lib/workshop.js'
 
@@ -35,7 +35,7 @@ export const numberOf = (text) => (Number.isNaN(parseFloat(text)) ? text : parse
 // an item with a copy, so the copy takes over the key.
 const keys = new WeakMap()
 let nextKey = 0
-const keyOf = (o) => keys.get(o) ?? (keys.set(o, ++nextKey), nextKey)
+export const keyOf = (o) => keys.get(o) ?? (keys.set(o, ++nextKey), nextKey)
 export const edited = (o, next) => (keys.set(next, keyOf(o)), next)
 // The fields added on this screen: only their id follows the label. A field that came saved keeps its id, which filed
 // applications and the form template already use.
@@ -162,68 +162,15 @@ export function DocumentList({ s, docTypes, move, remove, patch, add, locked }) 
   )
 }
 
-export function FieldList({ s, move, remove, patch, add, locked }) {
-  const list = useSortable(move, locked)
-  // Applied when the box is left, not on every key, so a space typed inside an option is not trimmed away.
-  function setOptions(i, box) {
-    const options = box.value.split('\n').map((o) => o.trim()).filter(Boolean)
-    box.value = options.join('\n')
-    patch(i, { options })
-  }
-  // The id follows the label only on a field added here (see newField).
-  const setLabel = (i, label) => patch(i, (f) => {
-    if (!fresh.has(keyOf(f))) return { ...f, label }
-    const others = s['x:fields'].filter((_, j) => j !== i).map((x) => x.id)
-    return { ...f, label, id: fieldIdFromLabel(label, others) }
-  })
-  const setType = (i, type) => patch(i, (f) => {
-    const { options, ...rest } = f
-    return type === 'choice' ? { ...rest, type, options: options ?? [] } : { ...rest, type }
-  })
-
-  return (
-    <fieldset>
-      <legend>Thông tin người dân khai</legend>
-      <ol ref={list} className="reorder">
-        {s['x:fields'].map((f, i) => (
-          <li key={keyOf(f)}>
-            {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>}
-            <div className="grid grow">
-              <div className="field">
-                <label htmlFor={`fl-${keyOf(f)}`}>Nhãn trường {i + 1}</label>
-                <input id={`fl-${keyOf(f)}`} value={f.label} maxLength={200} onChange={(e) => setLabel(i, e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor={`ft-${keyOf(f)}`}>Kiểu</label>
-                <select id={`ft-${keyOf(f)}`} value={f.type} onChange={(e) => setType(i, e.target.value)}>
-                  {Object.entries(FIELD_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </div>
-              <label className="check"><input type="checkbox" checked={f.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>
-              {f.type === 'choice' && (
-                <div className="field wide">
-                  <label htmlFor={`fo-${keyOf(f)}`}>Các lựa chọn (mỗi dòng một lựa chọn, 2 đến 20)</label>
-                  <textarea id={`fo-${keyOf(f)}`} defaultValue={(f.options ?? []).join('\n')} rows={3} onBlur={(e) => setOptions(i, e.target)} />
-                </div>
-              )}
-              {/* Made from the label; a data file or a reading may bring its own, which stays until changed here. */}
-              <details className="field-more wide">
-                <summary>Nâng cao</summary>
-                <div className="field">
-                  <label htmlFor={`fi-${keyOf(f)}`}>Mã trường</label>
-                  <input id={`fi-${keyOf(f)}`} value={f.id} maxLength={31} autoCapitalize="off" spellCheck={false} aria-describedby={`fih-${keyOf(f)}`}
-                    onChange={(e) => { fresh.delete(keyOf(f)); patch(i, { id: e.target.value }) }} />
-                  <p id={`fih-${keyOf(f)}`} className="help-line">Tự đặt theo nhãn. Chữ cái đầu, rồi chữ, số hoặc dấu gạch dưới, tối đa 31 ký tự.</p>
-                </div>
-              </details>
-            </div>
-            {!locked && <Order what="trường" i={i} last={s['x:fields'].length - 1} move={move} remove={remove} />}
-          </li>
-        ))}
-      </ol>
-      {!locked && <button type="button" className="btn" onClick={add}>Thêm trường</button>}
-    </fieldset>
-  )
+// The id follows the label only on a field added here; the change to apply to field `i` of `fields` when its label is typed.
+export const relabeled = (fields, i, label) => (f) => {
+  if (!fresh.has(keyOf(f))) return { ...f, label }
+  const others = fields.filter((_, j) => j !== i).map((x) => x.id)
+  return { ...f, label, id: fieldIdFromLabel(label, others) }
+}
+export const retyped = (f, type) => {
+  const { options, ...rest } = f
+  return type === 'choice' ? { ...rest, type, options: options ?? [] } : { ...rest, type }
 }
 
 /** The steps a citizen reads on the procedure page: a title and an optional note each, one to ten of them. */

@@ -21,7 +21,6 @@
 import { X } from '@phosphor-icons/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Sheet from '../../../components/paper/Sheet.js'
-import { SheetFlip } from '../../../components/paper/SheetFlip.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import { api } from '../../../lib/api.js'
 import {
@@ -35,7 +34,6 @@ const NARROW = 1100
 const NO_LINK = { d: null, seen: true }
 const cellOf = (box, id) => (box ? [...box.querySelectorAll('[data-cell]')].find((el) => el.dataset.cell === String(id)) : null)
 const rectOf = (el) => el.getClientRects()[0] ?? el.getBoundingClientRect()
-const citizenCells = (fields) => fields.map((f, i) => ({ id: f.id || `f${i}`, label: f.label, type: f.type, required: f.required, mark: null }))
 
 function useWidth(ref) {
   const [width, setWidth] = useState(Infinity)
@@ -46,11 +44,6 @@ function useWidth(ref) {
     return () => watch.disconnect()
   }, [ref])
   return width
-}
-
-// What the officer sees while no reading is open and the roles that only read: the citizen's copy of the fields.
-function CitizenBook({ fields, title }) {
-  return <Sheet mode="citizen" title={title} cells={citizenCells(fields)} sample />
 }
 
 function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wait, title }) {
@@ -77,7 +70,6 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState(null)
   const [applied, setApplied] = useState(null)
-  const [flipped, setFlipped] = useState(false)
   const [side, setSide] = useState('original')
   const [link, setLink] = useState(NO_LINK)
   const width = useWidth(root)
@@ -200,7 +192,6 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
         const result = await api(`${base}/apply`, { method: 'POST', body: applyBody({ items: reading.items, decisions: now.current, context }) })
         if (mounted.current) {
           setApplied(result)
-          setFlipped(true)
         }
         return result
       } catch (e) {
@@ -295,7 +286,6 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
     <section ref={root} className="book" aria-labelledby="book-title">
       <div className="reader-head">
         <h3 id="book-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h3>
-        {applied && <button type="button" className="btn btn-ghost" aria-pressed={!flipped} onClick={() => setFlipped((f) => !f)}>{flipped ? 'Xem bản gốc' : 'Bản người dân'}</button>}
         <button type="button" className="btn btn-ghost" onClick={onClose}>Đóng</button>
       </div>
       <span className="sr-only" role="status">{said}</span>
@@ -306,8 +296,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
         </div>
       ) : !reading ? <p className="reader-wait">Đang mở lần đọc…</p> : (
         <>
-          <SheetFlip flipped={flipped} front={front}
-            back={<Sheet mode="citizen" title={title} cells={citizenCells(applied?.fields ?? [])} sample />} />
+          {front}
           {error && <p className="reader-error" role="alert"><X aria-hidden="true" /> {error}</p>}
           {done && wait && !applied && <p className="reader-wait" role="status">{wait}</p>}
           {applying && <p className="reader-wait" role="status">Đang áp dụng…</p>}
@@ -329,6 +318,4 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
  * made, and the last one applies what was kept to the draft by itself. `wait` is why applying must wait (the assistant is
  * writing the procedure), or null. `onGone` is called when the reading no longer exists or was already applied or dropped.
  */
-export default function FormBook(props) {
-  return props.readOnly ? <CitizenBook fields={props.context.fields} title={props.title} /> : <Book {...props} />
-}
+export default Book

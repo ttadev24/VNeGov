@@ -114,7 +114,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .designer fieldset.edit-lock { display: contents; }
   /* Read, not greyed out: the browser's disabled text would fall below AA. */
   .edit-lock:disabled :is(input, select, textarea) { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--surface-2); border-color: var(--line); cursor: default; }
-  .designer .field-more { grid-column: 1 / -1; }
   /* A 44px row at every width: the label is the tap target of its box. */
   .radio, .check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
   .radio input, .check input { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
@@ -130,12 +129,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .changes dl { margin-bottom: 0; }
   .changes dt { font-weight: 600; margin-top: 0.5rem; }
   .changes dd { margin-left: 0; overflow-wrap: anywhere; }
-  /* Service workshop (DESIGN.md section 6). The columns are only hidden while a document is read, never unmounted.
-     --reader-offset: the sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
-  .workshop { --reader-offset: 4.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .workshop[data-reading] > .workshop-col { display: none; }
-  .workshop[data-reading] .workshop-reader { grid-column: 1 / -1; }
-  .workshop-col > .doc-meta[data-tone='warn'] { color: var(--warn); font-weight: 600; }
+  /* Service workshop (DESIGN.md section 6). */
+  .workshop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
   /* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
   @container (max-width: 40rem) {
     .xs-panel .reorder > li { flex-wrap: wrap; }
@@ -177,32 +172,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   mark.reading { background: var(--info-soft); color: inherit; border-bottom: 2px solid var(--info); border-radius: var(--r-sm); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   /* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
   .reader { margin: 0.5rem 0 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
-  /* The designer form gives each fieldset a divider, spacing and a serif legend; the reader's groups are not sections. */
-  .reader fieldset.reader-fields { margin: 0; padding: 0; border: 0; gap: 0.5rem 0.75rem; }
   .reader legend { font-family: var(--font-body); font-size: 14px; font-weight: 700; }
   /* DESIGN 9: one focus ring in the reader, over the app's own blue one. */
   .reader :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  @media (max-width: 1023px) {
-    .reader-split[data-tab='text'] [data-pane='result'], .reader-split[data-tab='result'] [data-pane='text'] { display: none; }
-    /* Here the page scrolls, not the pane, so the page label stops under the sticky nav instead of behind it. */
-    .reader-page { top: 3.75rem; }
-    .reader-line { scroll-margin-top: 6.25rem; }
-    /* "Về thẻ" sticks under the nav (52px with its padding), and the page label stops under it. */
-    .reader-back { display: block; position: sticky; top: 3.75rem; z-index: 2; padding: 0.25rem 0; background: var(--surface); }
-    .reader-pane:has(.reader-back) .reader-page { top: 7rem; }
-    .reader-pane:has(.reader-back) .reader-line { scroll-margin-top: 9.5rem; }
-    .reader-seek { display: block; }
-    /* A keyboard is rare here and the line costs space; hidden, it still describes each card for a screen reader. */
-    .reader-keys { display: none; }
-  }
-  @media (min-width: 1024px) {
-    .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .reader-split [role='tablist'] { display: none; }
-    .reader-pane { height: calc(100dvh - var(--reader-offset)); overflow-y: auto; }
-    /* DESIGN 6: the confirmed mark of a card is as compact as on a phone. */
-    .reader-card .reader-confirmed { min-height: 36px; padding-top: 0; padding-bottom: 0; }
-  }
-  .reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select, .reader-fields textarea, .reader-fields .check) { color: var(--ink-2); -webkit-text-fill-color: var(--ink-2); }
   .large-text { font-size: 1.25rem; line-height: 1.55; }
   @media (prefers-reduced-motion: reduce) { .large-text *, .large-text *::before, .large-text *::after { animation: none !important; transition: none !important; } }
   .step h1 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }

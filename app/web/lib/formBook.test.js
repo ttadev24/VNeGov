@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bookCells, progress, firstOpen, afterDecision, allDecided, decisionBody, linkPath, bookMode } from './formBook.js'
+import { bookCells, progress, firstOpen, afterDecision, allDecided, decisionBody, linkPath, bookMode, afterRemove } from './formBook.js'
 
 const item = (key, label = key) => ({ key, kind: 'field', value: { id: key, label, type: 'text', required: false }, quote: 'q', flags: [] })
 const items = [item('f1'), item('f2'), item('f3')]
@@ -68,4 +68,10 @@ test('two pages unless the screen is narrow or the text big', () => {
   assert.equal(bookMode({ narrow: false, bigText: true }), 'one')
   assert.equal(bookMode({ narrow: true, bigText: false }), 'one')
   assert.equal(bookMode({ narrow: false, bigText: false }), 'two')
+})
+
+test('after a cell is removed the one that took its place is chosen, or the last, or none', () => {
+  assert.equal(afterRemove(4, 1), 1)
+  assert.equal(afterRemove(4, 3), 2)
+  assert.equal(afterRemove(1, 0), null)
 })

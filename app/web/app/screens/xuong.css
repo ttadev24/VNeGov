@@ -34,24 +34,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .picker { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .picker li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
   .picker li:last-child { border-bottom: 0; }
-  .workshop-col { min-width: 0; container-type: inline-size; }
-  .workshop-col > h3 { margin-bottom: 1rem; }
-  .workshop-reader { min-width: 0; }
   .workshop-slot { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .workshop-slot h4 { margin: 0 0 0.5rem; font-size: 15px; }
   .workshop-slot h4 label { font: inherit; }
-  .workshop-slot .read-from { margin: 0; }
   /* A warning, never a block: the glyph and the words say it, the colour only repeats them. */
   .citation-warning { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--warn); overflow-wrap: anywhere; }
   .citation-warning li + li { margin-top: 0.25rem; }
-  /* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
-  .workshop-col { --screens-h: 2.75rem; }
   .read-aloud { display: grid; gap: 0.7rem; justify-items: start; }
   .read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .read-state { font-size: 14px; color: var(--ink-3); }
   .read-note { color: var(--ink-3); font-size: 13px; }
   /* Reading a document (DESIGN.md section 6, Source comparison). */
-  .read-from { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 1rem; }
   .reader-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
   .reader-head h3 { margin: 0; font-size: 17px; }
   .reader-drop { display: grid; justify-items: center; gap: 0.75rem; padding: 40px; text-align: center; background: var(--surface); border: 2px dashed var(--line); border-radius: var(--r-lg); }
@@ -61,83 +54,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-limit { margin: 0; font-size: 14px; color: var(--ink-2); }
   .reader-error { margin: 0.5rem 0 0; color: var(--accent-ink); font-weight: 600; }
   .reader-error:empty { display: none; }
-  /* --reader-offset comes from .workshop, which holds this frame. */
-  .reader-split { display: grid; gap: 24px; }
-  .reader-pane { min-width: 0; }
-  .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--line); }
-  .reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-  .reader-split [role='tab'][aria-selected='true'] { color: var(--accent-ink); border-bottom-color: var(--accent); }
-  /* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
-  .reader-line { scroll-margin-top: 2.25rem; }
-  /* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */
-  .reader-back, .reader-seek { display: none; margin: 0; }
-  .reader-source { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: clip; }
-  .reader-page { position: sticky; top: 0; z-index: 1; margin: 0; padding: 4px 16px; background: var(--surface-2); font-size: 13px; font-weight: 700; color: var(--ink-2); }
-  .reader-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 16px 4px 8px; border-left: 3px solid transparent; overflow-wrap: anywhere; }
-  .reader-n { font-family: var(--font-mono); font-size: 14px; line-height: 1.6rem; color: var(--ink-3); text-align: right; user-select: none; }
-  .reader-line { width: 100%; min-height: 44px; align-content: center; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; font: inherit; color: inherit; }
-  .reader-line[data-tone='ok'] { background: var(--ok-soft); border-left-color: var(--ok); }
-  .reader-line[data-tone='warn'] { background: var(--warn-soft); border-left-color: var(--warn); }
-  .reader-line[data-tone='bad'] { background: var(--accent-soft); border-left-color: var(--accent-ink); }
-  .reader-line .reader-n { color: var(--ink-2); }
   .reader-wait { margin: 0; padding: 1rem; color: var(--ink-2); background: var(--surface-2); border-radius: var(--r); }
-  .reader-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-soft); color: var(--ink); border-radius: var(--r); font-weight: 600; }
-  .reader-strip[data-done] { background: var(--ok-soft); color: var(--ok); }
-  .reader-count { margin-left: auto; font-weight: 400; color: var(--ink-2); }
-  .reader-keys { margin: 0 0 0.5rem; font-size: 14px; color: var(--ink-2); }
-  /* A touch screen of any width rarely has the keys; hidden, the hint still describes each card for a screen reader. */
-  @media (pointer: coarse) { .reader-keys { display: none; } }
-  .reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-  .reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
-  .reader-card[data-state='loading'] { min-height: 5.5rem; background: var(--surface-2); }
   @media (prefers-reduced-motion: no-preference) {
-    .reader-card[data-state='loading'] { animation: skeleton-pulse 1.6s var(--ease) infinite alternate; }
-    article.reader-card { transition: border-color var(--base) var(--ease); }
     .reader-drop { transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
-    .reader-split [role='tab'] { transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
   }
-  .reader-num { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: var(--surface-2); color: var(--ink); font-weight: 700; }
-  /* A 40px tile would take a quarter of a 390px card (after the base rules, which it overrides). */
-  @media (max-width: 1023px) {
-    .reader-card { gap: 0.5rem; }
-    .reader-num { width: 32px; height: 32px; }
-  }
-  .reader-card-body { display: grid; gap: 8px; justify-items: start; min-width: 0; }
-  .reader-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-  .reader-empty { display: grid; justify-items: start; gap: 12px; padding: 20px; background: var(--surface-2); border-radius: var(--r); }
-  .reader-empty p { margin: 0; }
-  /* Comparing: each card beside its source lines (DESIGN.md section 6, Source comparison). */
-  article.reader-card[aria-current='true'] { border-color: var(--ink-3); background: var(--surface-2); }
-  article.reader-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 8px; }
-  .reader-name { font-weight: 700; }
-  .reader-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-  .reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-  .reader-fields legend { padding: 0; margin-bottom: 4px; font-size: 14px; font-weight: 700; }
-  /* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
-  .reader-card :is(input, select, textarea):disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--surface-2); border-color: var(--line); cursor: default; }
-  .reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
   .reader-field-error { margin: 0; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
-  .reader-flags { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-  .reader-flag[data-level='warn'] { color: var(--warn); }
-  /* The sentence shrinks before it wraps under the glyph; only the suggestion button moves to its own line. */
-  .reader-flag > span:nth-child(2) { flex: 1 1 12rem; min-width: 0; }
-  .reader-flag[data-level='block'] { color: var(--accent-ink); }
-  .reader-excerpt { margin: 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
-  .reader-ref { white-space: nowrap; font-weight: 600; }
-  .reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0; }
-  .reader-confirmed { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--pill); color: var(--ok); font-weight: 700; }
   .reader-why { font-size: 14px; color: var(--ink-2); }
-  .reader-pending { margin: 0; font-size: 14px; font-weight: 600; color: var(--warn); }
-  .reader-card button[aria-disabled='true'], .reader-card button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
-  .reader-apply { display: grid; gap: 0.5rem; margin-top: 1rem; }
-  .reader-replace { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .reader-apply button[aria-disabled='true'], .reader-apply button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
-  .reader-applied { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; background: var(--ok-soft); color: var(--ok); border-radius: var(--r); font-weight: 600; }
-  .reader-applied p, .reader-applied ul { margin: 0; }
-  .reader-applied ul { margin-top: 4px; padding-left: 1.25rem; font-weight: 400; color: var(--ink); }
-  .reader-applied:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* The citizen's copy turns over the reading's two pages; at rest the copy lies flat in the flow. */
+  .form-tab { min-width: 0; }
+  .form-tab[data-rest] .sheet-face-back { position: relative; }
   /* The two pages of the form and the bar of the chosen cell (DESIGN.md, Tab "Tờ khai"). */
   .book { min-width: 0; }
   .book-pages { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
@@ -279,9 +204,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .duration { display: flex; flex-wrap: wrap; gap: 8px; }
   .duration input { flex: 1 1 6rem; min-width: 0; }
   .duration select { flex: 1 1 10rem; width: auto; min-width: 0; }
-  .field-more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .field-more summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .field-more .field { margin-top: 8px; }
 
   /* Xưởng list: one card per procedure, its status a chip, opened by its own button (DESIGN.md section 5, Card). */
   .xw-list { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }

@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, ArrowLeft, Info, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDateTime, moved } from '../../../lib/helpers.js'
-import { mergeApplied, openReading, readerHttpMessage } from '../../../lib/reader.js'
+import { mergeApplied, openReading, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -32,8 +32,9 @@ import { coalesce } from '../../../lib/coalesce.js'
 import { busyParts, draftHeld, failedParts, reloadsFor, runHolds, submitShut } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
 import { adoptCreated, adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
-import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
-import { Applied, FIELDS_CHANGED, Provenance, ResumeReading, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
+import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
+import FormTab, { CitizenEditor } from './CitizenEditor.js'
+import { FIELDS_CHANGED, Provenance, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
@@ -82,7 +83,7 @@ export default function DesignerPage() {
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
   const [resume, setResume] = useState(null) // id of the stored reading «Rà tiếp» reopened, else null
   const [formLeft, setFormLeft] = useState(null) // { left, total }: the cells of the open reading, from the form book
-  const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
+  const seenReadings = useRef(new Set()) // ids of the stored readings the page has opened once, so closing or applying one does not open it again
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
   const [deskFiles, setDeskFiles] = useState({ code: null, files: [] }) // the files dropped on the empty desk, [{ file, name, label }], and the code they started, kept for the stage
@@ -94,7 +95,6 @@ export default function DesignerPage() {
   const [effective, setEffective] = useState('') // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
-  const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
@@ -208,7 +208,6 @@ export default function DesignerPage() {
     setQuery('')
     setFound(null)
     setReading(null)
-    setApplied(null)
     loadReadings(row?.code ?? null)
     if (!articleLabels.size) await loadLabels()
   }, 'labels')
@@ -490,26 +489,31 @@ export default function DesignerPage() {
     setS(next)
     setReading(null)
     loadReadings(next.identifier)
-    if (unsaved) return setApplied({ said: 'Đã áp dụng. Thủ tục tự lưu khi có mã và tên hợp lệ.' })
+    if (unsaved) return setNotice('Đã áp dụng. Thủ tục tự lưu khi có mã và tên hợp lệ.')
     // One sentence once the save is over, instead of one for the apply and another for the save.
     try {
       await save(next)
     } catch (e) {
-      setApplied({ said: `Đã áp dụng ${done}; chưa lưu được bản nháp.` })
+      setNotice(`Đã áp dụng ${done}; chưa lưu được bản nháp.`)
       throw e
     }
-    setApplied({ said: `Đã áp dụng ${done} và đã lưu bản nháp.` })
+    setNotice(`Đã áp dụng ${done} và đã lưu bản nháp.`)
     await refreshRows()
   }, 'save')
-  // Runs after the reader has closed, so the result of the apply is what gets focus.
-  useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
   // The error box sits above the parts, but the person may be on another screen or far down the page: focus takes it to them.
   // Counted, not keyed on the message, so the same error twice in a row still moves focus. Declared after the effect
   // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
-  // The reader opens only on a reading kept for «Rà tiếp»; reading a new form is the assistant's work.
+  // The reader opens by itself on a stored reading nobody has applied or dropped; reading a new form is the assistant's work.
+  // Each reading opens once per visit: closing it or applying it does not bring it back before the list is read again.
+  const stored = readOnly || reading !== null || !s ? null : openReading(readings.rows)
+  useEffect(() => {
+    if (!stored || seenReadings.current.has(stored.id)) return
+    seenReadings.current.add(stored.id)
+    openReader('form')
+    setResume(stored.id)
+  }, [stored?.id])
   const openReader = (kind) => {
-    setApplied(null)
     setResume(null)
     setFormLeft(null)
     setReading(kind)
@@ -539,7 +543,6 @@ export default function DesignerPage() {
     setSample(null)
     setPrefill(null)
     setReading(null)
-    setApplied(null)
     loadReadings(null)
     setInfoOpen(false)
     history.replaceState(null, '', location.pathname)
@@ -922,32 +925,30 @@ export default function DesignerPage() {
               <CoverTabs tab={coverTab(part)} onTab={show} rings={rings} />
               {panel('to-khai', (
                 <>
-                  <div className="workshop-col" hidden={reading !== null}>
-                    <Locked locked={shut('to-khai')}>
-                      <FieldList s={s} locked={shut('to-khai')} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
-                    </Locked>
-                    {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
-                    {!readOnly && (
+                  <FormTab
+                    original={provenanceOf(readings.rows)}
+                    book={reading !== null ? readerFor(reading, s, {
+                      onClose: () => openReader(null), onApply: applyReading, resume, wait: holdWrites ? HELD_APPLY : null,
+                      onProgress: setFormLeft,
+                      // The reading was applied or dropped elsewhere: close the review and read the procedure again.
+                      onGone: () => { openReader(null); reloadDraft(['to-khai']) },
+                    }) : null}
+                    editor={(
                       <Locked locked={shut('to-khai')}>
-                        <Slot title="Mẫu tờ khai">
-                          {reading === null && openReading(readings.rows) && (
-                            <ResumeReading row={openReading(readings.rows)} onResume={(row) => { openReader('form'); setResume(row.id) }}
-                              onDismiss={async (row) => { await api(`/designer/services/${encodeURIComponent(s.identifier)}/readings/${row.id}/dismiss`, { method: 'POST' }); loadReadings(s.identifier) }} />
-                          )}
-                          {applied && <Applied applied={applied} box={appliedBox} />}
-                          <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
-                        </Slot>
+                        <CitizenEditor fields={s['x:fields']} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
+                          add={() => changeList('x:fields', (list) => [...list, newField()])} />
                       </Locked>
-                    )}
-                  </div>
-                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, {
-                    onClose: () => openReader(null), onApply: applyReading, resume, wait: holdWrites ? HELD_APPLY : null, readOnly,
-                    onProgress: setFormLeft,
-                    // The reading was applied or dropped elsewhere: close the review and read the procedure again.
-                    onGone: () => { openReader(null); reloadDraft(['to-khai']) },
-                  })}</div>}
+                    )} />
+                  {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
+                  {!readOnly && (
+                    <Locked locked={shut('to-khai')}>
+                      <Slot title="Mẫu tờ khai">
+                        <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
+                      </Slot>
+                    </Locked>
+                  )}
                 </>
-              ), { className: 'xs-panel sheet workshop', 'data-reading': reading ?? undefined })}
+              ), { className: 'xs-panel sheet workshop' })}
               {panel('giay-to', (
                 <Locked locked={shut('giay-to')}>
                   <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />

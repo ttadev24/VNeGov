@@ -62,3 +62,6 @@ export function linkPath(a, b, box) {
 }
 
 export const bookMode = ({ narrow, bigText }) => (narrow || bigText ? 'one' : 'two')
+
+// The index to choose once the cell at `i` is removed from a list of `count`: the one that took its place, else the last.
+export const afterRemove = (count, i) => (count <= 1 ? null : Math.min(i, count - 2))
