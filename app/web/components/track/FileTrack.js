@@ -36,8 +36,15 @@ export default function FileTrack({ file, onLeave }) {
   const track = precheck?.track
   const answer = precheck?.answer
   const result = precheck?.result
+  // One sentence on who holds the file now (DESIGN.md section 8, item 13), and what a plain list is when there is nothing else.
+  const holding = !precheck ? 'Đây là phiếu danh sách giấy tờ, chưa kiểm trước.'
+    : answer ? 'Sở đã trả lời hồ sơ này.'
+    : track?.some((s) => s.key === 'soan' && s.state === 'now') ? 'Sở đang soạn câu trả lời cho hồ sơ này.'
+    : track ? 'Hồ sơ đã gửi Sở, đang chờ Sở xem.'
+    : 'Hồ sơ này chưa gửi Sở, bạn đang giữ.'
   return (
     <div className="file-track">
+      <p className="track-lead">{holding}</p>
       {result && <CheckSeal result={result} />}
       {track && (
         <section className="card file-track-marks" aria-labelledby="h-file-marks">
