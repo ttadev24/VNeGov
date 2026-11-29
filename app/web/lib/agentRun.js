@@ -88,6 +88,7 @@ const REASONS = {
   'da-co': 'Phần này đã có, bạn chọn làm phần còn thiếu',
   'khong-co-can-cu': 'Chưa tìm thấy căn cứ pháp lý',
   'khong-co-quy-trinh': 'Chưa có quy trình để kiểm',
+  'khong-co-giay-to': 'Không thấy giấy tờ nào trong mục thành phần hồ sơ',
 }
 
 // What the server writes on such a step when a retry starts, so its card reads the same before and after.

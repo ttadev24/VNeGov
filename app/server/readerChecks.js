@@ -17,10 +17,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync } from 'node:fs'
+import { DOC_TYPES } from './paperCatalog.js'
 import { FIELD_ID, RESERVED } from './designer.js'
 
-const DOC_TYPE_CODES = new Set(JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8')).map((t) => t.code))
+const DOC_TYPE_CODES = new Set(DOC_TYPES.map((t) => t.code))
 
 export const normText = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 /** Names compared for sameness: the tone mark may sit in two places (ủy and uỷ), so marks are dropped, as are case and spacing. */

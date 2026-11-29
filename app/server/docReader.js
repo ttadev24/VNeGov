@@ -92,7 +92,7 @@ export const userC = (text) => `TỜ KHAI:\n<<<\n${text}\n>>>`
 
 const KINDS = {
   form: { prompt: PROMPT_C, schema: SCHEMA_C, user: userC, arrayKey: 'fields', check: checkField, finish: finishItems },
-  papers: { prompt: PROMPT_P, schema: SCHEMA_P, user: userP, arrayKey: 'papers', check: checkPaper, finish: (items) => items.filter(Boolean) },
+  papers: { prompt: PROMPT_P, schema: SCHEMA_P, user: userP, arrayKey: 'papers', check: checkPaper, allowEmpty: true, finish: (items) => items.filter(Boolean) },
 }
 
 // Marks an answer that is not the JSON asked for, so it is read once more instead of failing the whole read.
@@ -163,7 +163,7 @@ async function readOnce({ lines, context, setup, messages, signal, chat, onItem 
   }
 
   const answer = await chat(messages, { schema: setup.schema, signal, onContent })
-  if (!scanner.complete() || !entries.length) throw new BadAnswer('The model answer is incomplete or has no usable item')
+  if (!scanner.complete() || (!entries.length && !setup.allowEmpty)) throw new BadAnswer('The model answer is incomplete or has no usable item')
   const items = setup.finish(entries.map((e) => e.item))
   items.forEach(emit)
   return { model: answer.model, seconds: answer.seconds, promptTokens: answer.promptTokens, items }

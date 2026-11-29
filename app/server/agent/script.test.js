@@ -315,6 +315,16 @@ test('the papers are read from the internal process file, else from the announce
   assert.equal(types(none.w).at(-1), 'run.done')
 })
 
+test('a process file without a list of papers skips the step with its reason and says so', async () => {
+  const s = await setup({ over: { trich_giay_to: () => ({ skip: 'khong-co-giay-to', summary: '0 giấy', data: { count: 0 }, sources: [] }) } })
+  await startRun(s.args)
+  assert.deepEqual(stepEvents(s.w, 'step.skip', 'trich_giay_to').map((e) => e.data.because), ['khong-co-giay-to'])
+  assert.equal(stepEvents(s.w, 'step.done', 'trich_giay_to').length, 0)
+  assert.ok(ofType(s.w, 'say').some((e) => e.data.key === 'khong-co-giay-to'))
+  assert.equal(stepEvents(s.w, 'step.done', 'tra_dieu_luat').length, 1)
+  assert.equal(types(s.w).at(-1), 'run.done')
+})
+
 test('no form file skips the form reading and says so; no workflow skips the checks', async () => {
   const s = await setup({ files: [FILES[2]] })
   await startRun(s.args)

@@ -215,10 +215,6 @@ export async function readForm({ gw, token, putFile, chat, config, code, user, n
   await beforeStore?.()
   // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
   await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
-  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
-  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
-    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
-  })
   await gw(await token(), '/data/service_readings', {
     method: 'POST',
     prefer: 'return=minimal',
@@ -226,6 +222,11 @@ export async function readForm({ gw, token, putFile, chat, config, code, user, n
       id, service_code: code, kind: 'form', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
       chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
     },
+  })
+  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen. They are
+  // dismissed once the new one is stored, so a failed write leaves the older reading open.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
   })
   return { id, items: result.items, sha256: doc.sha256 }
 }
@@ -241,11 +242,10 @@ export async function readPapers({ gw, token, putFile, chat, config, code, user,
   if (doc.chars > config.maxChars) throw new ReadError('too-long', { chars: doc.chars, max: config.maxChars })
   const result = await readDocument({ kind: 'papers', lines: doc.lines, context: { documents }, signal, chat, onItem, onReset })
   signal?.throwIfAborted()
+  // A document without a list of papers is a valid answer: nothing is stored, and the caller skips the step.
+  if (!result.items.length) return { id: null, items: [], sha256: doc.sha256 }
   await beforeStore?.()
   await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
-  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.papers&applied_at=is.null&dismissed_at=is.null`, {
-    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
-  })
   await gw(await token(), '/data/service_readings', {
     method: 'POST',
     prefer: 'return=minimal',
@@ -253,6 +253,10 @@ export async function readPapers({ gw, token, putFile, chat, config, code, user,
       id, service_code: code, kind: 'papers', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
       chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
     },
+  })
+  // The older open readings are dismissed only once the new one is stored, so a failed write leaves the designer's reading open.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.papers&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
   })
   return { id, items: result.items, sha256: doc.sha256 }
 }

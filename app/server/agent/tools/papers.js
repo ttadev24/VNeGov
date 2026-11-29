@@ -50,6 +50,7 @@ async function read({ fileId }, ctx) {
     },
     beforeStore: guard,
   })
+  if (!r.items.length) return { skip: 'khong-co-giay-to', summary: '0 giấy', data: { count: 0 }, sources: [{ sha256: r.sha256 }] }
   return {
     summary: `${r.items.length} giấy`,
     data: { readingId: r.id, count: r.items.length },

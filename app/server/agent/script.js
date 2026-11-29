@@ -50,7 +50,7 @@ const HINTS = {
 // A retry of the sketch over a draft that has steps is refused (refuseSketchOver): only a new run asks first.
 const SKETCH_HINTS = { 'draft-changed': 'Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.' }
 // Why a step was left out on purpose. A skip for one of these is no failure, so the steps after it still run.
-const REASONS = new Set(['khong-co-tep', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
+const REASONS = new Set(['khong-co-tep', 'khong-co-giay-to', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
 const INTERRUPTED = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: RETRY }
 const ASK_MODE = [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }]
 
@@ -371,6 +371,11 @@ async function runPass(env, steps) {
     }
     const data = result?.data ?? {}
     const built = sentences(saysAfter(def, result ?? {}, state))
+    // A tool that finds nothing to give ends as a skipped step, with the reason it names.
+    if (result?.skip) {
+      outcomes.set(def.step, { kind: 'skip', because: result.skip })
+      return settle(def.step, [append('step.skip', { step: def.step, because: result.skip }), ...sayEvents(built)])
+    }
     outcomes.set(def.step, { kind: 'done', data })
     // The sentences go into the queue right behind the result, so no event of a step beside it comes between.
     return settle(def.step, [

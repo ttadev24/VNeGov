@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { MAX_STEPS } from '../luong.js'
-import { PROMPT_C } from '../docReader.js'
+import { PROMPT_C, PROMPT_P } from '../docReader.js'
 import { PROMPT_REVISE, PROMPT_SKETCH } from '../workflowSketch.js'
 import { PROMPT_RULES, SUGGEST_TOOL } from '../ruleSuggest.js'
 import { tools as bundle } from './tools/bundle.js'
@@ -123,6 +123,10 @@ test('every tool of the agent can be run', () => {
 
 test('the form reading skill carries the instructions of docReader', () => {
   assert.ok(loadSkills().get('doc-mau-to-khai').body.includes(PROMPT_C))
+})
+
+test('the papers skill carries the instructions of docReader', () => {
+  assert.ok(loadSkills().get('trich-giay-to').body.includes(PROMPT_P))
 })
 
 test('a skill without a name is refused with its file path', (t) => {

@@ -82,8 +82,9 @@ function fakeGateway(tables, { failPost = false, rpc } = {}) {
       return null
     }
     const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
+    const neq = query.split('&').map((q) => q.split('=neq.')).filter((f) => f.length === 2)
     const nulls = query.split('&').filter((q) => q.endsWith('=is.null')).map((q) => q.split('=')[0])
-    const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && nulls.every((k) => row[k] == null))
+    const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && neq.every(([k, v]) => String(row[k]) !== v) && nulls.every((k) => row[k] == null))
     if (method === 'PATCH') hits.forEach((r) => Object.assign(r, opts.body))
     const limit = /(?:^|&)limit=(\d+)/.exec(query)
     const found = limit ? hits.slice(0, Number(limit[1])) : hits
@@ -684,4 +685,23 @@ test('a paper already there is matched whichever way the tone mark is placed', a
   const id = seed(rows, { kind: 'papers', items })
   const res = await applyTo(app, id, accepted(items), { documentsRequired: [{ key: 'uq', name: 'Giấy uỷ quyền', required: false }] })
   assert.equal(res.json().documentsRequired.length, 1)
+})
+
+test('a papers reading with no paper stores nothing and leaves the open reading', async (t) => {
+  const { readP, rows, files } = await setup(t)
+  const open = seed(rows, { kind: 'papers', items: [paperItem(0, { name: 'Căn cước', required: true })] })
+  const r = await readP({ chat: fakeChat([{ answer: JSON.stringify({ papers: [] }) }]).chat })
+  assert.deepEqual([r.id, r.items], [null, []])
+  assert.equal(rows.length, 1)
+  assert.equal(rows.find((x) => x.id === open).dismissed_at, null)
+  assert.equal(files.size, 0)
+})
+
+test('a failed write leaves the designer\'s open reading open, for a form and for papers', async (t) => {
+  const { read, readP, rows } = await setup(t, { failPost: true })
+  const form = seed(rows, { items: formItems() })
+  const papers = seed(rows, { kind: 'papers', items: [paperItem(0, { name: 'Căn cước', required: true })] })
+  await assert.rejects(read())
+  await assert.rejects(readP())
+  for (const id of [form, papers]) assert.equal(rows.find((r) => r.id === id).dismissed_at, null)
 })
