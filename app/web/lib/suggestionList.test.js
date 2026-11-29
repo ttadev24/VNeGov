@@ -72,7 +72,7 @@ test('appliedList adds the new papers to a stack edited meanwhile, once each', (
   const r = appliedList({ kind: 'papers', current, sent, result })
   assert.deepEqual(r.list.map((p) => p.name), ['A edited', 'đơn', 'X'])
   assert.equal(r.changed, true)
-  assert.equal(r.count, 2)
+  assert.equal(r.count, 1)
 })
 
 test('appliedList keeps citizen steps edited meanwhile', () => {

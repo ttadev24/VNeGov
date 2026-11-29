@@ -55,7 +55,7 @@ export function appliedList({ kind, current, sent, result }) {
   if (same) return { list: result.documentsRequired, count, changed: false }
   const seen = new Set(current.map(nameKey))
   const added = result.documentsRequired.slice(sent.documentsRequired.length).filter((p) => !seen.has(nameKey(p)) && seen.add(nameKey(p)))
-  return { list: [...current, ...added], count, changed: true }
+  return { list: [...current, ...added], count: added.length, changed: true }
 }
 
 /** The body of /apply: one entry per item (each must be decided) and the part of the draft the kind merges into. */
