@@ -802,7 +802,7 @@ test("another officer's waiting run holds nothing: the cover shows and moves on 
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(page.locator('.stage')).toHaveCount(0)
-  // The cover folds the strip to one line, so the wait is told only by the status region, and only to those who watch it begin.
+  await expect(page.locator('.job-strip[data-collapsed] .job-say')).toHaveText('Trợ lý đang chờ chuyenvien.khac trả lời')
   await expect(page.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
   agent.add([ev(3, 'answer', { id: 'mode', choice: 'missing' }), ev(4, 'run.done', { todo: [] })])
   // Read again from the question on, not from the first event.

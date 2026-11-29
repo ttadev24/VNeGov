@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowClockwise, ChatCircleText, CheckCircle, Circle, CircleNotch, MinusCircle, Stop, StopCircle, XCircle } from '@phosphor-icons/react'
+import { ArrowClockwise, ChatCircleText, CheckCircle, Circle, CircleNotch, Hourglass, MinusCircle, Stop, StopCircle, XCircle } from '@phosphor-icons/react'
 import { fmtMs, skipText } from '../../../../lib/agentRun.js'
 import { stripSummary } from '../../../../lib/desk.js'
 
@@ -44,6 +44,7 @@ export default function JobStrip({ chain, running, say, waiting, retry, onOpen, 
     return (
       <section className="job-strip" data-collapsed="" aria-label="Các việc của trợ lý">
         <p className="job-sum">{chain.length > 0 ? stripSummary(chain) : 'Chưa có lượt nào'}</p>
+        {waiting && <p className="job-say"><Hourglass aria-hidden="true" /> {waiting}</p>}
         {chain.length > 0 && <button type="button" className="btn btn-sm" onClick={onTrace}>Xem dấu vết</button>}
         {chat && <button type="button" className="btn btn-sm" onClick={onChat}><ChatCircleText aria-hidden="true" />Nhắn trợ lý</button>}
         {failed.length > 0 && (
