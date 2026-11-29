@@ -276,9 +276,9 @@ export default function SuggestionList({ code, readingId, kind, context, label, 
                         : <TextEdit value={cell.value} fields={fields} onSave={(v) => keep(item, v)} onCancel={() => { setEditing(false); box.current?.focus({ preventScroll: true }) }} />
                     ) : (
                       <p className="cell-actions">
-                        {!d && <button type="button" className="btn btn-primary" onClick={() => keep(item)}><Check aria-hidden="true" />Giữ</button>}
-                        {state !== 'drop' && <button type="button" className="btn" onClick={() => setEditing(true)}><PencilSimple aria-hidden="true" />Sửa</button>}
-                        {!d && <button type="button" className="btn btn-ghost" onClick={() => drop(item)}><Trash aria-hidden="true" />Bỏ</button>}
+                        {!d && <button type="button" className="btn btn-primary" aria-keyshortcuts="Enter" onClick={() => keep(item)}><Check aria-hidden="true" />Giữ<kbd aria-hidden="true">⏎</kbd></button>}
+                        {state !== 'drop' && <button type="button" className="btn" aria-keyshortcuts="E" onClick={() => setEditing(true)}><PencilSimple aria-hidden="true" />Sửa<kbd aria-hidden="true">E</kbd></button>}
+                        {!d && <button type="button" className="btn btn-ghost" aria-keyshortcuts="Delete" onClick={() => drop(item)}><Trash aria-hidden="true" />Bỏ<kbd aria-hidden="true">⌫</kbd></button>}
                         {d && <button type="button" className="btn btn-ghost" onClick={() => takeBack(item)}><ArrowUUpLeft aria-hidden="true" />Hoàn tác</button>}
                       </p>
                     ))}
