@@ -19,7 +19,7 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { chat } from './lib/citizen.mjs'
+import { chat, gotoLimited } from './lib/citizen.mjs'
 import { SERVICE } from './lib/stack.mjs'
 
 // Design 2026-11-16-chat-anh-giay-to, sections 6.4 and 6.5: a paper is photographed into Hỏi đáp, read with a frame round each value,
@@ -28,6 +28,7 @@ import { SERVICE } from './lib/stack.mjs'
 const paper = (name) => fileURLToPath(new URL(`../app/data/sample-papers/${name}`, import.meta.url))
 const READ_MS = 120_000 // OCR, then the model picks the lines
 const REPLY_MS = 180_000 // then the server checks the papers and the model writes the lead
+const LIST_SERVICE = '1.000894' // a procedure without an approved form still opens the plain list
 const DIVORCED = { [SERVICE]: { facts: { 'tinh-trang-truoc': 'ly-hon' } } }
 
 const composer = (page) => page.locator('.composer')
@@ -45,6 +46,13 @@ async function sendPhotos(page, ...files) {
   await expect(attached(page).getByRole('listitem')).toHaveCount(files.length)
   await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
   await expect(attached(page)).toHaveCount(0) // the thumbnails went with the turn
+}
+
+// The pre-check of 1.004873 at its papers step: the card of one paper, after "Giấy tờ" of the step bar.
+async function paperCard(page, title) {
+  await expect(page.getByRole('heading', { level: 2, name: 'Hoàn cảnh' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' }).getByRole('button', { name: /Giấy tờ/ }).click()
+  return page.locator('.paper-tile').filter({ hasText: title })
 }
 
 // Each frame is drawn over the picture from the box of its line; it is aria-hidden, so it is found by its class.
@@ -82,8 +90,9 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   const reads = []
   page.on('request', (r) => {
     const url = new URL(r.url())
-    // Making a sheet and updating it in place (PATCH of its code) carry the same body.
-    if (['POST', 'PATCH'].includes(r.method()) && /^\/public\/checklists(\/[^/]+)?$/.test(url.pathname)) sheets.push(r.postDataJSON())
+    // A check, making a sheet and updating it in place (PATCH of its code) carry the same body.
+    if (r.method() === 'POST' && /^\/public\/(checklists|precheck\/[^/]+\/check)$/.test(url.pathname)) sheets.push(r.postDataJSON())
+    if (r.method() === 'PATCH' && /^\/public\/checklists\/[^/]+$/.test(url.pathname)) sheets.push(r.postDataJSON())
     if (r.method() === 'POST' && url.pathname === '/public/papers/read') reads.push(url)
   })
 
@@ -121,10 +130,14 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   const reply = page.locator('.paper-reply')
   await expect(reply).toBeVisible({ timeout: REPLY_MS })
   await reply.getByRole('link', { name: 'Chuẩn bị hồ sơ' }).click()
-  await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
-  const item = page.getByRole('listitem').filter({ hasText: 'Đọc từ ảnh 1' })
-  await expect(item).toBeVisible()
+  await expect(page).toHaveURL(/\/phieu\?thu-tuc=/)
+  const item = await paperCard(page, 'Bản án/Quyết định ly hôn')
+  await expect(item.getByText('Đọc từ ảnh 1')).toBeVisible()
   await expect(item.getByText('Đã có')).toBeVisible()
+  // Nothing is stored until the citizen saves the file.
+  await page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' }).getByRole('button', { name: /Kết quả/ }).click()
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  const code = (await page.locator('.check-code-text').textContent()).trim()
 
   // Privacy: `confirmed` names the kind and the source only (the values travel in `papers`, to be checked and not kept), the stored
   // sheet holds none of the values, and localStorage holds none either.
@@ -132,7 +145,7 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   for (const body of sheets) {
     for (const c of body.confirmed ?? []) expect(Object.keys(c).sort()).toEqual(['docType', 'source'])
   }
-  const stored = await (await page.request.get(`/public/checklists/${new URL(page.url()).searchParams.get('ma')}`)).text()
+  const stored = await (await page.request.get(`/public/checklists/${code}`)).text()
   for (const value of [...read, 'Giá trị đã sửa thử']) expect(stored).not.toContain(value)
   const local = await page.evaluate(() => JSON.stringify({ ...localStorage }))
   for (const value of [...read, 'Giá trị đã sửa thử']) expect(local).not.toContain(value)
@@ -167,21 +180,19 @@ test('with no procedure the photo is read at once, then added to the sheet of th
   await expect(page.locator('.paper-reply')).toBeVisible({ timeout: REPLY_MS })
 
   // The confirmed paper stays in this tab, so the sheet of any procedure takes it.
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
-  await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
+  await gotoLimited(page, `/phieu?thu-tuc=${SERVICE}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Cấp Giấy xác nhận tình trạng hôn nhân' })).toBeVisible()
-  const item = page.getByRole('listitem').filter({ hasText: 'Đọc từ ảnh 1' })
-  await expect(item).toBeVisible()
+  const item = await paperCard(page, 'Bản án/Quyết định ly hôn')
+  await expect(item.getByText('Đọc từ ảnh 1')).toBeVisible()
   await expect(item.getByText('Đã có')).toBeVisible()
-  await expect(item).toContainText('Bản án/Quyết định ly hôn')
-  // The decision holds none of the fields of this procedure's form, so the form is offered blank, not as prefilled.
-  await expect(page.getByRole('button', { name: 'Tải tờ khai', exact: true })).toBeVisible()
-  await expect(page.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toHaveCount(0)
+  // The decision holds none of the fields of this procedure's form, so no cell of the declaration is filled from it.
+  await page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' }).getByRole('button', { name: /Tờ khai/ }).click()
+  await expect(page.getByRole('list', { name: 'Các ô của tờ khai' }).getByText('Chờ bạn xác nhận')).toHaveCount(0)
 })
 
 test('a paper the opened procedure does not ask for yet stays on the sheet under "Giấy bạn đã thêm"', async ({ page }) => {
   test.setTimeout(READ_MS + REPLY_MS + 90_000)
-  // No answer from Hỏi đáp: rule ly-hon of 1.004873 does not add the divorce decision, so no row of the sheet takes it.
+  // 1.000894 has no rule that asks for the divorce decision, so no row of its plain list takes it.
   await page.goto('/hoi-dap?dinh-kem=1')
   await sendPhotos(page, 'quyet-dinh-ly-hon.png')
   const card = page.locator('.paper-card').first()
@@ -190,7 +201,7 @@ test('a paper the opened procedure does not ask for yet stays on the sheet under
   await expect(card.getByText('Đã thêm vào phiếu')).toBeVisible()
   await expect(page.locator('.paper-reply')).toBeVisible({ timeout: REPLY_MS })
 
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
   await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
   const added = page.getByRole('region', { name: 'Giấy bạn đã thêm' })
   await expect(added).toBeVisible()
