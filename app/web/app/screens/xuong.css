@@ -36,6 +36,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .pile > .pile-card:nth-child(even) { margin-inline-start: 8px; }
   .pile-note { border-style: dashed; }
   .pile > .pile-card > .field.grow { flex: 1 1 280px; min-width: 0; }
+  .pile > .pile-card > .field.pile-title { flex: 1 1 100%; }
+  .pile-title textarea { font: 700 17px/1.2 var(--font-heading); resize: none; }
   .pile-state svg { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: 4px; }
   .pile-chip { gap: 6px; }
   .pile-chip { align-self: end; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); color: var(--ink); }
