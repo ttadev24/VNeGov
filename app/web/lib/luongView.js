@@ -40,6 +40,8 @@ const PLAIN = ['task', 'start', 'ai']
 const forksBlind = (s, next) => PLAIN.includes(s.kind) && next.length >= 2 && !next.some((e) => e.label)
 
 // same as server/luong.js unlabeledForks (web may not import it)
+/** The question the badge on a fork with no label asks, also said in the text of the step. */
+export const FORK_WORDS = 'Hồ sơ đi đường nào?'
 export const unlabeledForks = (luong) => luong.steps.filter((s) => forksBlind(s, s.next)).map((s) => s.id)
 
 // Same joining rule as the server's dropStep (web may not import it): every step before joins every step after,
@@ -196,6 +198,7 @@ export function pathSummary({ steps = [] }) {
 const STATUS = { ai: 'AI đề xuất', unsourced: 'chưa có câu gốc', kept: 'đã giữ', edited: 'đã sửa' }
 
 export function stepsText({ steps = [], lanes = [] }) {
+  const blind = new Set(unlabeledForks({ steps }))
   const no = new Map(steps.map((s, i) => [s.id, i + 1]))
   return steps.map((s, i) => {
     const h = s.time?.hours
@@ -205,7 +208,7 @@ export function stepsText({ steps = [], lanes = [] }) {
     const lane = lanes.find((l) => l.id === s.lane)?.name ?? s.lane
     const head = s.kind === 'ai' ? [`Bước ${i + 1}, AI: ${AI_TASKS[s.does]?.label ?? s.title}`]
       : s.kind === 'gate' ? [`Bước ${i + 1}, cổng người chốt`, lane] : [`Bước ${i + 1}`, lane]
-    return [...head, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`]
+    return [...head, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`, blind.has(s.id) && FORK_WORDS]
       .filter(Boolean).join(', ')
   })
 }

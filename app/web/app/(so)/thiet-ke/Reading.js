@@ -42,7 +42,7 @@ export function readerFor(kind, s, { onClose, onGone, onApply, onProgress, resum
   )
 }
 
-const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
+const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai', papers: 'Giấy tờ', steps: 'Các bước người dân thấy' }
 export const UNIT = 'trường'
 export const appliedElsewhere = () => 'Màn hình đọc đã đóng trước khi áp dụng xong, nên danh sách trường của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.'
 export const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Bấm Áp dụng lại để gộp vào danh sách mới.'
@@ -96,8 +96,8 @@ export function Provenance({ readings, onRetry }) {
         <ul>
           {readings.rows.map((row) => (
             <li key={row.id}>
-              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
-              <SourceFile row={row} />
+              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind}{row.file_name ? ` «${row.file_name}»` : ''}{row.pages ? `, ${row.pages} trang` : ''}, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
+              {row.file_name && <SourceFile row={row} />}
             </li>
           ))}
         </ul>

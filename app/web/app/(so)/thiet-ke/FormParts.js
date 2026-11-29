@@ -176,8 +176,8 @@ export const retyped = (f, type) => {
 }
 
 /** The steps a citizen reads on the procedure page: a title and an optional note each, one to ten of them. */
-export function StepList({ s, move, remove, patch, add, locked }) {
-  const list = useSortable(move, locked)
+export function StepList({ s, move, remove, patch, add, locked, review }) {
+  const list = useSortable(move, locked || Boolean(review))
   const steps = s['x:steps'] ?? []
   // An emptied note leaves the key out: the server reads a note as text of 0 to 300 characters, and the page shows none then.
   const setNote = (i, note) => patch(i, ({ note: _, ...rest }) => (note === '' ? rest : { ...rest, note }))
@@ -185,6 +185,7 @@ export function StepList({ s, move, remove, patch, add, locked }) {
     <fieldset>
       <legend>Các bước người dân thấy</legend>
       <p className="comment">Các bước người dân đọc trên trang thủ tục; sơ đồ ở phần Quy trình là việc của cán bộ. Bước nào cũng cần tiêu đề; ghi chú là tuỳ chọn.</p>
+      {review ?? <>
       <ol ref={list} className="reorder">
         {steps.map((st, i) => (
           <li key={keyOf(st)}>
@@ -205,6 +206,7 @@ export function StepList({ s, move, remove, patch, add, locked }) {
       </ol>
       {steps.length === 0 && <p className="comment">Chưa có bước nào. Cần từ 1 đến 10 bước trước khi trình duyệt.</p>}
       {!locked && <button type="button" className="btn" disabled={steps.length >= 10} onClick={add}>Thêm bước</button>}
+      </>}
     </fieldset>
   )
 }

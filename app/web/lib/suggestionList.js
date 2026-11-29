@@ -38,3 +38,18 @@ export const firstOpen = (items, decisions) => book.firstOpen(asFields(items), d
 export const afterDecision = (items, decisions, key) => book.afterDecision(asFields(items), decisions, key)
 export const allDecided = (items, decisions) => book.allDecided(asFields(items), decisions)
 export const decisionBody = book.decisionBody
+
+/** The body of /apply: one entry per item (each must be decided) and the part of the draft the kind merges into. */
+export function listApplyBody({ items, decisions, context }) {
+  return {
+    items: items.map((i) => {
+      const d = decisions[i.key]
+      if (!d) throw new Error(`Item ${i.key} has no decision`)
+      return d.action === 'edit' ? { key: i.key, action: 'edit', value: d.value } : { key: i.key, action: d.action }
+    }),
+    context,
+  }
+}
+
+/** How many items are kept once every one is decided (a dropped one is not). */
+export const keptCount = (items, decisions) => items.filter((i) => decisions[i.key]?.action !== 'reject').length

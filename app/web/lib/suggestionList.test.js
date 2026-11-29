@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { listCells, progress, firstOpen, afterDecision, allDecided } from './suggestionList.js'
+import { listCells, progress, firstOpen, afterDecision, allDecided, keptCount, listApplyBody } from './suggestionList.js'
 
 const paper = (key, name) => ({ key, kind: 'paper', value: { name, required: true }, quote: 'q', flags: [] })
 const items = [paper('p1', 'Căn cước'), paper('p2', 'Ảnh'), paper('p3', 'Đơn')]
@@ -39,4 +39,14 @@ test('progress and the next open item count papers like form cells', () => {
   assert.equal(firstOpen(items, d), 'p2')
   assert.equal(afterDecision(items, { ...d, p2: { action: 'reject' } }, 'p2'), 'p3')
   assert.equal(allDecided(items, { p1: {}, p2: {}, p3: {} }), true)
+})
+
+test('the apply body carries each decision and the context, and refuses an undecided item', () => {
+  const d = { p1: { action: 'accept' }, p2: { action: 'reject' }, p3: { action: 'edit', value: { name: 'Đơn', required: false } } }
+  assert.deepEqual(listApplyBody({ items, decisions: d, context: { documentsRequired: [] } }), {
+    items: [{ key: 'p1', action: 'accept' }, { key: 'p2', action: 'reject' }, { key: 'p3', action: 'edit', value: { name: 'Đơn', required: false } }],
+    context: { documentsRequired: [] },
+  })
+  assert.throws(() => listApplyBody({ items, decisions: {}, context: {} }), /no decision/)
+  assert.equal(keptCount(items, d), 2)
 })

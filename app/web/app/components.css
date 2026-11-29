@@ -168,5 +168,33 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .wf-panel { position: sticky; bottom: 0; max-height: 50vh; overflow: auto; border-radius: var(--r) var(--r) 0 0; box-shadow: var(--shadow); z-index: 2; }
   }
   .wf-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* Hours ruler and forks with no label (DESIGN.md, Workflow chart). */
+  .wf-ruler-box { padding: 12px 0 0; }
+  .wf-ruler { position: relative; height: 22px; margin: 0 12px; border-bottom: 2px solid var(--ink-3); }
+  .wf-tick { position: absolute; bottom: -2px; height: 14px; padding-left: 4px; border-left: 2px solid var(--ink-3); color: var(--ink-2); font-size: 12px; line-height: 1; white-space: nowrap; }
+  .wf-tick[data-end] { padding: 0 4px 0 0; border-left: 0; border-right: 2px solid var(--ink-3); transform: translateX(-100%); }
+  .wf-ruler-text { position: sticky; left: 0; margin: 6px 0 0; padding: 0 16px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+  .wf-stage { position: relative; }
+  .wf-dash[data-fork] { border-color: var(--accent); }
+  .wf-fork { position: absolute; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; transform: translate(-50%, -50%); border: 2px dashed var(--accent); border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+  .wf-fork svg { width: 16px; height: 16px; flex: none; }
+  .wf-fork:focus-visible, .wf-edges:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .wf-edges:focus { outline: none; }
+  .wf-edges:focus-visible { outline: 2px solid var(--ring); }
+  /* The review list of suggestions (DESIGN.md, Review list of suggestions). */
+  .sg { display: grid; gap: 12px; min-width: 0; }
+  .sg .reader-head { margin: 0; }
+  .sg-box { border-radius: var(--r); }
+  .sg-box:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+  .sg-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: sg; }
+  .sg-card { display: grid; gap: 8px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; counter-increment: sg; }
+  .sg-card[data-selected] { border-color: var(--ink); box-shadow: var(--shadow); }
+  .sg-card[data-state='drop'] { opacity: 0.6; }
+  .sg-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; overflow-wrap: anywhere; }
+  .sg-text::before { content: counter(sg) '.'; font-weight: 700; color: var(--ink-2); }
+  .sg-note { display: block; color: var(--ink-2); font-size: 14px; }
+  .sg-struck { text-decoration: line-through; }
+  .sg-state { margin-left: auto; }
+  .sg-card .btn { min-height: 44px; }
 
 }

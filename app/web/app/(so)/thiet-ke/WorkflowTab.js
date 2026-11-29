@@ -66,6 +66,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
   const [busy, setBusy] = useState('')
   const [fail, setFail] = useState('')
   const [editing, setEditing] = useState(false)
+  const [edgesFirst, setEdgesFirst] = useState(false) // the editor opened from the badge of a fork: focus goes to «Bước kế tiếp»
   const [again, setAgain] = useState(0)
   const [conflict, setConflict] = useState(false) // another draft of this procedure is open: the chart on screen is kept until the officer asks for it
   const [behind, setBehind] = useState(false) // the assistant wrote a newer chart while the officer had an edit not saved
@@ -172,6 +173,13 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
     if (act.t === 'edit') setEditing(true)
     else apply(act)
   }
+  // The badge of a fork with no label: select the step and open its next steps, where the labels are written.
+  const fork = (id) => {
+    dispatch({ t: 'select', id })
+    if (frozen) return
+    setEdgesFirst(true)
+    setEditing(true)
+  }
   const download = (how) => () => how(box.current.querySelector('svg'), `quy-trinh-${code}`)
   const caption = viewing ? `${name ?? code} · Nguồn: ${(state.sources ?? []).map((s) => s.name).join(', ')} · Duyệt ngày ${fmtDate(approved.at)}` : ''
   const problems = state.errors
@@ -227,17 +235,18 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
             <div ref={box} className="wf-chart" role="region" aria-label="Biểu đồ quy trình" tabIndex={0}>
               {/* A chart older than the one the assistant wrote does not show what the marks are about. */}
               <WorkflowChart luong={luong} selected={state.selected} readOnly={frozen} caption={caption} highlight={behind ? undefined : highlight}
-                onSelect={(id) => { setEditing(false); dispatch({ t: 'select', id }) }} onKey={key} />
+                onSelect={(id) => { setEditing(false); dispatch({ t: 'select', id }) }} onKey={key} onFork={fork} />
             </div>
             <ul className="wf-legend" aria-label="Ý nghĩa các dấu">
               <li><span className="wf-mark" data-kind="ok">✓</span> cán bộ đã giữ</li>
               <li><span className="wf-mark" data-kind="ai">AI</span> AI đề xuất, chưa xem</li>
               <li><span className="wf-mark" data-kind="warn">?</span> không có câu gốc, cần xem</li>
               <li><span className="wf-dash" aria-hidden="true" /> bước lâu nhất</li>
+              <li><span className="wf-dash" data-fork aria-hidden="true" /> nhánh chưa có nhãn</li>
             </ul>
             {viewing && !readOnly && <CitizenSteps luong={luong} onUse={(list) => onUseSteps(list)} />}
           </div>
-          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} setEditing={setEditing} canUndo={Boolean(state.prev)} act={apply} />
+          <WorkflowPanel luong={luong} step={step} readOnly={frozen} editing={editing} edgesFirst={edgesFirst} setEditing={(on) => { setEditing(on); if (!on) setEdgesFirst(false) }} canUndo={Boolean(state.prev)} act={apply} />
         </div>
       )}
     </div>

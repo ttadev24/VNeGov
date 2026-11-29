@@ -121,6 +121,14 @@ test('stepsText gives one sentence per step', () => {
   assert.equal(t[6], 'Bước 7, Bộ phận một cửa, Theo giấy hẹn, AI đề xuất')
 })
 
+test('stepsText ends the sentence of a fork with no label with the question the badge asks', () => {
+  const l = { lanes: [], steps: [
+    { id: 'a', kind: 'task', title: 'A', next: [{ to: 'b' }, { to: 'c' }] },
+    { id: 'b', kind: 'task', title: 'B', next: [] }, { id: 'c', kind: 'task', title: 'C', next: [] }] }
+  assert.match(stepsText(l)[0], /tiếp theo Bước 2, Bước 3, Hồ sơ đi đường nào\?$/)
+  assert.doesNotMatch(stepsText(l)[1], /đường nào/)
+})
+
 test('citizenSteps lists the steps of the một cửa lane', () => {
   assert.deepEqual(citizenSteps(qt01()), [{ title: 'Bước 1', note: '1 giờ' }, { title: 'Bước 7', note: 'Theo giấy hẹn' }])
   assert.deepEqual(citizenSteps({ lanes: [{ id: 'x', name: 'Phòng' }], steps: [{ id: 'a', lane: 'x', title: 'a' }] }), [])
