@@ -570,3 +570,74 @@ test('the open reading comes back with its decisions, {} when there are none', a
   rows[0].decisions = { f1: { action: 'reject' } }
   assert.deepEqual((await call(app, 'GET', `${BASE}/${id}`)).json().decisions, { f1: { action: 'reject' } })
 })
+
+const paperItem = (i, value) => ({ key: `p${i + 1}`, kind: 'paper', value, quote: 'Giấy', span: null, quoteStatus: 'ok', flags: [] })
+const stepItem = (i, value) => ({ key: `s${i + 1}`, kind: 'step', value, flags: [] })
+const applyTo = (app, id, items, context) => call(app, 'POST', `${BASE}/${id}/apply`, { body: { items, context } })
+
+test('a paper cell may change its required flag but not its quote', async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const id = seed(rows, { kind: 'papers', items: [paperItem(0, { name: 'Căn cước', required: false })] })
+  const ok = await call(app, 'PUT', DECIDE(id, 'p1'), { body: { action: 'edit', value: { required: true } } })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.deepEqual(calls[0][1].p_decision, { action: 'edit', value: { name: 'Căn cước', required: true } })
+  const bad = await call(app, 'PUT', DECIDE(id, 'p1'), { body: { action: 'edit', value: { quote: 'khác' } } })
+  assert.equal(bad.statusCode, 422)
+})
+
+test('applying papers adds them after the existing ones and skips a name already there', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [
+    paperItem(0, { name: 'Giấy khai sinh', required: true, docType: 'giay-khai-sinh' }),
+    paperItem(1, { name: 'Ảnh thẻ 3x4', required: false }),
+    paperItem(2, { name: 'căn cước công dân', required: true }),
+  ]
+  const id = seed(rows, { kind: 'papers', items })
+  const context = { documentsRequired: [{ key: 'cccd', name: 'Căn cước Công dân', required: true }] }
+  const res = await applyTo(app, id, accepted(items), context)
+  assert.equal(res.statusCode, 200, res.body)
+  const out = res.json()
+  assert.equal(out.kind, 'papers')
+  assert.deepEqual(out.documentsRequired, [
+    context.documentsRequired[0],
+    { key: 'giay-khai-sinh', name: 'Giấy khai sinh', required: true, docType: 'giay-khai-sinh' },
+    { key: 'anh-the-3x4', name: 'Ảnh thẻ 3x4', required: false },
+  ])
+  assert.equal(rows[0].applied[2].after, null)
+})
+
+test('a new paper never takes the key of one already there', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [paperItem(0, { name: 'Tờ khai', required: true })]
+  const id = seed(rows, { kind: 'papers', items })
+  const res = await applyTo(app, id, accepted(items), { documentsRequired: [{ key: 'to-khai', name: 'Mẫu khác', required: true }] })
+  assert.equal(res.json().documentsRequired[1].key, 'to-khai-2')
+})
+
+test('applying steps replaces the steps, at most ten', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [stepItem(0, { title: 'Nộp hồ sơ', note: 'Tại phường' }), stepItem(1, { title: 'Nhận kết quả' })]
+  const id = seed(rows, { kind: 'steps', items })
+  const res = await applyTo(app, id, accepted(items, { s2: { key: 's2', action: 'edit', value: { title: 'Nhận giấy' } } }), { steps: [{ title: 'Cũ' }] })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { kind: 'steps', steps: [{ title: 'Nộp hồ sơ', note: 'Tại phường' }, { title: 'Nhận giấy' }], fileName: 'to-khai.docx', appliedBy: 'quantri', appliedAt: rows[0].applied_at })
+
+  const many = Array.from({ length: 11 }, (_, i) => stepItem(i, { title: `Bước ${i + 1}` }))
+  const id2 = seed(rows, { kind: 'steps', items: many })
+  const over = await applyTo(app, id2, accepted(many), { steps: [] })
+  assert.equal(over.statusCode, 422)
+  assert.deepEqual(over.json().errors, ['Tối đa 10 bước'])
+  const none = await applyTo(app, id2, many.map((i) => ({ key: i.key, action: 'reject' })), { steps: [] })
+  assert.equal(none.statusCode, 422)
+})
+
+test('papers and steps need the context of their kind', async (t) => {
+  const { app, rows } = await setup(t)
+  const p = [paperItem(0, { name: 'A', required: true })]
+  const s = [stepItem(0, { title: 'A' })]
+  const pid = seed(rows, { kind: 'papers', items: p })
+  const sid = seed(rows, { kind: 'steps', items: s })
+  assert.equal((await applyTo(app, pid, accepted(p), { fields: [] })).statusCode, 400)
+  assert.equal((await applyTo(app, sid, accepted(s), { documentsRequired: [] })).statusCode, 400)
+})
