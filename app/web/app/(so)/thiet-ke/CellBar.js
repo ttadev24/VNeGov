@@ -74,8 +74,9 @@ function EditForm({ value, onSave, onCancel }) {
         </div>
       )}
       <p className="cell-actions">
-        <button type="button" className="btn btn-primary" aria-disabled={problem ? 'true' : undefined} onClick={save}>Lưu</button>
+        <button type="button" className="btn btn-primary" aria-disabled={problem ? 'true' : undefined} aria-describedby={problem ? `${id}-why` : undefined} onClick={save}>Lưu</button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>Hủy</button>
+        {problem && <span id={`${id}-why`} className="reader-why">{problem.message}</span>}
       </p>
     </div>
   )
