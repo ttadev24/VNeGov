@@ -51,10 +51,40 @@ const EDITABLE = {
 const badRequest = () => new HttpError(400, 'Yêu cầu áp dụng không hợp lệ')
 const unapplied = (errors) => Object.assign(refuse([...new Set(errors)], 'Chưa áp dụng được'), { status: 422 })
 
+const actionError = (item, entry) => ACTIONS.includes(entry?.action) ? null : `Mục ${item.key}: hành động phải là accept, edit hoặc reject`
+
 /**
- * The value each stored item ends with: the stored one when accepted, null when rejected, the stored one with the
- * edited keys when edited. The page sends the whole value back, so a key it may not edit passes only unchanged.
+ * The value an item ends with under `d` ({ action, edit }): the stored one when accepted, null when rejected, the stored
+ * one with the edited keys when edited. Sets d.value and returns what is wrong with it. The page sends the whole value
+ * back, so a key it may not edit passes only unchanged.
  */
+function valueErrors(item, d) {
+  if (d.action === 'reject') { d.value = null; return [] }
+  d.value = structuredClone(item.value)
+  if (d.action === 'accept') return []
+  if (!isRecord(d.edit)) return [`Mục ${item.key}: thiếu giá trị đã sửa`]
+  const errors = []
+  const editable = EDITABLE[item.kind] ?? {}
+  for (const [k, v] of Object.entries(d.edit)) {
+    if (Object.hasOwn(editable, k)) {
+      if (editable[k](v)) d.value[k] = v
+      else errors.push(`Mục ${item.key}: giá trị "${k}" không hợp lệ`)
+    } else if (!isDeepStrictEqual(v, item.value?.[k])) errors.push(`Mục ${item.key}: có giá trị không được sửa`)
+  }
+  return errors
+}
+
+/** One decision on one stored item, checked the way apply checks it: { action, value } or an unapplied error. */
+export function checkDecision(item, entry) {
+  const errors = []
+  const bad = actionError(item, entry)
+  if (bad) errors.push(bad)
+  const d = { action: entry?.action, edit: entry?.value }
+  if (!bad) errors.push(...valueErrors(item, d))
+  if (errors.length) throw unapplied(errors)
+  return { action: d.action, value: d.value }
+}
+
 function decide(stored, items) {
   // More entries than items cannot be right, and would otherwise cost one error message each.
   if (!Array.isArray(items) || items.length > stored.length) throw badRequest()
@@ -65,7 +95,8 @@ function decide(stored, items) {
     const item = byKey.get(entry?.key)
     if (!item) return errors.push(`Mục thứ ${i + 1} không có trong lần đọc này`)
     if (decided.has(item.key)) return errors.push(`Mục ${item.key} có hơn một hành động`)
-    if (!ACTIONS.includes(entry.action)) return errors.push(`Mục ${item.key}: hành động phải là accept, edit hoặc reject`)
+    const bad = actionError(item, entry)
+    if (bad) return errors.push(bad)
     decided.set(item.key, { action: entry.action, edit: entry.value })
   })
   const open = stored.length - decided.size
@@ -74,17 +105,7 @@ function decide(stored, items) {
 
   for (const item of stored) {
     const d = decided.get(item.key)
-    if (d.action === 'reject') { d.value = null; continue }
-    d.value = structuredClone(item.value)
-    if (d.action === 'accept') continue
-    if (!isRecord(d.edit)) { errors.push(`Mục ${item.key}: thiếu giá trị đã sửa`); continue }
-    const editable = EDITABLE[item.kind] ?? {}
-    for (const [k, v] of Object.entries(d.edit)) {
-      if (Object.hasOwn(editable, k)) {
-        if (editable[k](v)) d.value[k] = v
-        else errors.push(`Mục ${item.key}: giá trị "${k}" không hợp lệ`)
-      } else if (!isDeepStrictEqual(v, item.value?.[k])) errors.push(`Mục ${item.key}: có giá trị không được sửa`)
-    }
+    errors.push(...valueErrors(item, d))
   }
   if (errors.length) throw unapplied(errors)
   return decided
@@ -187,10 +208,42 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
     if (!CODE.test(code) || !UUID.test(id)) throw notFound
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
-    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,applied_at,dismissed_at`)
+    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,decisions,applied_at,dismissed_at`)
     if (!row) throw notFound
     if (row.applied_at || row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
-    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items }
+    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items, decisions: row.decisions ?? {} }
+  })
+
+  // One cell of the open reading, saved as the designer decides it, so a reload or another tab finds it there.
+  app.put('/api/designer/services/:code/readings/:id/decisions/:key', {
+    preHandler: cvOnly,
+    config: { rateLimit: { max: 240, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id, key } = req.params
+    const user = req.user.username
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    const body = req.body
+    if (!isRecord(body) || (body.action !== null && !ACTIONS.includes(body.action))) throw unapplied([`Mục ${key}: hành động phải là accept, edit, reject hoặc null`])
+    const svc = await bffToken()
+    const [row] = await gw(svc, `/data/service_readings?id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}&select=items`)
+    if (!row) throw notFound
+    const item = row.items.find((it) => it.key === key)
+    if (!item) throw unapplied([`Mục ${key} không có trong lần đọc này`])
+    // Only the action and, for an edit, the value are kept; whatever else the page sends (such as what the cell was) is not.
+    let decision = null
+    if (body.action !== null) {
+      const { action, value } = checkDecision(item, body)
+      decision = action === 'edit' ? { action, value: body.value } : { action }
+    }
+    try {
+      const decisions = await gw(svc, '/data/rpc/decide_reading_item', { method: 'POST', body: { p_id: id, p_user: user, p_key: key, p_decision: decision } })
+      return { decisions }
+    } catch (err) {
+      if (/P0002/.test(err.detail ?? '')) throw notFound
+      if (/P0409/.test(err.detail ?? '')) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
+      throw err
+    }
   })
 
   app.post('/api/designer/services/:code/readings/:id/dismiss', {
