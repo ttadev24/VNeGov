@@ -51,7 +51,7 @@ const SAY_KEYS = {
   'hoi-chay-lai': ['giu'], 'thu-tuc-da-co': [], 'tep-qua-dai-chon-tep': ['so_ky_tu', 'gioi_han'], 'qua-suc-doc': [], 'qua-suc-doc-chon-tep': [],
   'khong-co-quy-tac': [], 'sua-xong': ['so_buoc'], 'chi-sua-quy-trinh': [], 'chua-co-thay-doi': [],
 }
-const FIX_KEYS = ['mui-ten-hong', 'thieu-bat-dau', 'thieu-ket-thuc-mot', 'thieu-ket-thuc-nhieu']
+const FIX_KEYS = ['mui-ten-hong', 'thieu-bat-dau', 'thieu-ket-thuc-mot', 'thieu-ket-thuc-nhieu', 'nhanh-khong-nhan']
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])
 
 const step = (over = {}) => ({ step: 'kiem_goi', tool: 'kiem_goi', skills: [], after: [], ...over })

@@ -26,6 +26,8 @@ tools: [kiem_cau_truc, tu_sua_cau_truc]
 ---
 # Tự sửa cấu trúc quy trình
 
+Luật `nhanh-khong-nhan` không chạy qua phép kiểm: nó chạy ngay khi trợ lý thêm bước, và nối bước mới vào giữa bước cũ và các bước kế của bước cũ thay vì để rẽ hai nhánh không nhãn.
+
 Chỉ sửa khi phép kiểm cấu trúc báo lỗi tương ứng, theo đúng thứ tự dưới đây. Bước được sửa vẫn là đề xuất chưa xem: cán bộ phải giữ như mọi bước khác.
 
 1. `mui-ten-hong`: mũi tên trỏ tới bước không tồn tại thì bỏ mũi tên đó.
@@ -41,3 +43,4 @@ Sửa xong một lỗi vẫn có thể còn hoặc sinh lỗi khác (ví dụ b�
 - thieu-bat-dau: Quy trình chưa có bước bắt đầu, nên tôi chọn bước «{buoc}» làm bước bắt đầu.
 - thieu-ket-thuc-mot: Quy trình chưa có bước kết thúc, nên tôi đặt bước «{buoc}» làm bước kết thúc.
 - thieu-ket-thuc-nhieu: Quy trình chưa có bước kết thúc, nên tôi thêm bước «{buoc}» làm bước kết thúc và nối các bước cuối vào đó.
+- nhanh-khong-nhan: Tôi chèn bước mới nối tiếp sau bước «{buoc}», không để nó rẽ hai nhánh không có nhãn.

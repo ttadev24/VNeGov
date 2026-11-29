@@ -229,6 +229,37 @@ test('sua_quy_trinh sends a reopened step as locked, applies the rest and saves 
   assert.equal(r.summary, 'Đã sửa quy trình, hiện có 3 bước.')
 })
 
+const linkOps = (extra = {}) => JSON.stringify({ ops: [
+  { op: 'add', step: { id: 'n', title: 'Thu phí', lane: 'Công chức', kind: 'task', next: [], source: 's3', quote: LINE.text } },
+  { op: 'link', from: 'a', to: 'n', ...extra },
+] })
+
+test('sua_quy_trinh puts a step it adds after a step in series instead of an unlabelled fork', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const { ctx, state, writes } = fakeCtx({ drafts: [old], answer: linkOps() })
+  state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(ctx)
+  const next = (id) => r.data.steps.find((s) => s.id === id).next.map((e) => e.to)
+  assert.deepEqual([next('a'), next('n'), next('c')], [['n'], ['c'], []])
+  assert.equal(r.data.fixes.length, 1)
+  assert.equal(r.data.fixes[0].rule, 'nhanh-khong-nhan')
+  assert.equal(r.data.fixes[0].stepId, 'a')
+  assert.deepEqual(r.data.fixes[0].before.next.map((e) => e.to), ['c', 'n'])
+  assert.deepEqual(r.data.fixes[0].after.next.map((e) => e.to), ['n'])
+  assert.deepEqual(draftWrites(writes).map((w) => w.method), ['PATCH'])
+})
+
+test('sua_quy_trinh leaves a branch alone when its edges are labelled, and makes no fix without a fork', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const labelled = fakeCtx({ drafts: [old], answer: linkOps({ label: 'Đủ' }) })
+  labelled.state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(labelled.ctx)
+  assert.deepEqual([r.data.fixes, r.data.steps.find((s) => s.id === 'a').next.map((e) => e.to)], [[], ['c', 'n']])
+  const alone = fakeCtx({ drafts: [stored([step('a', 'start', ['c']), step('c', 'end')])], answer: OPS })
+  alone.state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  assert.deepEqual((await change(alone.ctx)).data.fixes, [])
+})
+
 test('sua_quy_trinh writes nothing when no step changes, so the drafter stays', async () => {
   const old = stored([step('a', 'start', ['b'], { status: 'kept' }), step('b', 'end')], { drafted_by: 'cv2' })
   const { ctx, state, writes } = fakeCtx({ drafts: [old], answer: JSON.stringify({ ops: [{ op: 'drop', id: 'a' }] }) })

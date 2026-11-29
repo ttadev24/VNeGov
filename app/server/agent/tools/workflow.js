@@ -24,6 +24,7 @@ import { createDraft, updateDraft } from '../../drafts.js'
 import { ReadError } from '../../readErrors.js'
 import { readerConfig } from '../../readerLlm.js'
 import { charsOf, checkPrompt, loadSources, storeSource } from '../../routes/workflow.js'
+import { edgesOf, unlabeledForks } from '../../luong.js'
 import { revise, sketch } from '../../workflowSketch.js'
 import { ToolError, refuseInReview } from './errors.js'
 import { findWorkflow, openWorkflow } from './structure.js'
@@ -57,6 +58,32 @@ async function withinLimit(sources, call) {
   } catch (err) {
     throw err instanceof ReadError && err.code === 'too-long' ? tooLong(chars, limit, err) : err
   }
+}
+
+/**
+ * A step the assistant adds usually gets linked from a step that already leads on, which would leave an unlabelled fork.
+ * Where the step is new and the fork has no label, the new step goes in series instead: P → new → what P led to before.
+ * The input is not changed.
+ */
+function insertInSeries(before, revised) {
+  const out = structuredClone(revised)
+  const old = new Set(before.steps.map((s) => s.id))
+  const byId = new Map(out.steps.map((s) => [s.id, s]))
+  const fixes = []
+  for (const id of unlabeledForks(out)) {
+    const p = byId.get(id)
+    const edges = edgesOf(p.next)
+    const added = edges.filter((e) => !old.has(e.to))
+    const added1 = added.length === 1 && byId.get(added[0].to)
+    if (!old.has(id) || !added1) continue
+    const prev = structuredClone(p)
+    const onward = edges.filter((e) => old.has(e.to))
+    // A new step that already leads somewhere keeps its own way on.
+    if (!edgesOf(added1.next).length) added1.next = onward
+    p.next = [added[0]]
+    fixes.push({ rule: 'nhanh-khong-nhan', stepId: id, before: prev, after: structuredClone(p) })
+  }
+  return { luong: out, fixes }
 }
 
 /** The file and line of every step whose sentence was found in its document, each once. */
@@ -126,13 +153,14 @@ async function change({ prompt }, ctx) {
   ctx.signal?.throwIfAborted()
   const token = await guard(ctx)
   const row = await unchanged(ctx, token, before)
-  const { steps, lanes } = revised.luong
+  const { luong: body, fixes } = insertInSeries(luong, revised.luong)
+  const { steps, lanes } = body
   const answer = (summary, saved, changed, edited) => ({
-    summary, data: { draftId: row.id, steps: saved, refused: revised.refused, changed: edited }, sources: lineRefs(changed, sources),
+    summary, data: { draftId: row.id, steps: saved, refused: revised.refused, changed: edited, fixes }, sources: lineRefs(changed, sources),
   })
   // Saving makes the saver the drafter, who may then not approve: an answer that changes nothing saves nothing.
   if (isDeepStrictEqual([steps, lanes], [luong.steps, luong.lanes])) return answer('Không có thay đổi nào cho quy trình.', luong.steps, [], false)
-  const saved = await updateDraft({ gw: ctx.gw, token, row, body: revised.luong, effectiveFrom: row.effective_from, user: ctx.user, now: ctx.now?.() })
+  const saved = await updateDraft({ gw: ctx.gw, token, row, body, effectiveFrom: row.effective_from, user: ctx.user, now: ctx.now?.() })
   const changed = saved.body.steps.filter((s) => !luong.steps.some((old) => isDeepStrictEqual(old, s)))
   return answer(`Đã sửa quy trình, hiện có ${saved.body.steps.length} bước.`, saved.body.steps, changed, true)
 }

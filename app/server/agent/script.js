@@ -223,7 +223,10 @@ function saysAfter(def, result, state) {
       return [count ? ['quy-tac-xong', { so_quy_tac: count, so_dieu: fruitful }] : ['khong-co-quy-tac', {}]]
     }
     case 'sua_quy_trinh':
-      return [data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}]]
+      return [
+        data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}],
+        ...(data.fixes ?? []).map((f) => ['tu-sua', { cau: sayFix(f.rule, { buoc: f.after?.title ?? '' }) }]),
+      ]
     case 'kiem_goi':
       if (data.blockers?.length) return [['con-viec', { so_viec: data.blockers.length }]]
       // Nothing left to fix and nothing changed is no reason to send anything for approval.
