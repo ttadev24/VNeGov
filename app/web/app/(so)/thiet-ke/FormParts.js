@@ -73,12 +73,44 @@ export function useSortable(onMove, locked = false) {
 }
 
 // The names say which item, and each one holds its visible word, so speech control finds the button by what it shows.
-export function Order({ what, i, last, move, remove, drop = 'Xoá' }) {
+export function Order({ what, i, last, move, remove, drop = 'Xoá', name }) {
+  const [asking, setAsking] = useState(false)
+  const [said, setSaid] = useState('')
+  const up = useRef(null)
+  const down = useRef(null)
+  const ask = useRef(null)
+  const refocus = useRef(null)
+  const label = name?.trim() || `${what} ${i + 1}`
+  // The button that was pressed may be disabled once the item sits at an end; the focus then goes to the other move button.
+  useEffect(() => {
+    const want = refocus.current
+    if (!want) return
+    refocus.current = null
+    const first = want === 'up' ? up.current : down.current
+    const other = want === 'up' ? down.current : up.current
+    ;(first && !first.disabled ? first : other)?.focus()
+  }, [i, last])
+  useEffect(() => { if (asking) ask.current?.focus() }, [asking])
+  const go = (to, way) => {
+    refocus.current = way
+    setSaid(`Đã chuyển ${label} ${way === 'up' ? 'lên' : 'xuống'} vị trí ${to + 1}`)
+    move(i, to)
+  }
+  if (asking) {
+    return (
+      <span className="order" role="group" aria-label={`${drop} ${label}?`}>
+        <span className="order-ask">{drop} {label}?</span>
+        <button ref={ask} type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)}>{drop}</button>
+        <button type="button" className="btn btn-sm" onClick={() => setAsking(false)}>Giữ lại</button>
+      </span>
+    )
+  }
   return (
     <span className="order">
-      <button type="button" className="btn btn-sm" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}><ArrowUp aria-hidden="true" />Lên</button>
-      <button type="button" className="btn btn-sm" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}><ArrowDown aria-hidden="true" />Xuống</button>
-      <button type="button" className="btn btn-sm btn-danger" aria-label={`${drop} ${what} ${i + 1}`} onClick={() => remove(i)}>{drop}</button>
+      <button ref={up} type="button" className="btn btn-sm" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => go(i - 1, 'up')}><ArrowUp aria-hidden="true" />Lên</button>
+      <button ref={down} type="button" className="btn btn-sm" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => go(i + 1, 'down')}><ArrowDown aria-hidden="true" />Xuống</button>
+      <button type="button" className="btn btn-sm btn-danger" aria-label={`${drop} ${what} ${i + 1}`} onClick={() => setAsking(true)}>{drop}</button>
+      <span className="sr-only" role="status">{said}</span>
     </span>
   )
 }
@@ -156,15 +188,15 @@ export function DocumentList({ s, docTypes, move, remove, patch, add, locked, re
             </div>}
             {!isNote(d) && (
               <label className="check pile-chip" data-required={d.required ? 'yes' : 'no'}>
-                <input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} />
-                {d.required ? <Check aria-hidden="true" /> : null}{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}
+                <input type="checkbox" aria-label="Bắt buộc" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} />
+                <span className="pile-state" aria-hidden="true">{d.required ? <><Check />Bắt buộc</> : 'Tuỳ trường hợp'}</span>
               </label>
             )}
-            {!locked && !review && <Order what="giấy tờ" i={i} last={docs.length - 1} move={move} remove={remove} drop="Bỏ" />}
+            {!locked && !review && <Order what="giấy tờ" i={i} last={docs.length - 1} move={move} remove={remove} drop="Bỏ" name={d.name} />}
           </li>
         ))}
       </ol>
-      {docs.length === 0 && <p className="comment">Chưa có giấy tờ nào. Thêm giấy tờ người dân cần mang theo.</p>}
+      {docs.length === 0 && <p className="comment">Chưa có giấy tờ nào.{!locked && !review && ' Thêm giấy tờ người dân cần mang theo.'}</p>}
       {!locked && !review && <button type="button" className="btn" onClick={add}>Thêm giấy tờ</button>}
     </fieldset>
   )
