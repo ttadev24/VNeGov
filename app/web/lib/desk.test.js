@@ -84,6 +84,12 @@ test('the job chain: articles found are counted, a step run again shows its late
 const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: [{ name: 'Đơn' }, { name: '' }], 'x:fields': [{}, {}, {}] }
 const ctx = (o = {}) => ({ service: full, busy: new Set(), failed: new Set(), blockers: [], rules: { has: true, count: 3, pending: 1 }, workflow: { has: true, count: 4, review: 1 }, reading: null, trial: null, ...o })
 
+test('the ring of the form counts the cells of the open reading', () => {
+  const r = tabRing('to-khai', ctx({ reading: 'form', fieldsPending: 2, fieldsTotal: 18 }))
+  assert.equal(r.done, 16)
+  assert.equal(r.total, 18)
+})
+
 test('the rings count what each tab has settled', () => {
   assert.deepEqual(tabRing('to-khai', ctx({ reading: 'form', fieldsPending: 2 })), { done: 1, total: 3, tone: 'review', text: 'AI đã điền, cần rà', dot: true })
   assert.deepEqual(tabRing('to-khai', ctx()), { done: 3, total: 3, tone: 'done', text: 'Đã rà', dot: false })

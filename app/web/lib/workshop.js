@@ -121,19 +121,12 @@ export function tabAfter(tabs, tab, key) {
 /** The tab to show: the one picked while it is still in the row, else `fallback` (a closed trial run gives way to Thủ tục). */
 export const shownTab = (tabs, tab, fallback = 'thu-tuc') => (tabs.includes(tab) ? tab : fallback)
 
-// An open reading holds confirmed and corrected cards that exist nowhere else until they are applied.
-const READING_LOST = 'Các mục đã xác nhận hoặc đã sửa trong khung đọc tài liệu chưa áp dụng vào bản nháp và sẽ mất.'
-
 const STILL_RUNNING = 'Còn việc AI đang chạy, kết quả của nó sẽ mất.'
 
-/** The question asked before leaving the workshop, naming what would be lost: unsaved edits, an open reading, or both. */
-export function discardQuestion({ dirty, reading, running = false }) {
-  const asked = !reading
-    ? { title: 'Bỏ các thay đổi chưa lưu?', note: '' }
-    : { title: dirty ? 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?' : 'Bỏ lần đọc tài liệu đang mở?', note: READING_LOST }
-  if (!running) return asked
-  const title = !reading && !dirty ? 'Rời khi AI đang phác thủ tục?' : asked.title
-  return { title, note: asked.note ? `${asked.note} ${STILL_RUNNING}` : STILL_RUNNING }
+/** The question asked before leaving the workshop, naming what would be lost: unsaved edits, and jobs still running. */
+export function discardQuestion({ dirty, running = false }) {
+  if (!running) return { title: 'Bỏ các thay đổi chưa lưu?', note: '' }
+  return { title: dirty ? 'Bỏ các thay đổi chưa lưu?' : 'Rời khi AI đang phác thủ tục?', note: STILL_RUNNING }
 }
 
 // The same CODE as app/server/designer.js (web/ and server/ may not import each other): change both together. The

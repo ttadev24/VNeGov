@@ -23,7 +23,7 @@ import { readFile } from 'node:fs/promises'
 import { FIELD_ID, RESERVED } from './designer.js'
 import { extractText } from './docText.js'
 import {
-  checkField, cleanText, fieldIds, finishItems, hasExpression, noBars, normalizeField, normText, quoteSpan,
+  checkField, cleanLabel, cleanText, fieldIds, finishItems, hasExpression, noBars, normalizeField, normText, quoteSpan,
 } from './readerChecks.js'
 
 const LONG_QUOTE = 'Nhận hồ sơ, viết Phiếu tiếp nhận và hẹn trả kết quả; chuyển hồ sơ cho công chức Tư pháp - Hộ tịch'
@@ -260,3 +260,30 @@ test('cleaned text matches the web', () => {
   for (const [input, want] of CLEAN_CASES) assert.equal(cleanText(input, 1000).text, want, JSON.stringify(input))
 })
 
+
+test('cleanLabel: drops numbers, fill-in lines and the colon, keeps words in brackets', () => {
+  const cases = [
+    ['Họ, chữ đệm, tên: (1) ..........', 'Họ, chữ đệm, tên'],
+    ['2. Ngày, tháng, năm sinh:', 'Ngày, tháng, năm sinh'],
+    ['Nơi cư trú ……………', 'Nơi cư trú'],
+    ['Họ tên (mẹ):', 'Họ tên (mẹ)'],
+    ['a) Số định danh cá nhân ___', 'Số định danh cá nhân'],
+    ['....', '....'],
+  ]
+  for (const [input, want] of cases) assert.equal(cleanLabel(input), want)
+})
+
+test('checkField: the label is cleaned, the quote is not', () => {
+  const quote = 'Họ, chữ đệm, tên: (1) ....'
+  const lines = mk(quote)
+  const it = checkField({ label: quote, type: 'text', required: false, quote }, { lines, rows: [], index: 0, fromLine: 1, nextFrom: Infinity })
+  assert.equal(it.value.label, 'Họ, chữ đệm, tên')
+  assert.equal(it.value.id, fieldIds(['Họ, chữ đệm, tên'])[0])
+  assert.equal(it.quote, quote)
+})
+
+test('finishItems: labels that differ only by a list number still repeat', () => {
+  const lines = mk('(1) Họ tên', '(2) Họ tên')
+  const items = lines.map((l, index) => checkField({ label: l.text, type: 'text', required: false, quote: l.text }, { lines, rows: [], index, fromLine: 1, nextFrom: Infinity }))
+  assert.ok(finishItems(items).every((it) => it.flags.some((f) => f.code === 'label-duplicate')))
+})

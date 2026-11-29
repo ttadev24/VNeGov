@@ -70,9 +70,10 @@ function project(row, columns) {
 }
 
 /** Rows by table; reads filter on `col=eq.value` and honour `limit` and `select`. A POST appends, unless `failPost` is set. */
-function fakeGateway(tables, { failPost = false } = {}) {
+function fakeGateway(tables, { failPost = false, rpc } = {}) {
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
+    if (path.startsWith('/data/rpc/')) return rpc(path.slice('/data/rpc/'.length), opts.body)
     const [, table, query] = /^\/data\/(\w+)\??(.*)$/.exec(path)
     tables[table] ??= []
     if (method === 'POST') {
@@ -94,10 +95,10 @@ function fakeGateway(tables, { failPost = false } = {}) {
 
 // The bearer token is the username; "dan" has no department role, everyone else is a chuyên viên. `read` stores a
 // reading the way the agent's form tool does, in the same tables and files the routes read.
-async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false } = {}) {
+async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false, rpc } = {}) {
   const tables = { service_readings: [] }
   const files = new Map()
-  const gw = fakeGateway(tables, { failPost })
+  const gw = fakeGateway(tables, { failPost, rpc })
   const putFile = async (key, body, type) => { files.set(key, { body, type }) }
   const app = await buildApp({
     logger: false,
@@ -429,7 +430,7 @@ test('get returns the lines and items of an open reading', async (t) => {
   rows[0].lines = [{ n: 1, text: 'Họ tên' }]
   const res = await call(app, 'GET', `${BASE}/${id}`)
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { id, name: 'to-khai.docx', pages: 1, lines: rows[0].lines, items })
+  assert.deepEqual(res.json(), { id, name: 'to-khai.docx', pages: 1, lines: rows[0].lines, items, decisions: {} })
   assert.equal(res.json().items.length, FORM.length)
 })
 
@@ -494,4 +495,78 @@ test('a new reading dismisses the older open ones', async (t) => {
   assert.ok(byId(first).dismissed_at)
   assert.equal(byId(second).dismissed_at ?? null, null)
   for (const id of [applied, otherUser, otherService]) assert.equal(byId(id).dismissed_at, null)
+})
+
+const DECIDE = (id, key) => `${BASE}/${id}/decisions/${key}`
+const rpcCalls = () => {
+  const calls = []
+  return { calls, rpc: async (name, body) => { calls.push([name, body]); return { f1: body.p_decision } } }
+}
+
+test('a decision on one cell is saved through the database function and comes back', async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const id = seed(rows, { items: formItems() })
+  const res = await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'accept' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { decisions: { f1: { action: 'accept' } } })
+  assert.deepEqual(calls, [['decide_reading_item', { p_id: id, p_user: 'quantri', p_key: 'f1', p_decision: { action: 'accept' } }]])
+  const edit = await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'edit', value: { label: 'Tên' }, was: 'x' } })
+  assert.equal(edit.statusCode, 200, edit.body)
+  assert.deepEqual(calls[1][1].p_decision, { action: 'edit', value: { id: 'hoTen', label: 'Tên', type: 'text', required: true } })
+})
+
+test('an action of null takes the decision back', async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const id = seed(rows, { items: formItems() })
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: null } })).statusCode, 200)
+  assert.equal(calls[0][1].p_decision, null)
+})
+
+test('a decision that apply would refuse is a 422, and nothing reaches the database', async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const id = seed(rows, { items: formItems() })
+  const put = (body, key = 'f1') => call(app, 'PUT', DECIDE(id, key), { body })
+  assert.equal((await put({ action: 'edit', value: { label: 5 } })).statusCode, 422)
+  assert.equal((await put({ action: 'edit', value: { id: 'khac' } })).statusCode, 422)
+  assert.equal((await put({ action: 'edit' })).statusCode, 422)
+  assert.equal((await put({ action: 'keep' })).statusCode, 422)
+  assert.equal((await put({ action: 'accept' }, 'f9')).statusCode, 422)
+  assert.equal((await put([])).statusCode, 422)
+  assert.equal(calls.length, 0)
+})
+
+test('P0409 is a 409, P0002 a 404, and a wrong code, id or role is refused', async (t) => {
+  let code = 'P0409'
+  const rpc = async () => { throw Object.assign(new HttpError(502, 'x'), { detail: `{"code":"${code}"}` }) }
+  const { app, rows } = await setup(t, { rpc })
+  const id = seed(rows, { items: formItems() })
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'accept' } })).statusCode, 409)
+  code = 'P0002'
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  assert.equal((await call(app, 'PUT', DECIDE('khong-phai-uuid', 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  assert.equal((await call(app, 'PUT', `/api/designer/services/..x/readings/${id}/decisions/f1`, { body: { action: 'accept' } })).statusCode, 404)
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { user: 'dan', body: { action: 'accept' } })).statusCode, 403)
+  assert.equal((await call(app, 'PUT', DECIDE(randomUUID(), 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  code = '22023'
+  assert.equal((await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'accept' } })).statusCode, 422)
+})
+
+test("another officer's reading is a 404 to read or decide", async (t) => {
+  const { calls, rpc } = rpcCalls()
+  const { app, rows } = await setup(t, { rpc })
+  const theirs = seed(rows, { items: formItems(), by: 'nguoi-khac' })
+  assert.equal((await call(app, 'GET', `${BASE}/${theirs}`)).statusCode, 404)
+  assert.equal((await call(app, 'PUT', DECIDE(theirs, 'f1'), { body: { action: 'accept' } })).statusCode, 404)
+  assert.equal(calls.length, 0)
+})
+
+test('the open reading comes back with its decisions, {} when there are none', async (t) => {
+  const { app, rows } = await setup(t)
+  const id = seed(rows, { items: formItems() })
+  assert.deepEqual((await call(app, 'GET', `${BASE}/${id}`)).json().decisions, {})
+  rows[0].decisions = { f1: { action: 'reject' } }
+  assert.deepEqual((await call(app, 'GET', `${BASE}/${id}`)).json().decisions, { f1: { action: 'reject' } })
 })

@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1336,25 +1337,194 @@ test('rule suggestions survive a reload', async ({ page }) => {
   expect(puts[0].url).toContain(encodeURIComponent(ARTICLE))
 })
 
-// A form reading nobody applied or dropped is kept by the server: after a reload «Tờ khai» offers it again, with every card.
-test('an unreviewed form reading survives a reload', async ({ page }) => {
-  const id = '00000000-0000-4000-8000-00000000e2e7'
-  const labels = ['Họ, chữ đệm, tên', 'Số định danh cá nhân']
-  const lines = labels.map((label, i) => ({ n: i + 1, p: 1, text: `${label}: ……` }))
-  const items = labels.map((label, i) => ({
-    t: 'item', key: `f${i + 1}`, kind: 'field', value: { id: `truong${i + 1}`, label, type: 'text', required: true },
-    quote: label, span: { from: i + 1, to: i + 1 }, quoteStatus: 'verbatim', flags: [],
-  }))
-  const row = { id, kind: 'form', file_name: 'mau-don.docx', applied_at: null, dismissed_at: null }
-  const result = page.getByRole('region', { name: 'Kết quả AI đọc' })
-  await page.route(/\/designer\/services\/[^/]+\/readings$/, (route) => route.fulfill({ json: [row] }))
-  await page.route(/\/designer\/services\/[^/]+\/readings\/[^/]+$/, (route) => route.fulfill({ json: { id, name: 'mau-don.docx', pages: 1, lines, items } }))
-  for (const opening of ['first opening', 'after a reload']) {
-    await page.goto(`/thiet-ke?ma=${OTHER}`) // the page opens from its address, as after a reload
-    await openPart(page, 'Tờ khai')
-    await expect(page.getByText('Còn kết quả AI đọc từ «mau-don.docx» chưa rà.'), opening).toBeVisible()
-    await page.getByRole('button', { name: 'Rà tiếp' }).click()
-    await expect(result.getByText('Đã đọc xong 2 trường'), opening).toBeVisible()
-    await expect(result.getByRole('listitem'), opening).toHaveCount(2)
-  }
+// The form tab on two pages. The procedure and its reading are real rows (the code starts with e2e-, so the teardown removes them);
+// only the file the reading was made from is served by the test, as the object store is not seeded.
+const KHAI = 'e2e-tk'
+const READING = '00000000-0000-4000-8000-0000000e2e01'
+const KHAI_LINES = ['TỜ KHAI MẪU (dùng để kiểm thử)', 'Họ, chữ đệm, tên: ……', 'Ngày, tháng, năm sinh: ……', 'Số định danh cá nhân: ……', 'Nơi cư trú: ……', 'Loại giấy yêu cầu cấp bản sao: ……']
+const KHAI_LABELS = ['Họ, chữ đệm, tên', 'Ngày, tháng, năm sinh', 'Số định danh cá nhân', 'Nơi cư trú', 'Loại giấy yêu cầu cấp bản sao']
+const KHAI_ITEMS = KHAI_LABELS.map((label, i) => ({
+  key: `f${i + 1}`, kind: 'field', span: { from: i + 2, to: i + 2 }, flags: [], quote: KHAI_LINES[i + 1], quoteStatus: 'verbatim',
+  value: { id: `truong${i + 1}`, type: i === 1 ? 'date' : 'text', label, required: true },
+}))
+const sqlText = (value) => `'${JSON.stringify(value).replace(/'/g, "''")}'::jsonb`
+
+// A procedure with the given fields, and (when `reading`) an unreviewed reading of the sample form for it.
+async function seedKhai({ reading = true, fields = [], items = KHAI_ITEMS } = {}) {
+  await staffApi('cv', `/designer/services/${KHAI}`, { method: 'PUT', body: { ...SNAPSHOT, identifier: KHAI, name: 'Thủ tục thử tờ khai', 'x:fields': fields } })
+  const lines = KHAI_LINES.map((text, i) => ({ n: i + 1, p: 1, text }))
+  const sql = `DELETE FROM api.service_readings WHERE service_code='${KHAI}';${reading
+    ? `INSERT INTO api.service_readings (id, service_code, kind, file_name, file_sha256, file_bytes, pages, chars, model, lines, items, created_by)
+       VALUES ('${READING}','${KHAI}','form','to-khai-mau.docx',repeat('a',64),1000,1,100,'e2e',${sqlText(lines)},${sqlText(items)},'chuyenvien.an');`
+    : ''}`
+  const done = spawnSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'], { input: sql, encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  if (done.status !== 0) throw new Error(`could not seed the reading: ${done.stderr}`)
+}
+const savedFields = async () => (await staffApi('cv', '/designer/services')).find((r) => r.code === KHAI)?.draft?.['x:fields'] ?? []
+const decisionsOf = async () => (await staffApi('cv', `/designer/services/${KHAI}/readings/${READING}`)).decisions
+
+async function openKhai(page) {
+  await page.route(`**/api/readings/${READING}/source`, (route) => route.fulfill({ body: readFileSync(FORM), contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
+  await page.goto(`/thiet-ke?ma=${KHAI}&phan=to-khai`)
+}
+const left = (page) => page.locator('.book-page').first()
+const right = (page) => page.locator('.book-page').nth(1)
+const count = (page) => page.locator('.cell-bar .cell-count')
+const bar = (page) => page.getByRole('group', { name: /^Ô đang chọn/ })
+const pagesBox = (page) => page.getByRole('group', { name: /^Tờ khai: bản gốc và bản người dân/ })
+
+test.describe('the form tab', () => {
+  test('choosing a cell on the left lights its twin on the right and draws the line', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await expect(page.locator('svg.book-link path')).toHaveCount(1) // the first open cell is chosen when the review opens
+    await left(page).locator('[data-cell="f3"]').first().click()
+    await expect(left(page).locator('[data-cell="f3"][data-selected]').first()).toBeVisible()
+    await expect(right(page).locator('[data-cell="f3"][data-selected]')).toBeVisible()
+    await expect(bar(page)).toContainText('Số định danh cá nhân')
+    await expect(page.locator('svg.book-link path')).toHaveCount(1)
+    await expect(page.locator('svg.book-link')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  test('Giữ, Sửa and Bỏ work by their buttons and by Enter, E and Delete, and each is saved at once', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    await expect(count(page)).toHaveText('Còn 4/5')
+    await expect(bar(page)).toContainText('Ngày, tháng, năm sinh')
+    await pagesBox(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(count(page)).toHaveText('Còn 3/5')
+    // «Sửa» by its button: the label is changed and the cell is kept.
+    await bar(page).getByRole('button', { name: /^Sửa/ }).click()
+    await page.getByLabel('Nhãn', { exact: true }).fill('Số CCCD')
+    await page.getByRole('button', { name: 'Lưu', exact: true }).click()
+    await expect(count(page)).toHaveText('Còn 2/5')
+    // «E» opens the same editor; Escape leaves the cell as it was.
+    await pagesBox(page).focus()
+    await page.keyboard.press('e')
+    await expect(page.getByLabel('Nhãn', { exact: true })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByLabel('Nhãn', { exact: true })).toHaveCount(0)
+    await expect(count(page)).toHaveText('Còn 2/5')
+    await expect(pagesBox(page)).toBeFocused() // Escape gives the focus back, so Delete works at once
+    await page.keyboard.press('Delete')
+    await expect(count(page)).toHaveText('Còn 1/5')
+    await expect.poll(decisionsOf).toEqual({
+      f1: { action: 'accept' }, f2: { action: 'accept' }, f3: { action: 'edit', value: { id: 'truong3', type: 'text', label: 'Số CCCD', required: true, options: [] } }, f4: { action: 'reject' },
+    })
+  })
+
+  test('two decided cells and the count are still there after a reload', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    await bar(page).getByRole('button', { name: /^Bỏ/ }).click()
+    await expect(count(page)).toHaveText('Còn 3/5')
+    await expect.poll(decisionsOf).toEqual({ f1: { action: 'accept' }, f2: { action: 'reject' } })
+    await page.reload()
+    await expect(count(page)).toHaveText('Còn 3/5')
+    await expect(left(page).locator('mark[data-cell="f1"].mark-kept')).toHaveCount(1)
+    await expect(left(page).locator('mark[data-cell="f3"].mark-ai')).toHaveCount(1)
+    // The cell turned down is off the citizen's copy, the kept one is on it.
+    await expect(right(page).locator('[data-cell="f2"]')).toHaveCount(0)
+    await expect(right(page).locator('[data-cell="f1"]')).toHaveCount(1)
+  })
+
+  test('deciding the last cell applies what was kept and turns the page; «Xem bản gốc» turns it back', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    const saved = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/designer/services/${KHAI}`))
+    await bar(page).getByRole('button', { name: /^Bỏ/ }).click()
+    for (let i = 4; i > 0; i--) await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    const body = (await saved).postDataJSON()
+    expect(body['x:fields'].map((f) => f.label)).toEqual(KHAI_LABELS.slice(1))
+    const tab = page.locator('.form-tab')
+    await expect(tab).toHaveAttribute('data-rest', '')
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(tab.locator('.sheet-row')).toHaveCount(4)
+    await expect(page.getByRole('status').filter({ hasText: /Đã áp dụng 4 trường/ })).toBeVisible()
+    await expect.poll(async () => (await savedFields()).map((f) => f.label)).toEqual(KHAI_LABELS.slice(1))
+    // The original is looked at, not reviewed: no bar, and the button names the way back.
+    await page.getByRole('button', { name: 'Xem bản gốc' }).click()
+    await expect(tab.locator('.sheet-doc')).toContainText('TỜ KHAI MẪU')
+    await expect(tab.locator('.cell-bar')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Bản người dân' }).click()
+    await expect(tab.locator('.sheet-row')).toHaveCount(4)
+  })
+
+  test('a cell decided by hand on the citizen\'s copy: add, rename, move and drop, and a reload keeps them', async ({ page }) => {
+    await seedKhai({ reading: false, fields: KHAI_ITEMS.slice(0, 3).map((i) => i.value) })
+    await openKhai(page)
+    const rows = page.locator('.citizen-editor .sheet-row')
+    await expect(rows).toHaveCount(3)
+    await rows.nth(0).click()
+    await bar(page).getByLabel(/^Nhãn trường/).fill('Họ và tên người khai')
+    await bar(page).getByRole('button', { name: /xuống$/ }).click()
+    await expect(rows.nth(1)).toContainText('Họ và tên người khai')
+    await rows.nth(2).click()
+    await bar(page).getByRole('button', { name: 'Bỏ ô', exact: true }).click()
+    await page.getByRole('button', { name: 'Bỏ ô', exact: true }).click()
+    await expect(rows).toHaveCount(2)
+    await page.getByRole('button', { name: 'Thêm ô' }).click()
+    await expect(rows).toHaveCount(3)
+    await page.keyboard.type('Nghề nghiệp')
+    await bar(page).getByRole('button', { name: /^Đưa trường 3 lên/ }).click()
+    await expect.poll(async () => (await savedFields()).map((f) => f.label)).toEqual(['Ngày, tháng, năm sinh', 'Nghề nghiệp', 'Họ và tên người khai'])
+    await page.reload()
+    await expect(rows).toHaveCount(3)
+    await expect(rows.nth(1)).toContainText('Nghề nghiệp')
+    await expect(rows.nth(2)).toContainText('Họ và tên người khai')
+  })
+
+  test('a decision the server refused to save goes back to undecided and says so', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await page.route(/\/readings\/[^/]+\/decisions\/f1$/, (route) => route.fulfill({ status: 500, json: { message: 'Máy chủ gặp sự cố.' } }))
+    await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'Chưa lưu được ô «Họ, chữ đệm, tên»' })).toBeVisible()
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await expect(left(page).locator('mark[data-cell="f1"].mark-ai')).toHaveCount(1)
+    expect(await decisionsOf()).toEqual({})
+  })
+
+  test('«Bỏ lần đọc này» asks first, drops the reading and leaves the citizen\'s copy', async ({ page }) => {
+    await seedKhai()
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await page.getByRole('button', { name: 'Bỏ lần đọc này' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'Bỏ lần đọc này?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Giữ lại' }).click()
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await page.getByRole('button', { name: 'Bỏ lần đọc này' }).click()
+    await page.getByRole('button', { name: 'Bỏ', exact: true }).click()
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
+    await page.reload()
+    await expect(page.locator('.form-tab')).toBeVisible()
+    await expect(page.locator('.book')).toHaveCount(0)
+  })
+
+  test('a reading with no cell turns straight to the citizen\'s copy', async ({ page }) => {
+    await seedKhai({ items: [], fields: KHAI_ITEMS.slice(0, 2).map((i) => i.value) })
+    await openKhai(page)
+    await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(page.locator('.citizen-editor .sheet-row')).toHaveCount(2)
+  })
+
+  test('a reading applied elsewhere closes the book and the tab shows the citizen\'s copy', async ({ page }) => {
+    await seedKhai({ fields: KHAI_ITEMS.slice(0, 2).map((i) => i.value) })
+    await openKhai(page)
+    await expect(count(page)).toHaveText('Còn 5/5')
+    await page.route(/\/readings\/[^/]+\/decisions\/f1$/, (route) => route.fulfill({ status: 409, json: { message: 'Lần đọc đã được áp dụng.' } }))
+    await bar(page).getByRole('button', { name: /^Giữ/ }).click()
+    await expect(page.locator('.book')).toHaveCount(0)
+    await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
+    await expect(page.locator('.citizen-editor .sheet-row')).toHaveCount(2)
+  })
 })

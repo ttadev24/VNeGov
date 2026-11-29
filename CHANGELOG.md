@@ -26,6 +26,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Xưởng, tab «Tờ khai» hai trang như sách mở («Bản gốc» và «Bản người dân sẽ điền»): chọn một ô thì ô cùng tên bên kia sáng và có đường nối; Giữ, Sửa, Bỏ bằng nút hoặc phím Enter, E, Delete; hẹp hơn 960px hoặc bật Chữ lớn thì còn một trang với hai nút chuyển.
+- Xưởng: mỗi quyết định Giữ, Sửa, Bỏ trên một ô được lưu ngay về máy chủ (`PUT /api/designer/services/:mã/readings/:id/decisions/:ô`, cột `decisions`, migration 037), nên tải lại trang vẫn thấy đúng «Còn N/M» và các dấu; lần đọc chưa áp dụng tự mở khi vào thủ tục (đóng dở thì tab hiện nút «Rà tiếp»; bản nháp đang chờ duyệt chỉ cho xem bản người dân), phần còn lại của bản nháp vẫn tự lưu trong lúc đang rà, «Bỏ lần đọc này» bỏ nó sau khi hỏi lại.
+- Xưởng: quyết xong ô cuối thì phần đã giữ tự áp vào bản nháp và trang lật sang bản người dân; «Xem bản gốc» lật lại để xem tệp gốc.
+- Xưởng: sửa tay trên bản người dân: thêm ô, đổi nhãn và kiểu, đưa lên hoặc xuống, bỏ ô, sửa mã trường ở «Nâng cao»; bản nháp tự lưu.
+- Nhãn ô đọc từ tờ khai không còn số thứ tự đầu dòng, dãy dấu chấm hay dấu «:» ở cuối.
 - Kho luật có thêm Điều 32, 33, 34 của Luật Hộ tịch 2014 (thẩm quyền, thời hạn và thủ tục đăng ký khai tử) để thủ tục khai tử dẫn được căn cứ.
 - Xưởng: ô tìm căn cứ khớp cả tên văn bản và không phân biệt dấu (gõ «Luật Hộ tịch» hay «luat ho tich 32» đều ra Điều của luật đó, Điều có số vừa gõ xếp lên đầu); một số trơn như «123» hay «2014» lọc theo đúng số văn bản chứ không khớp mọi chỗ có chữ số đó.
 - `scripts/e2e.sh` tự tạo thủ tục thử `e2e-quy-trinh` cho phần quy trình, không còn duyệt quy trình trên thủ tục thật 1.004873; `scripts/clean-test-data.sh` in một dòng khi xong hoặc khi bỏ qua vì `E2E_KEEP=1`.

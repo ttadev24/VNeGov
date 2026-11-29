@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, ArrowLeft, Info, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDateTime, moved } from '../../../lib/helpers.js'
-import { mergeApplied, openReading, readerHttpMessage } from '../../../lib/reader.js'
+import { mergeApplied, openReading, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -32,8 +32,9 @@ import { coalesce } from '../../../lib/coalesce.js'
 import { busyParts, draftHeld, failedParts, reloadsFor, runHolds, submitShut } from '../../../lib/agentRun.js'
 import { trialWarning } from '../../../lib/trialView.js'
 import { adoptCreated, adoptStored, blank, citationWarnings, discardQuestion, linkedCode, lookupCode, lookupQuestion, pendingCitations, withOptional, withServerParts } from '../../../lib/workshop.js'
-import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, FieldList, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
-import { Applied, FIELDS_CHANGED, Provenance, ResumeReading, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
+import { CitationWarnings, JURISDICTIONS, DocumentList, DurationField, Req, StepList, edited, newDocument, newField, numberOf } from './FormParts.js'
+import FormTab, { CitizenEditor } from './CitizenEditor.js'
+import { FIELDS_CHANGED, Provenance, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
 import RulesTab from './RulesTab.js'
 import WorkflowTab from './WorkflowTab.js'
@@ -80,8 +81,9 @@ export default function DesignerPage() {
   // Until the article titles arrive, a chip still reads as a person names the law, never as its slug (DESIGN.md section 5).
   const basisLabel = (id) => articleLabels.get(id) ?? citeLabel(id, lawLabels)
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
-  const [resume, setResume] = useState(null) // id of the stored reading «Rà tiếp» reopened, else null
-  const [applied, setApplied] = useState(null) // { said, notes }: what the last apply of a reading did
+  const [resume, setResume] = useState(null) // id of the stored reading the book was opened on, else null
+  const [formLeft, setFormLeft] = useState(null) // { left, total }: the cells of the open reading, from the form book
+  const seenReadings = useRef(new Set()) // ids of the stored readings opened by themselves since the procedure was opened; a closed one waits under «Rà tiếp» instead of opening again
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
   const [deskFiles, setDeskFiles] = useState({ code: null, files: [] }) // the files dropped on the empty desk, [{ file, name, label }], and the code they started, kept for the stage
@@ -93,7 +95,6 @@ export default function DesignerPage() {
   const [effective, setEffective] = useState('') // the effective day asked in the submit question
   const [docTypes, setDocTypes] = useState([])
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
-  const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
@@ -207,7 +208,7 @@ export default function DesignerPage() {
     setQuery('')
     setFound(null)
     setReading(null)
-    setApplied(null)
+    seenReadings.current.clear()
     loadReadings(row?.code ?? null)
     if (!articleLabels.size) await loadLabels()
   }, 'labels')
@@ -262,7 +263,7 @@ export default function DesignerPage() {
   // It waits too until the page has read back what a step wrote: a step leaves the busy parts before that answer is here.
   const holdWrites = draftHeld({ busy: agentBusy, stale, fresh: isNew, going: runGoing })
   holdRef.current = holdWrites
-  const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && !holdWrites, dirty, save: (v) => save(v) })
+  const auto = useAutosave({ value: s, ready: !locked && autosaveReady(s) && !holdWrites, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
@@ -400,7 +401,7 @@ export default function DesignerPage() {
     // The assistant saved a new procedure: from here it is saved like any other.
     latest.current.isNew = false
     setIsNew(false)
-    // A form the assistant read waits under «Rà tiếp».
+    // A form the assistant read waits in the tab «Tờ khai».
     if (parts.includes('to-khai')) loadReadings(code)
   }
   // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
@@ -441,8 +442,8 @@ export default function DesignerPage() {
     } catch {
       return true // the failed save is in the save status with «Thử lại»
     }
-    // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open.
-    const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked), reading: latest.current.reading })
+    // A flush saves nothing when the code is not valid or a rule set has gaps.
+    const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked) })
     if (!left) return false
     setErrors([`Chưa trình: còn thay đổi chưa lưu ở phần ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
     setReveal({ step: left })
@@ -465,9 +466,9 @@ export default function DesignerPage() {
   }, 'submit')
 
   /**
-   * The reader's apply runs under the page's busy state, so the list, "Quay lại danh sách" and "Lưu nháp" wait for it.
+   * The reader's apply runs under the page's busy state, so the list and "Quay lại danh sách" wait for it.
    * The answer is merged only into the service it was asked for and only while that reader is still open. A service not
-   * saved yet waits for "Lưu nháp", like any other edit to it. `count` is how many fields the reader kept.
+   * saved yet waits for a valid code and name, like any other edit to it. `count` is how many fields the reader kept.
    */
   const applyReading = (code, send, readerOpen, count) => run('Đang áp dụng…', async () => {
     // /apply builds the fields from the list as it is now, so a change to it while the request is out must not be overwritten.
@@ -479,8 +480,12 @@ export default function DesignerPage() {
       setNotice(appliedElsewhere())
       return
     }
-    if (result.kind !== 'form') throw new Error('Kết quả áp dụng không phải tờ khai; bản nháp không đổi.')
+    if (result.kind !== 'form') {
+      openReader(null)
+      throw new Error('Kết quả áp dụng không phải tờ khai; bản nháp không đổi.')
+    }
     if (JSON.stringify(current['x:fields']) !== sent) {
+      openReader(null)
       setNotice(FIELDS_CHANGED)
       return
     }
@@ -489,33 +494,43 @@ export default function DesignerPage() {
     setS(next)
     setReading(null)
     loadReadings(next.identifier)
-    if (unsaved) return setApplied({ said: 'Đã áp dụng. Thủ tục tự lưu khi có mã và tên hợp lệ.' })
+    if (unsaved) return setNotice('Đã áp dụng. Thủ tục tự lưu khi có mã và tên hợp lệ.')
     // One sentence once the save is over, instead of one for the apply and another for the save.
     try {
       await save(next)
     } catch (e) {
-      setApplied({ said: `Đã áp dụng ${done}; chưa lưu được bản nháp.` })
+      setNotice(`Đã áp dụng ${done}; chưa lưu được bản nháp.`)
       throw e
     }
-    setApplied({ said: `Đã áp dụng ${done} và đã lưu bản nháp.` })
+    setNotice(`Đã áp dụng ${done} và đã lưu bản nháp.`)
     await refreshRows()
   }, 'save')
-  // Runs after the reader has closed, so the result of the apply is what gets focus.
-  useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
   // The error box sits above the parts, but the person may be on another screen or far down the page: focus takes it to them.
   // Counted, not keyed on the message, so the same error twice in a row still moves focus. Declared after the effect
   // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
-  // The reader opens only on a reading kept for «Rà tiếp»; reading a new form is the assistant's work.
+  // The reader opens by itself on a stored reading nobody has applied or dropped; reading a new form is the assistant's work.
+  // Each reading opens by itself once per opening of the procedure; after it is closed, «Rà tiếp» in the tab opens it again.
+  // A draft waiting for approval shows the citizen's copy only.
+  const stored = locked || reading !== null || !s ? null : openReading(readings.rows)
+  const parked = stored !== null && seenReadings.current.has(stored.id)
+  useEffect(() => {
+    if (!stored || seenReadings.current.has(stored.id)) return
+    seenReadings.current.add(stored.id)
+    openReader('form')
+    setResume(stored.id)
+  }, [stored?.id])
+  const resumeReading = () => {
+    openReader('form')
+    setResume(stored.id)
+  }
   const openReader = (kind) => {
-    setApplied(null)
     setResume(null)
+    setFormLeft(null)
     setReading(kind)
     if (kind) return
     // The reading just left may now be applied or dropped, so the reminder is asked again.
     loadReadings(latest.current.s?.identifier ?? null)
-    // The «Đóng» pressed went with the reader, and the button that opened it may have gone with its reading.
-    setFocusNext('cv-tab-to-khai')
   }
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
   const heading = useRef(null)
@@ -537,7 +552,7 @@ export default function DesignerPage() {
     setSample(null)
     setPrefill(null)
     setReading(null)
-    setApplied(null)
+    seenReadings.current.clear()
     loadReadings(null)
     setInfoOpen(false)
     history.replaceState(null, '', location.pathname)
@@ -545,7 +560,7 @@ export default function DesignerPage() {
     run('Đang tải danh sách thủ tục…', refreshRows, 'list')
   }
   // Leaving first saves what is waiting. A save that fails, a draft that cannot be saved yet (no valid code, a rule set with gaps)
-  // and an open reading are unsaved work: the question names it. The reading's cards are not in the draft until applied.
+  // are unsaved work: the question names it. An open reading is not: every decision in it is already on the server.
   // A run of the assistant goes on on the server, so it is no reason to stay.
   const back = async () => {
     const waitingKids = Object.values(kids).some((k) => k?.blocked)
@@ -555,7 +570,7 @@ export default function DesignerPage() {
       return setAsking('discard')
     }
     const unsaved = JSON.stringify(latest.current.s) !== savedNow.current
-    if (unsaved || waitingKids || deskDirty.current || latest.current.reading !== null) return setAsking('discard')
+    if (unsaved || waitingKids || deskDirty.current) return setAsking('discard')
     close()
   }
   // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
@@ -724,13 +739,13 @@ export default function DesignerPage() {
     // A retry of the page's own save would only be refused while it holds its writes; the autosave tries again once it may.
     // A part reports no retry while it holds its own saves.
     failed: failed && { retry: failed === auto && holdWrites ? null : failed.retry },
-    busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty, reading: reading !== null,
+    busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty,
     behind: kids[on]?.behind, held: (dirty && holdWrites) || kids[on]?.held, waits: runGoing && agent.view.status === 'cho', ready: autosaveReady(s), blocked: kids[on]?.blocked,
     saved: savedAt ? hhmm(savedAt) : null,
   })
 
   const keepEditing = () => setAsking(null)
-  const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
+  const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked) }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
     action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
     : asking === 'submit' ? { id: 'submit', title: 'Trình gói thủ tục cho Lãnh đạo Sở?', note: submitText(check.parts, effective), keep: 'Hủy', onKeep: keepEditing,
       extra: (
@@ -747,9 +762,10 @@ export default function DesignerPage() {
     // «Làm lại từ đầu» throws the sample's drafts away, so it looks like the other button that loses work.
     action: <button type="button" className={`btn ${sample?.waiting ? 'btn-primary' : 'btn-danger'}`} {...off} onClick={idle(sampleGo)}>{sampleAsked.go}</button> }
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
-  // `fieldsPending`: the fields of the form wait for review while a reading is open; its cells are not known to the page.
-  const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
-    fieldsPending: reading === null ? 0 : s?.['x:fields']?.length ?? 0,
+  // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
+  const ctx = { service: s, blockers: check.blockers, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
+    fieldsPending: reading === null && !parked ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
+    ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
   const items = s ? todoItems(ctx) : []
   const todo = items.length
@@ -919,27 +935,31 @@ export default function DesignerPage() {
               <CoverTabs tab={coverTab(part)} onTab={show} rings={rings} />
               {panel('to-khai', (
                 <>
-                  <div className="workshop-col" hidden={reading !== null}>
-                    <Locked locked={shut('to-khai')}>
-                      <FieldList s={s} locked={shut('to-khai')} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, newField()])} />
-                    </Locked>
-                    {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
-                    {!readOnly && (
+                  <FormTab
+                    parked={parked} onResume={resumeReading}
+                    original={provenanceOf(readings.rows)}
+                    book={reading !== null ? readerFor(reading, s, {
+                      onClose: () => openReader(null), onApply: applyReading, resume, wait: holdWrites ? HELD_APPLY : null,
+                      onProgress: setFormLeft,
+                      // The reading was applied or dropped elsewhere: close the review and read the procedure again.
+                      onGone: () => { openReader(null); reloadDraft(['to-khai']) },
+                    }) : null}
+                    editor={(
                       <Locked locked={shut('to-khai')}>
-                        <Slot title="Mẫu tờ khai">
-                          {reading === null && openReading(readings.rows) && (
-                            <ResumeReading row={openReading(readings.rows)} onResume={(row) => { openReader('form'); setResume(row.id) }}
-                              onDismiss={async (row) => { await api(`/designer/services/${encodeURIComponent(s.identifier)}/readings/${row.id}/dismiss`, { method: 'POST' }); loadReadings(s.identifier) }} />
-                          )}
-                          {applied && <Applied applied={applied} box={appliedBox} />}
-                          <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
-                        </Slot>
+                        <CitizenEditor fields={s['x:fields']} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
+                          add={() => changeList('x:fields', (list) => [...list, newField()])} />
                       </Locked>
-                    )}
-                  </div>
-                  {reading !== null && <div className="workshop-reader">{readerFor(reading, s, () => openReader(null), applyReading, resume, holdWrites ? HELD_APPLY : null)}</div>}
+                    )} />
+                  {/* Readings belong to each person and the Bộ role cannot read a document, so it has none to show here. */}
+                  {!readOnly && (
+                    <Locked locked={shut('to-khai')}>
+                      <Slot title="Mẫu tờ khai">
+                        <Provenance readings={readings} onRetry={() => loadReadings(s.identifier)} />
+                      </Slot>
+                    </Locked>
+                  )}
                 </>
-              ), { className: 'xs-panel sheet workshop', 'data-reading': reading ?? undefined })}
+              ), { className: 'xs-panel sheet workshop' })}
               {panel('giay-to', (
                 <Locked locked={shut('giay-to')}>
                   <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />

@@ -96,7 +96,7 @@ export function tabRing(id, ctx) {
   let done = 0
   let total = 0
   if (id === 'to-khai') {
-    total = service?.['x:fields']?.length ?? 0
+    total = ctx.fieldsTotal ?? service?.['x:fields']?.length ?? 0
     done = left(ctx.fieldsPending, total)
   } else if (id === 'giay-to') {
     const papers = service?.documentsRequired ?? []
