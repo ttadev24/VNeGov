@@ -513,7 +513,7 @@ test('a decision on one cell is saved through the database function and comes ba
   assert.deepEqual(calls, [['decide_reading_item', { p_id: id, p_user: 'quantri', p_key: 'f1', p_decision: { action: 'accept' } }]])
   const edit = await call(app, 'PUT', DECIDE(id, 'f1'), { body: { action: 'edit', value: { label: 'Tên' }, was: 'x' } })
   assert.equal(edit.statusCode, 200, edit.body)
-  assert.deepEqual(calls[1][1].p_decision, { action: 'edit', value: { label: 'Tên' } })
+  assert.deepEqual(calls[1][1].p_decision, { action: 'edit', value: { id: 'hoTen', label: 'Tên', type: 'text', required: true } })
 })
 
 test('an action of null takes the decision back', async (t) => {

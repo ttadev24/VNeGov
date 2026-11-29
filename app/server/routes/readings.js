@@ -217,6 +217,7 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
   // One cell of the open reading, saved as the designer decides it, so a reload or another tab finds it there.
   app.put('/api/designer/services/:code/readings/:id/decisions/:key', {
     preHandler: cvOnly,
+    bodyLimit: 16384,
     config: { rateLimit: { max: 240, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     const { code, id, key } = req.params
@@ -234,7 +235,7 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     let decision = null
     if (body.action !== null) {
       const { action, value } = checkDecision(item, body)
-      decision = action === 'edit' ? { action, value: body.value } : { action }
+      decision = action === 'edit' ? { action, value } : { action }
     }
     try {
       const decisions = await gw(svc, '/data/rpc/decide_reading_item', { method: 'POST', body: { p_id: id, p_user: user, p_key: key, p_decision: decision } })
