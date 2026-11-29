@@ -208,6 +208,7 @@ export default function DesignerPage() {
     setQuery('')
     setFound(null)
     setReading(null)
+    seenReadings.current.clear()
     loadReadings(row?.code ?? null)
     if (!articleLabels.size) await loadLabels()
   }, 'labels')
@@ -479,8 +480,12 @@ export default function DesignerPage() {
       setNotice(appliedElsewhere())
       return
     }
-    if (result.kind !== 'form') throw new Error('Kết quả áp dụng không phải tờ khai; bản nháp không đổi.')
+    if (result.kind !== 'form') {
+      openReader(null)
+      throw new Error('Kết quả áp dụng không phải tờ khai; bản nháp không đổi.')
+    }
     if (JSON.stringify(current['x:fields']) !== sent) {
+      openReader(null)
       setNotice(FIELDS_CHANGED)
       return
     }
@@ -505,14 +510,20 @@ export default function DesignerPage() {
   // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
   // The reader opens by itself on a stored reading nobody has applied or dropped; reading a new form is the assistant's work.
-  // Each reading opens once per visit: closing it or applying it does not bring it back before the list is read again.
-  const stored = readOnly || reading !== null || !s ? null : openReading(readings.rows)
+  // Each reading opens by itself once per opening of the procedure; after it is closed, «Rà tiếp» in the tab opens it again.
+  // A draft waiting for approval shows the citizen's copy only.
+  const stored = locked || reading !== null || !s ? null : openReading(readings.rows)
+  const parked = stored !== null && seenReadings.current.has(stored.id)
   useEffect(() => {
     if (!stored || seenReadings.current.has(stored.id)) return
     seenReadings.current.add(stored.id)
     openReader('form')
     setResume(stored.id)
   }, [stored?.id])
+  const resumeReading = () => {
+    openReader('form')
+    setResume(stored.id)
+  }
   const openReader = (kind) => {
     setResume(null)
     setFormLeft(null)
@@ -520,8 +531,6 @@ export default function DesignerPage() {
     if (kind) return
     // The reading just left may now be applied or dropped, so the reminder is asked again.
     loadReadings(latest.current.s?.identifier ?? null)
-    // The «Đóng» pressed went with the reader, and the button that opened it may have gone with its reading.
-    setFocusNext('cv-tab-to-khai')
   }
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
   const heading = useRef(null)
@@ -543,6 +552,7 @@ export default function DesignerPage() {
     setSample(null)
     setPrefill(null)
     setReading(null)
+    seenReadings.current.clear()
     loadReadings(null)
     setInfoOpen(false)
     history.replaceState(null, '', location.pathname)
@@ -753,8 +763,8 @@ export default function DesignerPage() {
     action: <button type="button" className={`btn ${sample?.waiting ? 'btn-primary' : 'btn-danger'}`} {...off} onClick={idle(sampleGo)}>{sampleAsked.go}</button> }
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
   // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
-  const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
-    fieldsPending: reading === null ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
+  const ctx = { service: s, blockers: check.blockers, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
+    fieldsPending: reading === null && !parked ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
     ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
   const items = s ? todoItems(ctx) : []
@@ -926,6 +936,7 @@ export default function DesignerPage() {
               {panel('to-khai', (
                 <>
                   <FormTab
+                    parked={parked} onResume={resumeReading}
                     original={provenanceOf(readings.rows)}
                     book={reading !== null ? readerFor(reading, s, {
                       onClose: () => openReader(null), onApply: applyReading, resume, wait: holdWrites ? HELD_APPLY : null,

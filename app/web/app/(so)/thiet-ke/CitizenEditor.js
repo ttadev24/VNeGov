@@ -125,8 +125,9 @@ export function CitizenEditor({ fields, title, readOnly, patch, move, remove, ad
 /**
  * The to-khai panel: one sheet that turns. The reading's book is the front while a reading is open; the citizen's copy is the
  * back and stays once the reading is applied. «Xem bản gốc» turns it again to the file the form was read from, view only.
+ * `parked` is a stored reading that was closed without being finished: «Rà tiếp» (`onResume`) opens it again.
  */
-export default function FormTab({ book, original, editor }) {
+export default function FormTab({ book, original, editor, parked = false, onResume }) {
   const [showOriginal, setShowOriginal] = useState(false)
   const kept = useRef(null)
   const originalSheet = original && <Sheet mode="original" source={{ readingId: original.id, name: original.file_name }} cells={[]} />
@@ -145,8 +146,30 @@ export default function FormTab({ book, original, editor }) {
   }, [turned])
   const open = book !== null
   useEffect(() => { if (open) setShowOriginal(false) }, [open])
+  // When the book closes, focus goes to the citizen's copy instead of staying on a control that is gone.
+  const root = useRef(null)
+  const was = useRef(open)
+  useEffect(() => {
+    if (was.current && !open) {
+      const at = document.activeElement
+      if (!at || at === document.body || at.closest('.book')) {
+        const title = root.current?.querySelector('.sheet-face-back .sheet-title')
+        if (title) {
+          title.tabIndex = -1
+          title.focus({ preventScroll: true })
+        }
+      }
+    }
+    was.current = open
+  }, [open])
   return (
-    <div className="form-tab" data-rest={rest ? '' : undefined}>
+    <div ref={root} className="form-tab" data-rest={rest ? '' : undefined}>
+      {parked && !open && (
+        <p className="cell-actions">
+          <span role="status">Còn một lần đọc tài liệu chưa rà xong.</span>
+          <button type="button" className="btn btn-sm" onClick={onResume}>Rà tiếp</button>
+        </p>
+      )}
       {original && !open && (
         <p className="cell-actions">
           <button type="button" className="btn btn-sm" aria-pressed={showOriginal} onClick={() => setShowOriginal((v) => !v)}>{showOriginal ? 'Bản người dân' : 'Xem bản gốc'}</button>
