@@ -194,6 +194,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+
+- «Chuẩn bị hồ sơ»: câu trả lời máy đoán mà người dân đã bấm «Chọn lại» không hiện lại khi quay về trang (cùng giá trị thì thôi), và trang chỉ hỏi mô hình một lần cho mỗi lời đã nói thay vì hai lần mỗi lần mở; bấm vào đáp án đang được đoán là xác nhận nó; bấm «Đúng» ở một ô tờ khai thì tiêu điểm sang ô còn trống kế tiếp hoặc về dòng «Còn N ô»; câu máy đoán không có câu trích thì không hiện dòng trích.
+- «Theo dõi» mã `PCB-…`: tiêu điểm chuyển vào tiêu đề và dòng trạng thái đọc «Đã mở hồ sơ …» như mã `HD-…`, «Tra mã khác» đưa tiêu điểm về ô mã; có một câu nói ai đang giữ hồ sơ, và một câu cho phiếu danh sách chưa kiểm trước.
+- Chữ trên màn «Chuẩn bị hồ sơ» dùng đúng các cỡ chữ của DESIGN.md; nhật ký truy cập không còn ghi mã `PCB-…` trong đường dẫn.
 - Xưởng: `POST /api/designer/services/:code/reset` trả 404 (không còn 502) khi mã thủ tục chưa có; «← Danh sách thủ tục» ở bàn trống và sân khấu hỏi «Tiếp tục sửa» hay «Bỏ thay đổi» thay vì im lặng; Lãnh đạo Sở không thấy dòng «Còn N việc» trên bìa; ngăn dấu vết không lỗi khi lượt chạy chưa có dòng nào.
 - Xưởng không còn báo «Nền tảng từ chối yêu cầu» khi mở thủ tục nhiều phần: cổng vào giới hạn lời gọi theo từng token (6000 mỗi phút, quá thì trả 429) thay vì theo địa chỉ IP chung của máy chủ ứng dụng.
 - Sơ đồ quy trình: chữ trên đầu và chú giải nói bằng lời thường («Tổng 8,5 giờ làm việc», «AI làm bước 3, 5», «2 chỗ cán bộ xác nhận»), dòng không có gì để nói thì bỏ thay vì hiện câu rỗng.
