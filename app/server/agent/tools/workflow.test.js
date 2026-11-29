@@ -316,6 +316,7 @@ test('phac_buoc_nguoi_dan keeps five steps of seven, cuts a long note, and store
   assert.match(asked[0].messages[1].content, /Tờ khai/)
   const row = writes[0].body
   assert.deepEqual([row.kind, row.created_by, row.file_name], ['steps', 'cv1', undefined])
+  assert.deepEqual(row.lines, [], 'the column `lines` is NOT NULL, a steps reading has no text lines')
   assert.equal(row.items.length, 5)
   assert.ok(row.items[0].value.note.length <= 300)
   assert.deepEqual(row.items.map((i) => i.flags), [[], [], [], [], []])

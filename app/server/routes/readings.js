@@ -271,7 +271,7 @@ export async function storeSteps({ gw, token, code, user, model, items }) {
   await gw(await token(), '/data/service_readings', {
     method: 'POST',
     prefer: 'return=minimal',
-    body: { id, service_code: code, kind: 'steps', model, items: items.map((value, i) => ({ key: `s${i + 1}`, kind: 'step', value, flags: few })), created_by: user.username },
+    body: { id, service_code: code, kind: 'steps', model, lines: [], items: items.map((value, i) => ({ key: `s${i + 1}`, kind: 'step', value, flags: few })), created_by: user.username },
   })
   await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.steps&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
     method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
