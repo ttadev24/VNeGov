@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  AI_LANE, AI_TASKS, MAX_LANES, MAX_STEPS, applyOps, checkStep, dropStep, mergeLanes, stepTime, structureErrors,
+  AI_LANE, AI_TASKS, MAX_LANES, MAX_STEPS, applyOps, checkStep, dropStep, mergeLanes, stepTime, structureErrors, unlabeledForks,
 } from './luong.js'
 
 const ROW3 = 'Bước 3 | Thẩm định, xử lý hồ sơ | Công chức được phân công xử lý hồ sơ | 03 giờ làm việc'
@@ -106,7 +106,7 @@ const base = (...extra) => ({ lanes: [{ id: 'l', name: 'L', color: 0 }], steps: 
 test('structureErrors: one error per broken rule', () => {
   assert.deepEqual(structureErrors(base()), [])
   assert.equal(structureErrors(base(st('s2', ['b'], { kind: 'start' }))).length, 1)
-  const dangling = base(); dangling.steps[1].next.push({ to: 'x9' })
+  const dangling = base(); dangling.steps[1].next.push({ to: 'x9', label: 'Khác' })
   const e1 = structureErrors(dangling)
   assert.equal(e1.length, 1)
   assert.match(e1[0], /x9/)
@@ -115,7 +115,7 @@ test('structureErrors: one error per broken rule', () => {
   const noLabel = base(); noLabel.steps[1].kind = 'decision'; noLabel.steps[1].next = [{ to: 'c', label: 'Đạt' }, { to: 'c' }]
   assert.equal(structureErrors(noLabel).length, 1)
   assert.equal(structureErrors(base(st('d', ['c']), st('e', [], { kind: 'task' }))).filter(Boolean).length, 2) // d unreachable, e unreachable and dead end
-  const deadEnd = base(st('d', [])); deadEnd.steps[1].next.push({ to: 'd' })
+  const deadEnd = base(st('d', [])); deadEnd.steps[1].next.push({ to: 'd', label: 'Khác' })
   assert.equal(structureErrors(deadEnd).length, 1)
   const many = { lanes: base().lanes, steps: Array.from({ length: MAX_STEPS + 1 }, (_, i) => st(`n${i}`, i < MAX_STEPS ? [`n${i + 1}`] : [], { kind: i === 0 ? 'start' : i === MAX_STEPS ? 'end' : 'task' })) }
   assert.equal(structureErrors(many).length, 1)
@@ -287,4 +287,32 @@ test('applyOps: a step the officer had edited stays locked while the auto-fix ha
     { op: 'edit', id: 'a', patch: { title: 'A mới' } }, { op: 'drop', id: 'a' }, { op: 'link', from: 'a', to: 'b' },
   ])
   assert.deepEqual([out.steps.map((s) => [s.id, s.title, s.wasEdited]), refused.length], [[['a', 'A', true], ['b', 'A', undefined]], 3])
+})
+
+const fork = (a, kind = 'task') => ({
+  lanes: [{ id: 'l', name: 'L', color: 0 }],
+  steps: [st('s', ['a'], { kind: 'start' }), st('a', [], { kind, next: a }), st('b', ['e']), st('c', ['e']), st('e', [], { kind: 'end' })],
+})
+const FORK = 'Bước «Bước a» rẽ sang 2 bước nhưng không nhánh nào có nhãn: hồ sơ đi đường nào?'
+
+test('unlabeledForks: a task that forks without any label is an error, labels or a decision are not', () => {
+  const blind = fork([{ to: 'b' }, { to: 'c' }])
+  assert.deepEqual(unlabeledForks(blind), ['a'])
+  assert.ok(structureErrors(blind).includes(FORK))
+  const labelled = fork([{ to: 'b', label: 'Đủ' }, { to: 'c', label: 'Thiếu' }])
+  assert.deepEqual(unlabeledForks(labelled), [])
+  assert.ok(!structureErrors(labelled).includes(FORK))
+  const dec = fork([{ to: 'b' }, { to: 'c' }], 'decision')
+  assert.deepEqual(unlabeledForks(dec), [])
+  assert.ok(!structureErrors(dec).includes(FORK))
+  assert.ok(structureErrors(dec).includes('Một nhánh của bước «Bước a» thiếu nhãn.'))
+})
+
+test('dropStep: never joins a step into an unlabeled fork', () => {
+  const l = { lanes: [{ id: 'l', name: 'L', color: 0 }], steps: [st('a', ['b'], { kind: 'start' }), st('b', ['c', 'd']), st('c', [], { kind: 'end' }), st('d', [], { kind: 'end' })] }
+  const out = dropStep(l, 'b')
+  assert.deepEqual(out.steps.find((s) => s.id === 'a').next, [])
+  assert.deepEqual(unlabeledForks(out), [])
+  assert.ok(structureErrors(out).some((e) => e.includes('«Bước a»')))
+  assert.deepEqual(dropStep(base(), 'b').steps.find((s) => s.id === 'a').next, [{ to: 'c' }])
 })

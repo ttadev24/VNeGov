@@ -36,8 +36,15 @@ const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 const snapshot = ({ prev, before, ...rest }) => rest
 const prune = (s) => ({ ...s, lanes: s.lanes.filter((l) => s.steps.some((x) => x.lane === l.id)) })
 
-// Same joining rule as the server's dropStep (web may not import it): every step before joins every step after.
-function dropStep(state, id) {
+const PLAIN = ['task', 'start', 'ai']
+const forksBlind = (s, next) => PLAIN.includes(s.kind) && next.length >= 2 && !next.some((e) => e.label)
+
+// same as server/luong.js unlabeledForks (web may not import it)
+export const unlabeledForks = (luong) => luong.steps.filter((s) => forksBlind(s, s.next)).map((s) => s.id)
+
+// Same joining rule as the server's dropStep (web may not import it): every step before joins every step after,
+// unless that would leave it forking without a label.
+export function dropStep(state, id) {
   const gone = state.steps.find((s) => s.id === id)
   if (!gone) return state
   const after = gone.next.map((e) => e.to).filter((to) => to !== id)
@@ -45,8 +52,9 @@ function dropStep(state, id) {
     const edge = s.next.find((e) => e.to === id)
     if (!edge) return s
     const next = s.next.filter((e) => e.to !== id)
-    for (const to of after) if (to !== s.id && !next.some((e) => e.to === to)) next.push(edge.label ? { to, label: edge.label } : { to })
-    return { ...s, next }
+    const joined = [...next]
+    for (const to of after) if (to !== s.id && !joined.some((e) => e.to === to)) joined.push(edge.label ? { to, label: edge.label } : { to })
+    return { ...s, next: forksBlind(s, joined) ? next : joined }
   })
   return prune({ ...state, steps, selected: state.selected === id ? null : state.selected })
 }

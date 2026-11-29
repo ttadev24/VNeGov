@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LUONG_IDLE, canSubmit, citizenSteps, headLines, luongKey, luongReducer, pathSummary, stepsText, wrap } from './luongView.js'
+import { LUONG_IDLE, canSubmit, citizenSteps, dropStep, headLines, luongKey, luongReducer, pathSummary, stepsText, unlabeledForks, wrap } from './luongView.js'
 
 const run = (events, from = LUONG_IDLE) => events.reduce(luongReducer, from)
 const lanes = [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'cong-chuc', name: 'Công chức được phân công', color: 1 }]
@@ -270,4 +270,22 @@ test('headLines speaks plainly and drops empty lines', () => {
   assert.deepEqual(headLines({ hours: 24, missing: 0, aiSteps: [], gates: 0 }), ['Tổng 24 giờ làm việc'])
   assert.deepEqual(headLines({ hours: 8.5, missing: 1, aiSteps: [3, 5], gates: 2 }),
     ['Tổng 8,5 giờ làm việc (1 bước chưa ghi thời gian)', 'AI làm bước 3, 5', '2 chỗ cán bộ xác nhận'])
+})
+
+const wst = (id, kind, next) => ({ id, kind, title: id, lane: 'mot-cua', next, status: 'kept' })
+const wfork = (kind, next) => ({ lanes, steps: [wst('s', 'start', [{ to: 'a' }]), wst('a', kind, next), wst('b', 'end', []), wst('c', 'end', [])], selected: null })
+
+test('unlabeledForks matches the server rule', () => {
+  assert.deepEqual(unlabeledForks(wfork('task', [{ to: 'b' }, { to: 'c' }])), ['a'])
+  assert.deepEqual(unlabeledForks(wfork('task', [{ to: 'b', label: 'Đủ' }, { to: 'c', label: 'Thiếu' }])), [])
+  assert.deepEqual(unlabeledForks(wfork('decision', [{ to: 'b' }, { to: 'c' }])), [])
+})
+
+test('dropStep never joins a step into an unlabeled fork', () => {
+  const l = { lanes, steps: [wst('a', 'start', [{ to: 'b' }]), wst('b', 'task', [{ to: 'c' }, { to: 'd' }]), wst('c', 'end', []), wst('d', 'end', [])], selected: null }
+  const out = dropStep(l, 'b')
+  assert.deepEqual(out.steps.find((s) => s.id === 'a').next, [])
+  assert.deepEqual(unlabeledForks(out), [])
+  const chain = { lanes, steps: [wst('a', 'start', [{ to: 'b' }]), wst('b', 'task', [{ to: 'c' }]), wst('c', 'end', [])], selected: null }
+  assert.deepEqual(dropStep(chain, 'b').steps.find((s) => s.id === 'a').next, [{ to: 'c' }])
 })
