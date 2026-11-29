@@ -25,6 +25,8 @@ import { extractText } from '../../docText.js'
 import { sketchConfig } from '../../agent.js'
 import { readerConfig } from '../../readerLlm.js'
 import { ReadError } from '../../readErrors.js'
+import { insertedVars } from '../script.js'
+import { sayFix } from '../say.js'
 import { tools } from './workflow.js'
 
 const BODY = readFileSync(new URL('../../../eval/docs/qt5-khai-sinh-o-gop.docx', import.meta.url))
@@ -247,6 +249,10 @@ test('sua_quy_trinh puts a step it adds after a step in series instead of an unl
   assert.deepEqual(r.data.fixes[0].before.next.map((e) => e.to), ['c', 'n'])
   assert.deepEqual(r.data.fixes[0].after.next.map((e) => e.to), ['n'])
   assert.deepEqual(draftWrites(writes).map((w) => w.method), ['PATCH'])
+  assert.equal(
+    sayFix(r.data.fixes[0].rule, insertedVars(r.data.fixes[0], r.data.steps)),
+    'Tôi đã chèn «n» vào giữa «a» và «c», không để bước «a» rẽ hai nhánh không có nhãn.',
+  )
 })
 
 test('sua_quy_trinh leaves a branch alone when its edges are labelled, and makes no fix without a fork', async () => {

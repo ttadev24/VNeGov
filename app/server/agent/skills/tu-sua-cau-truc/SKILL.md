@@ -43,4 +43,4 @@ Sửa xong một lỗi vẫn có thể còn hoặc sinh lỗi khác (ví dụ b�
 - thieu-bat-dau: Quy trình chưa có bước bắt đầu, nên tôi chọn bước «{buoc}» làm bước bắt đầu.
 - thieu-ket-thuc-mot: Quy trình chưa có bước kết thúc, nên tôi đặt bước «{buoc}» làm bước kết thúc.
 - thieu-ket-thuc-nhieu: Quy trình chưa có bước kết thúc, nên tôi thêm bước «{buoc}» làm bước kết thúc và nối các bước cuối vào đó.
-- nhanh-khong-nhan: Tôi chèn bước mới nối tiếp sau bước «{buoc}», không để nó rẽ hai nhánh không có nhãn.
+- nhanh-khong-nhan: Tôi đã chèn «{moi}» vào giữa «{buoc}» và «{sau}», không để bước «{buoc}» rẽ hai nhánh không có nhãn.

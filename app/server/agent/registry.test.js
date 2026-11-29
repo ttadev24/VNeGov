@@ -89,7 +89,7 @@ test('the chat sentences cover every key, each with its own placeholders', () =>
 test('every fix rule has a sentence, and the end-step ones say «kết thúc»', () => {
   const { templates } = loadSkills().get('tu-sua-cau-truc')
   assert.deepEqual(Object.keys(templates).sort(), [...FIX_KEYS].sort())
-  for (const key of FIX_KEYS) assert.deepEqual(placeholders(templates[key]).filter((p) => p !== 'buoc'), [], key)
+  for (const key of FIX_KEYS) assert.deepEqual(placeholders(templates[key]).filter((p) => p !== 'buoc' && !(key === 'nhanh-khong-nhan' && ['moi', 'sau'].includes(p))), [], key)
   assert.ok(templates['thieu-ket-thuc-mot'].includes('kết thúc'))
   assert.ok(templates['thieu-ket-thuc-nhieu'].includes('kết thúc'))
 })

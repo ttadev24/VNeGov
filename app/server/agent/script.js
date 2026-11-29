@@ -200,6 +200,13 @@ async function prepare(def, state, outcomes, ctx) {
   }
 }
 
+/** The gaps of a fix sentence: the step fixed, and for an inserted step also its title and the step it now leads to. */
+export function insertedVars(f, steps = []) {
+  const title = (id) => steps.find((s) => s.id === id)?.title ?? ''
+  const added = f.after?.next?.[0]?.to
+  return { buoc: f.after?.title ?? '', moi: title(added), sau: title(steps.find((s) => s.id === added)?.next?.[0]?.to) }
+}
+
 /** What the assistant says after a step that went through, from its result only. */
 function saysAfter(def, result, state) {
   const data = result.data ?? {}
@@ -225,7 +232,7 @@ function saysAfter(def, result, state) {
     case 'sua_quy_trinh':
       return [
         data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}],
-        ...(data.fixes ?? []).map((f) => ['tu-sua', { cau: sayFix(f.rule, { buoc: f.after?.title ?? '' }) }]),
+        ...(data.fixes ?? []).map((f) => ['tu-sua', { cau: sayFix(f.rule, insertedVars(f, data.steps)) }]),
       ]
     case 'kiem_goi':
       if (data.blockers?.length) return [['con-viec', { so_viec: data.blockers.length }]]
