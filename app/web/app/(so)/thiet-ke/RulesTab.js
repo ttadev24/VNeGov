@@ -288,7 +288,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     change(addOption(work, { ...before.option, from: before.source }))
     if (await saveGroup(before, before.rules, null) === false) {
       // The option is already in the rule set on screen; say so, so the card coming back is not a surprise.
-      setGroups((gs) => gs.map((g) => (keyOf(g) === keyOf(before) ? { ...g, message: `Lựa chọn chưa được giữ lại trong danh sách đề xuất, nhưng đã thêm vào các sự kiện bên dưới. ${g.message}` } : g)))
+      setGroups((gs) => gs.map((g) => (keyOf(g) === keyOf(before) ? { ...g, message: `Chưa giữ xong lựa chọn: lựa chọn đã vào bản đang soạn nhưng đề xuất chưa được cập nhật. ${g.message}` } : g)))
     }
   }
   const dropOption = (group) => {
