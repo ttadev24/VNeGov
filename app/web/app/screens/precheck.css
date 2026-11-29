@@ -26,7 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck { container-type: inline-size; display: grid; gap: 16px; min-width: 0; }
   .precheck-head { display: grid; gap: 4px; }
   .precheck-head h1 { margin: 0; font-size: 24px; font-weight: 800; }
-  .precheck-title { margin: 0; font-size: 22px; font-weight: 700; }
+  .precheck-title { margin: 0; font-size: 20px; font-weight: 700; }
   .precheck-title:focus { outline: none; }
   .precheck-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-xs); }
 
@@ -105,7 +105,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Form step */
   .precheck-form { display: grid; gap: 12px; min-width: 0; }
-  .precheck-left { margin: 0; font-size: 18px; font-weight: 700; }
+  .precheck-left { margin: 0; font-size: 17px; font-weight: 700; }
   .precheck-cells { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .precheck-cells > li { display: grid; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
   .precheck-cells > li[data-open] { border-color: var(--ink); }
@@ -121,7 +121,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Result step */
   .precheck-result { display: grid; gap: 20px; min-width: 0; }
-  .precheck-result h3 { margin: 0 0 8px; font-size: 18px; }
+  .precheck-result h3 { margin: 0 0 8px; font-size: 17px; }
   .precheck-result ul { margin: 0; padding-left: 20px; }
   .precheck-result ul.precheck-todo { display: grid; gap: 8px; padding: 0; list-style: none; }
   .precheck-todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
@@ -138,7 +138,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-stamp[data-outcome='thieu'] { --stamp: var(--warn); }
   .check-stamp[data-outcome='chua-du-can-cu'] { --stamp: var(--info); }
   .check-stamp-top { font: 500 13px/1.2 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; }
-  .check-stamp-result { font-size: 22px; font-weight: 800; line-height: 1.2; text-align: center; }
+  .check-stamp-result { font-size: 20px; font-weight: 800; line-height: 1.2; text-align: center; }
   .check-stamp[data-stamp] { animation: check-stamp-in var(--reveal) var(--ease-spring) both; }
   @keyframes check-stamp-in { from { transform: rotate(-4deg) scale(1.4); opacity: 0; } to { transform: rotate(-4deg) scale(1); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .check-stamp[data-stamp] { animation: none; } }
@@ -151,13 +151,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck[data-large] .precheck-choice input, .precheck[data-large] .precheck-check input { width: 28px; height: 28px; min-height: 28px; }
   .precheck[data-large] .precheck-check { min-height: 64px; }
   .precheck[data-large] .precheck-choices legend { font-size: 24px; }
-  .precheck[data-large] .precheck-title { font-size: 26px; }
-  .precheck[data-large] .precheck-head h1 { font-size: 30px; }
+  .precheck[data-large] .precheck-title { font-size: 24px; }
+  .precheck[data-large] .precheck-head h1 { font-size: 34px; }
   .precheck[data-large] .check-promise, .precheck[data-large] .check-status { font-size: 20px; }
   .precheck[data-large] .check-kicker { font-size: 17px; }
   .precheck[data-large] .precheck-count, .precheck[data-large] .precheck-note, .precheck[data-large] .precheck-need, .precheck[data-large] .help-line, .precheck[data-large] .precheck-cell-value, .precheck[data-large] .precheck-problem { font-size: 17px; }
   .precheck[data-large] .precheck-cell-label, .precheck[data-large] .precheck-issue { font-size: 20px; }
-  .precheck[data-large] .check-stamp-result { font-size: 28px; }
+  .precheck[data-large] .check-stamp-result { font-size: 24px; }
   .precheck[data-large] .precheck-steps button { padding: 0 20px 0 10px; }
   .precheck[data-large] .chip { min-height: 32px; font-size: 17px; }
   .precheck[data-large] .chip svg { width: 18px; height: 18px; }
