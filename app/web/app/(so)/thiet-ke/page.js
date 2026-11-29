@@ -262,7 +262,7 @@ export default function DesignerPage() {
   // It waits too until the page has read back what a step wrote: a step leaves the busy parts before that answer is here.
   const holdWrites = draftHeld({ busy: agentBusy, stale, fresh: isNew, going: runGoing })
   holdRef.current = holdWrites
-  const auto = useAutosave({ value: s, ready: !locked && reading === null && autosaveReady(s) && !holdWrites, dirty, save: (v) => save(v) })
+  const auto = useAutosave({ value: s, ready: !locked && autosaveReady(s) && !holdWrites, dirty, save: (v) => save(v) })
 
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
   const viewing = useViewDay()
@@ -441,8 +441,8 @@ export default function DesignerPage() {
     } catch {
       return true // the failed save is in the save status with «Thử lại»
     }
-    // A flush saves nothing when the code is not valid, a rule set has gaps or a reading is open.
-    const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked), reading: latest.current.reading })
+    // A flush saves nothing when the code is not valid or a rule set has gaps.
+    const left = unsavedStep({ unsaved: JSON.stringify(latest.current.s) !== savedNow.current, blocked: Object.values(kids).some((k) => k?.blocked) })
     if (!left) return false
     setErrors([`Chưa trình: còn thay đổi chưa lưu ở phần ${labelOf(left)}. Hãy hoàn tất rồi trình lại.`])
     setReveal({ step: left })
@@ -550,7 +550,7 @@ export default function DesignerPage() {
     run('Đang tải danh sách thủ tục…', refreshRows, 'list')
   }
   // Leaving first saves what is waiting. A save that fails, a draft that cannot be saved yet (no valid code, a rule set with gaps)
-  // and an open reading are unsaved work: the question names it. The reading's cards are not in the draft until applied.
+  // are unsaved work: the question names it. An open reading is not: every decision in it is already on the server.
   // A run of the assistant goes on on the server, so it is no reason to stay.
   const back = async () => {
     const waitingKids = Object.values(kids).some((k) => k?.blocked)
@@ -560,7 +560,7 @@ export default function DesignerPage() {
       return setAsking('discard')
     }
     const unsaved = JSON.stringify(latest.current.s) !== savedNow.current
-    if (unsaved || waitingKids || deskDirty.current || latest.current.reading !== null) return setAsking('discard')
+    if (unsaved || waitingKids || deskDirty.current) return setAsking('discard')
     close()
   }
   // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
@@ -729,13 +729,13 @@ export default function DesignerPage() {
     // A retry of the page's own save would only be refused while it holds its writes; the autosave tries again once it may.
     // A part reports no retry while it holds its own saves.
     failed: failed && { retry: failed === auto && holdWrites ? null : failed.retry },
-    busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty, reading: reading !== null,
+    busy, saving: saves.some((a) => a.status === 'saving'), notice, readOnly, dirty,
     behind: kids[on]?.behind, held: (dirty && holdWrites) || kids[on]?.held, waits: runGoing && agent.view.status === 'cho', ready: autosaveReady(s), blocked: kids[on]?.blocked,
     saved: savedAt ? hhmm(savedAt) : null,
   })
 
   const keepEditing = () => setAsking(null)
-  const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked), reading }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
+  const question = asking === 'discard' ? { id: 'discard', ...discardQuestion({ dirty: dirty || Object.values(kids).some((k) => k?.blocked) }), keep: 'Tiếp tục sửa', onKeep: keepEditing,
     action: <button type="button" className="btn btn-danger" {...off} onClick={idle(close)}>Bỏ thay đổi</button> }
     : asking === 'submit' ? { id: 'submit', title: 'Trình gói thủ tục cho Lãnh đạo Sở?', note: submitText(check.parts, effective), keep: 'Hủy', onKeep: keepEditing,
       extra: (

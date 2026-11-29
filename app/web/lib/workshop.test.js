@@ -133,19 +133,12 @@ test('tabAfter ignores every other key', () => {
 })
 
 test('discardQuestion adds the jobs still running', () => {
-  const q = discardQuestion({ dirty: false, reading: null, running: true })
-  assert.match(q.note, /Còn việc AI đang chạy/)
-  assert.match(discardQuestion({ dirty: true, reading: 'form', running: true }).note, /Còn việc AI đang chạy/)
+  assert.match(discardQuestion({ dirty: false, running: true }).note, /Còn việc AI đang chạy/)
+  assert.match(discardQuestion({ dirty: true, running: true }).note, /Còn việc AI đang chạy/)
 })
 
 test('discardQuestion names what leaving would lose', () => {
-  assert.deepEqual(discardQuestion({ dirty: true, reading: null }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
-  const reading = discardQuestion({ dirty: false, reading: 'flow' })
-  assert.equal(reading.title, 'Bỏ lần đọc tài liệu đang mở?')
-  assert.match(reading.note, /chưa áp dụng vào bản nháp/)
-  const both = discardQuestion({ dirty: true, reading: 'form' })
-  assert.equal(both.title, 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?')
-  assert.equal(both.note, reading.note)
+  assert.deepEqual(discardQuestion({ dirty: true }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
 })
 
 // Same table as CODE_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both together.
