@@ -68,7 +68,7 @@ function TextEdit({ value, fields, onSave, onCancel }) {
 
 /**
  * A stored reading of `kind` ('steps' or 'papers') as a list of cards, each kept, edited or dropped. A decision is sent
- * as it is made, one request per item; the last one applies the reading by itself and calls `onApplied(result, kept)`.
+ * as it is made, one request per item; the last one applies the reading by itself and calls `onApplied(result, kept, context)`.
  * Props: `code` (procedure), `readingId`, `kind`, `context` (what /apply merges into: { steps } or { documentsRequired }),
  * `label` (name of the list), `render(item, value, cell)` (the card's text, default shows a step), `fields` (editable
  * text keys, default a step's title and note) or `editor({ value, onSave, onCancel })` to replace the editor,
@@ -225,7 +225,7 @@ export default function SuggestionList({ code, readingId, kind, context, label, 
         const result = await api(`${base}/apply`, { method: 'POST', body: listApplyBody({ items: reading.items, decisions: now.current, context }) })
         if (!mounted.current) return
         setApplied(true)
-        onApplied(result, kept)
+        onApplied(result, kept, context)
       } catch (e) {
         if (!mounted.current) return
         if (e.status === 404 || e.status === 409) return onGone()

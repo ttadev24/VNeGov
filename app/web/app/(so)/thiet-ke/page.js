@@ -23,6 +23,7 @@ import { ArrowClockwise, ArrowLeft, Info, Warning, X } from '@phosphor-icons/rea
 import NoteSheet from '../../../components/paper/NoteSheet.js'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDateTime, moved } from '../../../lib/helpers.js'
+import { appliedList } from '../../../lib/suggestionList.js'
 import { mergeApplied, openReading, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
@@ -531,25 +532,27 @@ export default function DesignerPage() {
   }, [stored?.id])
   // The steps the assistant sketched for the citizen wait in «Quy trình» until every one is kept, edited or dropped.
   const openSteps = locked || !s || isNew ? null : openReading(readings.rows, 'steps')
-  const stepsApplied = (result, count) => {
+  const stepsApplied = (result, kept, sent) => {
     const { s: current } = latest.current
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(current?.identifier ?? null)
     if (!current || result.kind !== 'steps') return
-    setS({ ...current, 'x:steps': result.steps })
-    setNotice(`Đã áp dụng ${count} bước người dân thấy; bản nháp tự lưu.`)
+    const { list, count, changed } = appliedList({ kind: 'steps', current: current['x:steps'] ?? [], sent, result })
+    setS({ ...current, 'x:steps': list })
+    setNotice(changed ? 'Các bước người dân thấy đã đổi trong lúc áp dụng, nên các bước AI phác không thay vào để khỏi ghi đè thay đổi đó.' : `Đã áp dụng ${kept} bước người dân thấy; bản nháp tự lưu.`)
   }
   const stepsGone = () => {
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(latest.current.s?.identifier ?? null)
   }
   const openPapers = locked || !s || isNew ? null : openReading(readings.rows, 'papers')
-  const papersApplied = (result, count) => {
+  const papersApplied = (result, kept, sent) => {
     const { s: current } = latest.current
     setListLeft((c) => ({ ...c, papers: null }))
     loadReadings(current?.identifier ?? null)
     if (!current || result.kind !== 'papers') return
-    setS({ ...current, documentsRequired: result.documentsRequired })
+    const { list, count } = appliedList({ kind: 'papers', current: current.documentsRequired ?? [], sent, result })
+    setS({ ...current, documentsRequired: list })
     setNotice(`Đã thêm ${count} giấy tờ vào danh sách; bản nháp tự lưu.`)
   }
   const papersGone = () => {
@@ -829,10 +832,10 @@ export default function DesignerPage() {
   const panel = (id, children, props = {}) => (
     <section id={`xs-panel-${id}`} className="xs-panel sheet" role={id === 'chay-thu' ? undefined : 'tabpanel'} aria-labelledby={id === 'chay-thu' ? undefined : `cv-tab-${id}`} hidden={on !== id} {...props}>
       {agentBusy.has(id) && <p className="rule-note" role="status">{BUSY_PART}</p>}
+      {check.returnReason && check.returnPart === id && <NoteSheet reason={check.returnReason} />}
       {check.blockers.some((b) => b.part === id && !b.pending) && (
         <ul className="cover-reasons">{check.blockers.filter((b) => b.part === id && !b.pending).map((b, i) => <li key={i}><Warning aria-hidden="true" />{b.message}</li>)}</ul>
       )}
-      {check.returnReason && check.returnPart === id && <NoteSheet reason={check.returnReason} />}
       {children}
     </section>
   )
