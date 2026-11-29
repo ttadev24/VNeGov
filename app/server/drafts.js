@@ -34,7 +34,9 @@ const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
 export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc', 'quy-trinh']
 export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
-export const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,bundle,created_at,updated_at'
+// The tabs of the bundle page a Lãnh đạo can point the drafter at when sending it back.
+export const RETURN_PARTS = ['to-khai', 'giay-to', 'quy-trinh', 'quy-tac']
+export const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,return_part,process_instance_id,bundle,created_at,updated_at'
 // The kinds that take effect on a day of their own; a bundle holds exactly these.
 const DATED = ['thu-tuc', 'quy-tac', 'quy-trinh']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -59,6 +61,7 @@ export const draftView = (row) => ({
   draftedBy: row.drafted_by,
   approvedBy: row.approved_by ?? null,
   returnReason: row.return_reason ?? null,
+  returnPart: row.return_part ?? null,
   bundle: row.bundle ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -271,11 +274,12 @@ export async function submitDraft({ gw, token, row, user, now = new Date(), log,
   return { status: 'cho-duyet' }
 }
 
-export async function returnDraft({ gw, token, row, reason, log }) {
+export async function returnDraft({ gw, token, row, reason, part = null, log }) {
   const why = typeof reason === 'string' ? reason.trim() : ''
   if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+  if (part !== null && !RETURN_PARTS.includes(part)) throw new HttpError(400, 'Phần cần sửa không hợp lệ')
   if (row.status !== 'cho-duyet') throw new HttpError(409, 'Bản thảo chưa chờ duyệt')
-  await moveAndCompleteDraft({ gw, token, row, from: 'cho-duyet', patch: { status: 'tra-ve', return_reason: why }, taskKey: 'duyet', variables: { decision: 'return' }, log })
+  await moveAndCompleteDraft({ gw, token, row, from: 'cho-duyet', patch: { status: 'tra-ve', return_reason: why, return_part: part }, taskKey: 'duyet', variables: { decision: 'return' }, log })
   return { status: 'tra-ve' }
 }
 

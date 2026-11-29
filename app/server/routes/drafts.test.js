@@ -518,7 +518,7 @@ test('the bundle routes check the role, the code, the id and the date before the
   const bundle = randomUUID()
   const check = await call('GET', '/api/designer/services/dv.1/check')
   assert.equal(check.statusCode, 200, check.body)
-  assert.deepEqual(check.json(), { parts: [], blockers: [], returnReason: null })
+  assert.deepEqual(check.json(), { parts: [], blockers: [], returnReason: null, returnPart: null })
   const asked = state.suggestionPaths.filter((p) => /^\/data\/(service_readings|rule_suggestions)\?/.test(p))
   assert.ok(asked.length === 2 && asked.every((p) => p.includes(`created_by=eq.${CV.username}`)), 'the check asks about the caller')
   assert.equal((await call('GET', '/api/designer/services/%20x/check')).statusCode, 400)
@@ -545,6 +545,18 @@ test('the bundle routes pass the parts of a bundle on to approve and return', as
   assert.equal((await call('POST', `/api/bundles/${bundle}/approve`)).statusCode, 409, 'not waiting for approval')
   assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ' })).json().status, 'tra-ve')
   assert.equal(state.drafts[0].status, 'nhap', 'only a part waiting for approval is returned')
+})
+
+test('only the Lãnh đạo may return a bundle', async (t) => {
+  const bundle = randomUUID()
+  const { call } = await start(t, { drafts: [{ id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('x'), status: 'cho-duyet', bundle, drafted_by: 'chuyenvien.an' }] })
+  assert.equal((await call('POST', `/api/bundles/${bundle}/return`, { reason: 'Không đủ căn cứ', part: 'quy-tac' })).statusCode, 403)
+})
+
+test('only the Lãnh đạo may approve a bundle', async (t) => {
+  const bundle = randomUUID()
+  const { call } = await start(t, { drafts: [{ id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('x'), status: 'cho-duyet', bundle, drafted_by: 'chuyenvien.an' }] })
+  assert.equal((await call('POST', `/api/bundles/${bundle}/approve`)).statusCode, 403)
 })
 
 test('a draft that belongs to a bundle cannot be submitted, approved or returned on its own', async (t) => {

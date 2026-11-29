@@ -90,7 +90,7 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
 /**
  * Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. `blockers` lists
  * first what `user` still has open from the AI, then the failed checks. `returnReason` is the Lãnh đạo's reason when a
- * part was sent back, else null: the procedure part comes from services.draft, which has none.
+ * part was sent back, else null, and `returnPart` the tab to fix (or null): the procedure part comes from services.draft, which has none.
  */
 export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom, user }) {
   const [parts, pending, returned] = await Promise.all([
@@ -104,6 +104,7 @@ export async function checkBundle({ gw, token, code, now = new Date(), effective
     parts: parts.map(({ kind, changed }) => ({ kind, changed })),
     blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })],
     returnReason: returned.map((r) => r.return_reason).find(Boolean) ?? null,
+    returnPart: returned.find((r) => r.return_reason)?.return_part ?? null,
   }
 }
 
@@ -196,11 +197,11 @@ export async function approveBundle({ gw, token, bundle, user, now = new Date(),
 }
 
 /** Returns every part still waiting with the same reason; the drafter edits and sends the bundle again. */
-export async function returnBundle({ gw, token, bundle, reason, log }) {
+export async function returnBundle({ gw, token, bundle, reason, part = null, log }) {
   const why = typeof reason === 'string' ? reason.trim() : ''
   if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
   const rows = await loadBundle({ gw, token, bundle })
   if (rows.some((r) => r.status === 'da-duyet')) throw new HttpError(409, 'Gói đã duyệt một phần, hãy bấm Duyệt để hoàn tất.')
-  for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, log })
+  for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, part, log })
   return { status: 'tra-ve' }
 }
