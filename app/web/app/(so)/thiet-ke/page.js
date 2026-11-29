@@ -81,9 +81,9 @@ export default function DesignerPage() {
   // Until the article titles arrive, a chip still reads as a person names the law, never as its slug (DESIGN.md section 5).
   const basisLabel = (id) => articleLabels.get(id) ?? citeLabel(id, lawLabels)
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
-  const [resume, setResume] = useState(null) // id of the stored reading «Rà tiếp» reopened, else null
+  const [resume, setResume] = useState(null) // id of the stored reading the book was opened on, else null
   const [formLeft, setFormLeft] = useState(null) // { left, total }: the cells of the open reading, from the form book
-  const seenReadings = useRef(new Set()) // ids of the stored readings the page has opened once, so closing or applying one does not open it again
+  const seenReadings = useRef(new Set()) // ids of the stored readings opened by themselves since the procedure was opened; a closed one waits under «Rà tiếp» instead of opening again
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
   const [deskFiles, setDeskFiles] = useState({ code: null, files: [] }) // the files dropped on the empty desk, [{ file, name, label }], and the code they started, kept for the stage
@@ -401,7 +401,7 @@ export default function DesignerPage() {
     // The assistant saved a new procedure: from here it is saved like any other.
     latest.current.isNew = false
     setIsNew(false)
-    // A form the assistant read waits under «Rà tiếp».
+    // A form the assistant read waits in the tab «Tờ khai».
     if (parts.includes('to-khai')) loadReadings(code)
   }
   // The status of the articles the draft cites, read again on opening, on a change of the day viewed and after the steps
@@ -466,9 +466,9 @@ export default function DesignerPage() {
   }, 'submit')
 
   /**
-   * The reader's apply runs under the page's busy state, so the list, "Quay lại danh sách" and "Lưu nháp" wait for it.
+   * The reader's apply runs under the page's busy state, so the list and "Quay lại danh sách" wait for it.
    * The answer is merged only into the service it was asked for and only while that reader is still open. A service not
-   * saved yet waits for "Lưu nháp", like any other edit to it. `count` is how many fields the reader kept.
+   * saved yet waits for a valid code and name, like any other edit to it. `count` is how many fields the reader kept.
    */
   const applyReading = (code, send, readerOpen, count) => run('Đang áp dụng…', async () => {
     // /apply builds the fields from the list as it is now, so a change to it while the request is out must not be overwritten.
