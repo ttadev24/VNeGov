@@ -19,7 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
-import { SERVICE, lowContrast, watch } from './lib/stack.mjs'
+import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
 
 // Design 2026-11-26-tien-kiem-design, sections 5.2 to 5.6 and 10: the four steps of "Chuẩn bị hồ sơ", the declaration at the side, the check
 // stamp, and the code that is only made when the citizen asks for it. 1.004873 is the procedure with an approved form and rules.
@@ -490,4 +490,65 @@ test('the four steps have no console error, no failed request and no text under 
   await expect(stamp(page, /Còn thiếu \d+ việc/)).toBeVisible()
   expect(await page.evaluate(lowContrast), 'Kết quả').toEqual([])
   expect(seen).toEqual({ console: [], errors: [], requests: [] })
+})
+
+test('one box opens a PCB code and an HD code', async ({ page }) => {
+  await open(page)
+  await toResult(page)
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  const code = (await page.locator('.check-code-text').textContent()).trim()
+  const { code: question } = await sendQuestion(`Hồ sơ kiểm trước cần giấy gì? (hộp một ô ${Date.now().toString(36)})`)
+
+  await gotoLimited(page, '/theo-doi')
+  const box = page.getByRole('textbox', { name: 'Mã theo dõi hoặc mã hồ sơ' })
+  await expect(box).toHaveAttribute('placeholder', 'HD-4F9K-2M7Q hoặc PCB-7K2Q-9M')
+  await box.fill('abc-123')
+  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Mã bắt đầu' })).toContainText('Mã bắt đầu bằng HD- hoặc PCB-')
+  await expect(box).toHaveValue('abc-123')
+
+  await box.fill(code.toLowerCase().replace(/-/g, ' '))
+  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(code)
+  await expect(page.getByRole('img', { name: 'Kết quả kiểm trước: Còn thiếu 1 việc' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', `/phieu?ma=${code}`)
+  await expect(page.getByRole('list', { name: 'Các mốc của hồ sơ' })).toHaveCount(0) // never sent to the Sở: no marks
+
+  await page.getByRole('button', { name: 'Tra mã khác' }).click()
+  await box.fill(question)
+  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await expect(page.getByRole('heading', { name: 'Sở đã nhận câu hỏi' })).toBeVisible()
+})
+
+test('a file sent to the department shows its four marks and the newest result on top', async ({ page }) => {
+  const FILE = {
+    code: 'PCB-7K2Q-9M',
+    checklist: { items: [], issues: [] },
+    precheck: {
+      ready: true,
+      name: 'Đăng ký kết hôn',
+      result: { outcome: 'du', missing: [], unknown: [] },
+      recheckedAt: '2026-11-29T03:00:00.000Z',
+      track: [
+        { key: 'da-gui', state: 'done' },
+        { key: 'soan', state: 'done' },
+        { key: 'da-duyet', state: 'done', at: '2026-11-29T02:00:00.000Z' },
+        { key: 'kiem-lai', state: 'done', at: '2026-11-29T03:00:00.000Z' },
+      ],
+      answer: { text: 'Bạn mang theo bản chính Căn cước khi nộp hồ sơ.', citations: [], approvedAt: '2026-11-29T02:00:00.000Z' },
+    },
+  }
+  await page.route('**/public/checklists/PCB-7K2Q-9M', (route) => route.fulfill({ json: FILE }))
+  await gotoLimited(page, '/theo-doi?ma=PCB-7K2Q-9M')
+  const marks = page.getByRole('list', { name: 'Các mốc của hồ sơ' }).getByRole('listitem')
+  await expect(marks).toHaveCount(4)
+  await expect(marks.nth(0)).toContainText('Đã gửi Sở')
+  await expect(marks.nth(1)).toContainText('Đang soạn')
+  await expect(marks.nth(2)).toContainText('Đã duyệt')
+  await expect(marks.nth(3)).toContainText('Máy đã kiểm lại: Đủ điều kiện theo căn cứ hiện có')
+  const seal = page.getByRole('img', { name: 'Kết quả kiểm trước: Đủ điều kiện theo căn cứ hiện có' })
+  const list = page.getByRole('list', { name: 'Các mốc của hồ sơ' })
+  expect((await seal.boundingBox()).y).toBeLessThan((await list.boundingBox()).y)
+  await expect(page.getByText('Bạn mang theo bản chính Căn cước khi nộp hồ sơ.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', '/phieu?ma=PCB-7K2Q-9M')
 })

@@ -26,7 +26,7 @@ import { startPolling } from '../../../lib/polling.js'
 import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode, shouldAutoRead } from '../../../lib/autoRead.js'
-import { isEnded, refreshMs, trackNews } from '../../../lib/trackView.js'
+import { codeKind, isEnded, refreshMs, trackNews } from '../../../lib/trackView.js'
 import { forgetCodes, recentCodes, rememberCode } from '../../../lib/recentCodes.js'
 import { MAIL_NOTE } from '../../../lib/askParam.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -39,6 +39,7 @@ import Disclosure from '../../../components/answer/Disclosure.js'
 import HolderCard, { MAX_REPLY } from '../../../components/track/HolderCard.js'
 import TrackDossier from '../../../components/track/TrackDossier.js'
 import TrackTimeline from '../../../components/track/TrackTimeline.js'
+import FileTrack from '../../../components/track/FileTrack.js'
 import TrackMail from '../../../components/track/TrackMail.js'
 import RecentCodes from '../../../components/track/RecentCodes.js'
 import { useConfirm } from '../../../components/ui/ConfirmDialog.js'
@@ -50,6 +51,7 @@ const questionPath = (code) => `/questions/${encodeURIComponent(code)}`
 const sentAt = (view) => view.steps?.find((s) => s.key === 'da-gui')?.at
 // What a confirm dialog the citizen cancelled hands back to the box that asked: nothing was sent, nothing is said.
 const CANCELLED = { cancelled: true }
+const WRONG_CODE = 'Mã bắt đầu bằng HD- hoặc PCB-'
 const NO_EDIT = 'Sau khi gửi, bạn không sửa được tin này.'
 
 // A cited article opens its page; a source outside /id/ is named only.
@@ -69,6 +71,7 @@ export default function TrackPage() {
   const [code, setCode] = useState('')
   const [shown, setShown] = useState(null) // { code, n }: the code being tracked; n makes a second look-up of the same code run again
   const [view, setView] = useState(null)
+  const [file, setFile] = useState(null) // a pre-check file opened by its PCB code
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -87,6 +90,7 @@ export default function TrackPage() {
   const current = useRef(null)
   const stamp = useRef(0)
   const remembered = useRef('')
+  const fileStamp = useRef(0)
   // One answer at a time from the holder card: a second tap on a choice while the first is on its way sends nothing.
   const answering = useRef(false)
   const holderHeading = useRef(null)
@@ -165,16 +169,40 @@ export default function TrackPage() {
     return startPolling(refresh, every, { immediate: false })
   }, [shown, every])
 
+  // A PCB code opens a file, an HD code a question; anything else is told at once and nothing is asked.
   function open(next) {
+    const kind = codeKind(next)
     setCode(next)
-    setLoading(true)
-    setError('')
+    setFile(null)
     setView(null)
     current.current = null
+    setShown(null)
+    if (!kind) {
+      setLoading(false)
+      setError(WRONG_CODE)
+      return
+    }
+    if (kind === 'PCB') {
+      openFile(next)
+      return
+    }
+    setLoading(true)
+    setError('')
     setReplyError(null)
     setText('')
     setShown({ code: next, n: Date.now() })
     history.replaceState(null, '', `${location.pathname}?ma=${encodeURIComponent(next)}`)
+  }
+
+  function openFile(next) {
+    const mine = ++fileStamp.current
+    setLoading(true)
+    setError('')
+    history.replaceState(null, '', `${location.pathname}?ma=${encodeURIComponent(next)}`)
+    publicApi(`/checklists/${encodeURIComponent(next)}`).then(
+      (found) => { if (fileStamp.current === mine) { setLoading(false); setFile(found) } },
+      (e) => { if (fileStamp.current === mine) { setLoading(false); setError(e.message) } },
+    )
   }
 
   function lookUp(e) {
@@ -185,6 +213,8 @@ export default function TrackPage() {
 
   function leave() {
     player.current?.stop()
+    fileStamp.current += 1
+    setFile(null)
     setView(null)
     current.current = null
     setShown(null)
@@ -340,6 +370,15 @@ export default function TrackPage() {
   const status = <p className="visually-hidden" role="status">{news}</p>
   const recentList = <RecentCodes codes={recent} onOpen={open} onForget={() => { forgetCodes(); setRecent([]) }} />
 
+  if (file) {
+    return (
+      <section className="track-page" aria-labelledby="h-track">
+        <h1 id="h-track">Theo dõi hồ sơ <span className="mono">{file.code}</span></h1>
+        <FileTrack file={file} onLeave={leave} />
+      </section>
+    )
+  }
+
   if (large) {
     const askSpeech = speak && view?.ask?.speech?.length ? view.ask.speech : null
     const askReader = askSpeech && {
@@ -367,11 +406,11 @@ export default function TrackPage() {
 
       {!view && (
         <>
-          <p className="track-lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
+          <p className="track-lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở hoặc khi lưu hồ sơ. Không cần đăng nhập.</p>
           <form className="track-form" onSubmit={lookUp}>
-            <label htmlFor="code">Mã theo dõi</label>
+            <label htmlFor="code">Mã theo dõi hoặc mã hồ sơ</label>
             <div className="track-line">
-              <input id="code" className="mono" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
+              <input id="code" className="mono" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q hoặc PCB-7K2Q-9M" required onChange={(e) => setCode(e.target.value)} />
               <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" />Xem tiến độ</button>
             </div>
           </form>

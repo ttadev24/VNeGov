@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- «Theo dõi» nhận cả mã hồ sơ `PCB-…` lẫn mã câu hỏi `HD-…` trong một ô «Mã theo dõi hoặc mã hồ sơ»: mã `PCB` mở con dấu kiểm của kết quả mới nhất, bốn mốc của hồ sơ gửi Sở (mốc cuối ghi «Máy đã kiểm lại: <kết quả>»), câu trả lời của Sở và nút «Mở hồ sơ»; mã lạ được báo «Mã bắt đầu bằng HD- hoặc PCB-».
 - «Chuẩn bị hồ sơ» mở từ Hỏi đáp đọc lời người dân đã gõ trong tab một lần: câu trả lời máy đoán được hiện bút dạ kèm câu người dân đã nói, với hai nút «Đúng vậy» và «Chọn lại»; ô tờ khai máy điền từ lời kể có bút dạ và ghi «từ câu hỏi của bạn». Chỉ phần người dân xác nhận mới được gửi đi kiểm hoặc lưu; mô hình tắt hoặc lỗi thì không có dấu và không có thông báo.
 - «Chuẩn bị hồ sơ» của thủ tục có tờ khai và quy tắc đã duyệt (hiện là 1.004873) mở bốn bước «Hoàn cảnh», «Giấy tờ», «Tờ khai», «Kết quả» với tờ khai bản người dân ở bên cạnh (dưới 1100px hoặc Chữ lớn thì nằm sau nút «Xem tờ khai»). Hồ sơ nằm trong tab, chỉ gửi đi kiểm phần người dân đã xác nhận, và chỉ lưu khi bấm «Lưu hồ sơ, lấy mã». Kết quả là con dấu «KIỂM TRƯỚC» một trong ba trạng thái; «Tải PDF» mở bản PDF của hồ sơ đã lưu ở tab mới. Thủ tục chưa có gói đã duyệt vẫn mở danh sách giấy tờ, kèm một dòng giải thích.
 - Xưởng, tab «Tờ khai» hai trang như sách mở («Bản gốc» và «Bản người dân sẽ điền»): chọn một ô thì ô cùng tên bên kia sáng và có đường nối; Giữ, Sửa, Bỏ bằng nút hoặc phím Enter, E, Delete; hẹp hơn 960px hoặc bật Chữ lớn thì còn một trang với hai nút chuyển.
