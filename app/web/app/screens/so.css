@@ -262,10 +262,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-block ul { margin: 0; padding-left: 20px; }
   /* The read-only cover of an approval: the head with the seal in its right corner, the four tabs under it. */
   .approval-cover { display: grid; gap: 16px; min-width: 0; container-type: inline-size; }
-  .approval-head { position: relative; display: grid; gap: 8px; padding-inline-end: 88px; min-height: 72px; }
+  .approval-head { position: relative; display: grid; gap: 8px; padding-inline-end: 96px; min-height: 80px; }
   .approval-id { display: grid; justify-items: start; gap: 8px; min-width: 0; }
   .approval-id h3 { margin: 0; overflow-wrap: anywhere; }
-  .approval-head .seal { position: absolute; top: 0; right: 0; }
+  .approval-head .seal { position: absolute; top: 0; right: 0; width: 80px; height: 80px; font-size: 10px; }
   .approval-panel { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
   .approval-panel h3 { margin: 0; }
   .approval-panel .so-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; }
