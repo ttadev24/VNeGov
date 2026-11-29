@@ -40,6 +40,8 @@ export const edited = (o, next) => (keys.set(next, keyOf(o)), next)
 // The fields added on this screen: only their id follows the label. A field that came saved keeps its id, which filed
 // applications and the form template already use.
 const fresh = new Set()
+// A field whose id was typed by hand stops following its label.
+export const ownId = (f) => fresh.delete(keyOf(f))
 export function newField() {
   const field = { id: '', label: '', type: 'text', required: true }
   fresh.add(keyOf(field))

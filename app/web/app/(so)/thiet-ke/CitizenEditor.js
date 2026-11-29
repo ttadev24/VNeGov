@@ -25,7 +25,7 @@ import { SheetFlip } from '../../../components/paper/SheetFlip.js'
 import { FIELD_TYPES } from '../../../lib/helpers.js'
 import { afterRemove } from '../../../lib/formBook.js'
 import { fieldProblem, toSave } from '../../../lib/reader.js'
-import { keyOf, relabeled, retyped } from './FormParts.js'
+import { keyOf, ownId, relabeled, retyped } from './FormParts.js'
 
 const optionsOf = (text) => text.split('\n').map((o) => o.trim()).filter(Boolean)
 const cellsOf = (fields) => fields.map((f, i) => ({ id: `c${i}`, label: f.label || 'Ô chưa đặt nhãn', type: f.type, required: f.required, options: f.options, mark: null }))
@@ -64,6 +64,16 @@ function Bar({ fields, i, move, remove, patch, onRemoved, label }) {
             {on('options') && <p id={on('options')} className="reader-field-error">{problem.message}</p>}
           </div>
         )}
+        {/* Made from the label; a data file or a reading may bring its own, which stays until changed here. */}
+        <details className="field-more wide">
+          <summary>Nâng cao</summary>
+          <div className="field">
+            <label htmlFor={`fi-${keyOf(f)}`}>Mã trường</label>
+            <input id={`fi-${keyOf(f)}`} value={f.id} maxLength={31} autoCapitalize="off" spellCheck={false} aria-describedby={`fih-${keyOf(f)}`}
+              onChange={(e) => { ownId(f); patch(i, { id: e.target.value }) }} />
+            <p id={`fih-${keyOf(f)}`} className="help-line">Tự đặt theo nhãn. Chữ cái đầu, rồi chữ, số hoặc dấu gạch dưới, tối đa 31 ký tự.</p>
+          </div>
+        </details>
       </div>
       <p className="cell-actions">
         <button type="button" className="btn btn-sm" disabled={i === 0} aria-label={`Đưa trường ${i + 1} lên`} onClick={() => move(i, i - 1)}><ArrowUp aria-hidden="true" />Lên</button>
