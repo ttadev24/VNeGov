@@ -84,9 +84,9 @@ function EditForm({ value, onSave, onCancel }) {
 
 const STATE = { accept: 'Đã giữ', edit: 'Đã sửa và giữ', reject: 'Đã bỏ' }
 
-export default function CellBar({ item, value, decision, flags, unseen, editing, onEditing, onKeep, onEdit, onDrop, onUndo, progress, readOnly }) {
+export default function CellBar({ item, value, decision, flags, unseen, editing, onEditing, onKeep, onEdit, onDrop, onUndo, progress }) {
   const id = useId()
-  if (readOnly || !item) return null
+  if (!item) return null
   const blocked = confirmBlock(item, value)
   const level = QUOTE[item.quoteStatus]
   const dropped = decision?.action === 'reject'

@@ -69,6 +69,9 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
   const [said, setSaid] = useState('')
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState(null)
+  const [asking, setAsking] = useState(false)
+  const [dropping, setDropping] = useState(false)
+  const [dropError, setDropError] = useState(null)
   const [applied, setApplied] = useState(null)
   const [side, setSide] = useState('original')
   const [link, setLink] = useState(NO_LINK)
@@ -144,6 +147,22 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
       }
     }
     chain.current.set(key, (chain.current.get(key) ?? Promise.resolve()).then(run))
+  }
+
+  // The reading is dropped on the server; only then does the tab go back to the citizen's copy of the draft.
+  async function dismiss() {
+    setDropping(true)
+    setDropError(null)
+    try {
+      await api(`${base}/dismiss`, { method: 'POST' })
+      if (mounted.current) onClose()
+    } catch (e) {
+      if (!mounted.current) return
+      if (e.status === 404 || e.status === 409) return (onGone ?? onClose)()
+      setDropError(readerHttpMessage(e))
+      setAsking(false)
+      setDropping(false)
+    }
   }
 
   function decide(item, change, text) {
@@ -286,7 +305,13 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
     <section ref={root} className="book" aria-labelledby="book-title">
       <div className="reader-head">
         <h3 id="book-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h3>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Đóng</button>
+        {asking ? (
+          <span className="cell-actions">
+            <span role="alert">Bỏ lần đọc này? Các ô chưa áp dụng sẽ mất.</span>
+            <button type="button" className="btn btn-sm btn-danger" disabled={dropping} onClick={dismiss}>Bỏ</button>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={dropping} onClick={() => setAsking(false)}>Giữ lại</button>
+          </span>
+        ) : <button type="button" className="btn btn-ghost" disabled={locked} onClick={() => setAsking(true)}>Bỏ lần đọc này</button>}
       </div>
       <span className="sr-only" role="status">{said}</span>
       {loadError ? (
@@ -297,6 +322,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
       ) : !reading ? <p className="reader-wait">Đang mở lần đọc…</p> : (
         <>
           {front}
+          {dropError && <p className="reader-error" role="alert"><X aria-hidden="true" /> {dropError}</p>}
           {error && <p className="reader-error" role="alert"><X aria-hidden="true" /> {error}</p>}
           {done && wait && !applied && <p className="reader-wait" role="status">{wait}</p>}
           {applying && <p className="reader-wait" role="status">Đang áp dụng…</p>}
