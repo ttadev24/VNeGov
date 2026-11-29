@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, answerRows, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, answerRows, issuesByCard, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -438,4 +438,16 @@ test('answerRows ticks an answered question and leaves a blank other case empty'
   assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'answer', fact: FACT, value: 'ly-hon' }))[0].state, 'kept')
   assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: '' }))[0].state, 'empty')
   assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: 'ly hôn ở Hàn' }))[0].value, 'Trường hợp khác: ly hôn ở Hàn')
+})
+
+test('a warning that names a paper type lands on that card only, one that names none on the card its title starts like', () => {
+  const items = [{ key: 'a', docType: 'can-cuoc', title: 'Căn cước của người nam' }, { key: 'b', docType: 'can-cuoc-nu', title: 'Căn cước của người nữ' }, { key: 'c', docType: null, title: 'Hộ chiếu cũ' }]
+  const typedIssue = { text: 'Căn cước chỉ có giá trị đến 2020.', papers: ['can-cuoc-nu'] }
+  const loose = { text: 'Hộ chiếu cũ ghi sai.' }
+  const alone = { text: 'Giấy lạ ghi sai.' }
+  const { of, homeless } = issuesByCard(items, [typedIssue, loose, alone])
+  assert.deepEqual(of(items[0]), [])
+  assert.deepEqual(of(items[2]), [loose])
+  assert.deepEqual(of(items[1]), [typedIssue])
+  assert.deepEqual(homeless, [alone])
 })

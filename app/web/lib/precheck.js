@@ -289,3 +289,16 @@ export function recall(serviceCode, storage = globalThis.sessionStorage) {
   const state = own(loadFiles(storage), serviceCode)
   return isState(state, serviceCode) ? state : null
 }
+
+// Without a type to go by, a warning belongs to the card whose title starts with the same two words.
+const head = (text) => text.toLowerCase().split(/[\s/]+/).slice(0, 2).join(' ')
+const typed = (issue) => Array.isArray(issue.papers) && issue.papers.length > 0
+
+/**
+ * The warnings of the sheet shown on each card, and the ones no card takes. A warning that names paper types goes to the cards of
+ * those types only; one that names none goes to the card whose title starts with the same two words.
+ */
+export function issuesByCard(items, issues) {
+  const takes = (item, issue) => (typed(issue) ? Boolean(item.docType) && issue.papers.includes(item.docType) : issue.text.toLowerCase().includes(head(item.title ?? item.name)))
+  return { of: (item) => issues.filter((i) => takes(item, i)), homeless: issues.filter((i) => !items.some((item) => takes(item, i))) }
+}

@@ -24,7 +24,7 @@ import { publicApi } from '../../lib/api.js'
 import { itemDetail } from '../../lib/checklistView.js'
 import { addPaper, confirmed, earlierPapers } from '../../lib/paperSession.js'
 import { confirmedPaper, pickFiles, readFailure, settled, takeSource } from '../../lib/paperTurn.js'
-import { fromPapers } from '../../lib/precheck.js'
+import { fromPapers, issuesByCard } from '../../lib/precheck.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CiteLink from '../ui/CiteLink.js'
 import PaperCard from '../paper/PaperCard.js'
@@ -34,11 +34,6 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
 const GENERIC = 'giay-to-khac'
 const MAX_NAME = 80
 const enc = encodeURIComponent
-
-// A warning of the server names the papers by their catalogue names, which are not always the title of a row: the row takes the
-// warning whose words start with the same two words as its title ("Căn cước"). A warning no row takes is shown above the rows.
-const head = (text) => text.toLowerCase().split(/[\s/]+/).slice(0, 2).join(' ')
-const mentions = (text, item) => text.toLowerCase().includes(head(item.title ?? item.name))
 
 function UnknownPaper({ card, counted, onName, onCount, onAgain }) {
   const id = `name-${card.key}`
@@ -70,8 +65,7 @@ export default function PaperStep({ checklist, precheck, state, dispatch, cards,
   const inputs = useRef({})
   const items = checklist.items.filter((i) => i.docType !== 'to-khai')
   const typeNames = new Map(checklist.items.filter((i) => i.docType).map((i) => [i.docType, i.title ?? i.name]))
-  const issues = checklist.issues ?? []
-  const homeless = issues.filter((issue) => !items.some((item) => mentions(issue.text, item)))
+  const { of: issuesOf, homeless } = issuesByCard(items, checklist.issues ?? [])
 
   const patch = (key, change) => setCards((all) => ({ ...all, [key]: { ...all[key], ...(typeof change === 'function' ? change(all[key]) : change) } }))
   const again = (key) => inputs.current[key]?.click()
@@ -145,7 +139,7 @@ export default function PaperStep({ checklist, precheck, state, dispatch, cards,
       <ul className="precheck-papers">
         {items.map((item) => {
           const { label, tone, Icon } = STATUS[item.status] ?? STATUS.missing
-          const mine = issues.filter((issue) => mentions(issue.text, item))
+          const mine = issuesOf(item)
           const card = cards[item.key]
           const detail = itemDetail(item)
           const title = item.title ?? item.name

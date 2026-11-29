@@ -116,7 +116,7 @@ function sheetOf({ gathered: { service, ruleSet, ward, formFields }, facts, conf
     .map((c) => ({ docType: c.docType, name: DOC_TYPE_NAMES.get(c.docType) ?? c.docType, source: c.source }))
   return {
     ...checklist,
-    issues: issues.map((i) => ({ text: issueText(i, catalog), seen: i.seen === true })),
+    issues: issues.map((i) => ({ text: issueText(i, catalog), seen: i.seen === true, papers: i.papers })),
     next,
     summary: checklistSummary({ ...checklist, next }),
     portalUrl,
