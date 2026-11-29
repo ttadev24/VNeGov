@@ -49,6 +49,13 @@ test('open readings and rule suggestions become blockers', async () => {
   for (const part of ['applied_at=is.null', 'dismissed_at=is.null', 'created_by=eq.chuyenvien.an', 'kind=in.(form,papers,steps)']) assert.ok(reading.includes(part), part)
 })
 
+test('an open steps reading says the AI sketched it from the workflow', async () => {
+  const gw = async (_t, path) => (path.startsWith('/data/service_readings?') ? [{ kind: 'steps', file_name: null, items: [{}, {}] }] : [])
+  assert.deepEqual(await pendingSuggestions({ gw, token: 't', code: 'dv.1', user: CV }), [
+    { kind: 'thu-tuc', message: '«Quy trình»: Còn 2 bước AI phác từ quy trình chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'quy-trinh' },
+  ])
+})
+
 test("another officer's suggestions do not block", async () => {
   assert.deepEqual(await pendingSuggestions({ ...start().args, user: LD }), [])
 })
