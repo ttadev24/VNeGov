@@ -520,11 +520,14 @@ test('one box opens a PCB code and an HD code', async ({ page }) => {
   await box.fill(code.toLowerCase().replace(/-/g, ' '))
   await page.getByRole('button', { name: 'Xem tiến độ' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(code)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'Đã mở hồ sơ' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Kết quả kiểm trước: Còn thiếu 1 việc' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', `/phieu?ma=${code}`)
   await expect(page.getByRole('list', { name: 'Các mốc của hồ sơ' })).toHaveCount(0) // never sent to the Sở: no marks
 
   await page.getByRole('button', { name: 'Tra mã khác' }).click()
+  await expect(box).toBeFocused()
   await box.fill(question)
   await page.getByRole('button', { name: 'Xem tiến độ' }).click()
   await expect(page.getByRole('heading', { name: 'Sở đã nhận câu hỏi' })).toBeVisible()

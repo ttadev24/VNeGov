@@ -95,6 +95,7 @@ export default function TrackPage() {
   const answering = useRef(false)
   const holderHeading = useRef(null)
   const replyBox = useRef(null)
+  const fileHeading = useRef(null)
 
   function apply(next) {
     const said = trackNews(current.current, next)
@@ -200,7 +201,15 @@ export default function TrackPage() {
     setError('')
     history.replaceState(null, '', `${location.pathname}?ma=${encodeURIComponent(next)}`)
     publicApi(`/checklists/${encodeURIComponent(next)}`).then(
-      (found) => { if (fileStamp.current === mine) { setLoading(false); setFile(found) } },
+      (found) => {
+        if (fileStamp.current !== mine) return
+        setLoading(false)
+        setFile(found)
+        // The form is gone: the focus goes to the heading and the status line says what opened, as an HD code does.
+        setNews('')
+        setTimeout(() => setNews(`Đã mở hồ sơ ${found.code}`), 100)
+        requestAnimationFrame(() => fileHeading.current?.focus())
+      },
       (e) => { if (fileStamp.current === mine) { setLoading(false); setError(e.message) } },
     )
   }
@@ -224,6 +233,7 @@ export default function TrackPage() {
     setNews('')
     setRecent(recentCodes())
     history.replaceState(null, '', location.pathname)
+    requestAnimationFrame(() => document.getElementById('code')?.focus())
   }
 
   // Sends a message ({ text } or { choice }, never both); null once sent, { message, retry } when not. A 409 means the question
@@ -373,7 +383,8 @@ export default function TrackPage() {
   if (file) {
     return (
       <section className="track-page" aria-labelledby="h-track">
-        <h1 id="h-track">Theo dõi hồ sơ <span className="mono">{file.code}</span></h1>
+        {status}
+        <h1 id="h-track" ref={fileHeading} tabIndex={-1}>Theo dõi hồ sơ <span className="mono">{file.code}</span></h1>
         <FileTrack file={file} onLeave={leave} />
       </section>
     )
