@@ -750,7 +750,7 @@ export default function DesignerPage() {
   // `fieldsPending`: the fields of the form wait for review while a reading is open; its cells are not known to the page.
   const ctx = { service: s, blockers: check.blockers, reading, rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
     fieldsPending: reading === null ? 0 : s?.['x:fields']?.length ?? 0,
-    failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status, mine: agent.mine }) }
+    failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
   const items = s ? todoItems(ctx) : []
   const todo = items.length
   const empty = Boolean(s) && emptyProcedure(ctx)
