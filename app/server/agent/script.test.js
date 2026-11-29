@@ -111,6 +111,7 @@ function fakeTools(w, over = {}) {
       return done('Đã đọc 2 ô.', { readingId: 'r1', count: 2, items: [{ key: 'a' }, { key: 'b' }] })
     }),
     trich_giay_to: fake('trich_giay_to', () => done('2 giấy', { readingId: 'r2', count: 2, items: [{ key: 'p1' }, { key: 'p2' }] })),
+    phac_buoc_nguoi_dan: fake('phac_buoc_nguoi_dan', () => done('3 bước', { readingId: 'r3', count: 3 })),
     trich_can_cu: fake('trich_can_cu', () => done('Tìm thấy 1 Điều.', { articles: ['luat-ho-tich/dieu-2'] })),
     tra_dieu_luat: fake('tra_dieu_luat', ({ ids }) => done('Có Điều.', { articles: ids.map((id) => ({ id, title: id })) })),
     phac_quy_trinh: fake('phac_quy_trinh', async () => {
@@ -171,7 +172,7 @@ test('a whole run traces every step from run.start to run.done, the rules waitin
     assert.equal(ends.length, 1, start.data.step)
   }
   assert.ok(at(s.w, 'step.start', 'de_xuat_quy_tac') > at(s.w, 'step.done', 'tra_dieu_luat'))
-  assert.equal(ofType(s.w, 'step.start').length, 11)
+  assert.equal(ofType(s.w, 'step.start').length, 12)
   assert.deepEqual(ofType(s.w, 'run.done')[0].data, { todo: ['Rà tờ khai', 'Rà quy trình'] })
   assert.equal(status(s), 'xong')
   // The articles of the catalogue and of the announcement go to the lookup, its first three to the rules.
@@ -188,7 +189,7 @@ test('a whole run traces every step from run.start to run.done, the rules waitin
   assert.equal(stepEvents(s.w, 'step.start', 'kiem_lai_cau_truc')[0].data.tool, 'kiem_cau_truc')
   // Parallel steps speak in the order they finish; the first and the last sentence are fixed.
   assert.deepEqual([keys(s.w)[0], keys(s.w).at(-1)], ['bat-dau', 'con-viec'])
-  assert.deepEqual(keys(s.w).sort(), ['bat-dau', 'ma-trong-danh-muc', 'to-khai-xong', 'giay-to-xong', 'can-cu-xong', 'phac-xong', 'tu-sua', 'quy-tac-xong', 'con-viec'].sort())
+  assert.deepEqual(keys(s.w).sort(), ['bat-dau', 'ma-trong-danh-muc', 'to-khai-xong', 'giay-to-xong', 'buoc-nguoi-dan-xong', 'can-cu-xong', 'phac-xong', 'tu-sua', 'quy-tac-xong', 'con-viec'].sort())
   assert.equal(ofType(s.w, 'say').find((e) => e.data.key === 'con-viec').data.text, say('con-viec', { so_viec: 2 }))
   assert.equal(ofType(s.w, 'say').find((e) => e.data.key === 'to-khai-xong').data.text, say('to-khai-xong', { so_o: 2, ten_tep: 'to-khai.docx' }))
   saysAreTemplates(s.w)
@@ -333,6 +334,7 @@ test('no form file skips the form reading and says so; no workflow skips the che
   assert.equal(s.w.events[s.w.events.indexOf(skip) + 1].data.key, 'khong-co-to-khai')
   for (const step of ['phac_quy_trinh']) assert.equal(stepEvents(s.w, 'step.skip', step)[0].data.because, 'khong-co-tep')
   for (const step of ['kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc']) assert.equal(stepEvents(s.w, 'step.skip', step)[0].data.because, 'khong-co-quy-trinh')
+  assert.deepEqual(stepEvents(s.w, 'step.skip', 'phac_buoc_nguoi_dan').map((e) => e.data.because), ['chua-co-quy-trinh'])
   assert.equal(types(s.w).at(-1), 'run.done')
 })
 
@@ -505,7 +507,7 @@ test('a retry of the sketch after a chat sentence reruns the checks after it, so
   const before = s.w.events.length
   await retryStep({ ...s.args, step: 'phac_quy_trinh' })
   const again = s.w.events.slice(before)
-  assert.deepEqual(again.filter((e) => e.type === 'step.start').map((e) => e.data.step), ['phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc', 'kiem_goi'])
+  assert.deepEqual(again.filter((e) => e.type === 'step.start').map((e) => e.data.step), ['phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_lai_cau_truc', 'phac_buoc_nguoi_dan', 'kiem_goi'])
   assert.equal(again.find((e) => e.type === 'step.done' && e.data.step === 'tu_sua_cau_truc').data.fix.rule, 'thieu-ket-thuc-mot')
   assert.deepEqual(again.find((e) => e.type === 'step.done' && e.data.step === 'kiem_lai_cau_truc').data.data.errors, [])
   assert.equal(s.w.draft.body.steps[6].kind, 'end')
@@ -541,7 +543,7 @@ test('a run lost with the server is retried: the step it was in is closed as int
   assert.equal(typeof again[0].data.hint, 'string')
   const started = again.filter((e) => e.type === 'step.start').map((e) => e.data.step)
   assert.deepEqual([started[0], started.at(-1)], ['phac_quy_trinh', 'kiem_goi'])
-  assert.deepEqual(started.sort(), ['de_xuat_quy_tac', 'kiem_cau_truc', 'kiem_goi', 'kiem_lai_cau_truc', 'phac_quy_trinh', 'tu_sua_cau_truc'])
+  assert.deepEqual(started.sort(), ['de_xuat_quy_tac', 'kiem_cau_truc', 'kiem_goi', 'kiem_lai_cau_truc', 'phac_buoc_nguoi_dan', 'phac_quy_trinh', 'tu_sua_cau_truc'])
   assert.equal(again.at(-1).type, 'run.done')
   assert.equal(status(s), 'xong')
   oneOutcomeEach(s.w)
@@ -678,7 +680,7 @@ test('a sketch that met a changed draft tells the officer to start a new run; a 
   assert.match(stepEvents(r.w, 'step.error', 'sua_quy_trinh')[0].data.hint, /Thử lại/)
 })
 
-const MODEL_STEPS = new Set(['doc_to_khai', 'trich_giay_to', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac'])
+const MODEL_STEPS = new Set(['doc_to_khai', 'trich_giay_to', 'phac_quy_trinh', 'phac_buoc_nguoi_dan', 'sua_quy_trinh', 'de_xuat_quy_tac'])
 const nextTurn = () => new Promise((r) => setImmediate(r))
 
 /** No two steps that call the model are between their start and their outcome at the same time. */

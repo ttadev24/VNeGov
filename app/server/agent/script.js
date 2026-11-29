@@ -201,6 +201,7 @@ async function prepare(def, state, outcomes, ctx) {
       if (def.tool === 'kiem_cau_truc' || def.tool === 'tu_sua_cau_truc') {
         return await findWorkflow(ctx, await token()) ? { input: {} } : { skip: 'khong-co-quy-trinh' }
       }
+      if (def.tool === 'phac_buoc_nguoi_dan') return await findWorkflow(ctx, await token()) ? { input: {} } : { skip: 'chua-co-quy-trinh' }
       return { input: {} }
   }
 }
@@ -222,6 +223,8 @@ function saysAfter(def, result, state) {
       return [['to-khai-xong', { so_o: data.count ?? 0, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }]]
     case 'trich_giay_to':
       return [data.count ? ['giay-to-xong', { so_giay: data.count, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }] : ['khong-co-giay-to', {}]]
+    case 'phac_buoc_nguoi_dan':
+      return [['buoc-nguoi-dan-xong', { so_buoc: data.count ?? 0 }]]
     case 'tra_dieu_luat':
       return [data.articles?.length ? ['can-cu-xong', { so_dieu: data.articles.length }] : ['khong-tim-thay-can-cu', {}]]
     case 'phac_quy_trinh':

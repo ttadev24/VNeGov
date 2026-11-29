@@ -24,6 +24,7 @@ const MESSAGES = {
   'in-review': () => 'Thủ tục có phần đang chờ duyệt',
   'file-expired': () => 'Tệp đã hết hạn giữ, hãy thả lại tệp',
   'no-workflow': () => 'Thủ tục chưa có quy trình đang soạn.',
+  'no-steps': () => 'Mô hình không phác được bước nào. Bạn thử lại sau.',
   'draft-changed': () => 'Quy trình đã được sửa trong lúc trợ lý đang làm, nên trợ lý không ghi đè. Bạn gửi lại yêu cầu nhé.',
 }
 

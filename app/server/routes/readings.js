@@ -261,6 +261,24 @@ export async function readPapers({ gw, token, putFile, chat, config, code, user,
   return { id, items: result.items, sha256: doc.sha256 }
 }
 
+/**
+ * Stores the steps a citizen sees as a `steps` reading (from the drafted workflow, so without a file), then dismisses this
+ * officer's older open ones, as readPapers does. `items` are { title, note? }; returns the stored id.
+ */
+export async function storeSteps({ gw, token, code, user, model, items }) {
+  const id = randomUUID()
+  const few = items.length < 3 ? [{ code: 'too-few', message: 'Nên có từ 3 đến 5 bước; bạn thêm bước còn thiếu' }] : []
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: { id, service_code: code, kind: 'steps', model, items: items.map((value, i) => ({ key: `s${i + 1}`, kind: 'step', value, flags: few })), created_by: user.username },
+  })
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.steps&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
+  return id
+}
+
 export default async function readingRoutes(app, { gw, bffToken, getFile }) {
   // A designer sees only their own readings, as apply only takes their own.
   app.get('/api/designer/services/:code/readings', {

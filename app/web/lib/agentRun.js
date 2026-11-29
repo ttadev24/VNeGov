@@ -88,6 +88,7 @@ const REASONS = {
   'da-co': 'Phần này đã có, bạn chọn làm phần còn thiếu',
   'khong-co-can-cu': 'Chưa tìm thấy căn cứ pháp lý',
   'khong-co-quy-trinh': 'Chưa có quy trình để kiểm',
+  'chua-co-quy-trinh': 'Chưa có quy trình',
   'khong-co-giay-to': 'Không thấy giấy tờ nào trong mục thành phần hồ sơ',
 }
 

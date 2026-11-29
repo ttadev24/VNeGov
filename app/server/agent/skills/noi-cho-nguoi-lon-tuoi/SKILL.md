@@ -41,6 +41,7 @@ tools: []
 - khong-co-to-khai: Bạn chưa gửi mẫu tờ khai, nên tôi bỏ qua việc đọc tờ khai.
 - giay-to-xong: Tôi đã đọc tệp «{ten_tep}» và thấy {so_giay} giấy tờ phải nộp. Bạn xem lại từng giấy nhé.
 - khong-co-giay-to: Tôi chưa thấy giấy tờ nào trong mục thành phần hồ sơ. Bạn thêm giấy tờ ở phần Giấy tờ nhé.
+- buoc-nguoi-dan-xong: Tôi đã phác {so_buoc} bước người dân sẽ thấy. Bạn xem lại từng bước nhé.
 - can-cu-xong: Tôi tìm được {so_dieu} Điều luật làm căn cứ. Bạn kiểm tra lại nhé.
 - khong-tim-thay-can-cu: Chưa tìm thấy căn cứ trong tài liệu; bạn chọn căn cứ ở phần Thông tin.
 - phac-xong: Tôi đã phác quy trình gồm {so_buoc} bước. Bạn xem rồi giữ, sửa hoặc bỏ từng bước.
