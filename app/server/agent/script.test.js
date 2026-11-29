@@ -110,6 +110,7 @@ function fakeTools(w, over = {}) {
       ctx.progress('Đã đọc 1 ô')
       return done('Đã đọc 2 ô.', { readingId: 'r1', count: 2, items: [{ key: 'a' }, { key: 'b' }] })
     }),
+    trich_giay_to: fake('trich_giay_to', () => done('2 giấy', { readingId: 'r2', count: 2, items: [{ key: 'p1' }, { key: 'p2' }] })),
     trich_can_cu: fake('trich_can_cu', () => done('Tìm thấy 1 Điều.', { articles: ['luat-ho-tich/dieu-2'] })),
     tra_dieu_luat: fake('tra_dieu_luat', ({ ids }) => done('Có Điều.', { articles: ids.map((id) => ({ id, title: id })) })),
     phac_quy_trinh: fake('phac_quy_trinh', async () => {
@@ -170,7 +171,7 @@ test('a whole run traces every step from run.start to run.done, the rules waitin
     assert.equal(ends.length, 1, start.data.step)
   }
   assert.ok(at(s.w, 'step.start', 'de_xuat_quy_tac') > at(s.w, 'step.done', 'tra_dieu_luat'))
-  assert.equal(ofType(s.w, 'step.start').length, 10)
+  assert.equal(ofType(s.w, 'step.start').length, 11)
   assert.deepEqual(ofType(s.w, 'run.done')[0].data, { todo: ['Rà tờ khai', 'Rà quy trình'] })
   assert.equal(status(s), 'xong')
   // The articles of the catalogue and of the announcement go to the lookup, its first three to the rules.
@@ -187,7 +188,7 @@ test('a whole run traces every step from run.start to run.done, the rules waitin
   assert.equal(stepEvents(s.w, 'step.start', 'kiem_lai_cau_truc')[0].data.tool, 'kiem_cau_truc')
   // Parallel steps speak in the order they finish; the first and the last sentence are fixed.
   assert.deepEqual([keys(s.w)[0], keys(s.w).at(-1)], ['bat-dau', 'con-viec'])
-  assert.deepEqual(keys(s.w).sort(), ['bat-dau', 'ma-trong-danh-muc', 'to-khai-xong', 'can-cu-xong', 'phac-xong', 'tu-sua', 'quy-tac-xong', 'con-viec'].sort())
+  assert.deepEqual(keys(s.w).sort(), ['bat-dau', 'ma-trong-danh-muc', 'to-khai-xong', 'giay-to-xong', 'can-cu-xong', 'phac-xong', 'tu-sua', 'quy-tac-xong', 'con-viec'].sort())
   assert.equal(ofType(s.w, 'say').find((e) => e.data.key === 'con-viec').data.text, say('con-viec', { so_viec: 2 }))
   assert.equal(ofType(s.w, 'say').find((e) => e.data.key === 'to-khai-xong').data.text, say('to-khai-xong', { so_o: 2, ten_tep: 'to-khai.docx' }))
   saysAreTemplates(s.w)
@@ -297,6 +298,21 @@ test('a code outside the catalogue without an announcement file says so, finds n
   assert.equal(s.called.some(([n]) => n === 'de_xuat_quy_tac' || n === 'trich_can_cu'), false)
   assert.equal(types(s.w).at(-1), 'run.done')
   saysAreTemplates(s.w)
+})
+
+test('the papers are read from the internal process file, else from the announcement; with neither the step is skipped', async () => {
+  const both = await setup()
+  await startRun(both.args)
+  assert.deepEqual(both.called.find(([n]) => n === 'trich_giay_to')[1], { fileId: both.args.input.files[1].id })
+  assert.equal(ofType(both.w, 'say').find((e) => e.data.key === 'giay-to-xong').data.text, say('giay-to-xong', { so_giay: 2, ten_tep: 'quy-trinh.docx' }))
+  const onlyDecision = await setup({ files: [FILES[2]] })
+  await startRun(onlyDecision.args)
+  assert.deepEqual(onlyDecision.called.find(([n]) => n === 'trich_giay_to')[1], { fileId: onlyDecision.args.input.files[0].id })
+  const none = await setup({ files: [FILES[0]] })
+  await startRun(none.args)
+  assert.deepEqual(stepEvents(none.w, 'step.skip', 'trich_giay_to').map((e) => e.data.because), ['khong-co-tep'])
+  assert.equal(none.called.some(([n]) => n === 'trich_giay_to'), false)
+  assert.equal(types(none.w).at(-1), 'run.done')
 })
 
 test('no form file skips the form reading and says so; no workflow skips the checks', async () => {
@@ -652,7 +668,7 @@ test('a sketch that met a changed draft tells the officer to start a new run; a 
   assert.match(stepEvents(r.w, 'step.error', 'sua_quy_trinh')[0].data.hint, /Thử lại/)
 })
 
-const MODEL_STEPS = new Set(['doc_to_khai', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac'])
+const MODEL_STEPS = new Set(['doc_to_khai', 'trich_giay_to', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac'])
 const nextTurn = () => new Promise((r) => setImmediate(r))
 
 /** No two steps that call the model are between their start and their outcome at the same time. */

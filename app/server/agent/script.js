@@ -171,6 +171,11 @@ async function prepare(def, state, outcomes, ctx) {
       if (missing && await hasForm(ctx, await token())) return { skip: 'da-co' }
       return { input: { fileId } }
     }
+    case 'trich_giay_to': {
+      // The internal process file lists what to hand in; the announcement is the fallback.
+      const [fileId] = [...labelled(state, 'quy-trinh'), ...labelled(state, 'quyet-dinh')]
+      return fileId ? { input: { fileId } } : { skip: 'khong-co-tep' }
+    }
     case 'trich_can_cu': {
       const fileIds = labelled(state, 'quyet-dinh')
       return fileIds.length ? { input: { fileIds } } : { skip: 'khong-co-tep' }
@@ -215,6 +220,8 @@ function saysAfter(def, result, state) {
       return [[{ snapshot: 'ma-trong-danh-muc', row: 'thu-tuc-da-co' }[data.source] ?? 'ma-ngoai-danh-muc', {}]]
     case 'doc_to_khai':
       return [['to-khai-xong', { so_o: data.count ?? 0, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }]]
+    case 'trich_giay_to':
+      return [data.count ? ['giay-to-xong', { so_giay: data.count, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }] : ['khong-co-giay-to', {}]]
     case 'tra_dieu_luat':
       return [data.articles?.length ? ['can-cu-xong', { so_dieu: data.articles.length }] : ['khong-tim-thay-can-cu', {}]]
     case 'phac_quy_trinh':

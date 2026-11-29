@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Trợ lý dựng thủ tục có thêm bước «Trích giấy tờ phải nộp»: đọc mục «Thành phần hồ sơ» trong tệp Quy trình nội bộ (hoặc Quyết định công bố nếu không có) và đề xuất từng giấy tờ kèm câu trích nguyên văn, đánh dấu giấy «nếu có» là không bắt buộc và báo giấy đã có trong danh sách; cán bộ rà rồi mới áp dụng. Lần đọc `papers` mới bỏ các lần đọc `papers` cũ chưa áp dụng.
 - Phép kiểm cấu trúc báo lỗi một bước rẽ hai nhánh mà không nhánh nào có nhãn; khi trợ lý thêm một bước mới nối từ bước đã có, nó chèn bước đó nối tiếp (bước cũ → bước mới → các bước kế cũ) thay vì để rẽ nhánh không nhãn, và nói rõ trong thẻ tự sửa.
 - «Theo dõi» nhận cả mã hồ sơ `PCB-…` lẫn mã câu hỏi `HD-…` trong một ô «Mã theo dõi hoặc mã hồ sơ»: mã `PCB` mở con dấu kiểm của kết quả mới nhất, bốn mốc của hồ sơ gửi Sở (mốc cuối ghi «Máy đã kiểm lại: <kết quả>»), câu trả lời của Sở và nút «Mở hồ sơ»; mã lạ được báo «Mã bắt đầu bằng HD- hoặc PCB-».
 - «Chuẩn bị hồ sơ» mở từ Hỏi đáp đọc lời người dân đã gõ trong tab một lần: câu trả lời máy đoán được hiện bút dạ kèm câu người dân đã nói, với hai nút «Đúng vậy» và «Chọn lại»; ô tờ khai máy điền từ lời kể có bút dạ và ghi «từ câu hỏi của bạn». Chỉ phần người dân xác nhận mới được gửi đi kiểm hoặc lưu; mô hình tắt hoặc lỗi thì không có dấu và không có thông báo.

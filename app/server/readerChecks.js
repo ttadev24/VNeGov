@@ -17,9 +17,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { readFileSync } from 'node:fs'
 import { FIELD_ID, RESERVED } from './designer.js'
 
+const DOC_TYPE_CODES = new Set(JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8')).map((t) => t.code))
+
 export const normText = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
+/** Names compared for sameness: the tone mark may sit in two places (ủy and uỷ), so marks are dropped, as are case and spacing. */
+export const sameName = (a, b) => {
+  const key = (s) => normText(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  return key(a) === key(b)
+}
 export const noBars = (s) => normText(String(s ?? '').replace(/\s\|\s/g, ' '))
 
 const words = (s) => noBars(s).toLowerCase().split(/[\s,.;:()]+/).filter(Boolean)
@@ -206,6 +214,21 @@ export function checkField(raw, { lines, index, fromLine }) {
   }
   const value = { id: fieldIds([label.text])[0], label: label.text, type: field.type, required: field.required, ...(options.length ? { options } : {}) }
   return { key: `f${index + 1}`, kind: 'field', value, quote: ev.quote, span: ev.span, quoteStatus: ev.status, flags }
+}
+
+const PAPER_NAME_MAX = 1000
+const DEPENDS = /nếu|trường hợp/i
+
+/** One paper to hand in, checked against the text. `documents` holds the names already on the list. */
+export function checkPaper(raw, { lines, index, fromLine, documents = [] }) {
+  const name = cleanText(cleanLabel(textOf(raw?.name)), PAPER_NAME_MAX)
+  if (!name.text) return null
+  const ev = evidence(typeof raw.quote === 'string' ? raw.quote : '', lines, fromLine)
+  const flags = [...nameFlags([name.text], name, PAPER_NAME_MAX), ...quoteFlags(ev)]
+  if (documents.some((d) => sameName(d, name.text))) flags.push(flagOf('paper-exists', 'Đã có trong danh sách'))
+  const value = { name: name.text, required: !DEPENDS.test(`${ev.quote} ${name.text}`) }
+  if (typeof raw.docType === 'string' && DOC_TYPE_CODES.has(raw.docType)) value.docType = raw.docType
+  return { key: `p${index + 1}`, kind: 'paper', value, quote: ev.quote, span: ev.span, quoteStatus: ev.status, flags }
 }
 
 /**

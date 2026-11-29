@@ -33,19 +33,20 @@ import { tools as bundle } from './tools/bundle.js'
 import { tools as form } from './tools/form.js'
 import { tools as legal } from './tools/legal.js'
 import { tools as lookup } from './tools/lookup.js'
+import { tools as papers } from './tools/papers.js'
 import { tools as rules } from './tools/rules.js'
 import { tools as structure } from './tools/structure.js'
 import { tools as workflow } from './tools/workflow.js'
 import { SKILLS_DIR, defineAgent, getAgent, listAgents, loadSkills } from './registry.js'
 
-const SKILL_NAMES = ['dat-quy-tac-neu-thi', 'doc-mau-to-khai', 'noi-cho-nguoi-lon-tuoi', 'phac-quy-trinh-qd3424', 'trich-can-cu', 'tu-sua-cau-truc']
+const SKILL_NAMES = ['dat-quy-tac-neu-thi', 'doc-mau-to-khai', 'noi-cho-nguoi-lon-tuoi', 'phac-quy-trinh-qd3424', 'trich-can-cu', 'trich-giay-to', 'tu-sua-cau-truc']
 const TOOL_ACCESS = {
   kiem_cau_truc: 'read', tu_sua_cau_truc: 'draft', tra_dieu_luat: 'read', trich_can_cu: 'read', tra_ma_thu_tuc: 'draft',
-  doc_to_khai: 'suggest', phac_quy_trinh: 'draft', sua_quy_trinh: 'draft', de_xuat_quy_tac: 'suggest', kiem_goi: 'read',
+  doc_to_khai: 'suggest', trich_giay_to: 'suggest', phac_quy_trinh: 'draft', sua_quy_trinh: 'draft', de_xuat_quy_tac: 'suggest', kiem_goi: 'read',
 }
-const MODEL_TOOLS = ['doc_to_khai', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac']
+const MODEL_TOOLS = ['doc_to_khai', 'trich_giay_to', 'phac_quy_trinh', 'sua_quy_trinh', 'de_xuat_quy_tac']
 const SAY_KEYS = {
-  'bat-dau': [], 'ma-trong-danh-muc': [], 'ma-ngoai-danh-muc': [], 'to-khai-xong': ['so_o', 'ten_tep'], 'khong-co-to-khai': [],
+  'bat-dau': [], 'ma-trong-danh-muc': [], 'ma-ngoai-danh-muc': [], 'to-khai-xong': ['so_o', 'ten_tep'], 'giay-to-xong': ['so_giay', 'ten_tep'], 'khong-co-giay-to': [], 'khong-co-to-khai': [],
   'can-cu-xong': ['so_dieu'], 'khong-tim-thay-can-cu': [], 'phac-xong': ['so_buoc'], 'tep-qua-dai': ['so_ky_tu', 'gioi_han'],
   'tu-sua': ['cau'], 'cau-truc-con-loi': ['so_loi'], 'quy-tac-xong': ['so_quy_tac', 'so_dieu'], 'con-viec': ['so_viec'], 'het-viec': [],
   'hoi-chay-lai': ['giu'], 'thu-tuc-da-co': [], 'tep-qua-dai-chon-tep': ['so_ky_tu', 'gioi_han'], 'qua-suc-doc': [], 'qua-suc-doc-chon-tep': [],
@@ -115,7 +116,7 @@ test('the rule skill carries everything ruleSuggest sends to the model', () => {
 })
 
 test('every tool of the agent can be run', () => {
-  const all = [bundle, form, legal, lookup, rules, structure, workflow].flat()
+  const all = [bundle, form, legal, lookup, papers, rules, structure, workflow].flat()
   assert.deepEqual(all.map((t) => t.name).sort(), Object.keys(TOOL_ACCESS).sort())
   for (const t of all) assert.equal(typeof t.run, 'function', t.name)
 })
@@ -156,7 +157,7 @@ test('defineAgent refuses a script that steps outside the agent', () => {
   bad([step({ step: 'a', after: ['b'] }), step({ step: 'b', after: ['a'] })], /bước «a».*«b»/)
 })
 
-test('the procedure builder is granted the ten tools of the spec, with their access', () => {
+test('the procedure builder is granted the eleven tools of the spec, with their access', () => {
   const agent = getAgent('dung-thu-tuc')
   assert.deepEqual(Object.fromEntries(agent.tools.map((t) => [t.name, t.access])), TOOL_ACCESS)
   assert.deepEqual(agent.tools.filter((t) => t.usesModel).map((t) => t.name).sort(), [...MODEL_TOOLS].sort())
@@ -168,13 +169,13 @@ test('the procedure builder is granted the ten tools of the spec, with their acc
 })
 
 test('the script runs the tools in the order of the spec', () => {
-  assert.deepEqual(getAgent('dung-thu-tuc').script.map((s) => s.tool), ['tra_ma_thu_tuc', 'doc_to_khai', 'trich_can_cu', 'tra_dieu_luat', 'phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_cau_truc', 'de_xuat_quy_tac', 'kiem_goi'])
+  assert.deepEqual(getAgent('dung-thu-tuc').script.map((s) => s.tool), ['tra_ma_thu_tuc', 'doc_to_khai', 'trich_giay_to', 'trich_can_cu', 'tra_dieu_luat', 'phac_quy_trinh', 'kiem_cau_truc', 'tu_sua_cau_truc', 'kiem_cau_truc', 'de_xuat_quy_tac', 'kiem_goi'])
 })
 
 test('each step waits for what spec 6.1 says, and the bundle check always runs last', () => {
   const { script } = getAgent('dung-thu-tuc')
   assert.deepEqual(Object.fromEntries(script.map((s) => [s.step, s.after])), {
-    tra_ma_thu_tuc: [], doc_to_khai: ['tra_ma_thu_tuc'], trich_can_cu: ['tra_ma_thu_tuc'], tra_dieu_luat: ['trich_can_cu'],
+    tra_ma_thu_tuc: [], doc_to_khai: ['tra_ma_thu_tuc'], trich_giay_to: ['tra_ma_thu_tuc'], trich_can_cu: ['tra_ma_thu_tuc'], tra_dieu_luat: ['trich_can_cu'],
     phac_quy_trinh: ['tra_ma_thu_tuc'], kiem_cau_truc: ['phac_quy_trinh'], tu_sua_cau_truc: ['kiem_cau_truc'],
     kiem_lai_cau_truc: ['tu_sua_cau_truc'], de_xuat_quy_tac: ['tra_dieu_luat'], kiem_goi: script.slice(0, -1).map((s) => s.step),
   })
