@@ -322,6 +322,122 @@ test('what the citizen answered in Hỏi đáp is already ticked at step 1', asy
   await expect(sheetRow(page, FIRST).locator('.mark-kept')).toBeVisible()
 })
 
+// What the citizen said in Hỏi đáp is in the tab; the two suggestion routes are mocked, the model is not what these tests check.
+const SAID = 'Tôi đã ly hôn từ năm 2019, giờ muốn kết hôn lại'
+const GUESS = { guesses: [{ fact: 'tinh-trang-truoc', value: 'ly-hon', quote: 'Tôi đã ly hôn từ năm 2019' }], down: false }
+const FILL = { values: [{ field: 'holderName', value: 'Nguyễn Văn Mẫu', quote: 'Tôi tên Nguyễn Văn Mẫu' }, { field: 'holderBirthDate', value: '12/03/1961', quote: 'sinh ngày 12/03/1961' }], down: false }
+
+async function openFromTalk(page, { guess = GUESS, fill = FILL } = {}) {
+  const asked = []
+  await page.addInitScript((text) => sessionStorage.setItem('chat', JSON.stringify([{ id: 1, role: 'user', text }])), SAID)
+  const reply = (name, json) => page.route(`**/public/precheck/*/${name}`, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    asked.push(name)
+    return json ? route.fulfill({ json }) : route.abort()
+  })
+  await reply('guess', guess)
+  await reply('fill', fill)
+  await open(page)
+  return asked
+}
+
+const guessBox = (page) => page.getByRole('group', { name: 'Máy đoán câu trả lời' })
+
+test('a guess is marked with the citizen\'s own words and turns to ink on "Đúng vậy"', async ({ page }) => {
+  await page.setViewportSize(WIDE)
+  const asked = await openFromTalk(page)
+  // A guessed option also says "AI đề xuất" in its name, for the screen reader.
+  const radio = page.getByRole('radio', { name: /^Đã ly hôn/ })
+  await expect(guessBox(page)).toContainText('Đã ly hôn, từ câu "Tôi đã ly hôn từ năm 2019"')
+  await expect(page.locator('.precheck-choice .mark-ai')).toContainText('Đã ly hôn')
+  await expect(radio).toBeChecked()
+  await expect(sheetRow(page, FIRST).locator('.mark-ai')).toBeVisible()
+  expect(asked.sort(), 'one call each for a page session').toEqual(['fill', 'guess'])
+
+  await guessBox(page).getByRole('button', { name: 'Đúng vậy' }).click()
+  await expect(guessBox(page)).toHaveCount(0)
+  await expect(page.locator('.precheck-choice .mark-ai')).toHaveCount(0)
+  await expect(sheetRow(page, FIRST).locator('.mark-kept')).toBeVisible()
+  await expect(radio).toBeChecked()
+  await next(page).click()
+  await expect(page.getByRole('group', { name: 'Bạn xin cấp lại giấy đã được cấp trước đó?' })).toBeVisible()
+  expect(asked.length).toBe(2)
+})
+
+test('"Chọn lại" clears the guess', async ({ page }) => {
+  await openFromTalk(page)
+  await guessBox(page).getByRole('button', { name: 'Chọn lại' }).click()
+  await expect(guessBox(page)).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: /^Đã ly hôn/ })).not.toBeChecked()
+  await expect(page.locator('.precheck-choices .mark-ai')).toHaveCount(0)
+  await expect(sheetRow(page, FIRST).locator('.mark-ai')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: FIRST }).getByRole('radio', { checked: true })).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chưa từng', exact: true }).check()
+  await expect(page.getByRole('radio', { name: 'Chưa từng', exact: true })).toBeChecked()
+})
+
+test('a guessed "Trường hợp khác" opens with its sentence', async ({ page }) => {
+  const other = { guesses: [{ fact: 'tinh-trang-truoc', value: 'khac', other: 'Ly hôn ở nước ngoài năm 2019', quote: 'Tôi đã ly hôn từ năm 2019' }], down: false }
+  await openFromTalk(page, { guess: other })
+  await expect(page.getByLabel('Mô tả trường hợp của bạn trong một câu')).toHaveValue('Ly hôn ở nước ngoài năm 2019')
+  await expect(guessBox(page)).toContainText('Trường hợp khác, từ câu "Tôi đã ly hôn từ năm 2019"')
+  await guessBox(page).getByRole('button', { name: 'Đúng vậy' }).click()
+  await expect(page.getByLabel('Mô tả trường hợp của bạn trong một câu')).toHaveValue('Ly hôn ở nước ngoài năm 2019')
+  await expect(sheetRow(page, FIRST)).toContainText('Ly hôn ở nước ngoài năm 2019')
+})
+
+test('a field filled from a paper says "từ Căn cước", one from the talk says "từ câu hỏi của bạn"', async ({ page }) => {
+  await page.route('**/public/papers/read**', (route) => (route.request().method() !== 'POST' ? route.fallback()
+    : route.fulfill({ json: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước (kiểm thử)', provider: 'local', pages: [{ width: 100, height: 100 }], fields: [{ id: 'id_number', label: 'Số', value: '079061000000', checked: true }] } })))
+  await openFromTalk(page)
+  await answer(page)
+  const card = page.locator('.precheck-papers li').filter({ hasText: 'Căn cước của người yêu cầu' })
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('button', { name: /^Chụp hoặc chọn ảnh/ }).click()
+  await (await chooser).setFiles({ name: 'giay.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') })
+  await card.getByRole('button', { name: /^Xác nhận, thêm vào phiếu/ }).click()
+  await expect(card.getByText('Đã thêm vào phiếu')).toBeVisible()
+  await next(page).click()
+  await expect(heading(page, 'Tờ khai')).toBeVisible()
+  const row = (label) => cells(page).getByRole('listitem').filter({ hasText: label })
+  await expect(row('Họ, chữ đệm và tên').locator('.precheck-note')).toHaveText('từ câu hỏi của bạn')
+  await expect(row('Họ, chữ đệm và tên').locator('.mark-ai')).toContainText('Nguyễn Văn Mẫu')
+  await expect(row('Số định danh cá nhân').locator('.precheck-note')).toContainText('từ Căn cước')
+})
+
+test('an AI field that was not confirmed is not sent on save', async ({ page }) => {
+  await openFromTalk(page)
+  for (let i = 0; i < 4; i++) await next(page).click()
+  await expect(heading(page, 'Tờ khai')).toBeVisible()
+  await cells(page).getByRole('listitem').filter({ hasText: 'Họ, chữ đệm và tên' }).getByRole('button', { name: /^Họ, chữ đệm và tên/ }).click()
+  await cells(page).getByRole('button', { name: 'Đúng' }).click()
+  await next(page).click()
+  await expect(heading(page, 'Kết quả')).toBeVisible()
+  const sent = page.waitForRequest((r) => r.url().endsWith('/public/checklists') && r.method() === 'POST')
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  const body = (await sent).postDataJSON()
+  expect(body.form).toEqual({ holderName: 'Nguyễn Văn Mẫu' })
+  expect(body.facts, 'the guess for the first question was never confirmed').toEqual({})
+})
+
+test('with the model down the steps show no mark and still work', async ({ page }) => {
+  const down = { guesses: [], values: [], down: true }
+  await openFromTalk(page, { guess: down, fill: down })
+  await expect(page.getByRole('group', { name: FIRST })).toBeVisible()
+  await expect(page.locator('.mark-ai')).toHaveCount(0)
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
+  await toResult(page)
+  await expect(stamp(page, /Còn thiếu \d+ việc|Đủ điều kiện theo căn cứ hiện có|Chưa đủ căn cứ/)).toBeVisible()
+})
+
+test('a failed suggestion call is no error either', async ({ page }) => {
+  await openFromTalk(page, { guess: null, fill: null })
+  await expect(page.getByRole('group', { name: FIRST })).toBeVisible()
+  await expect(page.locator('.mark-ai')).toHaveCount(0)
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
+  await answer(page)
+})
+
 test('at 360px the buttons stay above the phone bar and the end of the result is not under it', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await open(page)

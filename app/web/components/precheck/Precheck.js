@@ -22,7 +22,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Files, X } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { conversationFor } from '../../lib/paperSession.js'
-import { answerRows, confirmedBody, initial, leftCount, recall, reduce, remember, sheetRows, statusLine } from '../../lib/precheck.js'
+import { answerRows, confirmedBody, initial, leftCount, recall, reduce, remember, saidInSession, sheetRows, statusLine } from '../../lib/precheck.js'
 import { useBusy } from '../../lib/useBusy.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import { useLargeText } from '../LargeTextContext.js'
@@ -136,6 +136,19 @@ export default function Precheck({ serviceCode, name, first, opened }) {
     setSaid(`Bước ${state.step} trên 4: ${STEPS[state.step - 1]}`)
     heading.current?.focus()
   }, [state.step])
+
+  // What the citizen said in Hỏi đáp is read once for the page: the model's guesses and filled cells are suggestions to confirm. A model
+  // that is down or a failed call gives no mark and no message; the steps go on as they would without it.
+  useEffect(() => {
+    const words = opened ? [] : saidInSession()
+    if (!words.length) return undefined
+    const ctl = new AbortController()
+    const ask = (name, then) => publicApi(`/precheck/${enc(serviceCode)}/${name}`, { method: 'POST', body: { said: words }, signal: ctl.signal })
+      .then((res) => { if (!res?.down) dispatch(then(res)) }, () => {})
+    ask('guess', (res) => ({ type: 'guess', guesses: res.guesses ?? [] }))
+    ask('fill', (res) => ({ type: 'fill', values: res.values ?? [], from: 'loi-ke' }))
+    return () => ctl.abort()
+  }, [])
 
   useEffect(() => () => Object.values(cardsRef.current).forEach((c) => c.url && URL.revokeObjectURL(c.url)), [])
 

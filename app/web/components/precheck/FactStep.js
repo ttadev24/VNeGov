@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import { ReadBar } from '../ReadAloud.js'
+import { MarkAi } from '../paper/Marks.js'
 
 const OTHER = 'khac'
 const MAX_TEXT = 200
@@ -39,6 +40,12 @@ export default function FactStep({ question, index, total, mark, dispatch, voice
   }, [question.id])
 
   const other = mark?.value === OTHER
+  const guessed = mark?.state === 'ai'
+  const choice = question.options.find((o) => o.value === mark?.value)?.label ?? 'Trường hợp khác'
+  const decide = (type) => {
+    dispatch({ type, fact: question.id })
+    legend.current?.focus()
+  }
   const said = voice?.speak && speech?.length > 0
   return (
     <div className="precheck-fact">
@@ -48,14 +55,23 @@ export default function FactStep({ question, index, total, mark, dispatch, voice
         {question.options.map((o) => (
           <label key={String(o.value)} className="precheck-choice">
             <input type="radio" name={question.id} checked={mark?.value === o.value} onChange={() => dispatch({ type: 'answer', fact: question.id, value: o.value })} />
-            <span>{o.label}</span>
+            {guessed && mark.value === o.value ? <MarkAi>{o.label}</MarkAi> : <span>{o.label}</span>}
           </label>
         ))}
         <label className="precheck-choice">
           <input type="radio" name={question.id} checked={other} onChange={() => dispatch({ type: 'other', fact: question.id, text: mark?.other ?? '' })} />
-          <span>Trường hợp khác</span>
+          {guessed && other ? <MarkAi>Trường hợp khác</MarkAi> : <span>Trường hợp khác</span>}
         </label>
       </fieldset>
+      {guessed && (
+        <div className="precheck-guess" role="group" aria-label="Máy đoán câu trả lời">
+          <p>{`${choice}, từ câu "${mark.quote}"`}</p>
+          <div className="precheck-guess-actions">
+            <button type="button" className="btn" onClick={() => decide('confirmGuess')}>Đúng vậy</button>
+            <button type="button" className="btn" onClick={() => decide('rejectGuess')}>Chọn lại</button>
+          </div>
+        </div>
+      )}
       {other && (
         <div className="precheck-other">
           <label htmlFor={`other-${question.id}`}>Mô tả trường hợp của bạn trong một câu</label>

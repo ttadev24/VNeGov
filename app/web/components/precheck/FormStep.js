@@ -21,6 +21,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check } from '@phosphor-icons/react'
 import { cellProblem } from '../../lib/precheckForm.js'
+import { MarkAi } from '../paper/Marks.js'
 
 const MAX_TEXT = 200
 const STATE_WORDS = { empty: 'Trống', ai: 'Chờ bạn xác nhận', kept: 'Đã xác nhận', edited: 'Đã sửa' }
@@ -78,7 +79,7 @@ export default function FormStep({ fields, rows, left, selected, onSelect, dispa
             <li key={field.id} data-state={row.state} data-open={open ? '' : undefined}>
               <button type="button" className="precheck-cell" aria-expanded={open} onClick={() => onSelect(open ? null : field.id)}>
                 <span className="precheck-cell-label">{field.label}{field.required ? ' *' : ''}</span>
-                <span className="precheck-cell-value">{row.value || 'Chưa có'}</span>
+                <span className="precheck-cell-value">{row.state === 'ai' ? <MarkAi>{row.value}</MarkAi> : row.value || 'Chưa có'}</span>
                 <span className="chip" data-tone={STATE_TONE[row.state]}>{STATE_WORDS[row.state]}</span>
               </button>
               {row.note && <p className="precheck-note">{row.note}</p>}
