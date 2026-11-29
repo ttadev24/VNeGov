@@ -233,14 +233,14 @@ test('a retry closing a step lost with the server leaves the end it already had'
 test('every step of the two passes has a title and a place in the parts', () => {
   const steps = [...RUN_25_11, ...REVISE_25_11].map((e) => e.data.step).filter(Boolean)
   for (const step of steps) assert.ok(STEP_TITLES[step] && PART_OF_STEP[step], step)
-  assert.equal(Object.keys(STEP_TITLES).length, 11)
+  assert.equal(Object.keys(STEP_TITLES).length, 13)
   assert.deepEqual(Object.keys(PART_OF_STEP).sort(), Object.keys(STEP_TITLES).sort())
 })
 
 test('only the steps that leave something to review name a part', () => {
   assert.deepEqual(
     Object.keys(STEP_TITLES).flatMap((step) => (reviewPart(step) ? [[step, reviewPart(step)]] : [])).sort(),
-    [['de_xuat_quy_tac', 'quy-tac'], ['doc_to_khai', 'to-khai'], ['phac_quy_trinh', 'quy-trinh'], ['sua_quy_trinh', 'quy-trinh'], ['tu_sua_cau_truc', 'quy-trinh']],
+    [['de_xuat_quy_tac', 'quy-tac'], ['doc_to_khai', 'to-khai'], ['phac_buoc_nguoi_dan', 'quy-trinh'], ['phac_quy_trinh', 'quy-trinh'], ['sua_quy_trinh', 'quy-trinh'], ['trich_giay_to', 'giay-to'], ['tu_sua_cau_truc', 'quy-trinh']],
   )
   assert.equal(reviewPart('x'), null)
 })
@@ -454,4 +454,13 @@ test('the tool a card names is the one its step ran, or none for a skipped step 
   assert.equal(toolName({ id: 'kiem_lai_cau_truc', tool: null }, TOOLS), null)
   // Before the declaration is read, a skipped step names no tool rather than a wrong one.
   assert.equal(toolName({ id: 'trich_can_cu', tool: null }, null), null)
+})
+
+test('the tools of papers and citizen steps lock their part and leave it to review', () => {
+  assert.deepEqual(PART_OF_STEP.trich_giay_to, ['giay-to'])
+  assert.deepEqual(PART_OF_STEP.phac_buoc_nguoi_dan, ['quy-trinh'])
+  assert.equal(reviewPart('trich_giay_to', {}), 'giay-to')
+  assert.equal(reviewPart('phac_buoc_nguoi_dan', {}), 'quy-trinh')
+  assert.equal(stepTitle({ id: 'trich_giay_to' }, null), 'Trích giấy tờ phải nộp')
+  assert.equal(skipText('trich_giay_to', 'khong-co-tep'), 'Không có tệp quy trình nội bộ hay quyết định công bố')
 })

@@ -26,6 +26,8 @@ export const PART_OF_STEP = {
   trich_can_cu: ['thong-tin'],
   tra_dieu_luat: ['thong-tin'],
   doc_to_khai: ['to-khai'],
+  trich_giay_to: ['giay-to'],
+  phac_buoc_nguoi_dan: ['quy-trinh'],
   phac_quy_trinh: ['quy-trinh'],
   sua_quy_trinh: ['quy-trinh'],
   kiem_cau_truc: ['quy-trinh'],
@@ -41,6 +43,8 @@ export const STEP_TITLES = {
   trich_can_cu: 'Trích căn cứ từ quyết định công bố',
   tra_dieu_luat: 'Tra điều luật',
   doc_to_khai: 'Đọc mẫu tờ khai',
+  trich_giay_to: 'Trích giấy tờ phải nộp',
+  phac_buoc_nguoi_dan: 'Phác các bước người dân thấy',
   phac_quy_trinh: 'Phác quy trình',
   sua_quy_trinh: 'Sửa quy trình theo yêu cầu',
   kiem_cau_truc: 'Kiểm cấu trúc quy trình',
@@ -64,6 +68,8 @@ export const toolName = (run, tools) => run.tool ?? (tools?.some((t) => t.name =
 
 const REVIEW_PARTS = {
   doc_to_khai: 'to-khai',
+  trich_giay_to: 'giay-to',
+  phac_buoc_nguoi_dan: 'quy-trinh',
   phac_quy_trinh: 'quy-trinh',
   sua_quy_trinh: 'quy-trinh',
   tu_sua_cau_truc: 'quy-trinh',
@@ -73,6 +79,8 @@ const REVIEW_PARTS = {
 const NO_FILE = {
   trich_can_cu: 'Không có tệp quyết định công bố',
   doc_to_khai: 'Không có tệp mẫu tờ khai',
+  trich_giay_to: 'Không có tệp quy trình nội bộ hay quyết định công bố',
+  phac_buoc_nguoi_dan: 'Không có tệp quy trình nội bộ',
   phac_quy_trinh: 'Không có tệp quy trình nội bộ',
 }
 

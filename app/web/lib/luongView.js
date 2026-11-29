@@ -248,3 +248,12 @@ export function wrap(text, max, lines) {
   if (rows.length <= lines) return rows.map((r) => cut(r, max))
   return rows.slice(0, lines).map((r, i) => (i === lines - 1 ? cut(`${r}…`, max) : r))
 }
+
+/** The ruler over the chart: the hours of the main path, a tick every 8 hours named in days, and the sentence that says it. */
+export function hoursRuler(luong) {
+  const { hours: total, slowest } = pathSummary(luong)
+  const marks = Array.from({ length: Math.floor(total / 8) }, (_, i) => ({ at: (i + 1) * 8, label: `${i + 1} ngày` }))
+  const name = luong.steps.find((s) => s.id === slowest)?.title
+  const text = `Đường chính mất khoảng ${viNum(total)} giờ làm việc${name ? `; bước tốn nhất: "${name}"` : ''}`
+  return { total, marks, text }
+}
