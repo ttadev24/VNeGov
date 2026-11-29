@@ -29,6 +29,15 @@ test('the request log does not keep the words of a speech token', async () => {
   assert.equal(req('/public/ask').url, '/public/ask')
 })
 
+test('the request log does not keep a PCB code', async () => {
+  const { logRequest } = await import('../index.js')
+  const req = (url) => logRequest({ method: 'GET', url, host: 'h', ip: '1.2.3.4', socket: { remotePort: 1 } })
+  assert.equal(req('/public/checklists/PCB-7K2Q-9M').url, '/public/checklists/…')
+  assert.equal(req('/public/checklists/PCB-7K2Q-9M/pdf').url, '/public/checklists/…/pdf')
+  assert.equal(req('/public/checklists/PCB-7K2Q-9M/qr.svg?x=1').url, '/public/checklists/…/qr.svg?x=1')
+  assert.equal(req('/public/checklists').url, '/public/checklists')
+})
+
 async function appWith(asr, extra = {}) {
   const { buildApp } = await import('../index.js')
   return buildApp({ logger: false, asr, bffToken: async () => 'service', gw: async () => [], ...extra })

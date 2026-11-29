@@ -80,10 +80,10 @@ const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024)
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'])
 
-// A speech token holds the words of a sentence, so its URL stays out of the access log.
+// A speech token holds the words of a sentence and a PCB code opens a file's values, so neither URL stays in the access log.
 export const logRequest = (req) => ({
   method: req.method,
-  url: req.url.replace(/^(\/public\/speech\/).*/, '$1…'),
+  url: req.url.replace(/^(\/public\/speech\/).*/, '$1…').replace(/^(\/public\/checklists\/)[^/?#]+/, '$1…'),
   host: req.host,
   remoteAddress: req.ip,
   remotePort: req.socket?.remotePort,
