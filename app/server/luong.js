@@ -124,6 +124,14 @@ export function mergeLanes(steps) {
   return { steps: steps.map((s) => ({ ...s, lane: laneFor(lanes, s.lane) })), lanes }
 }
 
+const PLAIN = ['task', 'start', 'ai']
+const forksBlind = (s, next) => PLAIN.includes(s.kind) && next.length >= 2 && !next.some((e) => e.label)
+
+/** Ids of the task, start and ai steps that go to two or more steps while no branch has a label. */
+export function unlabeledForks(luong) {
+  return shape(luong).steps.filter((s) => forksBlind(s, s.next)).map((s) => s.id)
+}
+
 /** Rules of spec 6.5, one Vietnamese sentence per problem. Never throws on a broken graph. */
 export function structureErrors(luong) {
   const { lanes, steps } = shape(luong)
@@ -150,6 +158,7 @@ export function structureErrors(luong) {
       const kinds = s.next.map((e) => steps.find((t) => t.id === e.to)?.kind)
       if (!kinds.length || kinds.some((k) => k !== undefined && k !== 'gate')) errors.push(`Bước ${label(s)} do AI làm phải dẫn thẳng tới một cổng người chốt.`)
     } else if (s.lane === AI_LANE.id) errors.push(`Bước ${label(s)} không do AI làm, không được nằm ở làn «${AI_LANE.name}».`)
+    if (forksBlind(s, s.next)) errors.push(`Bước ${label(s)} rẽ sang ${s.next.length} bước nhưng không nhánh nào có nhãn: hồ sơ đi đường nào?`)
     if (s.kind === 'gate') {
       if (s.next.length < 1 || s.next.length > 4) errors.push(`Cổng ${label(s)} cần 1 đến 4 nhánh, hiện có ${s.next.length}.`)
       if (s.next.length > 1) for (const e of s.next) if (!e.label) errors.push(`Một nhánh của cổng ${label(s)} thiếu nhãn.`)
@@ -189,8 +198,9 @@ export function dropStep(input, id) {
     const edge = s.next.find((e) => e.to === id)
     if (!edge) return s
     const next = s.next.filter((e) => e.to !== id)
-    for (const to of after) if (to !== s.id && !next.some((e) => e.to === to)) next.push(edge.label ? { to, label: edge.label } : { to })
-    return { ...s, next }
+    const joined = [...next]
+    for (const to of after) if (to !== s.id && !joined.some((e) => e.to === to)) joined.push(edge.label ? { to, label: edge.label } : { to })
+    return { ...s, next: forksBlind(s, joined) ? next : joined }
   })
   return prune({ ...luong, steps })
 }

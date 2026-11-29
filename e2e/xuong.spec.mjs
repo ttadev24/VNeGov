@@ -168,6 +168,7 @@ test('the steps editor of the Quy trình step adds a step and moves it up', asyn
   await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n + 1}` })).toHaveValue(last)
   // Saved by itself: the added step is taken out again, so the procedure ends the run with the steps it started with.
   await steps.getByRole('button', { name: `Xoá bước ${n}` }).click()
+  await steps.getByRole('group', { name: /^Xoá .*\?$/ }).getByRole('button', { name: 'Xoá', exact: true }).click()
   await expect(titles).toHaveCount(n)
   await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n}` })).toHaveValue(last)
   await page.getByRole('button', { name: 'Quay lại danh sách' }).click()
@@ -946,16 +947,16 @@ test('a revise card says what could not be done, and a reload drops the marks', 
   await expect(chartOf(page).locator('g.wf-glow')).toHaveCount(0)
 })
 
-test('the tools fold lists the ten tools', async ({ page }) => {
+test('the tools fold lists the twelve tools', async ({ page }) => {
   await mockAgent(page, { code: SERVICE })
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
 
   await openChat(page)
-  await chatOf(page).getByRole('button', { name: '10 công cụ' }).click()
+  await chatOf(page).getByRole('button', { name: '12 công cụ' }).click()
 
   const fold = chatOf(page).getByRole('group', { name: 'Công cụ và kỹ năng của trợ lý' })
   const listed = fold.getByRole('list', { name: 'Công cụ', exact: true }).getByRole('listitem')
-  await expect(listed).toHaveCount(10)
+  await expect(listed).toHaveCount(12)
   await expect(listed.getByText('Ghi bản nháp', { exact: true }).first()).toBeVisible()
   await fold.getByRole('button', { name: SKETCH_SKILL }).click()
   await expect(fold.locator('.ag-skill-body')).not.toBeEmpty()
@@ -1526,5 +1527,155 @@ test.describe('the form tab', () => {
     await expect(page.locator('.book')).toHaveCount(0)
     await expect(page.locator('.form-tab')).toHaveAttribute('data-rest', '')
     await expect(page.locator('.citizen-editor .sheet-row')).toHaveCount(2)
+  })
+})
+
+// The paper stack, the steps the citizen sees and the workflow tab, on procedures of their own (e2e-*, removed by the teardown).
+const GT = 'e2e-gt'
+const QT = 'e2e-qt'
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+function psql(sql) {
+  const done = spawnSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'], { input: sql, encoding: 'utf8', cwd: ROOT })
+  if (done.status !== 0) throw new Error(`psql failed: ${done.stderr}`)
+}
+const putService = (code, extra) => staffApi('cv', `/designer/services/${code}`, { method: 'PUT', body: { ...SNAPSHOT, identifier: code, name: 'Thủ tục thử giấy tờ', documentsRequired: [], 'x:fields': [], ...extra } })
+const storedDraft = async (code) => (await staffApi('cv', '/designer/services')).find((r) => r.code === code)?.draft
+// An unreviewed reading of `kind` (papers come from a file, steps from typed text, so they have none).
+function seedReading(code, kind, items) {
+  const file = kind === 'steps' ? 'NULL,NULL,NULL,NULL,NULL' : `'qt-cap-ban-sao.docx',repeat('b',64),1000,1,100`
+  psql(`DELETE FROM api.service_readings WHERE service_code='${code}';
+    INSERT INTO api.service_readings (id, service_code, kind, file_name, file_sha256, file_bytes, pages, chars, model, lines, items, created_by)
+    VALUES ('00000000-0000-4000-8000-0000000e2e0${kind === 'steps' ? 2 : 3}','${code}','${kind}',${file},'e2e',${sqlText([])},${sqlText(items)},'chuyenvien.an');`)
+}
+const paperItem = (n, name, required = true, quote = name) => ({ key: `p${n}`, kind: 'paper', value: { name, required }, quote, span: { from: n, to: n }, quoteStatus: 'verbatim', flags: [] })
+const stepItem = (n, title, note) => ({ key: `s${n}`, kind: 'step', value: { title, ...(note ? { note } : {}) }, flags: [] })
+const valuesOf = (list) => () => list.evaluateAll((els) => els.map((e) => e.value))
+const sugar = (page, label) => page.getByRole('region', { name: label })
+const card = (box, key) => box.locator(`.sg-card[data-key="${key}"]`)
+const decide = async (box, key, name) => {
+  await card(box, key).click()
+  await card(box, key).getByRole('button', { name, exact: true }).click()
+}
+
+test.describe('the paper stack and the papers the assistant read', () => {
+  const stack = (page) => page.getByRole('list', { name: 'Giấy tờ phải nộp', exact: true })
+  const names = (page) => stack(page).getByRole('textbox', { name: /^Giấy tờ \d+$/ })
+
+  test('Giữ, Bỏ and Sửa «Bắt buộc» decide the papers; the last one puts them on the stack; a reload in the middle keeps the decisions', async ({ page }) => {
+    await putService(GT)
+    seedReading(GT, 'papers', [paperItem(1, 'Tờ khai theo mẫu'), paperItem(2, 'Bản sao sổ hộ khẩu'), paperItem(3, 'Giấy uỷ quyền', true, 'Giấy uỷ quyền nếu nộp thay')])
+    await page.goto(`/thiet-ke?ma=${GT}&phan=giay-to`)
+    const box = sugar(page, 'Giấy tờ do AI trích')
+    await expect(box.locator('.cell-count')).toHaveText('Còn 3/3')
+    await decide(box, 'p1', 'Giữ')
+    await expect(box.locator('.cell-count')).toHaveText('Còn 2/3')
+    await page.reload()
+    await expect(box.locator('.cell-count')).toHaveText('Còn 2/3')
+    await expect(card(box, 'p1')).toHaveAttribute('data-state', 'kept')
+    await decide(box, 'p2', 'Bỏ')
+    await card(box, 'p3').click()
+    await card(box, 'p3').getByRole('button', { name: 'Sửa', exact: true }).click()
+    await card(box, 'p3').getByLabel('Bắt buộc').uncheck()
+    await card(box, 'p3').getByRole('button', { name: 'Lưu', exact: true }).click()
+    await expect(box).toHaveCount(0)
+    await expect(stack(page).locator('.pile-card')).toHaveCount(2)
+    await expect.poll(valuesOf(names(page))).toEqual(['Tờ khai theo mẫu', 'Giấy uỷ quyền'])
+    await expect(stack(page).locator('.pile-card').nth(1).locator('.pile-chip')).toHaveAttribute('data-required', 'no')
+    await expect.poll(async () => (await storedDraft(GT))?.documentsRequired?.map((d) => [d.name, d.required])).toEqual([['Tờ khai theo mẫu', true], ['Giấy uỷ quyền', false]])
+  })
+
+  test('add, rename, move up, drop (after a confirm) and a reload keeps the stack', async ({ page }) => {
+    await putService(GT, { documentsRequired: [{ key: 'giay-to-1', name: 'Giấy một', required: true }, { key: 'giay-to-2', name: 'Giấy hai', required: false }] })
+    await page.goto(`/thiet-ke?ma=${GT}&phan=giay-to`)
+    await expect(stack(page).locator('.pile-card')).toHaveCount(2)
+    if (process.env.SHOTS) {
+      // A long name shows whole, on two lines, on a row of its own.
+      const long = 'Giấy tờ tùy thân (xuất trình bản chính): Hộ chiếu, Thẻ căn cước, Thẻ căn cước công dân hoặc giấy chứng minh nhân dân còn giá trị sử dụng'
+      await page.getByRole('textbox', { name: 'Giấy tờ 2', exact: true }).fill(long)
+      mkdirSync(process.env.SHOTS, { recursive: true })
+      for (const width of [1440, 900]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: join(process.env.SHOTS, `giay-to-${width}.png`), fullPage: true })
+      }
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.getByRole('textbox', { name: 'Giấy tờ 2', exact: true }).fill('Giấy hai')
+    }
+    await page.getByRole('button', { name: 'Thêm giấy tờ' }).click()
+    await expect(stack(page).locator('.pile-card')).toHaveCount(3)
+    await page.getByRole('textbox', { name: 'Giấy tờ 3', exact: true }).fill('Giấy ba')
+    await page.getByRole('button', { name: 'Đưa giấy tờ 3 lên' }).click()
+    await expect.poll(valuesOf(names(page))).toEqual(['Giấy một', 'Giấy ba', 'Giấy hai'])
+    await page.getByRole('button', { name: 'Bỏ giấy tờ 1' }).click()
+    await page.getByRole('group', { name: /^Bỏ .*\?$/ }).getByRole('button', { name: 'Bỏ', exact: true }).click()
+    await expect.poll(valuesOf(names(page))).toEqual(['Giấy ba', 'Giấy hai'])
+    await expect.poll(async () => (await storedDraft(GT))?.documentsRequired?.map((d) => d.name)).toEqual(['Giấy ba', 'Giấy hai'])
+    await page.reload()
+    await expect.poll(valuesOf(names(page))).toEqual(['Giấy ba', 'Giấy hai'])
+  })
+})
+
+test('the steps the assistant sketched replace «Các bước người dân thấy» once all are decided', async ({ page }) => {
+  await putService(QT, { 'x:steps': [{ title: 'Bước cũ' }] })
+  seedReading(QT, 'steps', [stepItem(1, 'Nộp hồ sơ', 'Mang giấy tờ theo danh sách'), stepItem(2, 'Chờ xử lý'), stepItem(3, 'Nhận kết quả')])
+  await page.goto(`/thiet-ke?ma=${QT}&phan=quy-trinh`)
+  const box = sugar(page, 'Các bước người dân thấy do AI phác')
+  await expect(box.locator('.cell-count')).toHaveText('Còn 3/3')
+  for (const key of ['s1', 's2', 's3']) await decide(box, key, 'Giữ')
+  const steps = page.getByRole('group', { name: 'Các bước người dân thấy' })
+  const titles = steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })
+  await expect.poll(valuesOf(titles)).toEqual(['Nộp hồ sơ', 'Chờ xử lý', 'Nhận kết quả'])
+  await expect.poll(async () => (await storedDraft(QT))?.['x:steps']?.map((x) => x.title)).toEqual(['Nộp hồ sơ', 'Chờ xử lý', 'Nhận kết quả'])
+})
+
+test.describe('the workflow tab', () => {
+  const task = (id, title, to, over = {}) => ({ id, kind: 'task', title, lane: 'mot-cua', time: { text: '8 giờ làm việc', hours: 8, days: null }, next: to.map((t) => ({ to: t })), src: { source: null, from: null, to: null, quote: '' }, status: 'kept', ...over })
+  const FORKED = {
+    lanes: [{ id: 'mot-cua', name: 'Bộ phận Một cửa', color: 0 }],
+    steps: [task('b1', 'Tiếp nhận', ['b2'], { kind: 'start' }), task('b2', 'Kiểm tra hồ sơ', ['b3', 'b4']), task('b3', 'Bổ sung hồ sơ', ['b5']), task('b4', 'Xử lý hồ sơ', ['b5']), task('b5', 'Trả kết quả', [], { kind: 'end' })],
+    sources: [],
+  }
+  const chart = (page) => page.getByRole('region', { name: 'Biểu đồ quy trình' })
+  const saved = async () => (await staffApi('cv', `/designer/services/${QT}/workflow`)).draft?.body?.steps
+  async function open(page) {
+    await putService(QT)
+    const old = (await staffApi('cv', `/designer/services/${QT}/workflow`)).draft
+    await staffApi('cv', old ? `/drafts/${old.id}` : '/drafts', old ? { method: 'PUT', body: { body: FORKED } } : { method: 'POST', body: { kind: 'quy-trinh', ref: QT, body: FORKED } })
+    await page.goto(`/thiet-ke?ma=${QT}&phan=quy-trinh`)
+    await expect(chart(page).locator('g.wf-node[data-id="b2"]')).toBeVisible()
+  }
+
+  test('a fork with no label is drawn dashed with a badge; the badge opens «Bước kế tiếp» and a label ends it', async ({ page }) => {
+    await open(page)
+    await expect(chart(page).locator('path[stroke-dasharray="8 6"], path[style*="stroke-dasharray"]')).not.toHaveCount(0)
+    const badge = chart(page).getByRole('button', { name: /^Hồ sơ đi đường nào\? Bước 2$/ })
+    await expect(badge).toBeVisible()
+    if (process.env.SHOTS) {
+      mkdirSync(process.env.SHOTS, { recursive: true })
+      for (const width of [1440, 900]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: join(process.env.SHOTS, `quy-trinh-nhanh-${width}.png`), fullPage: true })
+      }
+      await page.setViewportSize({ width: 1600, height: 900 })
+    }
+    expect((await badge.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await badge.click()
+    await expect(page.getByRole('group', { name: 'Bước kế tiếp' })).toBeFocused()
+    await page.getByLabel('Nhãn nhánh 1').fill('Đủ hồ sơ')
+    await page.getByLabel('Nhãn nhánh 2').fill('Thiếu hồ sơ')
+    await page.getByRole('button', { name: 'Lưu sửa' }).click()
+    await expect(badge).toHaveCount(0)
+    await expect(chart(page).locator('path[style*="stroke-dasharray"]')).toHaveCount(0)
+    await expect.poll(async () => (await saved())?.find((s) => s.id === 'b2')?.next).toEqual([{ to: 'b3', label: 'Đủ hồ sơ' }, { to: 'b4', label: 'Thiếu hồ sơ' }])
+  })
+
+  test('dropping a step inside the fork makes no shortcut arrow, and the ruler says how long the main path is', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.wf-ruler-text')).toContainText('Đường chính mất khoảng')
+    await chart(page).locator('g.wf-node[data-id="b3"]').click()
+    await page.getByRole('complementary', { name: 'Chi tiết bước' }).getByRole('button', { name: 'Bỏ', exact: true }).click()
+    await expect(chart(page).locator('g.wf-node[data-id="b3"]')).toHaveCount(0)
+    await expect.poll(async () => (await saved())?.find((s) => s.id === 'b2')?.next).toEqual([{ to: 'b4' }])
   })
 })

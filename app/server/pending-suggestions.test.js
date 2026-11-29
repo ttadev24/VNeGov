@@ -23,7 +23,7 @@ import { pendingSuggestions } from './pending-suggestions.js'
 
 const CV = { username: 'chuyenvien.an' }
 const LD = { username: 'lanhdao.so' }
-const READING = { file_name: 'to-khai.docx', items: [{}, {}, {}], created_by: 'chuyenvien.an' }
+const READING = { kind: 'form', file_name: 'to-khai.docx', items: [{}, {}, {}], created_by: 'chuyenvien.an' }
 const SUGGESTIONS = [{ rules: [{}], created_by: 'chuyenvien.an' }, { rules: [{}, {}], created_by: 'chuyenvien.an' }]
 
 function start() {
@@ -46,7 +46,7 @@ test('open readings and rule suggestions become blockers', async () => {
     { kind: 'quy-tac', message: '«Quy tắc»: Còn 3 đề xuất của AI chưa dùng hoặc bỏ.', pending: true, part: 'quy-tac' },
   ])
   const reading = calls.find((p) => p.startsWith('/data/service_readings?'))
-  for (const part of ['applied_at=is.null', 'dismissed_at=is.null', 'created_by=eq.chuyenvien.an', 'kind=eq.form']) assert.ok(reading.includes(part), part)
+  for (const part of ['applied_at=is.null', 'dismissed_at=is.null', 'created_by=eq.chuyenvien.an', 'kind=in.(form,papers,steps)']) assert.ok(reading.includes(part), part)
 })
 
 test("another officer's suggestions do not block", async () => {

@@ -65,8 +65,8 @@ test('a file that is no longer held is asked for again', async () => {
 test('the reading is stored for the officer who ran it, with every field the model gave', async () => {
   const { ctx, writes, stored, progress } = fakeCtx()
   const r = await run({ fileId: 'f1' }, ctx)
-  assert.deepEqual(writes.map((w) => w.method), ['PATCH', 'POST'])
-  const row = writes[1].body
+  assert.deepEqual(writes.map((w) => w.method), ['POST', 'PATCH'])
+  const row = writes[0].body
   assert.deepEqual([row.service_code, row.kind, row.file_name, row.file_sha256, row.created_by], ['9.000001', 'form', 'to-khai.docx', SHA, 'cv1'])
   assert.deepEqual(stored, [`nguon/${SHA}.docx`])
   assert.deepEqual(r.data, { readingId: row.id, count: 2, items: row.items })

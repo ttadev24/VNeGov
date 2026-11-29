@@ -20,11 +20,11 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { HttpError, isRecord, refuse } from '../forms.js'
-import { CODE, fieldErrors } from '../designer.js'
+import { CODE, fieldErrors, documentErrors, stepErrors } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
 import { readDocument } from '../docReader.js'
-import { cleanText, fieldIds, hasExpression } from '../readerChecks.js'
+import { cleanText, fieldIds, hasExpression, sameName } from '../readerChecks.js'
 import { ReadError } from '../readErrors.js'
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024
@@ -47,7 +47,11 @@ const isText = (v) => typeof v === 'string'
 // What a designer may change on each kind of item, with its type; the rules on values are fieldErrors.
 const EDITABLE = {
   field: { label: isText, type: isText, required: (v) => typeof v === 'boolean', options: (v) => Array.isArray(v) && v.every(isText) },
+  paper: { name: isText, required: (v) => typeof v === 'boolean', docType: isText },
+  step: { title: isText, note: isText },
 }
+const STEPS_MAX = 10
+const KINDS = ['form', 'papers', 'steps']
 const badRequest = () => new HttpError(400, 'Yêu cầu áp dụng không hợp lệ')
 const unapplied = (errors) => Object.assign(refuse([...new Set(errors)], 'Chưa áp dụng được'), { status: 422 })
 
@@ -143,6 +147,50 @@ function applyForm(stored, decided, context) {
   return { result: { kind: 'form', fields }, after: new Map(built.map((b) => [b.key, b.field])) }
 }
 
+const slug = (name) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'giay-to'
+
+function applyPapers(stored, decided, context) {
+  if (!isRecord(context) || !Array.isArray(context.documentsRequired) || !context.documentsRequired.every(isRecord)) throw badRequest()
+  const current = context.documentsRequired
+  const taken = new Set(current.map((d) => d.key))
+  const names = current.map((d) => String(d.name ?? ''))
+  const added = []
+  const after = new Map()
+  for (const it of stored.filter((it) => it.kind === 'paper')) {
+    const v = decided.get(it.key).value
+    if (!v) continue
+    const name = cleanText(v.name, 1000).text
+    // A paper already on the list (same name, ignoring case) is not added twice, not even within this apply.
+    if (names.some((n) => sameName(n, name))) continue
+    names.push(name)
+    const base = slug(name)
+    let key = base
+    for (let n = 2; taken.has(key); n++) key = `${base.slice(0, 40 - String(n).length - 1)}-${n}`
+    taken.add(key)
+    const doc = { key, name, required: v.required, ...(typeof v.docType === 'string' && v.docType.trim() ? { docType: cleanText(v.docType, 100).text } : {}) }
+    added.push(doc)
+    after.set(it.key, doc)
+  }
+  const errors = documentErrors(added)
+  if (errors.length) throw unapplied(errors)
+  return { result: { kind: 'papers', documentsRequired: [...current, ...added] }, after }
+}
+
+function applySteps(stored, decided, context) {
+  if (!isRecord(context) || !Array.isArray(context.steps)) throw badRequest()
+  const kept = stored.filter((it) => decided.get(it.key).value)
+  // Every suggestion dropped: the steps the officer has stay as they are.
+  if (!kept.length) return { result: { kind: 'steps', steps: context.steps }, after: new Map() }
+  if (kept.length > STEPS_MAX) throw unapplied([`Tối đa ${STEPS_MAX} bước`])
+  const steps = kept.map((it) => {
+    const { title, note } = decided.get(it.key).value
+    return { title: cleanText(title, 120).text, ...(typeof note === 'string' && note.trim() ? { note: cleanText(note, 300).text } : {}) }
+  })
+  const errors = stepErrors(steps)
+  if (errors.length) throw unapplied(errors)
+  return { result: { kind: 'steps', steps }, after: new Map(kept.map((it, i) => [it.key, steps[i]])) }
+}
+
 export function fileName(header) {
   let name = String(header ?? '')
   try { name = decodeURIComponent(name) } catch { /* a malformed escape keeps the raw header, which is cleaned below */ }
@@ -169,10 +217,6 @@ export async function readForm({ gw, token, putFile, chat, config, code, user, n
   await beforeStore?.()
   // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
   await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
-  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen.
-  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null`, {
-    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
-  })
   await gw(await token(), '/data/service_readings', {
     method: 'POST',
     prefer: 'return=minimal',
@@ -181,7 +225,60 @@ export async function readForm({ gw, token, putFile, chat, config, code, user, n
       chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
     },
   })
+  // A new reading replaces the designer's older ones not yet applied, so only one open reading is left to reopen. They are
+  // dismissed once the new one is stored, so a failed write leaves the older reading open.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.form&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
   return { id, items: result.items, sha256: doc.sha256 }
+}
+
+/**
+ * Reads the papers to hand in from the "Thành phần hồ sơ" part of a procedure's document, stored as a `papers` reading
+ * beside the form ones. `documents` holds the names already on the list, so a repeat is flagged. The rest is as readForm.
+ */
+export async function readPapers({ gw, token, putFile, chat, config, code, user, name, body, docKind, documents = [], signal, onItem, onReset, beforeStore }) {
+  const doc = await extractText(body, docKind, { timeoutMs: config.extractTimeoutMs, maxPages: config.maxPages })
+  signal?.throwIfAborted()
+  const id = randomUUID()
+  if (doc.chars > config.maxChars) throw new ReadError('too-long', { chars: doc.chars, max: config.maxChars })
+  const result = await readDocument({ kind: 'papers', lines: doc.lines, context: { documents }, signal, chat, onItem, onReset })
+  signal?.throwIfAborted()
+  // A document without a list of papers is a valid answer: nothing is stored, and the caller skips the step.
+  if (!result.items.length) return { id: null, items: [], sha256: doc.sha256 }
+  await beforeStore?.()
+  await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id, service_code: code, kind: 'papers', file_name: name, file_sha256: doc.sha256, file_bytes: body.length, pages: doc.pages,
+      chars: doc.chars, model: result.model, lines: doc.lines, items: result.items, created_by: user.username,
+    },
+  })
+  // The older open readings are dismissed only once the new one is stored, so a failed write leaves the designer's reading open.
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.papers&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
+  return { id, items: result.items, sha256: doc.sha256 }
+}
+
+/**
+ * Stores the steps a citizen sees as a `steps` reading (from the drafted workflow, so without a file), then dismisses this
+ * officer's older open ones, as readPapers does. `items` are { title, note? }; returns the stored id.
+ */
+export async function storeSteps({ gw, token, code, user, model, items }) {
+  const id = randomUUID()
+  const few = items.length < 3 ? [{ code: 'too-few', message: 'Nên có từ 3 đến 5 bước; bạn thêm bước còn thiếu' }] : []
+  await gw(await token(), '/data/service_readings', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: { id, service_code: code, kind: 'steps', model, lines: [], items: items.map((value, i) => ({ key: `s${i + 1}`, kind: 'step', value, flags: few })), created_by: user.username },
+  })
+  await gw(await token(), `/data/service_readings?service_code=eq.${enc(code)}&created_by=eq.${enc(user.username)}&kind=eq.steps&id=neq.${id}&applied_at=is.null&dismissed_at=is.null`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { dismissed_at: new Date().toISOString() },
+  })
+  return id
 }
 
 export default async function readingRoutes(app, { gw, bffToken, getFile }) {
@@ -208,10 +305,10 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
     if (!CODE.test(code) || !UUID.test(id)) throw notFound
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
-    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,file_name,pages,lines,items,decisions,applied_at,dismissed_at`)
+    const [row] = await gw(await bffToken(), `/data/service_readings?${where}&select=id,kind,file_name,pages,lines,items,decisions,applied_at,dismissed_at`)
     if (!row) throw notFound
     if (row.applied_at || row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã được áp dụng hoặc đã bỏ')
-    return { id: row.id, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items, decisions: row.decisions ?? {} }
+    return { id: row.id, kind: row.kind, name: row.file_name, pages: row.pages, lines: row.lines, items: row.items, decisions: row.decisions ?? {} }
   })
 
   // One cell of the open reading, saved as the designer decides it, so a reload or another tab finds it there.
@@ -308,10 +405,10 @@ export default async function readingRoutes(app, { gw, bffToken, getFile }) {
     if (!row) throw notFound
     if (row.dismissed_at) throw new HttpError(409, 'Lần đọc này đã bỏ, hãy đọc lại tài liệu')
     // Readings of a flow, made before the workshop dropped them, can no longer be applied.
-    if (row.kind !== 'form') throw new HttpError(410, 'Loại lần đọc này không còn được hỗ trợ')
+    if (!KINDS.includes(row.kind)) throw new HttpError(410, 'Loại lần đọc này không còn được hỗ trợ')
     const body = isRecord(req.body) ? req.body : {}
     const decided = decide(row.items, body.items)
-    const { result, after } = applyForm(row.items, decided, body.context)
+    const { result, after } = { form: applyForm, papers: applyPapers, steps: applySteps }[row.kind](row.items, decided, body.context)
     const at = new Date().toISOString()
     const round = row.items.map((it) => ({ key: it.key, action: decided.get(it.key).action, before: it.value, after: after.get(it.key) ?? null, by: user, at }))
     // A new apply goes in front of the earlier ones, which stay as the trail of who confirmed what before.

@@ -18,6 +18,11 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 const enc = encodeURIComponent
+const READ_PART = {
+  form: { part: 'to-khai', label: 'Tờ khai', what: 'trường' },
+  papers: { part: 'giay-to', label: 'Giấy tờ', what: 'giấy tờ' },
+  steps: { part: 'quy-trinh', label: 'Quy trình', what: 'bước' },
+}
 
 // The labels are written out, not read from PART_LABEL, so this module does not import bundles.js (which imports it).
 /**
@@ -28,15 +33,14 @@ export async function pendingSuggestions({ gw, token, code, user }) {
   if (!user) return []
   const owner = enc(user.username)
   const [readings, suggestions] = await Promise.all([
-    gw(token, `/data/service_readings?service_code=eq.${enc(code)}&kind=eq.form&applied_at=is.null&dismissed_at=is.null&created_by=eq.${owner}&select=file_name,items`),
+    gw(token, `/data/service_readings?service_code=eq.${enc(code)}&kind=in.(form,papers,steps)&applied_at=is.null&dismissed_at=is.null&created_by=eq.${owner}&select=kind,file_name,items`),
     gw(token, `/data/rule_suggestions?service_code=eq.${enc(code)}&created_by=eq.${owner}&select=rules`),
   ])
-  const blockers = readings.map(({ file_name, items }) => ({
-    kind: 'thu-tuc',
-    part: 'to-khai',
-    message: `«Tờ khai»: Còn ${items.length} trường AI đọc từ «${file_name}» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.`,
-    pending: true,
-  }))
+  const blockers = readings.map(({ kind, file_name, items }) => {
+    const { part, label, what } = READ_PART[kind] ?? READ_PART.form
+    // A reading of steps has no file: it is read from the text the officer typed.
+    return { kind: 'thu-tuc', part, message: `«${label}»: Còn ${items.length} ${what} AI đọc từ «${file_name ?? 'văn bản đã nhập'}» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.`, pending: true }
+  })
   const rules = suggestions.reduce((sum, row) => sum + row.rules.length, 0)
   if (rules > 0) blockers.push({ kind: 'quy-tac', part: 'quy-tac', message: `«Quy tắc»: Còn ${rules} đề xuất của AI chưa dùng hoặc bỏ.`, pending: true })
   return blockers

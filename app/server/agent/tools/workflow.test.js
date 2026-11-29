@@ -25,6 +25,8 @@ import { extractText } from '../../docText.js'
 import { sketchConfig } from '../../agent.js'
 import { readerConfig } from '../../readerLlm.js'
 import { ReadError } from '../../readErrors.js'
+import { insertedVars } from '../script.js'
+import { sayFix } from '../say.js'
 import { tools } from './workflow.js'
 
 const BODY = readFileSync(new URL('../../../eval/docs/qt5-khai-sinh-o-gop.docx', import.meta.url))
@@ -229,6 +231,41 @@ test('sua_quy_trinh sends a reopened step as locked, applies the rest and saves 
   assert.equal(r.summary, 'Đã sửa quy trình, hiện có 3 bước.')
 })
 
+const linkOps = (extra = {}) => JSON.stringify({ ops: [
+  { op: 'add', step: { id: 'n', title: 'Thu phí', lane: 'Công chức', kind: 'task', next: [], source: 's3', quote: LINE.text } },
+  { op: 'link', from: 'a', to: 'n', ...extra },
+] })
+
+test('sua_quy_trinh puts a step it adds after a step in series instead of an unlabelled fork', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const { ctx, state, writes } = fakeCtx({ drafts: [old], answer: linkOps() })
+  state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(ctx)
+  const next = (id) => r.data.steps.find((s) => s.id === id).next.map((e) => e.to)
+  assert.deepEqual([next('a'), next('n'), next('c')], [['n'], ['c'], []])
+  assert.equal(r.data.fixes.length, 1)
+  assert.equal(r.data.fixes[0].rule, 'nhanh-khong-nhan')
+  assert.equal(r.data.fixes[0].stepId, 'a')
+  assert.deepEqual(r.data.fixes[0].before.next.map((e) => e.to), ['c', 'n'])
+  assert.deepEqual(r.data.fixes[0].after.next.map((e) => e.to), ['n'])
+  assert.deepEqual(draftWrites(writes).map((w) => w.method), ['PATCH'])
+  assert.equal(
+    sayFix(r.data.fixes[0].rule, insertedVars(r.data.fixes[0], r.data.steps)),
+    'Tôi đã chèn «Thu phí» vào giữa «a» và «c», không để bước «a» rẽ hai nhánh không có nhãn.',
+  )
+})
+
+test('sua_quy_trinh leaves a branch alone when its edges are labelled, and makes no fix without a fork', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const labelled = fakeCtx({ drafts: [old], answer: linkOps({ label: 'Đủ' }) })
+  labelled.state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(labelled.ctx)
+  assert.deepEqual([r.data.fixes, r.data.steps.find((s) => s.id === 'a').next.map((e) => e.to)], [[], ['c', 'n']])
+  const alone = fakeCtx({ drafts: [stored([step('a', 'start', ['c']), step('c', 'end')])], answer: OPS })
+  alone.state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  assert.deepEqual((await change(alone.ctx)).data.fixes, [])
+})
+
 test('sua_quy_trinh writes nothing when no step changes, so the drafter stays', async () => {
   const old = stored([step('a', 'start', ['b'], { status: 'kept' }), step('b', 'end')], { drafted_by: 'cv2' })
   const { ctx, state, writes } = fakeCtx({ drafts: [old], answer: JSON.stringify({ ops: [{ op: 'drop', id: 'a' }] }) })
@@ -245,4 +282,67 @@ test('sua_quy_trinh needs a draft, and a prompt of 1 to 500 characters', async (
   await assert.rejects(tool('sua_quy_trinh').run({ prompt: 'a'.repeat(501) }, ctx), { status: 400 })
   await assert.rejects(tool('phac_quy_trinh').run({ fileIds: ['f1'], prompt: ' ' }, ctx), { status: 400 })
   assert.deepEqual(writes, [])
+})
+
+const citizen = (ctx) => tool('phac_buoc_nguoi_dan').run({}, ctx)
+const asCall = (steps) => ({ tool_calls: [{ function: { name: 'phac_buoc_nguoi_dan', arguments: JSON.stringify({ steps }) } }] })
+
+function citizenCtx(message, { drafts = [stored([STEP, END])] } = {}) {
+  const writes = []
+  const asked = []
+  const gw = async (_token, path, { method = 'GET', body } = {}) => {
+    if (method !== 'GET') { writes.push({ method, path, body }); return null }
+    if (path.startsWith('/data/drafts?kind=eq.quy-trinh')) return drafts
+    if (path.startsWith('/data/drafts?')) return []
+    if (path.startsWith('/data/services?')) return [{ jsonld: { documentsRequired: [{ name: 'Tờ khai' }] }, draft: null }]
+    throw new Error(`unexpected ${method} ${path}`)
+  }
+  const local = async (messages, offered, options) => {
+    asked.push({ messages, offered, options })
+    if (message instanceof Error) throw message
+    return message
+  }
+  const ctx = { gw, bffToken: async () => 'svc', user: { username: 'cv1' }, code: '9.000001', chat: { local }, progress: () => {} }
+  return { ctx, writes, asked }
+}
+
+test('phac_buoc_nguoi_dan keeps five steps of seven, cuts a long note, and stores one steps reading', async () => {
+  const steps = Array.from({ length: 7 }, (_, i) => ({ title: `Bước ${i + 1}`, ...(i === 0 ? { note: 'a'.repeat(400) } : {}) }))
+  const { ctx, writes, asked } = citizenCtx(asCall(steps))
+  const r = await citizen(ctx)
+  assert.equal(r.summary, '5 bước')
+  assert.deepEqual(r.data, { readingId: writes[0].body.id, count: 5 })
+  assert.match(asked[0].messages[1].content, /Trình ký/)
+  assert.match(asked[0].messages[1].content, /Tờ khai/)
+  const row = writes[0].body
+  assert.deepEqual([row.kind, row.created_by, row.file_name], ['steps', 'cv1', undefined])
+  assert.deepEqual(row.lines, [], 'the column `lines` is NOT NULL, a steps reading has no text lines')
+  assert.equal(row.items.length, 5)
+  assert.ok(row.items[0].value.note.length <= 300)
+  assert.deepEqual(row.items.map((i) => i.flags), [[], [], [], [], []])
+  // The new reading is stored first; the older open ones are then dismissed.
+  assert.deepEqual(writes.map((w) => w.method), ['POST', 'PATCH'])
+  assert.match(writes[1].path, new RegExp(`kind=eq.steps&id=neq.${row.id}`))
+})
+
+test('phac_buoc_nguoi_dan keeps fewer than three steps with the too-few flag', async () => {
+  const { ctx, writes } = citizenCtx(asCall([{ title: 'Nộp hồ sơ' }, { title: ' ' }]))
+  assert.equal((await citizen(ctx)).data.count, 1)
+  assert.deepEqual(writes[0].body.items[0].flags.map((f) => f.code), ['too-few'])
+})
+
+test('phac_buoc_nguoi_dan fails the step when the model makes no tool call or no usable step', async () => {
+  const none = citizenCtx({ content: 'xin chào' })
+  await assert.rejects(() => citizen(none.ctx), ReadError)
+  assert.deepEqual(none.writes, [])
+  const empty = citizenCtx(asCall([{ title: '' }]))
+  await assert.rejects(() => citizen(empty.ctx), (e) => e.code === 'no-steps')
+  const down = citizenCtx(new Error('down'))
+  await assert.rejects(() => citizen(down.ctx), /down/)
+})
+
+test('phac_buoc_nguoi_dan skips without a drafted workflow and never calls the model', async () => {
+  const { ctx, writes, asked } = citizenCtx(asCall([]), { drafts: [] })
+  assert.equal((await citizen(ctx)).skip, 'chua-co-quy-trinh')
+  assert.deepEqual([writes, asked], [[], []])
 })

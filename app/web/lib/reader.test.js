@@ -291,4 +291,7 @@ test('openReading picks the newest open form reading', () => {
   assert.equal(openReading([flow, open, { ...open, id: 0 }]), open)
   assert.equal(openReading([]), null)
   assert.equal(openReading([flow]), null)
+  const steps = { id: 5, kind: 'steps', file_name: null, applied_at: null, dismissed_at: null }
+  assert.equal(openReading([open, steps], 'steps'), steps)
+  assert.equal(openReading([steps]), null)
 })

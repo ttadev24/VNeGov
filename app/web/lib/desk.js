@@ -43,6 +43,8 @@ const count = (n, unit) => `${n} ${unit}`
 const SUMMARIES = {
   doc_to_khai: (d) => count(d?.count ?? d?.items?.length ?? 0, 'ô'),
   phac_quy_trinh: (d) => count(d?.steps?.length ?? 0, 'bước'),
+  trich_giay_to: (d) => count(d?.count ?? 0, 'giấy'),
+  phac_buoc_nguoi_dan: (d) => count(d?.count ?? 0, 'bước'),
   trich_can_cu: (d) => articles(d),
   tra_dieu_luat: (d) => articles(d),
 }
@@ -100,11 +102,12 @@ export function tabRing(id, ctx) {
     done = left(ctx.fieldsPending, total)
   } else if (id === 'giay-to') {
     const papers = service?.documentsRequired ?? []
-    total = papers.length
+    total = papers.length + (ctx.papersPending ?? 0)
     done = papers.filter((d) => d?.name).length
   } else if (id === 'quy-trinh') {
-    total = ctx.workflow?.count ?? 0
-    done = left(ctx.workflow?.review, total)
+    const count = ctx.workflow?.count ?? 0
+    total = count + (ctx.stepsPending ?? 0)
+    done = left(ctx.workflow?.review, count)
   } else if (id === 'quy-tac') {
     const pending = ctx.rules?.pending ?? 0
     done = ctx.rules?.count ?? 0

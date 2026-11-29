@@ -69,8 +69,8 @@ export function renumberErrors(errors, items) {
  */
 export const mergeApplied = (service, result) => ({ ...service, 'x:fields': result.fields })
 
-/** The newest form reading still waiting for the officer: not applied and not dropped. The list comes newest first. */
-export const openReading = (rows) => rows.find((r) => r.kind === 'form' && r.applied_at == null && r.dismissed_at == null) ?? null
+/** The newest reading of `kind` still waiting for the officer: not applied and not dropped. The list comes newest first. */
+export const openReading = (rows, kind = 'form') => rows.find((r) => r.kind === kind && r.applied_at == null && r.dismissed_at == null) ?? null
 
 /** The reading of this kind applied last; the list comes newest read first, which is not always the one applied last. */
 export const provenanceOf = (readings, kind = 'form') => readings

@@ -26,6 +26,7 @@ import { tools as bundle } from './tools/bundle.js'
 import { tools as form } from './tools/form.js'
 import { tools as legal } from './tools/legal.js'
 import { tools as lookup } from './tools/lookup.js'
+import { tools as papers } from './tools/papers.js'
 import { tools as rules } from './tools/rules.js'
 import { tools as structure } from './tools/structure.js'
 import { tools as workflow } from './tools/workflow.js'
@@ -82,7 +83,7 @@ export function loadSkills(dir = SKILLS_DIR) {
   }))
 }
 
-const TOOLS = new Map([structure, legal, lookup, form, workflow, rules, bundle].flat().map((t) => [t.name, t]))
+const TOOLS = new Map([structure, legal, lookup, form, papers, workflow, rules, bundle].flat().map((t) => [t.name, t]))
 const SKILLS = loadSkills()
 
 /**

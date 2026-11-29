@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LUONG_IDLE, canSubmit, citizenSteps, headLines, luongKey, luongReducer, pathSummary, stepsText, wrap } from './luongView.js'
+import { LUONG_IDLE, canSubmit, citizenSteps, dropStep, headLines, luongKey, luongReducer, pathSummary, hoursRuler, stepsText, unlabeledForks, wrap } from './luongView.js'
 
 const run = (events, from = LUONG_IDLE) => events.reduce(luongReducer, from)
 const lanes = [{ id: 'mot-cua', name: 'Bộ phận một cửa', color: 0 }, { id: 'cong-chuc', name: 'Công chức được phân công', color: 1 }]
@@ -119,6 +119,14 @@ test('stepsText gives one sentence per step', () => {
   assert.equal(t[2], 'Bước 3, Công chức được phân công, 3 giờ, đã giữ, tiếp theo Bước 4')
   assert.equal(t[0], 'Bước 1, Bộ phận một cửa, 1 giờ, AI đề xuất, tiếp theo Bước 2')
   assert.equal(t[6], 'Bước 7, Bộ phận một cửa, Theo giấy hẹn, AI đề xuất')
+})
+
+test('stepsText ends the sentence of a fork with no label with the question the badge asks', () => {
+  const l = { lanes: [], steps: [
+    { id: 'a', kind: 'task', title: 'A', next: [{ to: 'b' }, { to: 'c' }] },
+    { id: 'b', kind: 'task', title: 'B', next: [] }, { id: 'c', kind: 'task', title: 'C', next: [] }] }
+  assert.match(stepsText(l)[0], /tiếp theo Bước 2, Bước 3, Hồ sơ đi đường nào\?$/)
+  assert.doesNotMatch(stepsText(l)[1], /đường nào/)
 })
 
 test('citizenSteps lists the steps of the một cửa lane', () => {
@@ -270,4 +278,31 @@ test('headLines speaks plainly and drops empty lines', () => {
   assert.deepEqual(headLines({ hours: 24, missing: 0, aiSteps: [], gates: 0 }), ['Tổng 24 giờ làm việc'])
   assert.deepEqual(headLines({ hours: 8.5, missing: 1, aiSteps: [3, 5], gates: 2 }),
     ['Tổng 8,5 giờ làm việc (1 bước chưa ghi thời gian)', 'AI làm bước 3, 5', '2 chỗ cán bộ xác nhận'])
+})
+
+const wst = (id, kind, next) => ({ id, kind, title: id, lane: 'mot-cua', next, status: 'kept' })
+const wfork = (kind, next) => ({ lanes, steps: [wst('s', 'start', [{ to: 'a' }]), wst('a', kind, next), wst('b', 'end', []), wst('c', 'end', [])], selected: null })
+
+test('unlabeledForks matches the server rule', () => {
+  assert.deepEqual(unlabeledForks(wfork('task', [{ to: 'b' }, { to: 'c' }])), ['a'])
+  assert.deepEqual(unlabeledForks(wfork('task', [{ to: 'b', label: 'Đủ' }, { to: 'c', label: 'Thiếu' }])), [])
+  assert.deepEqual(unlabeledForks(wfork('decision', [{ to: 'b' }, { to: 'c' }])), [])
+})
+
+test('dropStep never joins a step into an unlabeled fork', () => {
+  const l = { lanes, steps: [wst('a', 'start', [{ to: 'b' }]), wst('b', 'task', [{ to: 'c' }, { to: 'd' }]), wst('c', 'end', []), wst('d', 'end', [])], selected: null }
+  const out = dropStep(l, 'b')
+  assert.deepEqual(out.steps.find((s) => s.id === 'a').next, [])
+  assert.deepEqual(unlabeledForks(out), [])
+  const chain = { lanes, steps: [wst('a', 'start', [{ to: 'b' }]), wst('b', 'task', [{ to: 'c' }]), wst('c', 'end', [])], selected: null }
+  assert.deepEqual(dropStep(chain, 'b').steps.find((s) => s.id === 'a').next, [{ to: 'c' }])
+})
+
+test('hoursRuler: a tick for every 8 hours of the main path and the slowest step named', () => {
+  const step = (id, kind, hours, to) => ({ id, kind, title: `Bước ${id}`, time: { hours }, next: to ? [{ to }] : [] })
+  const r = hoursRuler({ steps: [step('a', 'start', 4, 'b'), step('b', 'task', 8, 'c'), step('c', 'end', 12)] })
+  assert.equal(r.total, 24)
+  assert.deepEqual(r.marks, [{ at: 8, label: '1 ngày' }, { at: 16, label: '2 ngày' }, { at: 24, label: '3 ngày' }])
+  assert.equal(r.text, 'Đường chính mất khoảng 24 giờ làm việc; bước tốn nhất: "Bước c"')
+  assert.deepEqual(hoursRuler({ steps: [] }).marks, [])
 })

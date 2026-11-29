@@ -37,6 +37,8 @@ import FormTab, { CitizenEditor } from './CitizenEditor.js'
 import { FIELDS_CHANGED, Provenance, Slot, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import ServiceList, { sampleFiles } from './ServiceList.js'
 import RulesTab from './RulesTab.js'
+import SuggestionList from './SuggestionList.js'
+import { PaperEditor, PaperText } from './PaperReview.js'
 import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
 import EmptyDesk from './desk/EmptyDesk.js'
@@ -83,6 +85,7 @@ export default function DesignerPage() {
   const [reading, setReading] = useState(null) // 'form' while the document reader is open, else null
   const [resume, setResume] = useState(null) // id of the stored reading the book was opened on, else null
   const [formLeft, setFormLeft] = useState(null) // { left, total }: the cells of the open reading, from the form book
+  const [listLeft, setListLeft] = useState({}) // { steps, papers }: { left, total } of the open reading of that kind, from its review list
   const seenReadings = useRef(new Set()) // ids of the stored readings opened by themselves since the procedure was opened; a closed one waits under «Rà tiếp» instead of opening again
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [sample, setSample] = useState(null) // { code, waiting }: the sample already drafted that «Thử với tài liệu mẫu» asks about
@@ -99,6 +102,7 @@ export default function DesignerPage() {
   const [failures, setFailures] = useState(0)
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
   const readingsAsk = useRef(0)
+  const readingsCode = useRef(null)
   // The reads the steps of the assistant ask (lib/coalesce.js): the draft for the parts they wrote, the check of the procedure
   // and the status of its citations. A burst of steps costs one read of each in flight and one after it.
   const reads = useRef(null)
@@ -162,7 +166,9 @@ export default function DesignerPage() {
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
   function loadReadings(code) {
     const ask = ++readingsAsk.current
-    setReadings({ rows: [], error: '' })
+    // The rows stay while the same procedure is read again, so an open review list is not unmounted halfway.
+    if (code !== readingsCode.current) setReadings({ rows: [], error: '' })
+    readingsCode.current = code
     if (!code) return
     api(`/designer/services/${encodeURIComponent(code)}/readings`).then(
       (rows) => { if (ask === readingsAsk.current) setReadings({ rows, error: '' }) },
@@ -325,6 +331,8 @@ export default function DesignerPage() {
   function stepDone(step, event) {
     if (step === 'tra_ma_thu_tuc' && event.data.data?.source === 'row') foundStored.current = true
     const { draft, tabs, citations: cited, check } = reloadsFor(step, event.data.data)
+    // These two tools leave a reading to review (papers, steps for the citizen), which is not part of the draft.
+    if (step === 'phac_buoc_nguoi_dan' || step === 'trich_giay_to') loadReadings(latest.current.s?.identifier ?? null)
     if (tabs.length) setLoads((cur) => ({ ...cur, ...Object.fromEntries(tabs.map((id) => [id, cur[id] + 1])) }))
     if (draft.length) reloadDraft(draft)
     // While the draft is being read, the check and the citations wait for its last read: a burst of steps asks each once.
@@ -520,6 +528,33 @@ export default function DesignerPage() {
     openReader('form')
     setResume(stored.id)
   }, [stored?.id])
+  // The steps the assistant sketched for the citizen wait in «Quy trình» until every one is kept, edited or dropped.
+  const openSteps = locked || !s || isNew ? null : openReading(readings.rows, 'steps')
+  const stepsApplied = (result, count) => {
+    const { s: current } = latest.current
+    setListLeft((c) => ({ ...c, steps: null }))
+    loadReadings(current?.identifier ?? null)
+    if (!current || result.kind !== 'steps') return
+    setS({ ...current, 'x:steps': result.steps })
+    setNotice(`Đã áp dụng ${count} bước người dân thấy; bản nháp tự lưu.`)
+  }
+  const stepsGone = () => {
+    setListLeft((c) => ({ ...c, steps: null }))
+    loadReadings(latest.current.s?.identifier ?? null)
+  }
+  const openPapers = locked || !s || isNew ? null : openReading(readings.rows, 'papers')
+  const papersApplied = (result, count) => {
+    const { s: current } = latest.current
+    setListLeft((c) => ({ ...c, papers: null }))
+    loadReadings(current?.identifier ?? null)
+    if (!current || result.kind !== 'papers') return
+    setS({ ...current, documentsRequired: result.documentsRequired })
+    setNotice(`Đã thêm ${count} giấy tờ vào danh sách; bản nháp tự lưu.`)
+  }
+  const papersGone = () => {
+    setListLeft((c) => ({ ...c, papers: null }))
+    loadReadings(latest.current.s?.identifier ?? null)
+  }
   const resumeReading = () => {
     openReader('form')
     setResume(stored.id)
@@ -764,6 +799,7 @@ export default function DesignerPage() {
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
   // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
   const ctx = { service: s, blockers: check.blockers, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
+    stepsPending: openSteps ? listLeft.steps?.left ?? 1 : 0, papersPending: listLeft.papers?.left ?? 0,
     fieldsPending: reading === null && !parked ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
     ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
@@ -946,7 +982,7 @@ export default function DesignerPage() {
                     }) : null}
                     editor={(
                       <Locked locked={shut('to-khai')}>
-                        <CitizenEditor fields={s['x:fields']} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
+                        <CitizenEditor fields={s['x:fields'] ?? []} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
                           add={() => changeList('x:fields', (list) => [...list, newField()])} />
                       </Locked>
                     )} />
@@ -962,7 +998,14 @@ export default function DesignerPage() {
               ), { className: 'xs-panel sheet workshop' })}
               {panel('giay-to', (
                 <Locked locked={shut('giay-to')}>
-                  <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
+                  <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')}
+                    review={openPapers && (
+                      <SuggestionList key={openPapers.id} code={s.identifier} readingId={openPapers.id} kind="papers" label="Giấy tờ do AI trích"
+                        context={{ documentsRequired: s.documentsRequired }} wait={holdWrites ? HELD_APPLY : null}
+                        render={(item, value) => <PaperText item={item} value={value} docTypes={docTypes} />}
+                        editor={({ value, onSave, onCancel }) => <PaperEditor value={value} docTypes={docTypes} onSave={onSave} onCancel={onCancel} />}
+                        onProgress={(p) => setListLeft((c) => ({ ...c, papers: p }))} onApplied={papersApplied} onGone={papersGone} />
+                    )} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
                 </Locked>
               ))}
               {panel('quy-trinh', (
@@ -975,7 +1018,12 @@ export default function DesignerPage() {
                     <WorkflowTab key={`${s.identifier}-${submits}`} code={s.identifier} name={s.name} readOnly={readOnly || agentBusy.has('quy-trinh')} reload={loads['quy-trinh']} hold={runGoing} highlight={agent.highlight} onReview={agent.review} onUseSteps={addWorkflowSteps} onStatus={kidStatus('quy-trinh')} />
                   )}
                   <Locked locked={shut('quy-trinh')}>
-                    <StepList s={s} locked={shut('quy-trinh')} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
+                    <StepList s={s} locked={shut('quy-trinh')} {...listActions('x:steps')}
+                      review={openSteps && (
+                        <SuggestionList key={openSteps.id} code={s.identifier} readingId={openSteps.id} kind="steps" label="Các bước người dân thấy do AI phác"
+                          context={{ steps: s['x:steps'] ?? [] }} wait={holdWrites ? HELD_APPLY : null}
+                          onProgress={(p) => setListLeft((c) => ({ ...c, steps: p }))} onApplied={stepsApplied} onGone={stepsGone} />
+                      )} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
                   </Locked>
                 </>
               ))}
