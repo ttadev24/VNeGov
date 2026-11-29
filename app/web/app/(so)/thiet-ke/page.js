@@ -102,6 +102,7 @@ export default function DesignerPage() {
   const [failures, setFailures] = useState(0)
   const [again, setAgain] = useState(null) // the action «Thử lại» runs again, by name, so it runs on the draft as it is then
   const readingsAsk = useRef(0)
+  const readingsCode = useRef(null)
   // The reads the steps of the assistant ask (lib/coalesce.js): the draft for the parts they wrote, the check of the procedure
   // and the status of its citations. A burst of steps costs one read of each in flight and one after it.
   const reads = useRef(null)
@@ -165,7 +166,9 @@ export default function DesignerPage() {
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
   function loadReadings(code) {
     const ask = ++readingsAsk.current
-    setReadings({ rows: [], error: '' })
+    // The rows stay while the same procedure is read again, so an open review list is not unmounted halfway.
+    if (code !== readingsCode.current) setReadings({ rows: [], error: '' })
+    readingsCode.current = code
     if (!code) return
     api(`/designer/services/${encodeURIComponent(code)}/readings`).then(
       (rows) => { if (ask === readingsAsk.current) setReadings({ rows, error: '' }) },
@@ -979,7 +982,7 @@ export default function DesignerPage() {
                     }) : null}
                     editor={(
                       <Locked locked={shut('to-khai')}>
-                        <CitizenEditor fields={s['x:fields']} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
+                        <CitizenEditor fields={s['x:fields'] ?? []} title={s.name} readOnly={shut('to-khai')} {...listActions('x:fields')}
                           add={() => changeList('x:fields', (list) => [...list, newField()])} />
                       </Locked>
                     )} />
