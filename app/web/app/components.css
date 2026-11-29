@@ -176,7 +176,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .wf-ruler-text { position: sticky; left: 0; margin: 6px 0 0; padding: 0 16px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
   .wf-stage { position: relative; }
   .wf-dash[data-fork] { border-color: var(--accent); }
-  .wf-fork { position: absolute; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; transform: translate(-50%, calc(-100% + 20px)); border: 2px dashed var(--accent); border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+  .wf-fork { position: absolute; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; transform: translate(-50%, calc(-100% - 2px)); border: 2px dashed var(--accent); border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
   .wf-fork svg { width: 16px; height: 16px; flex: none; }
   .wf-fork:focus-visible, .wf-edges:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .wf-edges:focus { outline: none; }

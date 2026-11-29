@@ -211,9 +211,11 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, onFork
   const legendH = ly + 22 + 12
   const box = contentBox(laid)
   const vx = box.x0 - MARGIN
-  const vy = box.y0 - MARGIN
+  // A fork badge sits above its box, in a band of its own, so it covers neither the status mark nor the ruler sentence.
+  const band = blind.length > 0 ? 48 : 0
+  const vy = box.y0 - MARGIN - band
   const vw = box.x1 - box.x0 + 2 * MARGIN
-  const vh = box.y1 - box.y0 + 2 * MARGIN
+  const vh = box.y1 - box.y0 + 2 * MARGIN + band
   const centre = (id) => { const b = at.get(id); return [b.x + b.w / 2, b.y + b.h / 2] }
 
   const move = (e, id) => {
