@@ -88,7 +88,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
   const cardsRef = useRef(cards)
   cardsRef.current = cards
   const { checklist, precheck } = checked.res
-  // A check that failed twice for this body is given up: the last good answer stays, said to be out of date.
+  // After a check fails for this body the last good answer stays and is said to be out of date; the retry still runs, and a second failure gives it up.
   const stale = Boolean(failure) && key !== checked.key
   const pending = key !== checked.key && !stale
   const dirty = state.code !== null && saveKey.current !== key
