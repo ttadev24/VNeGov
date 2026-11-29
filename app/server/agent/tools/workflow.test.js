@@ -251,7 +251,7 @@ test('sua_quy_trinh puts a step it adds after a step in series instead of an unl
   assert.deepEqual(draftWrites(writes).map((w) => w.method), ['PATCH'])
   assert.equal(
     sayFix(r.data.fixes[0].rule, insertedVars(r.data.fixes[0], r.data.steps)),
-    'Tôi đã chèn «n» vào giữa «a» và «c», không để bước «a» rẽ hai nhánh không có nhãn.',
+    'Tôi đã chèn «Thu phí» vào giữa «a» và «c», không để bước «a» rẽ hai nhánh không có nhãn.',
   )
 })
 
