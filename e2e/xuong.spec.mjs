@@ -802,12 +802,12 @@ test("another officer's waiting run holds nothing: the cover shows and moves on 
   await page.goto(`/thiet-ke?ma=${OTHER}`)
   await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(page.locator('.stage')).toHaveCount(0)
-  await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toBeVisible()
+  // The cover folds the strip to one line, so the wait is told only by the status region, and only to those who watch it begin.
   await expect(page.getByRole('button', { name: 'Dừng' })).toHaveCount(0)
   agent.add([ev(3, 'answer', { id: 'mode', choice: 'missing' }), ev(4, 'run.done', { todo: [] })])
-  await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toHaveCount(0, { timeout: 15000 })
   // Read again from the question on, not from the first event.
-  expect(agent.calls.streams).toContain(2)
+  await expect.poll(() => agent.calls.streams, { timeout: 20000 }).toContain(2)
+  await expect(page.getByText('Trợ lý đang chờ chuyenvien.khac trả lời')).toHaveCount(0)
   expect(agent.calls.commands).toEqual([])
 })
 
@@ -830,8 +830,9 @@ test('the chat stays open when a message turns the cover into the stage, and the
   await expect(page.getByRole('tablist', { name: 'Các phần của thủ tục' })).toBeVisible()
   await expect(chatOf(page)).toBeVisible()
   // The status region outlives the change of mode, so it is still in the page after the run ended.
-  await expect(page.getByRole('status').filter({ hasText: /Xong|xong/ }).first()).toBeAttached()
-  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false)
+  await expect(page.getByRole('status').filter({ hasText: /trước khi trình/ }).first()).toBeAttached()
+  // The focus stays in the chat that is open, not on the page body and not lost to the cover.
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true)
 })
 
 test('«← Danh sách thủ tục» takes the stage back to the list', async ({ page }) => {
@@ -843,9 +844,10 @@ test('«← Danh sách thủ tục» takes the stage back to the list', async ({
 })
 
 test('a link to a procedure the province does not have opens the empty desk with its code', async ({ page }) => {
-  await mockAgent(page, { code: SERVICE, events: [] })
-  await page.goto(`/thiet-ke?ma=${SERVICE}`)
-  await expect(page.locator('#desk-code')).toHaveValue(SERVICE)
+  const missing = '9.999999'
+  await mockAgent(page, { code: missing, events: [], lookup: 'missing' })
+  await page.goto(`/thiet-ke?ma=${missing}`)
+  await expect(page.locator('#desk-code')).toHaveValue(missing)
 })
 
 test('«← Danh sách thủ tục» on the empty desk asks before it drops what was typed', async ({ page }) => {
