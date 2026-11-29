@@ -29,8 +29,9 @@ import {
 import { applyBody, confirm, confirmBlock, liveFlags, nextKey, readerHttpMessage, reject, renumberErrors, sayAgain, undo } from '../../../lib/reader.js'
 import CellBar from './CellBar.js'
 
-// The width of the content below which the two pages become one (DESIGN.md, Narrow window).
-const NARROW = 1100
+// The width of the tab's content below which the two pages become one (DESIGN.md, Narrow window). A 1440px window leaves the
+// tab about 1090px, so 1100 would show one page on a laptop; each page still has about 440px at 960.
+const NARROW = 960
 const NO_LINK = { d: null, seen: true }
 const cellOf = (box, id) => (box ? [...box.querySelectorAll('[data-cell]')].find((el) => el.dataset.cell === String(id)) : null)
 const rectOf = (el) => el.getClientRects()[0] ?? el.getBoundingClientRect()
