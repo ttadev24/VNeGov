@@ -187,7 +187,9 @@ test('with no procedure the photo is read at once, then added to the sheet of th
   await expect(item.getByText('Đã có')).toBeVisible()
   // The decision holds none of the fields of this procedure's form, so no cell of the declaration is filled from it.
   await page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' }).getByRole('button', { name: /Tờ khai/ }).click()
-  await expect(page.getByRole('list', { name: 'Các ô của tờ khai' }).getByText('Chờ bạn xác nhận')).toHaveCount(0)
+  const cells = page.getByRole('list', { name: 'Các ô của tờ khai' })
+  await expect(cells).toBeVisible()
+  await expect(cells.getByText('Chờ bạn xác nhận')).toHaveCount(0)
 })
 
 test('a paper the opened procedure does not ask for yet stays on the sheet under "Giấy bạn đã thêm"', async ({ page }) => {
