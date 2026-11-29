@@ -181,14 +181,25 @@ export function normalizeField(raw) {
 
 const goodOptions = (o) => o.length >= 2 && o.length <= 20 && new Set(o).size === o.length && o.every((x) => x.length <= OPTION_MAX)
 
+/** A label as a person would write it on the form: no list number, fill-in dots or trailing colon. Words in brackets stay. */
+export function cleanLabel(text) {
+  const t = normText(text)
+  const s = normText(
+    t.replace(/[…_]+|\.{2,}/g, ' ')
+      .replace(/^(?:\(\d+\)|\d+[.)]|[A-Za-zĐđ][.)]|[IVXLC]+\.)\s+/, '')
+      .replace(/(?:\s*(?::|\(\d+\)))+\s*$/, ''),
+  )
+  return s || t
+}
+
 /** One form field checked against the text. */
 export function checkField(raw, { lines, index, fromLine }) {
   const field = normalizeField(raw)
   if (!field) return null
-  const label = cleanText(field.label, LABEL_MAX)
+  const label = cleanText(cleanLabel(field.label), LABEL_MAX)
   const options = field.options ?? []
   const ev = evidence(field.quote, lines, fromLine)
-  const flags = [...nameFlags([field.label, ...options], label, LABEL_MAX), ...quoteFlags(ev)]
+  const flags = [...nameFlags([cleanLabel(field.label), ...options], label, LABEL_MAX), ...quoteFlags(ev)]
   if (field.type === 'choice' && !goodOptions(options)) {
     flags.push(flagOf('choice-options', `Trường lựa chọn cần từ 2 đến 20 phương án khác nhau, mỗi phương án tối đa ${OPTION_MAX} ký tự`))
   }
