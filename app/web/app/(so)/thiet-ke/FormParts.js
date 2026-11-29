@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowDown, ArrowUp, DotsSixVertical, Warning } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, Check, DotsSixVertical, Warning } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
 import { durationText } from '../../../lib/helpers.js'
@@ -73,12 +73,12 @@ export function useSortable(onMove, locked = false) {
 }
 
 // The names say which item, and each one holds its visible word, so speech control finds the button by what it shows.
-export function Order({ what, i, last, move, remove }) {
+export function Order({ what, i, last, move, remove, drop = 'Xoá' }) {
   return (
     <span className="order">
       <button type="button" className="btn btn-sm" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}><ArrowUp aria-hidden="true" />Lên</button>
       <button type="button" className="btn btn-sm" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}><ArrowDown aria-hidden="true" />Xuống</button>
-      <button type="button" className="btn btn-sm btn-danger" aria-label={`Xoá ${what} ${i + 1}`} onClick={() => remove(i)}>Xoá</button>
+      <button type="button" className="btn btn-sm btn-danger" aria-label={`${drop} ${what} ${i + 1}`} onClick={() => remove(i)}>{drop}</button>
     </span>
   )
 }
@@ -130,37 +130,43 @@ export function newDocument(list) {
   return { key: `giay-to-${n}`, name: '', docType: null, required: true }
 }
 
-export function DocumentList({ s, docTypes, move, remove, patch, add, locked }) {
-  const list = useSortable(move, locked)
+export function DocumentList({ s, docTypes, move, remove, patch, add, locked, review }) {
+  const list = useSortable(move, locked || Boolean(review))
+  const docs = s.documentsRequired
   return (
-    <>
-      <fieldset>
-        <legend>Giấy tờ phải nộp</legend>
-        <ol ref={list} className="reorder">
-          {s.documentsRequired.map((d, i) => (
-            <li key={keyOf(d)}>
-              {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>}
-              <div className="field grow">
-                <label htmlFor={`doc-${keyOf(d)}`}>{isNote(d) ? `Lưu ý (dòng ${i + 1})` : `Giấy tờ ${i + 1}`}</label>
-                <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, (x) => renameDocument(x, e.target.value))} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
-                {isNote(d) && <p id={`note-${keyOf(d)}`} className="help-line">Dòng này là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý.</p>}
-              </div>
-              {!isNote(d) && <div className="field">
-                <label htmlFor={`dt-${keyOf(d)}`}>Loại giấy để nhận ảnh</label>
-                {/* Without a type the paper cannot be ticked off from a photo; the checklist then waits for the citizen. */}
-                <select id={`dt-${keyOf(d)}`} value={d.docType ?? ''} onChange={(e) => patch(i, ({ docType: _, ...rest }) => (e.target.value ? { ...rest, docType: e.target.value } : rest))}>
-                  <option value="">Không gắn loại giấy</option>
-                  {docTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
-                </select>
-              </div>}
-              {!isNote(d) && <label className="check"><input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>}
-              {!locked && <Order what="giấy tờ" i={i} last={s.documentsRequired.length - 1} move={move} remove={remove} />}
-            </li>
-          ))}
-        </ol>
-        {!locked && <button type="button" className="btn" onClick={add}>Thêm giấy tờ</button>}
-      </fieldset>
-    </>
+    <fieldset>
+      <legend>Giấy tờ phải nộp</legend>
+      {review}
+      <ol ref={list} role="list" aria-label="Giấy tờ phải nộp" className="reorder pile">
+        {docs.map((d, i) => (
+          <li key={keyOf(d)} className={isNote(d) ? 'pile-card pile-note' : 'pile-card'}>
+            {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>}
+            <div className="field grow">
+              <label htmlFor={`doc-${keyOf(d)}`}>{isNote(d) ? `Lưu ý (dòng ${i + 1})` : `Giấy tờ ${i + 1}`}</label>
+              <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, (x) => renameDocument(x, e.target.value))} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
+              {isNote(d) && <p id={`note-${keyOf(d)}`} className="help-line">Dòng này là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý.</p>}
+            </div>
+            {!isNote(d) && <div className="field">
+              <label htmlFor={`dt-${keyOf(d)}`}>Loại giấy để nhận ảnh</label>
+              {/* Without a type the paper cannot be ticked off from a photo; the checklist then waits for the citizen. */}
+              <select id={`dt-${keyOf(d)}`} value={d.docType ?? ''} onChange={(e) => patch(i, ({ docType: _, ...rest }) => (e.target.value ? { ...rest, docType: e.target.value } : rest))}>
+                <option value="">Không gắn loại giấy</option>
+                {docTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+              </select>
+            </div>}
+            {!isNote(d) && (
+              <label className="check pile-chip" data-required={d.required ? 'yes' : 'no'}>
+                <input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} />
+                {d.required ? <Check aria-hidden="true" /> : null}{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}
+              </label>
+            )}
+            {!locked && !review && <Order what="giấy tờ" i={i} last={docs.length - 1} move={move} remove={remove} drop="Bỏ" />}
+          </li>
+        ))}
+      </ol>
+      {docs.length === 0 && <p className="comment">Chưa có giấy tờ nào. Thêm giấy tờ người dân cần mang theo.</p>}
+      {!locked && !review && <button type="button" className="btn" onClick={add}>Thêm giấy tờ</button>}
+    </fieldset>
   )
 }
 

@@ -30,6 +30,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reorder { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .reorder > li { display: flex; gap: 12px; align-items: start; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
   .reorder .grow { flex: 1; min-width: 0; }
+  /* The stack of papers (DESIGN.md, Chồng giấy): one column, each card nudged a little so the cards read as a pile. */
+  .pile { gap: 8px; }
+  .pile > .pile-card { background: var(--surface); box-shadow: var(--shadow); padding: 16px; flex-wrap: wrap; }
+  .pile > .pile-card:nth-child(even) { margin-inline-start: 8px; }
+  .pile-note { border-style: dashed; }
+  .pile-chip { align-self: end; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); color: var(--ink); }
+  .pile-chip[data-required='no'] { border-style: dashed; background: transparent; }
+  .pile-chip svg { width: 16px; height: 16px; flex: none; }
+  .pile-name { font: 700 17px/1.2 var(--font-heading); }
+  .pile-need svg { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: 4px; }
+  .pile-quote { flex-basis: 100%; padding: 6px 10px; background: var(--surface-2); border-radius: var(--r-sm); }
+  .pile-flag { flex-basis: 100%; }
   .drag { cursor: grab; font-size: 20px; line-height: 44px; color: var(--ink-3); user-select: none; touch-action: none; }
   .picker { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .picker li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }

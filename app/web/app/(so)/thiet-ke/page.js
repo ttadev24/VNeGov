@@ -38,6 +38,7 @@ import { FIELDS_CHANGED, Provenance, Slot, UNIT, appliedElsewhere, readerFor } f
 import ServiceList, { sampleFiles } from './ServiceList.js'
 import RulesTab from './RulesTab.js'
 import SuggestionList from './SuggestionList.js'
+import { PaperEditor, PaperText } from './PaperReview.js'
 import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
 import EmptyDesk from './desk/EmptyDesk.js'
@@ -538,6 +539,19 @@ export default function DesignerPage() {
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(latest.current.s?.identifier ?? null)
   }
+  const openPapers = locked || !s || isNew ? null : openReading(readings.rows, 'papers')
+  const papersApplied = (result, count) => {
+    const { s: current } = latest.current
+    setListLeft((c) => ({ ...c, papers: null }))
+    loadReadings(current?.identifier ?? null)
+    if (!current || result.kind !== 'papers') return
+    setS({ ...current, documentsRequired: result.documentsRequired })
+    setNotice(`Đã thêm ${count} giấy tờ vào danh sách; bản nháp tự lưu.`)
+  }
+  const papersGone = () => {
+    setListLeft((c) => ({ ...c, papers: null }))
+    loadReadings(latest.current.s?.identifier ?? null)
+  }
   const resumeReading = () => {
     openReader('form')
     setResume(stored.id)
@@ -981,7 +995,14 @@ export default function DesignerPage() {
               ), { className: 'xs-panel sheet workshop' })}
               {panel('giay-to', (
                 <Locked locked={shut('giay-to')}>
-                  <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
+                  <DocumentList s={s} docTypes={docTypes} locked={shut('giay-to')} {...listActions('documentsRequired')}
+                    review={openPapers && (
+                      <SuggestionList key={openPapers.id} code={s.identifier} readingId={openPapers.id} kind="papers" label="Giấy tờ do AI trích"
+                        context={{ documentsRequired: s.documentsRequired }} wait={holdWrites ? HELD_APPLY : null}
+                        render={(item, value) => <PaperText item={item} value={value} docTypes={docTypes} />}
+                        editor={({ value, onSave, onCancel }) => <PaperEditor value={value} docTypes={docTypes} onSave={onSave} onCancel={onCancel} />}
+                        onProgress={(p) => setListLeft((c) => ({ ...c, papers: p }))} onApplied={papersApplied} onGone={papersGone} />
+                    )} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />
                 </Locked>
               ))}
               {panel('quy-trinh', (

@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Tab «Giấy tờ» hiện danh sách giấy tờ phải nộp như một chồng thẻ giấy (tên giấy, chip «Bắt buộc» hoặc «Tuỳ trường hợp», ô «Loại giấy để nhận ảnh», Lên, Xuống, Bỏ); giấy do trợ lý trích được rà từng thẻ (Giữ, Sửa, Bỏ, «Còn N/M», hiện câu trích và cờ «Đã có trong danh sách») ngay trên chồng và tự nhập vào chồng khi rà xong
 - Tab «Quy trình» có thước giờ làm việc phía trên sơ đồ (mỗi 8 giờ một vạch «1 ngày», «2 ngày», câu tóm tắt đọc được dưới thước); bước rẽ nhánh không có nhãn được vẽ nét đứt màu nhấn với nút «Hồ sơ đi đường nào?» mở thẳng phần «Bước kế tiếp»; các bước người dân thấy do trợ lý phác hiện thành danh sách rà từng mục (Giữ, Sửa, Bỏ, «Còn N/M»), mỗi quyết định lưu ngay và mục cuối tự áp dụng
 - Trợ lý dựng thủ tục có thêm bước «Phác các bước người dân thấy»: từ quy trình đã phác, tờ khai và giấy tờ của bản nháp, mô hình viết 3 đến 5 bước bằng lời giản dị (nộp ở đâu, ai kiểm, nhận gì, khi nào) thành một lần đọc `steps` để cán bộ rà rồi mới áp dụng; chưa có quy trình thì bước được bỏ qua với lý do «Chưa có quy trình». Lần đọc `steps` mới bỏ các lần đọc `steps` cũ chưa áp dụng.
 - Trợ lý dựng thủ tục có thêm bước «Trích giấy tờ phải nộp»: đọc mục «Thành phần hồ sơ» trong tệp Quy trình nội bộ (hoặc Quyết định công bố nếu không có) và đề xuất từng giấy tờ kèm câu trích nguyên văn, đánh dấu giấy «nếu có» là không bắt buộc và báo giấy đã có trong danh sách; cán bộ rà rồi mới áp dụng. Lần đọc `papers` mới bỏ các lần đọc `papers` cũ chưa áp dụng.
