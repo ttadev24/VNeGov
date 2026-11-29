@@ -128,7 +128,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
   useEffect(() => { if (reading) onProgress?.({ left: count.left, total: count.total }) }, [reading, count.left, count.total])
 
   // One request per cell at a time; the next decision of the same cell waits for the one before it.
-  function save(key, decision) {
+  function save(key, decision, label) {
     const n = (seq.current.get(key) ?? 0) + 1
     seq.current.set(key, n)
     setInflight((c) => c + 1)
@@ -140,13 +140,12 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
       } catch (e) {
         if (!mounted.current) return
         if (e.status === 404 || e.status === 409) return (onGone ?? onClose)()
-        setError(readerHttpMessage(e))
+        setError(`Chưa lưu được ô «${label}»: ${readerHttpMessage(e)}`)
         // Only the last decision of a cell settles what it shows: an earlier one that failed is overtaken by it.
         if (seq.current.get(key) === n) {
           const rest = { ...now.current }
           delete rest[key]
           setDecisions(confirmed.current[key] ? { ...rest, [key]: confirmed.current[key] } : rest)
-          setSelected(key)
         }
       } finally {
         if (mounted.current) setInflight((c) => c - 1)
@@ -162,7 +161,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
     setError(null)
     setApplyError(null)
     setSaid((prev) => sayAgain(prev, `${text}. ${progress(items, next).text}`))
-    save(item.key, next[item.key])
+    save(item.key, next[item.key], valueOf(item).label)
     const to = afterDecision(items, next, item.key)
     if (to) setSelected(to)
     pages.current?.focus({ preventScroll: true })
@@ -177,7 +176,7 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
 
   function onKeys(e) {
     if (locked || e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing || e.keyCode === 229) return
-    if (e.target.closest('input, textarea, select, [contenteditable]')) return
+    if (e.target.closest('input, textarea, select, button, a, [contenteditable]')) return
     const own = { ArrowUp: 'up', ArrowDown: 'down', Enter: 'keep', e: 'edit', E: 'edit', Delete: 'drop', Backspace: 'drop' }[e.key]
     if (!own || !picked) return
     e.preventDefault()
@@ -205,6 +204,10 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
         }
         return result
       } catch (e) {
+        if (e.status === 404 || e.status === 409) {
+          if (mounted.current) (onGone ?? onClose)()
+          return null
+        }
         // A 422 lists what the server refused, in its own words; anything else is said the way the rest of the screen says it.
         if (mounted.current) setApplyError({ message: readerHttpMessage(e), list: e.status === 422 ? renumberErrors(e.errors ?? [], reading.items) : [] })
         return null
@@ -259,13 +262,13 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
   )
   const front = (
     <>
+      {mode === 'one' && (
+        <div className="book-side" role="group" aria-label="Trang đang xem">
+          <button type="button" className="btn" aria-pressed={side === 'original'} onClick={() => setSide('original')}>Bản gốc</button>
+          <button type="button" className="btn" aria-pressed={side === 'citizen'} onClick={() => setSide('citizen')}>Bản người dân</button>
+        </div>
+      )}
       <div ref={pages} className="book-pages" data-mode={mode} role="group" aria-label="Tờ khai: bản gốc và bản người dân sẽ điền" tabIndex={-1} onKeyDown={onKeys}>
-        {mode === 'one' && (
-          <div className="book-side" role="group" aria-label="Trang đang xem">
-            <button type="button" className="btn" aria-pressed={side === 'original'} onClick={() => setSide('original')}>Bản gốc</button>
-            <button type="button" className="btn" aria-pressed={side === 'citizen'} onClick={() => setSide('citizen')}>Bản người dân</button>
-          </div>
-        )}
         {(mode === 'two' || side === 'original') && (
           <div ref={left} className="book-page">
             {mode === 'two' && <h4>Bản gốc</h4>}
