@@ -633,8 +633,10 @@ test('applying steps replaces the steps, at most ten', async (t) => {
   const over = await applyTo(app, id2, accepted(many), { steps: [] })
   assert.equal(over.statusCode, 422)
   assert.deepEqual(over.json().errors, ['Tối đa 10 bước'])
-  const none = await applyTo(app, id2, many.map((i) => ({ key: i.key, action: 'reject' })), { steps: [] })
-  assert.equal(none.statusCode, 422)
+  // Every suggestion dropped: no error, the steps the officer has stay as they are.
+  const none = await applyTo(app, id2, many.map((i) => ({ key: i.key, action: 'reject' })), { steps: [{ title: 'Cũ' }] })
+  assert.equal(none.statusCode, 200, none.body)
+  assert.deepEqual(none.json().steps, [{ title: 'Cũ' }])
 })
 
 test('papers and steps need the context of their kind', async (t) => {

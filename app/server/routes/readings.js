@@ -179,6 +179,8 @@ function applyPapers(stored, decided, context) {
 function applySteps(stored, decided, context) {
   if (!isRecord(context) || !Array.isArray(context.steps)) throw badRequest()
   const kept = stored.filter((it) => decided.get(it.key).value)
+  // Every suggestion dropped: the steps the officer has stay as they are.
+  if (!kept.length) return { result: { kind: 'steps', steps: context.steps }, after: new Map() }
   if (kept.length > STEPS_MAX) throw unapplied([`Tối đa ${STEPS_MAX} bước`])
   const steps = kept.map((it) => {
     const { title, note } = decided.get(it.key).value
