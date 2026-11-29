@@ -235,7 +235,7 @@ export default function WorkflowTab({ code, name, readOnly, onUseSteps, onStatus
             <div ref={box} className="wf-chart" role="region" aria-label="Biểu đồ quy trình" tabIndex={0}>
               {/* A chart older than the one the assistant wrote does not show what the marks are about. */}
               <WorkflowChart luong={luong} selected={state.selected} readOnly={frozen} caption={caption} highlight={behind ? undefined : highlight}
-                onSelect={(id) => { setEditing(false); dispatch({ t: 'select', id }) }} onKey={key} onFork={fork} />
+                onSelect={(id) => { setEditing(false); setEdgesFirst(false); dispatch({ t: 'select', id }) }} onKey={key} onFork={fork} />
             </div>
             <ul className="wf-legend" aria-label="Ý nghĩa các dấu">
               <li><span className="wf-mark" data-kind="ok">✓</span> cán bộ đã giữ</li>

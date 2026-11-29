@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { listCells, progress, firstOpen, afterDecision, allDecided, keptCount, listApplyBody } from './suggestionList.js'
+import { listCells, progress, firstOpen, afterDecision, allDecided, editedValue, listApplyBody } from './suggestionList.js'
 
 const paper = (key, name) => ({ key, kind: 'paper', value: { name, required: true }, quote: 'q', flags: [] })
 const items = [paper('p1', 'Căn cước'), paper('p2', 'Ảnh'), paper('p3', 'Đơn')]
@@ -48,5 +48,11 @@ test('the apply body carries each decision and the context, and refuses an undec
     context: { documentsRequired: [] },
   })
   assert.throws(() => listApplyBody({ items, decisions: {}, context: {} }), /no decision/)
-  assert.equal(keptCount(items, d), 2)
+})
+
+test('an emptied field is sent as an empty string, a field that was never there stays out', () => {
+  const fields = [{ key: 'title' }, { key: 'note' }]
+  assert.deepEqual(editedValue({ title: 'A', note: 'x' }, fields, { title: ' B ', note: '  ' }), { title: 'B', note: '' })
+  assert.deepEqual(editedValue({ title: 'A' }, fields, { title: 'A', note: '' }), { title: 'A' })
+  assert.deepEqual(editedValue({ title: 'A' }, fields, { title: 'A', note: 'n' }), { title: 'A', note: 'n' })
 })

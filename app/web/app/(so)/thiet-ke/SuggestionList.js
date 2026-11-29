@@ -21,7 +21,7 @@
 import { Check, PencilSimple, Trash, ArrowUUpLeft, X } from '@phosphor-icons/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../../lib/api.js'
-import { afterDecision, allDecided, decisionBody, firstOpen, listApplyBody, listCells, progress } from '../../../lib/suggestionList.js'
+import { afterDecision, allDecided, decisionBody, firstOpen, editedValue, listApplyBody, listCells, progress } from '../../../lib/suggestionList.js'
 import { confirm, nextKey, readerHttpMessage, reject, sayAgain, undo } from '../../../lib/reader.js'
 
 /** The fields of a step a citizen reads; Task 8's papers pass their own through `fields` or replace the editor. */
@@ -44,12 +44,7 @@ function TextEdit({ value, fields, onSave, onCancel }) {
   const bad = fields.some((f) => f.required && !draft[f.key].trim())
   const save = () => {
     if (bad) return
-    const next = { ...value }
-    for (const f of fields) {
-      const text = draft[f.key].trim()
-      if (text) next[f.key] = text
-      else delete next[f.key]
-    }
+    const next = editedValue(value, fields, draft)
     onSave(next)
   }
   return (

@@ -51,5 +51,17 @@ export function listApplyBody({ items, decisions, context }) {
   }
 }
 
-/** How many items are kept once every one is decided (a dropped one is not). */
-export const keptCount = (items, decisions) => items.filter((i) => decisions[i.key]?.action !== 'reject').length
+/**
+ * The value of an edited item: each text field trimmed. The server merges only the keys an edit holds, so a field the
+ * person emptied is sent as '' (never left out), or the AI's text would survive; a field that was never there stays out.
+ */
+export function editedValue(value, fields, draft) {
+  const next = { ...value }
+  for (const f of fields) {
+    const text = String(draft[f.key] ?? '').trim()
+    if (text) next[f.key] = text
+    else if (value[f.key] !== undefined) next[f.key] = ''
+    else delete next[f.key]
+  }
+  return next
+}
