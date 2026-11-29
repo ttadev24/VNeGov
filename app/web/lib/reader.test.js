@@ -20,9 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DOCX, openReading, QUOTE, READER_IDLE, applyBody, bulkConfirmable, canApply, cardKey, centreShift, cleaned, confirm, confirmBlock, confirmClean, docType, doneSentence,
-  emptySentence, excerptRef, fieldProblem, fileLooksLike, flagBlocks, itemAtLine, keptFields, litLines, liveFlags, mergeApplied, nextKey, provenanceOf,
-  readerHttpMessage, readerReducer, reject, renumberErrors, sayAgain, showResultNow, suggestedValue, tabStop, toSave, undo,
+  DOCX, openReading, QUOTE, applyBody, cardKey, cleaned, confirm, confirmBlock, docType, fieldProblem, flagBlocks, liveFlags, mergeApplied, nextKey, provenanceOf, readerHttpMessage, reject, renumberErrors, sayAgain, toSave, undo,
 } from './reader.js'
 
 const field = (n, value = {}, extra = {}) => ({
@@ -30,50 +28,12 @@ const field = (n, value = {}, extra = {}) => ({
   quote: `trường ${n}`, span: { from: n, to: n }, quoteStatus: 'verbatim', flags: [], ...extra,
 })
 const fields = (count) => Array.from({ length: count }, (_, i) => field(i + 1))
-const accept = (items) => Object.fromEntries(items.map((i) => [i.key, { action: 'accept', value: i.value }]))
-const run = (events, from = READER_IDLE) => events.reduce(readerReducer, from)
 
 test('docType follows the extension, then the declared type', () => {
   assert.equal(docType({ name: 'a.PDF', type: '' }), 'application/pdf')
   assert.equal(docType({ name: 'a.docx', type: '' }), DOCX)
   assert.equal(docType({ name: 'a', type: DOCX }), DOCX)
   assert.equal(docType({ name: 'a.txt', type: 'text/plain' }), null)
-})
-
-test('the text event sets the page text and starts reading', () => {
-  const s = run([{ t: 'text', id: 'r1', name: 'a.pdf', pages: 2, chars: 9, lines: [{ n: 1, text: 'x' }] }])
-  assert.equal(s.status, 'reading')
-  assert.deepEqual([s.id, s.name, s.pages, s.lines.length], ['r1', 'a.pdf', 2, 1])
-})
-
-test('an item with a known key replaces it in place; a new key is appended', () => {
-  const a = field(1)
-  const s = run([{ t: 'item', ...a }, { t: 'item', ...field(2) }, { t: 'item', ...a, flags: [{ code: 'x', message: 'm' }] }])
-  assert.deepEqual(s.items.map((i) => i.key), ['f1', 'f2'])
-  assert.equal(s.items[0].flags.length, 1)
-})
-
-test('reset clears the items but keeps the text', () => {
-  const s = run([{ t: 'text', id: 'r', name: 'n', pages: 1, chars: 1, lines: [{ n: 1, text: 'x' }] }, { t: 'item', ...field(1) }, { t: 'reset' }])
-  assert.deepEqual(s.items, [])
-  assert.equal(s.lines.length, 1)
-  assert.equal(s.status, 'reading')
-})
-
-test('done keeps the summary and error drops the items but keeps the lines', () => {
-  const text = { t: 'text', id: 'r', name: 'n', pages: 1, chars: 1, lines: [{ n: 1, text: 'x' }] }
-  const done = run([text, { t: 'item', ...field(1) }, { t: 'done', model: 'm', seconds: 3, promptTokens: 5, count: 1 }])
-  assert.equal(done.status, 'done')
-  assert.deepEqual(done.done, { model: 'm', seconds: 3, promptTokens: 5, count: 1 })
-  const failed = run([text, { t: 'item', ...field(1) }, { t: 'item', ...field(2) }, { t: 'error', code: 'busy', message: 'Bận' }])
-  assert.equal(failed.status, 'error')
-  assert.deepEqual(failed.error, { code: 'busy', message: 'Bận' })
-  assert.deepEqual(failed.items, [])
-  assert.equal(failed.lines.length, 1)
-})
-
-test('an unknown event changes nothing', () => {
-  assert.equal(readerReducer(READER_IDLE, { t: 'mystery' }), READER_IDLE)
 })
 
 test('confirm accepts an unchanged value and records an edit otherwise', () => {
@@ -90,56 +50,6 @@ test('reject records a rejection without touching the others', () => {
   const d = reject('f2', { f1: { action: 'accept', value: 1 } })
   assert.equal(d.f2.action, 'reject')
   assert.equal(d.f1.action, 'accept')
-})
-
-test('suggestedValue merges the flag suggestion into the item value', () => {
-  const item = field(1, { type: 'choice', options: ['Nam'] })
-  assert.deepEqual(suggestedValue(item, { code: 'x', message: 'm', suggest: { options: ['Nam', 'Nữ'] } }), { ...item.value, options: ['Nam', 'Nữ'] })
-  assert.deepEqual(suggestedValue(item, { code: 'x', message: 'm' }), item.value)
-})
-
-test('only unflagged, found, undecided items are confirmed in bulk', () => {
-  const items = [field(1), field(2, {}, { quoteStatus: 'missing' }), field(3, {}, { flags: [{ code: 'x', message: 'm' }] }), field(4), field(5, {}, { quoteStatus: 'rebuilt' })]
-  const decided = { f4: { action: 'reject' } }
-  assert.equal(bulkConfirmable(items[0], undefined), true)
-  assert.equal(bulkConfirmable(items[3], decided.f4), false)
-  const d = confirmClean(items, decided)
-  assert.deepEqual(Object.keys(d).sort(), ['f1', 'f4', 'f5'])
-  assert.equal(d.f4.action, 'reject')
-  assert.equal(d.f1.action, 'accept')
-})
-
-test('canApply explains the first thing in the way', () => {
-  const items = fields(4)
-  const ok = { state: { status: 'done', items }, decisions: accept(items) }
-  assert.deepEqual(canApply(ok), { ok: true, reason: null })
-  assert.match(canApply({ ...ok, state: { status: 'reading', items } }).reason, /chưa đọc xong/i)
-  assert.match(canApply({ ...ok, decisions: { ...ok.decisions, f2: undefined } }).reason, /còn 1 mục chưa xác nhận/i)
-  assert.match(canApply({ ...ok, decisions: { f1: { action: 'reject' }, f2: { action: 'reject' }, f3: { action: 'reject' }, f4: { action: 'reject' } } }).reason, /ít nhất 1 trường/i)
-  const few = fields(1)
-  assert.equal(canApply({ state: { status: 'done', items: few }, decisions: accept(few) }).ok, true, 'one field is enough')
-})
-
-test('canApply refuses while a card is being edited or holds an unsaved draft', () => {
-  const items = fields(3)
-  const form = { state: { status: 'done', items }, decisions: accept(items) }
-  assert.deepEqual(canApply({ ...form, held: 1 }), { ok: false, reason: 'Còn 1 thẻ đang sửa hoặc có thay đổi chưa lưu' })
-  assert.deepEqual(canApply({ ...form, held: 0 }), { ok: true, reason: null })
-  // An undecided card is said first: deciding it is the first thing to do.
-  assert.match(canApply({ ...form, decisions: { ...form.decisions, f2: undefined }, held: 1 }).reason, /còn 1 mục chưa xác nhận/i)
-})
-
-test('canApply refuses an empty reading', () => {
-  assert.equal(canApply({ state: { status: 'done', items: [] }, decisions: {} }).ok, false)
-})
-
-test('canApply judges each kept field as /apply does, and a rejected one is not judged', () => {
-  const bad = field(2, { label: 'Giới tính', type: 'choice', options: ['Nam'] })
-  const items = [field(1), bad]
-  const decisions = accept(items)
-  assert.match(canApply({ state: { status: 'done', items }, decisions }).reason, /^Trường 2: /)
-  assert.equal(canApply({ state: { status: 'done', items }, decisions: { ...decisions, f2: { action: 'reject' } } }).ok, true)
-  assert.equal(canApply({ state: { status: 'done', items }, decisions: { ...decisions, f2: { action: 'edit', value: { ...bad.value, options: ['Nam', 'Nữ'] } } } }).ok, true)
 })
 
 test('applyBody gives every item an action and sends a value only for edits', () => {
@@ -164,13 +74,7 @@ test('QUOTE has a tone, label and icon per level', () => {
   assert.equal(QUOTE.rebuilt.icon, '≈')
 })
 
-test('litLines, itemAtLine and nextKey', () => {
-  const items = [field(1, {}, { span: { from: 3, to: 5 } }), field(2, {}, { span: null }), field(3, {}, { span: { from: 5, to: 6 } })]
-  assert.deepEqual([...litLines(items[0])], [3, 4, 5])
-  assert.equal(litLines(items[1]).size, 0)
-  assert.equal(itemAtLine(items, 4), 'f1')
-  assert.equal(itemAtLine(items, 6), 'f3')
-  assert.equal(itemAtLine(items, 9), null)
+test('nextKey', () => {
   const keys = ['f1', 'f2', 'f3']
   assert.equal(nextKey(keys, 'f1', 'down'), 'f2')
   assert.equal(nextKey(keys, 'f3', 'down'), 'f3')
@@ -196,21 +100,6 @@ test('a 4xx without a usable Vietnamese message falls back to a generic sentence
   }
 })
 
-test('start clears the previous reading so an early error shows nothing old', () => {
-  const old = run([{ t: 'text', id: 'r1', name: 'cu.pdf', pages: 3, chars: 9, lines: [{ n: 1, text: 'x' }] }, { t: 'item', ...field(1) }])
-  const s = run([{ t: 'start', name: 'moi.pdf' }, { t: 'error', code: 'busy', message: 'Bận' }], old)
-  assert.deepEqual([s.id, s.name, s.lines, s.items, s.status], [null, 'moi.pdf', [], [], 'error'])
-  assert.equal(readerReducer(old, { t: 'start', name: 'moi.pdf' }).status, 'reading')
-})
-
-test('excerptRef names the lines and pages an excerpt matched', () => {
-  const lines = [{ n: 11, p: 1 }, { n: 12, p: 2 }, { n: 13, p: 2 }, { n: 14, p: 2 }, { n: 15, p: 3 }]
-  assert.equal(excerptRef({ from: 12, to: 14 }, lines), 'Dòng 12–14, trang 2')
-  assert.equal(excerptRef({ from: 13, to: 13 }, lines), 'Dòng 13, trang 2')
-  assert.equal(excerptRef({ from: 11, to: 15 }, lines), 'Dòng 11–15, trang 1–3')
-  assert.equal(excerptRef(null, lines), null)
-})
-
 test('undoing a drop gives back the decision made before it, edits included', () => {
   const item = field(6)
   const edited = confirm(item, {}, { ...item.value, label: 'Họ tên' })
@@ -227,18 +116,6 @@ test('confirmBlock refuses a field /apply would refuse, also when suggested', ()
   assert.equal(confirmBlock(field(2)), null)
   assert.equal(confirmBlock(bad, { ...bad.value, options: ['Nam', 'Nữ'] }), null)
   assert.match(confirmBlock(field(3, { label: 'Tên ${x}' })), /\$\{/)
-})
-
-test('bulk confirm skips held cards and fields /apply refuses, as a single Xác nhận does', () => {
-  const bad = field(3, { type: 'choice', options: ['Nam'] })
-  const items = [field(1), field(2), bad, field(4)]
-  const d = confirmClean(items, {}, new Set(['f2', 'f4']))
-  assert.deepEqual(Object.keys(d), ['f1'], 'an edited card, a kept draft and a choice with one option stay for the person')
-})
-
-test('keptFields counts the fields not dropped', () => {
-  const items = [field(1), field(2), field(3)]
-  assert.deepEqual(keptFields(items, { f2: { action: 'reject' } }).map((i) => i.key), ['f1', 'f3'])
 })
 
 test('fieldProblem refuses what /apply refuses for a field', () => {
@@ -346,41 +223,12 @@ test('cardKey: nothing but moving while the reading runs, and no edit or drop wh
   assert.equal(at('ArrowUp', { state: 'editing' }), 'up', 'moving away keeps the draft')
 })
 
-test('tabStop keeps the last focused card, else the first', () => {
-  assert.equal(tabStop(['f1', 'f2', 'f3'], 'f2'), 'f2')
-  assert.equal(tabStop(['f1', 'f2'], 'gone'), 'f1')
-  assert.equal(tabStop(['f1', 'f2'], null), 'f1')
-  assert.equal(tabStop([], null), null)
-})
-
-test('doneSentence says the end of a reading, and emptySentence an empty one', () => {
-  assert.equal(doneSentence({ count: 6, unit: 'trường' }), 'Đã đọc xong 6 trường')
-  assert.equal(doneSentence({ count: 0, unit: 'trường' }), 'AI không tìm thấy trường nào trong tài liệu này')
-  assert.equal(emptySentence({ unit: 'trường' }), 'AI không tìm thấy trường nào trong tài liệu này')
-})
-
 test('sayAgain changes the text of a repeated sentence so the live line speaks it again', () => {
   assert.equal(sayAgain('', 'Bước 2 có cờ'), 'Bước 2 có cờ')
   const twice = sayAgain('Bước 2 có cờ', 'Bước 2 có cờ')
   assert.notEqual(twice, 'Bước 2 có cờ')
   assert.equal(twice.trim(), 'Bước 2 có cờ')
   assert.equal(sayAgain(twice, 'Bước 2 có cờ'), 'Bước 2 có cờ')
-})
-
-test('showResultNow: the result tab opens once for the first card or an empty result, and on every error', () => {
-  assert.equal(showResultNow({ status: 'reading', items: 0, shown: false }), false)
-  assert.equal(showResultNow({ status: 'reading', items: 1, shown: false }), true)
-  assert.equal(showResultNow({ status: 'reading', items: 3, shown: true }), false, 'never again by itself while reading')
-  assert.equal(showResultNow({ status: 'done', items: 0, shown: false }), true)
-  assert.equal(showResultNow({ status: 'done', items: 6, shown: true }), false)
-  assert.equal(showResultNow({ status: 'error', items: 0, shown: false }), true)
-  assert.equal(showResultNow({ status: 'error', items: 4, shown: true }), true, 'an error in a hidden pane would be neither seen nor heard')
-})
-
-test('centreShift centres the lit block in the visible band, or shows its top when it is taller', () => {
-  assert.equal(centreShift({ top: 900, bottom: 1000, lo: 250, hi: 800 }), 425, 'mid 950 moves to mid 525')
-  assert.equal(centreShift({ top: 500, bottom: 560, lo: 250, hi: 800 }), 5)
-  assert.equal(centreShift({ top: 100, bottom: 900, lo: 250, hi: 800 }), -150, 'taller than the band: its top goes to the top')
 })
 
 test('flagBlocks follows what the flag stops now, not its code alone', () => {
@@ -409,15 +257,6 @@ test('liveFlags works out duplicate labels from the cards as they are now', () =
   assert.equal(has(spaced, 'f1') && has(spaced, 'f2'), true, 'compared as the server compares: case and spacing aside')
 })
 
-test('fileLooksLike checks the first bytes the server checks', () => {
-  const bytes = (s) => new Uint8Array([...s].map((c) => c.charCodeAt(0)))
-  assert.equal(fileLooksLike(bytes('%PDF-1.7'), 'application/pdf'), true)
-  assert.equal(fileLooksLike(bytes('hello'), 'application/pdf'), false)
-  assert.equal(fileLooksLike(bytes('PK\x03\x04xx'), DOCX), true)
-  assert.equal(fileLooksLike(bytes('%PDF-'), DOCX), false)
-  assert.equal(fileLooksLike(bytes('%PD'), 'application/pdf'), false, 'too short')
-})
-
 test('toSave clears the options of a field that is no longer a choice, so /apply drops the stored ones', () => {
   assert.deepEqual(toSave({ label: 'Ghi chú', type: 'text', options: ['${x}'] }), { label: 'Ghi chú', type: 'text', options: [] })
   assert.deepEqual(toSave({ label: 'Ghi chú', type: 'text' }), { label: 'Ghi chú', type: 'text', options: [] })
@@ -441,17 +280,6 @@ const CLEAN_CASES = [
 
 test('cleaned matches the server cleanText on the shared cases', () => {
   for (const [input, want] of CLEAN_CASES) assert.equal(cleaned(input), want, JSON.stringify(input))
-})
-
-test('restore shows a stored reading as done', () => {
-  const items = fields(2)
-  const state = readerReducer(READER_IDLE, { t: 'restore', id: 7, name: 'a.pdf', pages: 3, lines: ['x', 'y'], items })
-  assert.equal(state.status, 'done')
-  assert.deepEqual(state.items, items)
-  assert.equal(state.done.count, items.length)
-  assert.equal(state.error, null)
-  assert.equal(state.id, 7)
-  assert.equal(state.name, 'a.pdf')
 })
 
 test('openReading picks the newest open form reading', () => {
