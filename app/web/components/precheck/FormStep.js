@@ -28,7 +28,7 @@ const STATE_WORDS = { empty: 'Trống', ai: 'Chờ bạn xác nhận', kept: 'Đ
 const STATE_TONE = { empty: 'muted', ai: 'warn', kept: 'ok', edited: 'info' }
 
 /** The editor of one cell: what is typed is kept as it is right, and a value the server would refuse is never sent. */
-function CellEditor({ field, row, dispatch, focus }) {
+function CellEditor({ field, row, dispatch, focus, onConfirm }) {
   const id = useId()
   const [draft, setDraft] = useState(row.value)
   const [problem, setProblem] = useState('')
@@ -58,7 +58,7 @@ function CellEditor({ field, row, dispatch, focus }) {
       )}
       {problem && <p className="precheck-problem" id={`${id}-problem`} role="alert">{problem}</p>}
       <p className="help-line" id={`${id}-help`}>{field.required ? 'Ô bắt buộc.' : 'Ô này không bắt buộc.'}</p>
-      {row.state === 'ai' && <button type="button" className="btn" onClick={() => dispatch({ type: 'confirmField', field: field.id })}><Check aria-hidden="true" />Đúng<span className="sr-only">, giữ giá trị {field.label}</span></button>}
+      {row.state === 'ai' && <button type="button" className="btn" onClick={() => { dispatch({ type: 'confirmField', field: field.id }); onConfirm() }}><Check aria-hidden="true" />Đúng<span className="sr-only">, giữ giá trị {field.label}</span></button>}
     </div>
   )
 }
@@ -68,9 +68,15 @@ function CellEditor({ field, row, dispatch, focus }) {
  * proposed by a paper or the AI, or the box to type in. The source of a value stands under the cell.
  */
 export default function FormStep({ fields, rows, left, selected, onSelect, dispatch, focusSelected }) {
+  // "Đúng" removes its own button: the focus goes on to the next cell still open, or to the heading when none is.
+  const confirmed = (i) => {
+    const following = rows.findIndex((r, j) => j > i && (r.state === 'empty' || r.state === 'ai'))
+    if (following < 0) document.getElementById('precheck-left')?.focus()
+    onSelect(following < 0 ? null : fields[following].id)
+  }
   return (
     <div className="precheck-form">
-      <h3 className="precheck-left" id="precheck-left">{left === 0 ? 'Đã đủ các ô bắt buộc' : `Còn ${left} ô`}</h3>
+      <h3 className="precheck-left" id="precheck-left" tabIndex={-1}>{left === 0 ? 'Đã đủ các ô bắt buộc' : `Còn ${left} ô`}</h3>
       <ul className="precheck-cells" aria-label="Các ô của tờ khai">
         {fields.map((field, i) => {
           const row = rows[i]
@@ -83,7 +89,7 @@ export default function FormStep({ fields, rows, left, selected, onSelect, dispa
                 <span className="chip" data-tone={STATE_TONE[row.state]}>{STATE_WORDS[row.state]}</span>
               </button>
               {row.note && <p className="precheck-note">{row.note}</p>}
-              {open && <CellEditor field={field} row={row} dispatch={dispatch} focus={focusSelected} />}
+              {open && <CellEditor field={field} row={row} dispatch={dispatch} focus={focusSelected} onConfirm={() => confirmed(i)} />}
             </li>
           )
         })}
