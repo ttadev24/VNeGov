@@ -141,7 +141,9 @@ export default function Precheck({ serviceCode, name, first, opened }) {
   // that is down or a failed call gives no mark and no message; the steps go on as they would without it.
   useEffect(() => {
     const words = opened ? [] : saidInSession()
-    if (!words.length) return undefined
+    // A file this tab already asked about, for as many sentences as there are now, is not asked again (two model calls each time).
+    if (!words.length || (state.asked ?? 0) >= words.length) return undefined
+    dispatch({ type: 'asked', count: words.length })
     const ctl = new AbortController()
     const ask = (name, then) => publicApi(`/precheck/${enc(serviceCode)}/${name}`, { method: 'POST', body: { said: words }, signal: ctl.signal })
       .then((res) => { if (!res?.down) dispatch(then(res)) }, () => {})
@@ -240,7 +242,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
         {state.step === 3 && sideSheet}
         <div className="precheck-main">
           {state.step === 1 && q && (
-            <FactStep question={q} index={Math.min(question, questions.length - 1)} total={questions.length} mark={Object.hasOwn(state.marks.facts, q.id) ? state.marks.facts[q.id] : undefined} dispatch={dispatch} voice={readable ? voice : null} speech={readable ? speech?.question : null} />
+            <FactStep question={q} index={Math.min(question, questions.length - 1)} total={questions.length} mark={Object.hasOwn(state.marks.facts, q.id) && state.marks.facts[q.id].state !== 'rejected' ? state.marks.facts[q.id] : undefined} dispatch={dispatch} voice={readable ? voice : null} speech={readable ? speech?.question : null} />
           )}
           {state.step === 1 && !q && <p>Thủ tục này không hỏi thêm về hoàn cảnh. Bạn đi tiếp được.</p>}
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}

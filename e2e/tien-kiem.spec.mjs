@@ -376,6 +376,16 @@ test('"Chọn lại" clears the guess', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Chưa từng', exact: true })).toBeChecked()
 })
 
+test('a rejected guess stays rejected after a reload', async ({ page }) => {
+  await openFromTalk(page)
+  await guessBox(page).getByRole('button', { name: 'Chọn lại' }).click()
+  await page.reload()
+  await expect(page.getByRole('radio', { name: /^Đã ly hôn/ })).toBeVisible()
+  await page.waitForTimeout(800)
+  await expect(guessBox(page)).toHaveCount(0)
+  await expect(page.locator('.precheck-choices .mark-ai')).toHaveCount(0)
+})
+
 test('a guessed "Trường hợp khác" opens with its sentence', async ({ page }) => {
   const other = { guesses: [{ fact: 'tinh-trang-truoc', value: 'khac', other: 'Ly hôn ở nước ngoài năm 2019', quote: 'Tôi đã ly hôn từ năm 2019' }], down: false }
   await openFromTalk(page, { guess: other })

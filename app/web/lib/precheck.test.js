@@ -88,8 +88,15 @@ test('answering a guessed question replaces the guess', () => {
 
 test('rejecting a guess leaves the question unanswered', () => {
   const s = play(initial(SERVICE), guess('ly-hon'), { type: 'rejectGuess', fact: FACT })
-  assert.equal(FACT in s.marks.facts, false)
+  assert.equal(s.marks.facts[FACT].state, 'rejected')
   assert.deepEqual(body(s).facts, {})
+  assert.equal(answerRows([{ id: FACT, question: 'q', options: [{ value: 'ly-hon', label: 'Đã ly hôn' }] }], s)[0].state, 'empty')
+})
+
+test('a rejected guess is not shown again for the same value, but another value is', () => {
+  const s = play(initial(SERVICE), guess('ly-hon'), { type: 'rejectGuess', fact: FACT })
+  assert.equal(play(s, guess('ly-hon')), s)
+  assert.equal(play(s, guess('goa')).marks.facts[FACT].state, 'ai')
 })
 
 test('confirming or rejecting does nothing to a confirmed answer', () => {
