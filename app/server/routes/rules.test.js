@@ -43,7 +43,7 @@ const STORED = { service: CODE, facts: FACTS, rules: [RULE] }
 
 const staff = (role) => ({ username: 'chuyenvien.an', name: 'An', roles: [role], token: 'user' })
 
-async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [], suggestions = [], questions = [] } = {}) {
+async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [], suggestions = [], questions = [], questionsDown = false } = {}) {
   const calls = []
   const writes = []
   const app = await buildApp({
@@ -65,6 +65,7 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
       if (path.startsWith('/data/law_articles?id=eq.')) return decodeURIComponent(path.split('id=eq.')[1].split('&')[0]) === ARTICLE.id ? [structuredClone(ARTICLE)] : []
       if (path.startsWith('/data/drafts')) return structuredClone(drafts)
       if (path.startsWith('/data/questions?id=in.')) {
+        if (questionsDown) throw new Error('questions down')
         const ids = decodeURIComponent(path.split('id=in.')[1].split('&')[0]).slice(1, -1).split(',')
         return questions.filter((q) => ids.includes(q.id))
       }
@@ -335,6 +336,17 @@ test('the staff rules name the code an option came from', async (t) => {
   const none = await start(t)
   assert.deepEqual((await none.call('GET', `/api/rules/${CODE}`)).json().origins, {})
   assert.equal(none.calls.some((p) => p.startsWith('/data/questions')), false)
+})
+
+test('the staff rules still open when the question codes cannot be read', async (t) => {
+  const stored = { ...STORED, facts: withFrom(FROM_ID, 'HD-CU00-0001') }
+  const { call, calls } = await start(t, { rules: stored, questionsDown: true })
+  const res = await call('GET', `/api/rules/${CODE}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().ruleSet, stored)
+  // Only the values that are codes themselves can still be named.
+  assert.deepEqual(res.json().origins, { 'HD-CU00-0001': 'HD-CU00-0001' })
+  assert.ok(calls.some((p) => p.startsWith('/data/questions')), 'the codes were asked for')
 })
 
 test('neither the code nor the id reaches the public facts', async (t) => {
