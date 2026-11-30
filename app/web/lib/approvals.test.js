@@ -90,7 +90,7 @@ test('a return reason needs 5 to 500 characters once trimmed', () => {
 
 test('a rule set is read as one row per rule with its results and its basis', () => {
   const rows = ruleRows({ rules: [{ id: 'ly-hon', when: {}, then: [{ op: 'add-doc', doc: { key: 'a', name: 'Bản án ly hôn' } }, { op: 'note', text: 'Nộp bản sao' }], basis: { article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' } }] })
-  assert.deepEqual(rows, [{ id: 'ly-hon', when: '', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' }])
+  assert.deepEqual(rows, [{ id: 'ly-hon', when: '', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn', from: null }])
   assert.deepEqual(ruleRows(undefined), [])
 })
 
@@ -207,6 +207,18 @@ test('coverOf of a procedure draft marks only the form and the papers as changed
 test('ruleRows reads the label of an option that came from an answer', () => {
   const body = { facts: [{ id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn', from: 'HD-1' }] }], rules: [{ id: 'r', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [], basis: {} }] }
   assert.equal(ruleRows(body)[0].when, 'Tình trạng: Đã ly hôn')
+})
+
+test('a rule row names the answer its option came from, and none for the other rules', () => {
+  const facts = [null, { id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn' }, { value: 'b', label: 'Hoàn cảnh mới', from: 'HD-4873' }] }]
+  const rules = [
+    { id: 'any', when: { any: [{ fact: 'f', in: ['b'] }] }, then: [] },
+    { id: 'all', when: { all: [null, { fact: 'f', in: ['a', 'b'] }] }, then: [] },
+    { id: 'old', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [] },
+    { id: 'bare', then: [] },
+    null,
+  ]
+  assert.deepEqual(ruleRows({ facts, rules }).map((r) => r.from), ['HD-4873', 'HD-4873', null, null, null])
 })
 
 test('coverRings marks a tab the item changes and says the others stay', () => {

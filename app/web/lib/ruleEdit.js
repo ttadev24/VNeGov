@@ -149,8 +149,8 @@ export const usesOption = (rule, { fact, value }) => [...(rule.when.any ?? []), 
 /** The answer (`from`) of the first option the rule uses that has one, or null. */
 export function ruleOrigin(rule, facts) {
   for (const c of [...(rule.when.any ?? []), ...(rule.when.all ?? [])]) {
-    const fact = facts.find((f) => f.id === c.fact)
-    for (const v of c.in ?? []) {
+    const fact = facts.find((f) => f?.id === c?.fact)
+    for (const v of c?.in ?? []) {
       const from = fact?.options?.find((o) => o.value === v)?.from
       if (from) return from
     }

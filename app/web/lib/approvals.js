@@ -19,6 +19,7 @@
 // ============================================================================
 import { serviceFacts } from './blocks.js'
 import { fmtDate } from './helpers.js'
+import { ruleOrigin } from './ruleEdit.js'
 
 // What the approval box holds: answers to citizens (and revisions of a knowledge item, which are answers too), rule sets and procedures.
 export const GROUPS = [
@@ -197,8 +198,8 @@ const whenText = (when, facts) => [
 ].filter(Boolean).join('; và ')
 
 /**
- * A rule set draft, read-only: each rule as { id, when, results, article, quote }, `when` in the words of the questions the
- * citizen answers. Editing is the Xưởng's job; the leader only reads.
+ * A rule set draft, read-only: each rule as { id, when, results, article, quote, from }, `when` in the words of the questions the
+ * citizen answers, `from` the answer an option of the rule came from, or null. Editing is the Xưởng's job; the leader only reads.
  */
 export const ruleRows = (body) => list(body?.rules).map((r) => ({
   id: String(r?.id ?? ''),
@@ -206,6 +207,7 @@ export const ruleRows = (body) => list(body?.rules).map((r) => ({
   results: list(r?.then).map((o) => (OP_TEXT[o?.op] ? OP_TEXT[o.op](o) : String(o?.op ?? ''))),
   article: r?.basis?.article ?? null,
   quote: r?.basis?.quote ?? '',
+  from: ruleOrigin({ when: { any: list(r?.when?.any), all: list(r?.when?.all) } }, list(body?.facts)),
 }))
 
 const NONE = 'Chưa ghi'

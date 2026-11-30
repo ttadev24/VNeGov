@@ -62,7 +62,7 @@ function Rules({ ruleSet, labels }) {
     <ul className="so-rules" aria-label="Quy tắc">
       {rows.map((r) => (
         <li key={r.id}>
-          <RuleCard when={r.when || 'Luôn áp dụng'} then={r.results.length ? r.results.join('; ') : 'Không đổi giấy tờ nào'}>
+          <RuleCard when={r.when || 'Luôn áp dụng'} then={r.results.length ? r.results.join('; ') : 'Không đổi giấy tờ nào'} from={r.from}>
             <span className="rule-card-row">
               <span className="rule-card-k">Căn cứ</span>{' '}
               {r.article ? <a className="cite-link" href={citeHref(r.article)}>{citeLabel(r.article, labels)}</a> : 'Chưa ghi căn cứ'}
