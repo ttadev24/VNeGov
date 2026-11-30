@@ -88,40 +88,44 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onK
       <p className="rule-note">Muốn trợ lý đề xuất quy tắc từ căn cứ pháp lý, bạn bấm «Lượt mới» trong khung trợ lý rồi gửi một tin nhắn: lượt mới chạy lại các việc, trong đó có đề xuất quy tắc. Nếu trợ lý hỏi, chọn «Phác lại từ đầu» khi thủ tục đã có quy tắc. Bạn đọc và sửa từng đề xuất trước khi dùng.</p>
       {savedError && <p className="rule-error" role="alert">Chưa tải được đề xuất AI đã lưu. {savedError}</p>}
       <div aria-live="polite">
-        {groups.map((group) => (
-          <div key={keyOf(group)}>
-            <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <span className="chip">Từ câu trả lời {group.source}</span>}</p>
-            {group.option && (
-              <div className="rule-option" role="group" aria-label="Lựa chọn mới">
-                <p><MarkAi>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</MarkAi></p>
-                <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onKeepOption(group)}>Giữ lựa chọn</button>
-                <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDropOption(group)}>Bỏ lựa chọn</button>
-              </div>
-            )}
-            {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
-            {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
-            {group.status === 'ready' && group.rules.length > 0 && (
-              <ul className="rule-found" aria-label="Các đề xuất">
-                {group.rules.map((rule, i) => {
-                  // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
-                  const words = ruleWords(rule, ruleSet.facts, docs)
-                  // A rule on an option not kept yet cannot be used: the question has no such answer to ask.
-                  const wait = group.option && usesOption(rule, group.option)
-                  const waitId = `${uid}-w${keyOf(group)}-${i}`
-                  return (
-                    <li key={i} className="rule-proposal">
-                      <RuleCard when={words.when} then={words.then} ai />
-                      <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                      <button type="button" className="btn btn-sm" disabled={group.saving} aria-disabled={wait ? 'true' : undefined} aria-describedby={wait ? waitId : undefined} onClick={() => !wait && onUse(group, rule)}>Dùng đề xuất</button>
-                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group, rule)}>Bỏ</button>
-                      {wait && <small id={waitId} className="rule-note">Giữ lựa chọn mới trước</small>}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        ))}
+        {groups.map((group) => {
+          // A proposal may rest on the option still waiting: it is read with that option's label.
+          const facts = group.option ? addOption(ruleSet, group.option).facts : ruleSet.facts
+          return (
+            <div key={keyOf(group)}>
+              <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <span className="chip">Từ câu trả lời {group.source}</span>}</p>
+              {group.option && (
+                <div className="rule-option" role="group" aria-label="Lựa chọn mới">
+                  <p><MarkAi>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</MarkAi></p>
+                  <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onKeepOption(group)}>Giữ lựa chọn</button>
+                  <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDropOption(group)}>Bỏ lựa chọn</button>
+                </div>
+              )}
+              {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
+              {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
+              {group.status === 'ready' && group.rules.length > 0 && (
+                <ul className="rule-found" aria-label="Các đề xuất">
+                  {group.rules.map((rule, i) => {
+                    // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
+                    const words = ruleWords(rule, facts, docs)
+                    // A rule on an option not kept yet cannot be used: the question has no such answer to ask.
+                    const wait = group.option && usesOption(rule, group.option)
+                    const waitId = `${uid}-w${keyOf(group)}-${i}`
+                    return (
+                      <li key={i} className="rule-proposal">
+                        <RuleCard when={words.when} then={words.then} ai />
+                        <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
+                        <button type="button" className="btn btn-sm" disabled={group.saving} aria-disabled={wait ? 'true' : undefined} aria-describedby={wait ? waitId : undefined} onClick={() => !wait && onUse(group, rule)}>Dùng đề xuất</button>
+                        <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group, rule)}>Bỏ</button>
+                        {wait && <small id={waitId} className="rule-note">Giữ lựa chọn mới trước</small>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )
+        })}
       </div>
     </section>
   )
