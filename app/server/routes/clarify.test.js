@@ -230,7 +230,7 @@ test('the detail does not suggest a rule question the citizen answered with anot
   const context = { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'chua' }, precheck: { others: { 'cap-lai': 'Tôi xin bản sao, không phải cấp lại' }, papers: [] } }
   const { call } = await start(t, { rows: [row({ context })], ruleSets: { '1.004873': MARRIAGE } })
   const { suggestion } = (await call('GET', `/api/questions/${ID}`)).json()
-  assert.notEqual(suggestion?.factId, 'cap-lai')
+  assert.equal(suggestion.factId, 'uy-quyen', 'the next question the rules need, not the one answered with another case')
 })
 
 test('suggest-ai answers the model\'s suggestions in the Làm rõ stage only', async (t) => {
