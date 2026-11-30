@@ -19,6 +19,9 @@
 // ============================================================================
 import { MarkAi } from '../paper/Marks.js'
 
+/** The answer a rule or a proposal came from; its code is never broken across lines. */
+export const AnswerChip = ({ from }) => <span className="chip"><span>Từ câu trả lời <span className="chip-code">{from}</span></span></span>
+
 /** A rule as «Nếu … thì …». Nothing in it can be pressed, so a button may hold it; `children` is for the basis or the quote. */
 export default function RuleCard({ when, then, ai = false, from = null, children }) {
   const body = (
@@ -30,7 +33,7 @@ export default function RuleCard({ when, then, ai = false, from = null, children
   return (
     <span className="rule-card">
       {ai ? <MarkAi>{body}</MarkAi> : body}
-      {from && <span className="chip">Từ câu trả lời {from}</span>}
+      {from && <AnswerChip from={from} />}
       {children}
     </span>
   )

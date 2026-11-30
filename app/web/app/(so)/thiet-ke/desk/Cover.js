@@ -76,7 +76,7 @@ export default function Cover({ service, code, state, savedLine, returnReason, r
         </div>
       </div>
       {returnReason && (tab
-        ? <button type="button" className="btn btn-ghost" onClick={() => onTab(tab.id)}>Lãnh đạo Sở trả về, ghi chú ở tab «{tab.label}»</button>
+        ? <button type="button" className="btn btn-ghost cover-returned" onClick={() => onTab(tab.id)}>Lãnh đạo Sở trả về, ghi chú ở tab «{tab.label}»</button>
         : <NoteSheet reason={returnReason} />)}
       {!readOnly && question && <Question question={question} busy={busy} />}
       {reasons.length > 0 && (

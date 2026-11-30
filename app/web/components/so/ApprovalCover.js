@@ -24,6 +24,7 @@ import { api } from '../../lib/api.js'
 import { coverOf, coverRings, ruleRows } from '../../lib/approvals.js'
 import { citeHref, citeLabel } from '../../lib/checklistView.js'
 import { coverFacts, DESK_TABS } from '../../lib/desk.js'
+import { isNote } from '../../lib/paperProcedures.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CoverTabs from '../../app/(so)/thiet-ke/desk/CoverTabs.js'
 import { cellsOf } from '../../app/(so)/thiet-ke/CitizenEditor.js'
@@ -130,12 +131,12 @@ export default function ApprovalCover({ item, sealedOn = null }) {
     if (tab === 'giay-to') {
       if (!papers.length) return <p className="so-note">Chưa có giấy tờ nào.</p>
       return (
-        <ol className="pile">
+        <ol role="list" aria-label="Giấy tờ phải nộp" className="reorder pile">
           {papers.map((d, i) => (
-            <li key={d.key ?? i} className="pile-card">
-              <b>{d.name || 'Giấy tờ chưa đặt tên'}</b>
-              <span className="chip">{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}</span>
-              {d.docType && <span className="so-note">{docTypes.find((t) => t.code === d.docType)?.name ?? d.docType}</span>}
+            <li key={d.key ?? i} className={isNote(d) ? 'pile-card pile-note' : 'pile-card'}>
+              <b className="pile-name">{d.name || 'Giấy tờ chưa đặt tên'}</b>
+              {!isNote(d) && <span className="pile-chip" data-required={d.required ? 'yes' : 'no'}>{d.required && <Check aria-hidden="true" />}{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}</span>}
+              {!isNote(d) && d.docType && <span className="chip">{docTypes.find((t) => t.code === d.docType)?.name ?? d.docType}</span>}
             </li>
           ))}
         </ol>

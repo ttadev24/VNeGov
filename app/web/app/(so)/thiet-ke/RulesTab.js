@@ -25,7 +25,7 @@ import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
 import { addFact, addOption, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
 import { MarkAi } from '../../../components/paper/Marks.js'
-import RuleCard from '../../../components/so/RuleCard.js'
+import RuleCard, { AnswerChip } from '../../../components/so/RuleCard.js'
 import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
@@ -92,8 +92,8 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onK
           // A proposal may rest on the option still waiting: it is read with that option's label.
           const facts = group.option ? addOption(ruleSet, group.option).facts : ruleSet.facts
           return (
-            <div key={keyOf(group)}>
-              <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <span className="chip">Từ câu trả lời {group.source}</span>}</p>
+            <div key={keyOf(group)} className="rule-group">
+              <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <AnswerChip from={group.source} />}</p>
               {group.option && (
                 <div className="rule-option" role="group" aria-label="Lựa chọn mới">
                   <p><MarkAi>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</MarkAi></p>

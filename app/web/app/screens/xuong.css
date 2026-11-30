@@ -126,7 +126,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xb-go #d-submit[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
   .xb-todo { margin: 0; font-weight: 700; }
   /* «Còn N việc» is a link to the first thing left: its words may wrap, unlike a button's. */
-  .xb-todo .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .xb-todo .btn, .cover-returned { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .cover-returned { justify-self: start; }
   .xb-warn { margin: 0; }
   .xb-ask { margin: 0; }
   .xb-ask .choices { justify-content: end; }
@@ -175,6 +176,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-basis { display: grid; gap: 12px; }
   .rule-basis h3, .try-panel h3, .rule-suggest h3 { margin: 0; font-size: 15px; }
   .rule-cited { margin: 0; }
+  .rule-suggest .rule-cited { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rule-group { display: grid; gap: 8px; }
+  .rule-group + .rule-group { margin-top: 12px; }
+  .chip-code { white-space: nowrap; }
   .rule-quote { width: 100%; font-size: 15px; line-height: 1.5; }
   .rule-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .rule-chips .chip svg { width: 14px; height: 14px; }
