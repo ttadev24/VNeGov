@@ -138,7 +138,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
       setFromAi(true)
       setDirty(true)
     } catch (e) {
-      if (e.superseded) throw e
+      // A refusal (another officer drafts it, or it left drafting) says why in the server's words; the model is not off.
+      if (e.superseded || e.status === 409) throw e
       // The assistant failing is not the end: the specialist writes the answer by hand from the sources.
       setAiOff(true)
     } finally {
@@ -164,7 +165,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
       setDraft(base)
       setChecks(null)
       setSaved(false)
-      if (r.status === 'dang-soan' && staffMe().isCv) draftWithAi(base)
+      // Only the drafter's question is drafted by itself: opening another officer's never starts the model nor replaces its text.
+      if (r.status === 'dang-soan' && me.isCv && r.draftedBy === me.username) draftWithAi(base)
     } catch (e) {
       if (!e.superseded) setLoadError(e.message)
     }
