@@ -53,3 +53,8 @@ export function cardKeys(clusters, before = new Map()) {
   const next = new Map(clusters.flatMap((c) => c.rows.map((id) => [id, keys.get(c.id)])))
   return { keys, next }
 }
+
+/** Whether the pane title may take the focus after the slip changed: only from the slip itself or from nowhere (`body`). */
+export function mayTakeFocus(active, body, slip) {
+  return !active || active === body || Boolean(slip?.contains(active))
+}

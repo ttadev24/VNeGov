@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ShareNetwork, Warning, X } from '@phosphor-icons/react'
+import { mayTakeFocus } from '../../../../lib/deskPane.js'
 import { rowNote, STATUS_FILTER } from '../../../../lib/queue.js'
 import UnsavedConfirm from '../../../../components/so/UnsavedConfirm.js'
 import Compose from './Compose.js'
@@ -36,6 +37,7 @@ import Compose from './Compose.js'
 export default function ClusterPane({ card, rows, me, picked, left, opened, asking, onAnswer, onPick, onDirty, onClose, onDone, onAttach }) {
   const titleId = useId()
   const heading = useRef(null)
+  const slip = useRef(null)
   // Each question that moved on is read afresh in the slip; the count is kept for each question, so a late answer for one never
   // reloads another.
   const [versions, setVersions] = useState({})
@@ -44,10 +46,11 @@ export default function ClusterPane({ card, rows, me, picked, left, opened, aski
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [opened])
 
-  // A question moved on. The slip that was in the officer's hands has gone or changed under the focus, so the title takes it.
+  // A question moved on. The slip that was in the officer's hands has gone or changed under the focus, so the title takes it;
+  // a focus elsewhere (the search, a field the officer is typing in) is left where it is.
   const moved = (id, { inPlace = false } = {}) => {
     if (!inPlace) setVersions((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
-    if (id === current.current) heading.current?.focus()
+    if (id === current.current && mayTakeFocus(document.activeElement, document.body, slip.current)) heading.current?.focus()
     onDone?.()
   }
 
@@ -86,7 +89,7 @@ export default function ClusterPane({ card, rows, me, picked, left, opened, aski
       {left && (
         <p className="so-banner" role="status"><Warning aria-hidden="true" />Câu hỏi này đã rời hàng việc, đã được xử lý ở nơi khác. Phần bạn đang gõ vẫn ở dưới đây; hãy chép lại nếu cần trước khi chuyển sang việc khác.</p>
       )}
-      <div className="answer-slip">
+      <div className="answer-slip" ref={slip}>
         <Compose key={`${picked}:${versions[picked] ?? 0}`} id={picked} embedded onDirty={onDirty} onDone={(how) => moved(picked, how)} />
       </div>
     </section>

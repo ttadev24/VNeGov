@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardKeys, settlePane } from './deskPane.js'
+import { cardKeys, mayTakeFocus, settlePane } from './deskPane.js'
 
 const cluster = (rows) => ({ id: rows[0], rows })
 const open = (...ids) => new Set(ids)
@@ -77,4 +77,15 @@ test('a key stays the same when the same clusters are read again', () => {
   const once = cardKeys([cluster(['q1', 'q2']), cluster(['q3'])])
   const twice = cardKeys([cluster(['q1', 'q2']), cluster(['q3'])], once.next)
   assert.deepEqual([...twice.keys], [...once.keys])
+})
+
+test('the pane title takes the focus only from the slip or from nowhere', () => {
+  const body = { name: 'body' }
+  const inside = { name: 'textbox' }
+  const slip = { contains: (el) => el === inside }
+  assert.equal(mayTakeFocus(null, body, slip), true)
+  assert.equal(mayTakeFocus(body, body, slip), true)
+  assert.equal(mayTakeFocus(inside, body, slip), true)
+  assert.equal(mayTakeFocus({ name: 'search' }, body, slip), false)
+  assert.equal(mayTakeFocus({ name: 'search' }, body, null), false)
 })
