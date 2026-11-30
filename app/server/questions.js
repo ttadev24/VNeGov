@@ -30,7 +30,7 @@ import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
-import { SIMILAR_MIN, cosine } from './questionClusters.js'
+import { SIMILAR_MIN, clusterQuestions, clusterText, cosine } from './questionClusters.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -438,6 +438,20 @@ export function createSimilar({ embed, log }) {
   }
   return {
     vectors: (texts) => safely(() => vectors(texts), null),
+    /**
+     * Clusters the first MAX_SIMILAR_ROWS of `rows`, which the queue orders by deadline; the others are `singles`, one card
+     * each. Without embeddings every question stays alone and `grouped` is false.
+     */
+    clusters: async (rows) => {
+      const head = rows.slice(0, MAX_SIMILAR_ROWS)
+      const vs = await safely(() => vectors(head.map(clusterText)), null)
+      return {
+        clusters: clusterQuestions(head, vs && new Map(head.map((r, i) => [r.id, vs[i]]))),
+        singles: rows.slice(MAX_SIMILAR_ROWS).map((r) => ({ id: r.id, rows: [r] })),
+        grouped: vs !== null,
+        capped: rows.length > MAX_SIMILAR_ROWS,
+      }
+    },
     /** Map question id -> how many other questions of `rows` are close to it. */
     counts: (rows) => safely(async () => {
       const list = rows.slice(0, MAX_SIMILAR_ROWS)

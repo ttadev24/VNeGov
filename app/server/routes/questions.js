@@ -39,6 +39,7 @@ import { paperNames } from '../officerHistory.js'
 import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
 import { chat as agentChat } from '../agent.js'
 import { afterAnswer } from '../answerSuggest.js'
+import { clusterText } from '../questionClusters.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
@@ -52,6 +53,9 @@ const questionCode = (raw) => {
 
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
+const MAX_REMEMBERED = 200
+// Ids named in one read of merged questions, so the address stays short however long the queue is.
+const IDS_PER_READ = 100
 
 // A stored message as staff read it: who wrote, the text, when, and the choices the department offered.
 const messageView = (m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })
@@ -62,6 +66,23 @@ const waitClock = (row) => {
   const since = new Date(row.waiting_since).getTime()
   const { remindAfter, waitLimit } = clarifyClock()
   return { remindAt: new Date(since + durationMs(remindAfter)).toISOString(), expiresAt: new Date(since + durationMs(waitLimit)).toISOString() }
+}
+
+// The deadline of a cluster: the earliest among its questions, leaving out those that wait for the citizen, whose clock stands still.
+const earliestDue = (rows) => rows.filter((r) => r.status !== 'cho-dan').map((r) => r.due_at).sort((a, b) => new Date(a) - new Date(b))[0] ?? null
+
+// A cluster as the desk reads it; its people are its questions and every question merged into one of them.
+function clusterView({ id, rows }, merged, knowledge) {
+  const [first] = rows
+  return {
+    id,
+    representative: { id: first.id, code: first.code, question: first.question },
+    serviceCode: first.context?.serviceCode ?? null,
+    people: rows.reduce((n, r) => n + 1 + (merged.get(r.id) ?? 0), 0),
+    dueAt: earliestDue(rows),
+    rows: rows.map((r) => r.id),
+    knowledge: knowledge.get(id) ?? null,
+  }
 }
 
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
@@ -174,10 +195,11 @@ export default async function questionRoutes(app, {
   })
 
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
-  async function suggestedKnowledge(svc, row) {
-    const [vectors, { laws, itemLaws }] = await Promise.all([similar.vectors([row.question]), loadLawMaps(gw, svc)])
+  // Throws when the text cannot be embedded: that is not the same as finding nothing.
+  async function suggestedKnowledge(svc, row, lawMaps) {
+    const [vectors, { laws, itemLaws }] = await Promise.all([similar.vectors([clusterText(row)]), lawMaps ?? loadLawMaps(gw, svc)])
     const [vector] = vectors ?? []
-    if (!vector) return []
+    if (!vector) throw new Error('question embeddings unavailable')
     const today = todayVN(now())
     const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 12 } })
     const best = new Map()
@@ -194,6 +216,48 @@ export default async function questionRoutes(app, {
     return ids.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), score: best.get(id) }))
   }
 
+  // The desk reloads itself, so what was found for a text is remembered until a newer knowledge entry is approved.
+  const remembered = new Map()
+
+  /** Map cluster id -> the first entry suggested for its representative; a cluster whose lookup failed is left out. */
+  async function clusterKnowledge(svc, clusters, log) {
+    if (!clusters.length) return new Map()
+    const [newest] = await gw(svc, '/data/knowledge_items?select=id,approved_at&order=approved_at.desc&limit=1')
+    if (!newest) return new Map()
+    const asked = clusters.map(({ id, rows: [row] }) => ({ id, row, key: `${clusterText(row)}|${newest.approved_at}` }))
+    const found = new Map(asked.filter((a) => remembered.has(a.key)).map((a) => [a.key, remembered.get(a.key)]))
+    const missing = new Map(asked.filter((a) => !found.has(a.key)).map((a) => [a.key, a.row]))
+    if (missing.size) {
+      // A new entry can be searched only a moment after its approval: what is found before then is shown, not remembered.
+      const [indexed, lawMaps] = await Promise.all([
+        gw(svc, `/data/chunks?source_kind=eq.hoi-dap&source_id=like.${enc(`${newest.id}*`)}&embedding=not.is.null&select=source_id&limit=1`),
+        loadLawMaps(gw, svc),
+      ])
+      await Promise.all([...missing].map(async ([key, row]) => {
+        try {
+          const [first] = await suggestedKnowledge(svc, row, lawMaps)
+          const entry = first ? { id: first.id, title: first.title } : null
+          found.set(key, entry)
+          if (!indexed.length) return
+          if (remembered.size >= MAX_REMEMBERED) remembered.clear()
+          remembered.set(key, entry)
+        } catch (err) {
+          log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable')
+        }
+      }))
+    }
+    return new Map(asked.map((a) => [a.id, found.get(a.key)]))
+  }
+
+  /** Map question id -> how many questions were merged into it. */
+  async function mergedCounts(svc, rows) {
+    const batches = Array.from({ length: Math.ceil(rows.length / IDS_PER_READ) }, (_, i) => rows.slice(i * IDS_PER_READ, (i + 1) * IDS_PER_READ))
+    const merged = await Promise.all(batches.map((batch) => gw(svc, `/data/questions?merged_into=in.${enc(`(${batch.map((r) => r.id).join(',')})`)}&select=merged_into`)))
+    const counts = new Map()
+    for (const { merged_into: into } of merged.flat()) counts.set(into, (counts.get(into) ?? 0) + 1)
+    return counts
+  }
+
   const openRows = async (svc, statuses = OPEN) => gw(svc, `/data/questions?status=in.${enc(`(${statuses.join(',')})`)}&select=${STAFF_COLUMNS},drafted_by&order=due_at.asc,created_at.asc`)
 
   app.get('/api/questions', { preHandler: staffAny }, async (req) => {
@@ -208,6 +272,19 @@ export default async function questionRoutes(app, {
     const asked = await lastAskedAt(gw, svc, rows)
     // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card).
     return rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
+  })
+
+  app.get('/api/questions/clusters', { preHandler: staffAny }, async (req) => {
+    const svc = await bffToken()
+    const open = await openRows(svc)
+    const { clusters, singles, grouped, capped } = await similar.clusters(open)
+    // Without embeddings nothing is searched; a card past the limit is not compared, so it gets no suggestion either.
+    const suggest = async () => {
+      if (!grouped) return new Map()
+      return clusterKnowledge(svc, clusters, req.log).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return new Map() })
+    }
+    const [merged, knowledge] = await Promise.all([mergedCounts(svc, open), suggest()])
+    return { clusters: [...clusters, ...singles].map((c) => clusterView(c, merged, knowledge)), grouped, capped }
   })
 
   app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {

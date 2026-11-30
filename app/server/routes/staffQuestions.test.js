@@ -45,8 +45,8 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: null, draft: null, checks: null, return_reason: null, knowledge_id: null, merged_into: null, answered_at: null, ...extra })
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
-async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck } = {}) {
-  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy } }
+async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck, embed = async (texts) => texts.map(() => [1, 0]), matches = [] } = {}) {
+  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false }
   const app = await buildApp({
     logger: false,
     now: () => NOW,
@@ -54,7 +54,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
     bffToken: async () => 's',
     chat,
     retrieve,
-    embed: async (texts) => texts.map(() => [1, 0]),
+    embed,
     sync: async () => {},
     recheck,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
@@ -77,6 +77,10 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
       if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'lam-ro', 'cho-dan', 'cho-duyet'].includes(r.status)))
       if (path.startsWith('/data/questions?knowledge_id=')) return []
+      if (path.startsWith('/data/questions?merged_into=in.')) {
+        const ids = decodeURIComponent(/merged_into=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',')
+        return state.rows.filter((r) => ids.includes(r.merged_into)).map((r) => ({ merged_into: r.merged_into }))
+      }
       if (path.startsWith('/data/question_messages') && method === 'POST') { state.messages.push(body); return [body] }
       if (path.startsWith('/data/question_messages')) {
         const ids = decodeURIComponent(/question_id=(?:eq\.([^&]+)|in\.\(([^)]*)\))/.exec(path)?.slice(1).find(Boolean) ?? '').split(',')
@@ -86,16 +90,24 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         const body = ruleSets[decodeURIComponent(path.split('service_code=eq.')[1].split('&')[0])]
         return body ? [{ body }] : []
       }
-      if (path.startsWith('/data/knowledge_items?id=eq.')) return items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
-      if (path.startsWith('/data/knowledge_items')) return items
+      if (path.startsWith('/data/knowledge_items?id=eq.')) return state.items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
+      if (path.startsWith('/data/knowledge_items?select=id,approved_at&order=approved_at.desc')) return [...state.items].sort((a, b) => b.approved_at.localeCompare(a.approved_at)).slice(0, 1)
+      if (path.startsWith('/data/knowledge_items')) return state.items
       if (path.startsWith('/data/laws')) return LAWS
       if (path.startsWith('/data/drafts')) return []
       if (path.startsWith('/data/services?code=eq.')) return []
+      if (path.startsWith('/data/chunks?') && path.includes('embedding=not.is.null')) {
+        const id = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
+        return state.unsearchable.has(id) ? [] : [{ source_id: `${id}#p1` }]
+      }
       if (path.startsWith('/data/chunks?')) {
         const wanted = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
         return CHUNKS.filter((c) => c.source_id.startsWith(wanted))
       }
-      if (path === '/data/rpc/match_chunks') return []
+      if (path === '/data/rpc/match_chunks') {
+        if (state.matchFails) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+        return structuredClone(matches)
+      }
       if (path === '/data/rpc/approve_answer') {
         state.rpc.push(body.p)
         if (rpcFails) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/approve_answer -> 400 {"code":"P0403"}' })
@@ -120,7 +132,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
   })
   t.after(() => app.close())
   const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, ...(payload === undefined ? {} : { payload }) })
-  return { state, call }
+  return { state, call, app }
 }
 
 const writes = (calls) => calls.filter((c) => c.method !== 'GET')
@@ -514,3 +526,136 @@ test('the first approval of an answer calls onAnswered once, a second approval d
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(asked, [['1.004873', 'HD-4F9K-2M0A']])
 })
+
+const waiting = (id, extra = {}) => row({ id, code: `HD-${id.slice(0, 4)}-${id.slice(0, 4)}`, ...extra })
+const MERGED = '44444444-4444-4444-8444-444444444444'
+const item = (id, title, approvedAt) => ({ id, title, answer: 'Trong 60 ngày.', approved_at: approvedAt, citations: [{ kind: 'law', id: 'luat-ho-tich-2014/dieu-16' }] })
+const match = (id, score) => ({ source_kind: 'hoi-dap', source_id: `${id}#p1`, text: 'Đăng ký khai sinh trong 60 ngày.', score })
+const ITEMS = [item('KT-0001', 'Thời hạn khai sinh', '2026-11-10T02:00:00+00:00'), item('KT-0002', 'Lệ phí khai sinh', '2026-11-11T02:00:00+00:00')]
+const MATCHES = [match('KT-0001', 0.91), match('KT-0002', 0.72)]
+const matchCalls = (state) => state.calls.filter((c) => c.path === '/data/rpc/match_chunks').length
+const clustersOf = async (call) => {
+  const res = await call('GET', '/api/questions/clusters')
+  assert.equal(res.statusCode, 200, res.body)
+  return res.json()
+}
+
+test('clusters group two close questions and count the merged one', async (t) => {
+  const embedded = []
+  const embed = async (texts) => { embedded.push(...texts); return texts.map((text) => (text.includes('khai tử') ? [0, 1] : [1, 0])) }
+  const rows = [
+    waiting(OTHER, { created_at: '2026-11-13T03:00:00.000Z', due_at: '2026-11-14T02:00:00.000Z', context: { precheck: { others: { 'ket-hon': 'Đã ly hôn ở nước ngoài' }, papers: [] } }, question: 'Khai sinh: Đã ly hôn ở nước ngoài' }),
+    row(),
+    waiting(THIRD, { question: 'Thủ tục khai tử thế nào?' }),
+    waiting(MERGED, { status: 'da-gop', merged_into: OTHER }),
+  ]
+  const { call } = await start(t, { rows, embed })
+  const body = await clustersOf(call)
+  assert.equal(body.grouped, true)
+  assert.equal(body.capped, false)
+  assert.deepEqual(body.clusters[0], {
+    id: ID, representative: { id: ID, code: 'HD-4F9K-2M0A', question: row().question }, serviceCode: null, people: 3,
+    dueAt: '2026-11-14T02:00:00.000Z', rows: [ID, OTHER], knowledge: null,
+  })
+  assert.deepEqual(body.clusters.map((c) => [c.id, c.people]), [[ID, 3], [THIRD, 1]])
+  assert.ok(embedded.includes('Đã ly hôn ở nước ngoài'), 'a pre-check question is compared by the lines the citizen wrote')
+})
+
+test('a question waiting for the citizen sets no cluster deadline', async (t) => {
+  const early = '2026-11-12T02:00:00.000Z'
+  const withOne = await start(t, { rows: [row({ status: 'cho-dan', due_at: early }), waiting(OTHER, { context: { serviceCode: '1.001193' } }), waiting(THIRD, { context: { serviceCode: '1.001193' }, status: 'cho-dan', due_at: early })] })
+  assert.deepEqual((await clustersOf(withOne.call)).clusters.map((c) => [c.id, c.serviceCode, c.dueAt]), [[ID, null, null], [OTHER, '1.001193', '2026-11-15T02:00:00.000Z']])
+})
+
+test('clusters of an empty queue are empty and ask for nothing else', async (t) => {
+  const { state, call } = await start(t, { rows: [], items: ITEMS })
+  assert.deepEqual(await clustersOf(call), { clusters: [], grouped: true, capped: false })
+  assert.equal(state.calls.length, 1)
+})
+
+test('clusters answer 200 when embeddings are down', async (t) => {
+  const embed = async () => { throw new Error('embed: HTTP 500') }
+  const rows = [row(), waiting(OTHER), waiting(MERGED, { status: 'da-gop', merged_into: OTHER })]
+  const { state, call } = await start(t, { rows, embed, items: ITEMS, matches: MATCHES })
+  const body = await clustersOf(call)
+  assert.equal(body.grouped, false)
+  assert.equal(body.capped, false)
+  assert.deepEqual(body.clusters.map((c) => [c.rows, c.people, c.knowledge]), [[[ID], 1, null], [[OTHER], 2, null]])
+  assert.equal(matchCalls(state), 0)
+})
+
+test('a cluster names the knowledge entry closest to it', async (t) => {
+  const { call } = await start(t, { rows: [row(), waiting(OTHER)], items: ITEMS, matches: MATCHES })
+  assert.deepEqual((await clustersOf(call)).clusters.map((c) => c.knowledge), [{ id: 'KT-0001', title: 'Thời hạn khai sinh' }])
+})
+
+test('a suggestion is remembered until a newer knowledge entry is approved', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS, matches: MATCHES })
+  await clustersOf(call)
+  assert.deepEqual((await clustersOf(call)).clusters[0].knowledge, { id: 'KT-0001', title: 'Thời hạn khai sinh' })
+  assert.equal(matchCalls(state), 1)
+  state.items.push(item('KT-0003', 'Mới', '2026-11-13T04:00:00+00:00'))
+  await clustersOf(call)
+  assert.equal(matchCalls(state), 2)
+})
+
+// Chunks of a new entry are embedded a moment after its approval; a suggestion made in between would miss it for good.
+test('a suggestion made before the newest entry can be searched is not remembered', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS, matches: MATCHES })
+  state.unsearchable.add('KT-0002')
+  await clustersOf(call)
+  await clustersOf(call)
+  assert.equal(matchCalls(state), 2)
+  state.unsearchable.clear()
+  await clustersOf(call)
+  await clustersOf(call)
+  assert.equal(matchCalls(state), 3)
+})
+
+test('a suggestion that cannot be read leaves the cluster without one and is asked again', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS, matches: MATCHES })
+  state.matchFails = true
+  assert.equal((await clustersOf(call)).clusters[0].knowledge, null)
+  state.matchFails = false
+  assert.equal((await clustersOf(call)).clusters[0].knowledge.id, 'KT-0001')
+})
+
+test('a hundred and one questions are capped and none is lost', async (t) => {
+  const rows = Array.from({ length: 101 }, (_, i) => waiting(`${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`))
+  const { state, call } = await start(t, { rows, items: ITEMS, matches: MATCHES })
+  const body = await clustersOf(call)
+  assert.equal(body.capped, true)
+  assert.equal(body.grouped, true)
+  assert.deepEqual(body.clusters.flatMap((c) => c.rows).sort(), rows.map((r) => r.id).sort())
+  assert.deepEqual(body.clusters.map((c) => c.rows.length), [100, 1])
+  // The card past the limit is not compared with anything, so it costs no search either.
+  assert.equal(body.clusters[1].knowledge, null)
+  assert.equal(matchCalls(state), 1)
+})
+
+test('a citizen cannot read clusters', async (t) => {
+  const { state, call, app } = await start(t)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/questions/clusters' })).statusCode, 401)
+  state.user = staff('nguoi.dan', 'nguoi-dan')
+  assert.equal((await call('GET', '/api/questions/clusters')).statusCode, 403)
+  assert.deepEqual(state.calls, [])
+})
+
+test('the detail searches knowledge with the lines the citizen wrote', async (t) => {
+  const searched = []
+  const embed = async (texts) => texts.map((text) => { searched.push(text); return [1, 0] })
+  const context = { precheck: { others: {}, papers: ['Bản án ly hôn của toà nước ngoài'] } }
+  const { call } = await start(t, { rows: [row({ context, question: 'Khai sinh: Bản án ly hôn của toà nước ngoài' })], embed, items: ITEMS, matches: MATCHES })
+  const res = await call('GET', `/api/questions/${ID}`)
+  assert.deepEqual(res.json().suggestions.knowledge.map((k) => k.id), ['KT-0001', 'KT-0002'])
+  assert.ok(searched.includes('Bản án ly hôn của toà nước ngoài'))
+})
+
+test('GET /api/questions/:id still reads one question', async (t) => {
+  const { call } = await start(t, { rows: [row(), waiting(OTHER)] })
+  const res = await call('GET', `/api/questions/${ID}`)
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().id, ID)
+  assert.equal(res.json().code, 'HD-4F9K-2M0A')
+})
+
