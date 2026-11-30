@@ -124,6 +124,14 @@ test('a different unknown paper is a different case', () => {
   assert.deepEqual(sameCase(holding('Bản án', 'Giấy viết tay'), holding('  giấy VIẾT tay ', 'bản án'), RULE_SET), { same: true, differs: [], unknown: [] })
 })
 
+test('a paper name typed with separate accent marks is the same name', () => {
+  const holding = (name) => ({ serviceCode: SERVICE, facts: FACTS, precheck: { others: {}, papers: [name] } })
+  const composed = 'giấy viết tay'.normalize('NFC')
+  const decomposed = 'Giấy viết tay'.normalize('NFD')
+  assert.notEqual(decomposed.toLowerCase(), composed)
+  assert.deepEqual(sameCase(holding(decomposed), holding(composed), RULE_SET), { same: true, differs: [], unknown: [] })
+})
+
 test('sameCase tells a different answer from a missing one', () => {
   assert.deepEqual(sameCase(answered(), answered({ ...FACTS, 'tinh-trang-truoc': 'chua' }), RULE_SET), {
     same: false, differs: [{ question: MARRIED, a: 'Đã ly hôn', b: 'Chưa từng' }], unknown: [],

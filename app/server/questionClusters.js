@@ -85,11 +85,14 @@ const papersOf = (context) => (context.precheck?.papers ?? []).map((name) => nam
 // A pre-check question sent with no line at all: whatever paper it is about was never named, so there is nothing to compare.
 const undescribed = (context) => Boolean(context.precheck) && !Object.keys(context.precheck.others ?? {}).length && !papersOf(context).length
 
+// One form for a name however it was typed: accent marks composed or apart, capital letters or small.
+const nameKey = (name) => name.normalize('NFC').toLowerCase()
+
 // Papers the machine does not know have nothing but their names to go by: two lists are alike when they hold the same names,
-// whatever the order or the case of the letters.
+// whatever the order.
 function samePapers(a, b) {
-  const mine = new Set(a.map((name) => name.toLowerCase()))
-  const theirs = new Set(b.map((name) => name.toLowerCase()))
+  const mine = new Set(a.map(nameKey))
+  const theirs = new Set(b.map(nameKey))
   return mine.size === theirs.size && [...mine].every((name) => theirs.has(name))
 }
 
