@@ -136,7 +136,9 @@ test('a paraphrased quote is flagged, the verbatim one matches, and the submitte
   await ld.getByRole('button', { name: /^Quy tắc \d+$/ }).click() // the filter chip of the box
   await ld.getByRole('button').filter({ hasText: `Bộ quy tắc của thủ tục ${SERVICE}` }).click()
   const detail = ld.getByRole('region', { name: `Bộ quy tắc của thủ tục ${SERVICE}` })
-  await expect(detail.getByRole('list', { name: 'Quy tắc trong bản thảo' }).getByText(`Quy tắc ${before.rules[0].id}`)).toBeVisible()
+  const drafted = detail.getByRole('list', { name: 'Quy tắc trong bản thảo' })
+  await expect(drafted.locator(':scope > li')).toHaveCount(before.rules.length)
+  await expect(drafted.locator('q').filter({ hasText: original.slice(0, 30) }).first()).toBeVisible()
   await expect(detail.getByText(/^Soạn bởi chuyenvien\.an$/)).toBeVisible()
   // Only the very rule set in use is approved, so the run changes nothing citizens see; anything else goes back.
   if (unchanged) {
