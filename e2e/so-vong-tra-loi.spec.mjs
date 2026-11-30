@@ -19,7 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { LLM_MS, MARRIED_BEFORE, ask, basisLinks, sendToOfficer } from './lib/citizen.mjs'
-import { SERVICE, authFile, sendQuestion, staffApi } from './lib/stack.mjs'
+import { SERVICE, authFile, publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
@@ -39,8 +39,15 @@ const BY_HAND_ARTICLE = { query: '123/2015', label: /Điều 22/ }
 const PASSED = ['Trích dẫn hợp lệ', 'Con số khớp nguồn', 'Căn cứ còn hiệu lực']
 
 const checks = (page) => page.getByRole('list', { name: 'Kết quả máy kiểm' }).getByRole('listitem')
-// The question's row of the queue table, the default view of Hàng việc.
+// The question's row of the queue table, the view "Bảng" of Hàng việc. The desk is the default, so a page that reads the table
+// opens with "Bảng" saved, as an officer who picked it would.
 const queueRow = (page, code) => page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: code })
+const TABLE_VIEW = () => localStorage.setItem('vnegov.queueView', 'bang')
+async function staffPage(browser, role) {
+  const context = await browser.newContext({ storageState: authFile(role) })
+  await context.addInitScript(TABLE_VIEW)
+  return context.newPage()
+}
 
 /**
  * The Chuyên viên answers by hand from sources the model did not find: drops what the draft cited, writes the answer, and cites a
@@ -72,8 +79,8 @@ async function saveAndCheck(page) {
 test('a question goes round the Sở with four eyes and the next citizen is answered from the knowledge store', async ({ browser }) => {
   test.setTimeout(15 * 60_000)
   const citizen = await (await browser.newContext()).newPage()
-  const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
-  const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
+  const cv = await staffPage(browser, 'cv')
+  const ld = await staffPage(browser, 'ld')
   let code, id, knowledgeId
 
   await test.step('the citizen asks, has no sure answer, and sends the question to the Sở', async () => {
@@ -210,7 +217,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
 test('the Chuyên viên can cite a source the AI did not find', async ({ browser }) => {
   test.setTimeout(LLM_MS + 60_000)
   const { code } = await sendQuestion(QUESTION)
-  const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const cv = await staffPage(browser, 'cv')
   await cv.goto('/so/hang-viec')
   await queueRow(cv, code).getByRole('button').click()
   await cv.getByRole('region', { name: QUESTION }).getByRole('button', { name: 'Soạn trả lời mới' }).click()
@@ -230,7 +237,7 @@ test('the Chuyên viên can cite a source the AI did not find', async ({ browser
 test('the Chuyên viên clarifies a question with the citizen from the rule suggestion, and drafts once it is clear', async ({ browser }) => {
   const question = `Tôi cần giấy xác nhận tình trạng hôn nhân thì chuẩn bị gì? (đợt thử ${stamp})`
   const { code } = await sendQuestion(question, { reason: 'Người dân muốn hỏi cán bộ', serviceCode: SERVICE })
-  const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const cv = await staffPage(browser, 'cv')
   const citizen = await (await browser.newContext()).newPage()
   const compose = cv.getByRole('textbox', { name: 'Câu hỏi cho người dân' })
   let id
@@ -302,4 +309,184 @@ test('the Chuyên viên clarifies a question with the citizen from the rule sugg
     await expect(cv.getByRole('textbox', { name: 'Câu trả lời cho người dân' })).toBeVisible()
     expect((await staffApi('cv', `/questions/${id}`)).status).toBe('dang-soan')
   })
+})
+
+// Design 2026-11-30-v5-hang-viec, sections 6 and 7: the desk is the default view of Hàng việc. The strip and the cards are read
+// from fixed rows and clusters, so the counts do not depend on what else is open on the stack; the pane uses real questions.
+const VN = (days, time) => `${new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })}T${time}+07:00`
+const fakeId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const fakeRow = (n, status, dueAt) => ({
+  id: fakeId(n), code: `HD-TEST-${String(n).padStart(4, '0')}`, question: `Câu hỏi mẫu số ${n} của bàn thư (kiểm thử)`, status, dueAt,
+  overdue: false, source: 'nguoi-dan', waitExpired: false, citizenWrote: false, notifies: false, similarCount: 0, draftedBy: null,
+  createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+})
+function deskFixture() {
+  const late = Array.from({ length: 26 }, (_, i) => fakeRow(i + 1, 'moi', new Date(Date.now() - (i + 1) * 3_600_000).toISOString()))
+  const today = [fakeRow(30, 'moi', VN(0, '23:59:00'))]
+  const tomorrow = [fakeRow(31, 'dang-soan', VN(1, '12:00:00')), fakeRow(32, 'moi', VN(1, '12:00:00'))]
+  const later = [fakeRow(33, 'cho-duyet', VN(4, '12:00:00'))]
+  const waiting = [fakeRow(34, 'cho-dan', VN(-2, '12:00:00')), fakeRow(35, 'cho-dan', VN(-1, '12:00:00'))]
+  const cluster = (rows, dueAt, knowledge = null) => ({
+    id: rows[0].id, representative: { id: rows[0].id, code: rows[0].code, question: rows[0].question }, serviceCode: null,
+    people: rows.length, dueAt, rows: rows.map((r) => r.id), knowledge,
+  })
+  const rows = [...late, ...today, ...tomorrow, ...later, ...waiting]
+  // Listed out of order: the desk puts the nearest deadline first and the card with none last.
+  const clusters = [cluster(waiting, null), cluster(later, later[0].dueAt), cluster(today, today[0].dueAt, { id: 'KT-9999', title: 'Mục mẫu' }),
+    cluster(tomorrow, tomorrow[0].dueAt), cluster(late, late.at(-1).dueAt)]
+  return { rows, clusters: { clusters, grouped: true, capped: false } }
+}
+const strip = (page) => page.getByRole('group', { name: 'Lọc theo hạn trả lời' })
+const cards = (page) => page.getByRole('list', { name: 'Các cụm câu hỏi' }).getByRole('listitem')
+const card = (page, question) => cards(page).filter({ has: page.getByRole('heading', { name: question, exact: true }) })
+const clusterPane = (page) => page.getByRole('region', { name: 'Cụm câu hỏi' })
+
+/** The cluster the server put a question in, once the clusters hold it. */
+async function clusterOf(id) {
+  let found
+  await expect.poll(async () => {
+    found = (await staffApi('cv', '/questions/clusters')).clusters.find((c) => c.rows.includes(id))
+    return Boolean(found)
+  }, { timeout: 30_000 }).toBe(true)
+  return found
+}
+
+const openId = async (code) => (await staffApi('cv', '/questions')).find((q) => q.code === code).id
+
+test('the desk shows the five deadline groups and filters by one', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const { rows, clusters } = deskFixture()
+  await page.route('**/api/questions', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: rows }) : route.fallback()))
+  await page.route('**/api/questions/clusters', (route) => route.fulfill({ json: clusters }))
+  await page.goto('/so/hang-viec')
+  await expect(page.getByRole('group', { name: 'Cách hiển thị' }).getByRole('button', { name: 'Bàn thư' })).toHaveAttribute('aria-pressed', 'true')
+
+  const groups = strip(page).getByRole('button')
+  await expect(groups).toHaveCount(5)
+  const names = ['Quá hạn 26', 'Hôm nay 1', 'Mai 2', 'Sau 1', 'Chờ dân 2']
+  for (const [i, name] of names.entries()) await expect(groups.nth(i)).toHaveAccessibleName(name)
+  // More than 24 questions: 24 dots and the rest as a number.
+  await expect(groups.first()).toContainText('+2')
+
+  const question = (n) => `Câu hỏi mẫu số ${n} của bàn thư (kiểm thử)`
+  await expect(cards(page)).toHaveCount(5)
+  await expect(cards(page).getByRole('heading')).toHaveText([question(1), question(30), question(31), question(33), question(34)])
+  await expect(card(page, question(1))).toContainText('26 người hỏi')
+  await expect(card(page, question(30))).toContainText('KT-9999 có thể trả lời cụm này')
+
+  const tomorrow = groups.nth(2)
+  await tomorrow.click()
+  await expect(tomorrow).toHaveAttribute('aria-pressed', 'true')
+  await expect(cards(page).getByRole('heading')).toHaveText([question(31)])
+  await tomorrow.click()
+  await expect(tomorrow).toHaveAttribute('aria-pressed', 'false')
+  await expect(cards(page)).toHaveCount(5)
+
+  await groups.nth(4).click()
+  await expect(cards(page)).toHaveCount(1)
+  await expect(card(page, question(34))).toContainText('Tạm dừng')
+  await expect(card(page, question(34))).toContainText('2 người hỏi')
+})
+
+test('a cluster opens its questions with no address', async ({ browser }) => {
+  const stamp2 = Date.now().toString(36)
+  const asked = [`Tôi làm mất giấy khai sinh của con, xin cấp lại bản sao thế nào? (kiểm thử ${stamp2} a)`,
+    `Tôi làm mất giấy khai sinh của con, xin cấp lại bản sao như thế nào? (kiểm thử ${stamp2} b)`]
+  const first = await publicApi('/questions', { method: 'POST', body: { question: asked[0], context: { reason: 'no-basis' }, email: 'nguoi-hoi@example.test' } })
+  const second = await sendQuestion(asked[1])
+  const ids = [await openId(first.code), await openId(second.code)]
+  let cluster
+  await expect.poll(async () => {
+    cluster = (await staffApi('cv', '/questions/clusters')).clusters.find((c) => c.rows.includes(ids[0]))
+    return ids.every((id) => cluster?.rows.includes(id))
+  }, { message: 'the two questions are one cluster', timeout: 30_000 }).toBe(true)
+
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.goto('/so/hang-viec')
+  await card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await expect(pane).toBeVisible()
+  const bubbles = pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button')
+  await expect(bubbles).toHaveCount(cluster.rows.length)
+  for (const question of asked) await expect(bubbles.filter({ hasText: question })).toHaveCount(1)
+  await expect(bubbles.filter({ hasText: cluster.representative.question })).toHaveAttribute('aria-pressed', 'true')
+  // The answer slip of the selected question: a new one is classified first, by the specialist. (An older open question of an
+  // earlier run may lead the cluster, in whatever state it was left.)
+  if (ids.includes(cluster.id)) await expect(pane.getByRole('button', { name: 'Soạn trả lời mới' })).toBeVisible()
+  await expect(pane).not.toContainText('@')
+  await expect(pane).not.toContainText('example.test')
+
+  await bubbles.filter({ hasText: asked[1] }).click()
+  await expect(bubbles.filter({ hasText: asked[1] })).toHaveAttribute('aria-pressed', 'true')
+  await expect(pane.getByRole('heading', { name: asked[1] })).toBeVisible()
+})
+
+test('when clusters cannot be read the table is shown with a line saying so', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.route('**/api/questions/clusters', (route) => route.fulfill({ status: 500, json: { error: 'Lỗi thử' } }))
+  await page.goto('/so/hang-viec')
+  await expect(page.getByText('Không đọc được các cụm câu hỏi, nên hàng việc hiện ở dạng Bảng.')).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Danh sách câu hỏi' })).toBeVisible()
+  await expect(strip(page)).toHaveCount(0)
+  // The officer's choice stays the desk: it comes back once the clusters can be read.
+  expect(await page.evaluate(() => localStorage.getItem('vnegov.queueView'))).toBeNull()
+})
+
+test('the desk works with the keyboard alone', async ({ browser }) => {
+  const question = `Tôi muốn đổi tên đệm cho con đã đăng ký khai sinh, cần giấy gì? (kiểm thử ${Date.now().toString(36)})`
+  const { code } = await sendQuestion(question)
+  const cluster = await clusterOf(await openId(code))
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.goto('/so/hang-viec')
+  const views = page.getByRole('group', { name: 'Cách hiển thị' })
+  await expect(card(page, cluster.representative.question)).toBeVisible()
+
+  // Tab order: the view switch, then the strip.
+  await views.getByRole('button', { name: 'Bàn thư' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(views.getByRole('button', { name: 'Bảng' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(views.getByRole('button', { name: 'Cột' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const late = strip(page).getByRole('button').first()
+  await expect(late).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(late).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Space')
+  await expect(late).toHaveAttribute('aria-pressed', 'false')
+
+  const open = card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const pane = clusterPane(page)
+  await expect(pane.getByRole('heading', { name: 'Cụm câu hỏi' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const close = pane.getByRole('button', { name: 'Đóng cụm' })
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button').first()).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(pane).toHaveCount(0)
+  await expect(open).toBeFocused()
+})
+
+test('the pane closes when its cluster is gone and the heading takes the focus', async ({ browser }) => {
+  test.setTimeout(2 * 60_000)
+  const question = `Hộ tịch viên có ký thay khi người yêu cầu ốm không? (kiểm thử ${Date.now().toString(36)})`
+  const { code } = await sendQuestion(question)
+  const cluster = await clusterOf(await openId(code))
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.goto('/so/hang-viec')
+  await card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' }).click()
+  await expect(clusterPane(page).getByRole('heading', { name: 'Cụm câu hỏi' })).toBeFocused()
+
+  // The next read of the desk no longer has the cluster, as when its questions were answered elsewhere.
+  await page.route('**/api/questions/clusters', async (route) => {
+    const read = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...read, clusters: read.clusters.filter((c) => c.id !== cluster.id) } })
+  })
+  // The desk reads itself again every 15 seconds.
+  await expect(clusterPane(page)).toHaveCount(0, { timeout: 40_000 })
+  await expect(page.getByRole('heading', { name: 'Hàng việc', level: 1 })).toBeFocused()
 })

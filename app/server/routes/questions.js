@@ -401,6 +401,8 @@ export default async function questionRoutes(app, {
       createdAt: row.created_at,
       draftedBy: row.drafted_by ?? null,
       draft: row.draft ?? null,
+      // What the AI wrote first, so the answer slip can tell the figures the officer left as the AI put them.
+      aiDraft: row.ai_draft ?? null,
       checks: row.checks ?? null,
       returnReason: row.return_reason ?? null,
       knowledgeId: row.knowledge_id ?? null,

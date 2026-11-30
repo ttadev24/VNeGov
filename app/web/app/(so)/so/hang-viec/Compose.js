@@ -25,6 +25,7 @@ import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlan
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
 import { checkItems, checksPassed } from '../../../../lib/draftChecks.js'
+import { draftFigures } from '../../../../lib/figures.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
@@ -40,6 +41,7 @@ import ClarifyPane from './ClarifyPane.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import { MarkAi } from '../../../../components/paper/Marks.js'
 import { reasonText } from '../../../../lib/queue.js'
 
 const MAX_TITLE = 200
@@ -73,8 +75,29 @@ function blockedText({ draft, dirty, saved, checks }) {
   return gaps.length ? `Chưa trình được: ${gaps.join(', ')}.` : ''
 }
 
-/** Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it. */
-export default function Compose({ id }) {
+/**
+ * The figures of the draft under its text, in the answer slip of the desk (DESIGN.md section 5, Cluster pane): one the AI draft
+ * holds as it stands carries the AI mark, one the officer typed or changed is plain text.
+ */
+function DraftFigureRow({ text, aiText }) {
+  const labelId = useId()
+  const figures = draftFigures(text, aiText)
+  return (
+    <div className="so-field">
+      <span className="so-label" id={labelId}>Con số trong bản nháp</span>
+      {figures.length === 0
+        ? <p className="so-empty">Bản nháp chưa có con số nào.</p>
+        : <ul className="draft-figures" aria-labelledby={labelId}>{figures.map((f) => <li key={f.figure}>{f.ai ? <MarkAi>{f.figure}</MarkAi> : f.figure}</li>)}</ul>}
+    </div>
+  )
+}
+
+/**
+ * Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it.
+ * `embedded` draws it as the answer slip of the desk: no page head and no way back, its buttons at its foot, the figures of the
+ * draft under the text, and onDone in place of going back to the queue once the question moved on.
+ */
+export default function Compose({ id, embedded = false, onDone }) {
   const router = useRouter()
   const now = useNow()
   const me = staffMe()
@@ -89,6 +112,8 @@ export default function Compose({ id }) {
   const [aiOff, setAiOff] = useState(false)
   const [aiDrafting, setAiDrafting] = useState(false)
   const [confirmRedo, setConfirmRedo] = useState(false)
+  // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
+  const [aiText, setAiText] = useState(null)
 
   const editable = row?.status === 'dang-soan' && me.isCv
 
@@ -98,6 +123,7 @@ export default function Compose({ id }) {
     try {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
+      setAiText(ai.text)
       setChecks(ai.checks)
       setFromAi(true)
       setDirty(true)
@@ -115,6 +141,7 @@ export default function Compose({ id }) {
     try {
       const r = await api(`/questions/${id}`)
       setRow(r)
+      setAiText(r.aiDraft ?? null)
       setDirty(false)
       if (r.draft) {
         setDraft({ title: r.draft.title, text: r.draft.text, citations: r.draft.citations ?? [], ...(r.draft.serviceCode ? { serviceCode: r.draft.serviceCode } : {}) })
@@ -160,6 +187,9 @@ export default function Compose({ id }) {
     setFromAi(false)
   }
 
+  // The question moved on: back to the queue, or, in the desk, the slip reads it again.
+  const leave = () => (embedded ? onDone?.() : router.push('/so/hang-viec'))
+
   // The last action, so an error can offer "Thử lại" for exactly that action.
   const [last, setLast] = useState(null)
   const again = (fn) => () => { setLast(() => fn); fn() }
@@ -167,7 +197,7 @@ export default function Compose({ id }) {
   const submit = () => run('Đang trình Lãnh đạo Sở…', async () => {
     await api(`/questions/${id}/submit`, { method: 'POST' })
     refreshSoCounts()
-    router.push('/so/hang-viec')
+    leave()
   })
   const toClarify = () => run('Đang chuyển sang làm rõ…', async () => {
     // The question leaves drafting, so what is typed so far is kept first.
@@ -182,7 +212,7 @@ export default function Compose({ id }) {
     await load()
   })
   // A closed question has nothing left to do here; any other move shows the question in its new state.
-  const clarified = (status) => (status === 'da-dong' ? router.push('/so/hang-viec') : load())
+  const clarified = (status) => (status === 'da-dong' ? leave() : load())
   const redo = () => {
     setConfirmRedo(false)
     draftWithAi(draft)
@@ -190,6 +220,7 @@ export default function Compose({ id }) {
   const askRedo = () => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))
   const noteId = useId()
 
+  if (loadError && embedded) return <ErrorBlock message="Không tải được câu hỏi này." kept="Câu hỏi và bản nháp vẫn được lưu trên máy chủ." onRetry={load} />
   if (loadError) {
     return (
       <div className="so-page">
@@ -199,33 +230,37 @@ export default function Compose({ id }) {
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
+  if (!row || !draft) return embedded ? <div aria-busy="true"><DraftSkeleton /></div> : <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
 
   const canSubmit = editable && saved && !dirty && checksPassed(checks)
   const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
   const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={again(toClarify)}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
   const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
+  const Heading = embedded ? 'h3' : 'h2'
+  // In the desk the buttons sit at the foot of the slip; the drafting screen keeps them in the bar at the bottom of the window.
+  const Bar = embedded ? 'div' : ActionBar
   return (
-    <div className="so-page">
-      <header className="so-head">
+    <div className={embedded ? 'so-slip' : 'so-page'}>
+      {!embedded && <header className="so-head">
         <div>
           <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
           <h1>{CLARIFY.includes(row.status) ? 'Làm rõ với người dân' : 'Soạn trả lời'}</h1>
           {/* The Clarify pane carries the code and the deadline itself. */}
           {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
         </div>
-      </header>
+      </header>}
 
       {row.status === 'moi' ? (
-        <ClassifyPane row={row} canAct={me.isCv} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : router.push('/so/hang-viec'))} />
+        <ClassifyPane row={row} canAct={me.isCv} embedded={embedded} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : leave())} />
       ) : CLARIFY.includes(row.status) ? (
         <ClarifyPane row={row} me={me} onChanged={clarified} />
       ) : (
         <div className="so-cq">
           <div className="so-compose">
             <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
+              {embedded && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
               <p className="so-label">Câu hỏi</p>
-              <h2 id="h-question" className="so-question">{row.question}</h2>
+              <Heading id="h-question" className="so-question">{row.question}</Heading>
               {row.ruleSuggested === false && <p className="so-note">Chưa đề xuất được quy tắc từ câu trả lời này</p>}
               {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
               <AskedBefore askedBefore={row.askedBefore} />
@@ -239,12 +274,13 @@ export default function Compose({ id }) {
               {/* A fixed sentence: the reason the model failed means nothing to the specialist, the way forward does. */}
               {aiOff && <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Không có nháp AI</span>Trợ lý AI đang tạm dừng. Hãy tự soạn từ nguồn.</p>}
               <div role="status" className="so-note">{busy}</div>
-              <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting} />
+              <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting}
+                afterText={embedded && <DraftFigureRow text={draft.text} aiText={aiText} />} />
               {editable && (
                 <>
                   {/* Below 640px the bar keeps only the two buttons that finish the draft; the other two wait here. */}
                   <div className="so-actions-row so-card-more">{clarifyButton}{redoButton}</div>
-                  <ActionBar always>
+                  <Bar {...(embedded ? { className: 'so-slip-bar' } : { always: true })}>
                     <div className="so-actbar">
                       {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
                       {confirmRedo && (
@@ -261,7 +297,7 @@ export default function Compose({ id }) {
                         <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                       </div>
                     </div>
-                  </ActionBar>
+                  </Bar>
                 </>
               )}
               {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}

@@ -442,6 +442,13 @@ test('the detail holds messages and suggestions', async (t) => {
   assert.equal((await call('GET', '/api/questions/not-an-id')).statusCode, 404)
 })
 
+test('the detail holds the AI draft the officer started from, or null', async (t) => {
+  const drafted = await start(t, { rows: [row({ status: 'dang-soan', ai_draft: 'Lệ phí 8.000 đồng, trả trong 3 ngày.' })] })
+  assert.equal((await drafted.call('GET', `/api/questions/${ID}`)).json().aiDraft, 'Lệ phí 8.000 đồng, trả trong 3 ngày.')
+  const blank = await start(t)
+  assert.equal((await blank.call('GET', `/api/questions/${ID}`)).json().aiDraft, null)
+})
+
 test('the detail shows the citizen\'s earlier words with paper names', async (t) => {
   const history = { turns: ['Con tôi sinh năm 2025'], papers: ['giay-to-khac', 'to-khai-1.004873', 'khong-co-ma-nay'], summarized: true }
   const { call } = await start(t, { rows: [row({ context: { history } })] })

@@ -27,3 +27,12 @@ export function figuresOf(text) {
   const found = text.normalize('NFC').match(FIGURE) ?? []
   return [...new Set(found.map((figure) => figure.replace(CLOSING_PUNCTUATION, '')))]
 }
+
+/**
+ * The figures of a draft for the answer slip, each with `ai` true when the AI draft holds it as it stands: a figure the officer
+ * typed or changed is the officer's own (DESIGN.md section 5, Cluster pane).
+ */
+export function draftFigures(text, aiText) {
+  const fromAi = new Set(figuresOf(aiText))
+  return figuresOf(text).map((figure) => ({ figure, ai: fromAi.has(figure) }))
+}

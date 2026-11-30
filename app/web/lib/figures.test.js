@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { figuresOf } from './figures.js'
+import { draftFigures, figuresOf } from './figures.js'
 
 test('the figures of a draft are its numbers with their unit, without the closing punctuation', () => {
   assert.deepEqual(figuresOf('Phí 4.000 đồng, trong 3 ngày.'), ['4.000 đồng', '3 ngày'])
@@ -45,4 +45,18 @@ test('a text with no number, or no text, has no figure', () => {
   assert.deepEqual(figuresOf('Không mất phí.'), [])
   assert.deepEqual(figuresOf(''), [])
   assert.deepEqual(figuresOf(undefined), [])
+})
+
+test('a figure of the draft that the AI wrote is marked as the AI\'s; one the officer typed or changed is not', () => {
+  const ai = 'Phí 4.000 đồng, trả trong 3 ngày.'
+  assert.deepEqual(draftFigures('Phí 4.000 đồng, trả trong 5 ngày; thêm 2 giờ.', ai), [
+    { figure: '4.000 đồng', ai: true },
+    { figure: '5 ngày', ai: false },
+    { figure: '2 giờ', ai: false },
+  ])
+})
+
+test('with no AI draft every figure of the draft is the officer\'s', () => {
+  assert.deepEqual(draftFigures('Trong 3 ngày.', null), [{ figure: '3 ngày', ai: false }])
+  assert.deepEqual(draftFigures('', 'Trong 3 ngày.'), [])
 })

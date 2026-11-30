@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
+import { Desk as DeskIcon, Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
 import { byDue, LANES, lanesOf, matchesQuery, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
@@ -31,6 +31,7 @@ import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import QueueCard from '../../../../components/so/QueueCard.js'
 import QueueTable from '../../../../components/so/QueueTable.js'
 import ClassifyPane from './ClassifyPane.js'
+import Desk, { DeskSkeleton, QUEUE_HEADING } from './Desk.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
@@ -63,6 +64,7 @@ function StatusFilter({ lanes, shown, onShow }) {
 function ViewSwitch({ view, onView }) {
   return (
     <div className="so-view" role="group" aria-label="Cách hiển thị">
+      <button type="button" aria-pressed={view === 'ban'} onClick={() => onView('ban')}><DeskIcon aria-hidden="true" />Bàn thư</button>
       <button type="button" aria-pressed={view === 'bang'} onClick={() => onView('bang')}><Table aria-hidden="true" />Bảng</button>
       <button type="button" aria-pressed={view === 'cot'} onClick={() => onView('cot')}><Kanban aria-hidden="true" />Cột</button>
     </div>
@@ -83,7 +85,11 @@ function Lanes({ lanes, now, me, shown, selectedId, onOpen }) {
   )
 }
 
-/** Screen 8: the queue as one table sorted by deadline (the default) or four columns by status, the clock on each card, and a pane that opens on a new question with its ways to deal with it. */
+/**
+ * Screen 8: the queue as the desk sorted by deadline (the default), one table sorted by deadline, or four columns by status, the
+ * clock on each card, and a pane that opens on a new question with its ways to deal with it. A link that filters by status opens
+ * the table.
+ */
 export default function Board() {
   const router = useRouter()
   const params = useSearchParams()
@@ -97,12 +103,15 @@ export default function Board() {
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(LANES[0].key)
   const [filter, setFilter] = useState('all')
-  // The saved view is read after the first paint, so the prerendered page and the browser agree.
-  const [picked, setView] = useState('bang')
-  useEffect(() => { setView(queueView()) }, [])
-  // The desk ("ban") has no screen here yet, so every view but the lanes is drawn as the table.
-  const view = picked === 'cot' ? 'cot' : 'bang'
-  const pickView = (next) => { setView(next); saveQueueView(next) }
+  // The saved view is read after the first paint, so the prerendered page and the browser agree. A status filter is a list of
+  // one status, so it opens the table without changing what is saved.
+  const [view, setView] = useState(null)
+  useEffect(() => { setView(status ? 'bang' : queueView()) }, [status])
+  const pickView = (next) => {
+    setView(next)
+    setSelected(null)
+    saveQueueView(next)
+  }
 
   const path = status ? `/questions?status=${status}` : '/questions'
   const load = useCallback(async () => {
@@ -139,7 +148,7 @@ export default function Board() {
     <div className="so-page">
       <header className="so-head">
         <div>
-          <h1>Hàng việc</h1>
+          <h1 id={QUEUE_HEADING} tabIndex={-1}>Hàng việc</h1>
           <p className="so-sub">Câu hỏi người dân gửi cho Sở, theo hạn trả lời.</p>
         </div>
         <div className="so-search">
@@ -154,6 +163,7 @@ export default function Board() {
         </p>
       )}
       {error && <ErrorBlock message="Không tải được hàng việc." onRetry={load} />}
+      {!rows && !error && (view === 'ban' || !view) && <DeskSkeleton />}
       {!rows && !error && view === 'bang' && (
         <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải hàng việc"><Skeleton lines={4} height={56} /></div>
       )}
@@ -165,20 +175,19 @@ export default function Board() {
       {rows && rows.length === 0 && (
         <EmptyBlock text="Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây." action={{ label: 'Tải lại', onClick: () => { load(); refreshSoCounts() } }} />
       )}
-      {rows && rows.length > 0 && (
+      {rows && rows.length > 0 && view && (
         <div className="so-cq">
           <div className="so-toolbar">
-            {view === 'bang'
-              ? <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />
-              : <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />}
+            {view === 'bang' && <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />}
+            {view === 'cot' && <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />}
             <ViewSwitch view={view} onView={pickView} />
           </div>
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              {view === 'bang'
-                ? <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />
-                : <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
+              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onOpen={open} onAttached={load} />}
+              {view === 'bang' && <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />}
+              {view === 'cot' && <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>
           </div>
         </div>
