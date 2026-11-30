@@ -72,7 +72,7 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, re
   app.post('/api/drafts/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
     const svc = await bffToken()
     const row = notBundled(await loadDraft(gw, svc, req.params.id))
-    return returnDraft({ gw, token: svc, row, reason: req.body?.reason, log: req.log })
+    return returnDraft({ gw, token: svc, row, reason: req.body?.reason, part: req.body?.part ?? null, log: req.log })
   })
 
   app.get('/api/drafts', { preHandler: staffAny }, async (req) => {
@@ -105,6 +105,6 @@ export default async function draftRoutes(app, { gw, bffToken, sync, putFile, re
 
   app.post('/api/bundles/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
     const bundle = bundleOf(req)
-    return returnBundle({ gw, token: await bffToken(), bundle, reason: req.body?.reason, log: req.log })
+    return returnBundle({ gw, token: await bffToken(), bundle, reason: req.body?.reason, part: req.body?.part ?? null, log: req.log })
   })
 }

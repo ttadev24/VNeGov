@@ -178,7 +178,8 @@ docker compose run --rm --no-deps -T -v "$PWD/scripts:/scripts:ro" -v "$PWD/app/
 docker compose up -d       # dựng Tầng 1 + Tầng 2
 ./scripts/smoke.sh         # kiểm tra các dịch vụ lõi, hai quy trình Flowable và các quy tắc chặn của cổng
 ./scripts/test-sql.sh      # chạy app/sql/tests/*.sql trong container postgres
-./scripts/e2e.sh           # chạy trọn hai kịch bản qua API của ứng dụng (cần mô hình AI và ocr)
+./scripts/e2e.sh           # chạy trọn hai kịch bản qua API của ứng dụng (cần mô hình AI và ocr); chạy xong tự xoá câu hỏi, mục tri thức và quy trình do nó tạo (E2E_KEEP=1 để giữ lại)
+./scripts/clean-test-data.sh  # dọn dữ liệu thử còn sót trên máy demo trước buổi chấm
 cd app && npm ci && npm test
 ```
 

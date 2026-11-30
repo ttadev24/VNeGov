@@ -226,6 +226,7 @@ export default function Compose({ id }) {
             <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
               <p className="so-label">Câu hỏi</p>
               <h2 id="h-question" className="so-question">{row.question}</h2>
+              {row.ruleSuggested === false && <p className="so-note">Chưa đề xuất được quy tắc từ câu trả lời này</p>}
               {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
               <AskedBefore askedBefore={row.askedBefore} />
               {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}

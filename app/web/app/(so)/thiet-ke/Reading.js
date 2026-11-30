@@ -23,7 +23,7 @@ import { ArrowClockwise } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
-import DocReader from './DocReader.js'
+import FormBook from './FormBook.js'
 
 export function Slot({ title, children }) {
   return (
@@ -34,47 +34,18 @@ export function Slot({ title, children }) {
   )
 }
 
-// `wait` is why applying must wait now, or null.
-export function readerFor(kind, s, onClose, onApply, resume, wait) {
-  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} resume={resume} wait={wait} />
+// `wait` is why applying must wait now, or null. `onGone` is called when the reading is no longer there to review.
+export function readerFor(kind, s, { onClose, onGone, onApply, onProgress, resume, wait }) {
+  return (
+    <FormBook key={kind} code={s.identifier} title={s.name} context={{ fields: s['x:fields'] }} resume={resume} onClose={onClose} onGone={onGone}
+      onApply={onApply} onProgress={onProgress} wait={wait} />
+  )
 }
 
-const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
+const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai', papers: 'Giấy tờ', steps: 'Các bước người dân thấy' }
 export const UNIT = 'trường'
 export const appliedElsewhere = () => 'Màn hình đọc đã đóng trước khi áp dụng xong, nên danh sách trường của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.'
 export const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Bấm Áp dụng lại để gộp vào danh sách mới.'
-
-// What the last apply did, focused once the reader closes so the result is heard once and nothing is lost from view.
-export function Applied({ applied, box }) {
-  return (
-    <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby="form-applied-said">
-      <p id="form-applied-said">{applied.said}</p>
-    </div>
-  )
-}
-
-// A form reading nobody applied or dropped: it survives a reload, so the officer is offered it again.
-export function ResumeReading({ row, onResume, onDismiss }) {
-  const [state, setState] = useState({ busy: false, error: '' })
-  async function drop() {
-    setState({ busy: true, error: '' })
-    try {
-      await onDismiss(row)
-    } catch (e) {
-      setState({ busy: false, error: readerHttpMessage(e) })
-    }
-  }
-  return (
-    <div className="reader-resume">
-      <p>Còn kết quả AI đọc từ «{row.file_name}» chưa rà.</p>
-      <p className="choices">
-        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={() => onResume(row)}>Rà tiếp</button>
-        <button type="button" className="btn btn-sm" disabled={state.busy} onClick={drop}>Bỏ lần đọc này</button>
-      </p>
-      {state.error && <p className="comment" role="alert">{state.error}</p>}
-    </div>
-  )
-}
 
 // The file the reading was made from, kept under its hash, handed back as it was uploaded.
 function SourceFile({ row }) {
@@ -125,8 +96,8 @@ export function Provenance({ readings, onRetry }) {
         <ul>
           {readings.rows.map((row) => (
             <li key={row.id}>
-              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
-              <SourceFile row={row} />
+              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind}{row.file_name ? ` «${row.file_name}»` : ''}{row.pages ? `, ${row.pages} trang` : ''}, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : row.dismissed_at ? 'đã bỏ' : 'chưa áp dụng'}
+              {row.file_name && <SourceFile row={row} />}
             </li>
           ))}
         </ul>

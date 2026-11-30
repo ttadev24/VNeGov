@@ -59,7 +59,7 @@ function lines({ rows, rules }) {
  * a step item of `view`; `live` and `retried` are those of useAgentRun(). `wait` is what traceWait() reads, with
  * `trouble` the sentence of why the run cannot be read, or null.
  */
-export default function TraceTab({ view, live, retried, wait, selected, onSelect }) {
+export default function TraceTab({ view, live, retried, wait = {}, selected, onSelect }) {
   const { agent } = useAgentInfo()
   const trace = waterfall(view, retried)
   const since = useSince(live && view.status === 'chay' && trace.rows.some((row) => row.to === null), trace.end)

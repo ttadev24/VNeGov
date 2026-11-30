@@ -20,6 +20,9 @@
 import { expect, test } from '@playwright/test'
 import { SERVICE, authFile, sendQuestion } from './lib/stack.mjs'
 
+// The plain list of papers: 1.004873 has an approved form and opens the pre-check, which has its own spec (tien-kiem.spec.mjs).
+const LIST_SERVICE = '1.000894'
+
 // DESIGN.md section 4 (Shell) and section 5 (As-of banner): the public top bar is one 64 px row down to 320 px, the phone bar
 // one row, and the day chosen in "Xem như ngày" shows as a strip under the bar on every citizen page.
 const TOP_MAX = 64
@@ -70,7 +73,7 @@ for (const [width, height] of [[360, 740], [320, 640]]) {
     test.use({ viewport: { width, height } })
 
     test('the top bar is one row and the bottom bar one row on every citizen page', async ({ page }) => {
-      await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+      await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
       await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
       const sheet = new URL(page.url())
       for (const path of ['/', '/hoi-dap', '/thu-tuc', `${sheet.pathname}${sheet.search}`]) {
@@ -185,7 +188,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
   test('on the checklist', async ({ page }) => {
-    await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+    await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
     await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
     // A new sheet has no paper, so its next step is "Chụp giấy tờ"; the portal link is a plain button beside it.
     const bar = page.locator('.action-bar')
@@ -197,7 +200,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
 
   test('on the checklist in Chữ lớn', async ({ page }) => {
     await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
-    await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+    await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
     await largeSummary(page)
     await aboveBottomBar(page, page.getByRole('link', { name: PORTAL }))
     await endNotUnderBar(page)

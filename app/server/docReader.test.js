@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { fieldIds, hasExpression } from './readerChecks.js'
 import { ReadError } from './readErrors.js'
-import { PROMPT_C, SCHEMA_C, userC, readDocument } from './docReader.js'
+import { PROMPT_C, PROMPT_P, SCHEMA_C, userC, readDocument } from './docReader.js'
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex')
 const toLines = (...texts) => texts.map((text, i) => ({ n: i + 1, p: 1, text }))
@@ -222,4 +222,20 @@ test('a form label or option with an expression is flagged', async () => {
   const result = await readDocument({ kind: 'form', lines, chat, onItem: rec.onItem })
   for (const it of result.items) assert.ok(it.flags.some((f) => f.code === 'name-expression'), it.key)
   assertNoUnflaggedExpression(rec.items())
+})
+
+test('papers are read with prompt P, and an empty list is a valid answer', async () => {
+  const lines = toLines('Thành phần hồ sơ', 'Tờ khai đăng ký khai tử theo mẫu', 'Giấy ủy quyền (nếu có)')
+  const answer = JSON.stringify({ papers: [
+    { name: 'Tờ khai đăng ký khai tử theo mẫu', required: true, quote: 'Tờ khai đăng ký khai tử theo mẫu' },
+    { name: 'Giấy ủy quyền (nếu có)', required: true, quote: 'Giấy ủy quyền (nếu có)' },
+  ] })
+  const { chat, calls } = fakeChat([answer])
+  const result = await readDocument({ kind: 'papers', lines, context: { documents: ['Giấy uỷ quyền (nếu có)'] }, chat })
+  assert.equal(calls[0].messages[0].content, PROMPT_P)
+  assert.deepEqual(result.items.map((i) => [i.key, i.value.required, i.flags.map((f) => f.code)]), [['p1', true, []], ['p2', false, ['paper-exists']]])
+  const none = fakeChat([JSON.stringify({ papers: [] })])
+  const empty = await readDocument({ kind: 'papers', lines, chat: none.chat })
+  assert.deepEqual(empty.items, [])
+  assert.equal(none.calls.length, 1)
 })

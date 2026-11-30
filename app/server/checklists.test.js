@@ -337,7 +337,8 @@ test('values sent for the checks are never stored', async () => {
   }
   assert.deepEqual(db.checklists[0].issues, [{ kind: 'mismatch', fieldId: 'holderName', papers: ['can-cuoc', 'giay-khai-sinh'], seen: false }])
   assert.deepEqual(made.checklist.issues.map((i) => i.seen), [false])
-  assert.ok(!JSON.stringify(made.checklist.issues).includes('can-cuoc'), 'the sheet shows sentences, not raw types')
+  assert.ok(!made.checklist.issues.some((i) => i.text.includes('can-cuoc')), 'the sheet shows sentences, not raw types')
+  assert.deepEqual(made.checklist.issues[0].papers, ['can-cuoc', 'giay-khai-sinh'], 'the types a warning names travel beside its sentence, so a card takes only its own')
 })
 
 test('papers sent again keep what the person already saw, and a paper not sent keeps its warning', async () => {

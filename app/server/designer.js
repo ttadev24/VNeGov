@@ -68,14 +68,21 @@ export function fieldErrors(fields) {
   return errors
 }
 
-const stepErrors = (steps) => {
-  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 10) return ['Các bước giải quyết cần từ 1 đến 10 bước']
+export const stepErrors = (steps) => {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 10) return ['Các bước người dân thấy cần từ 1 đến 10 bước']
   return steps.flatMap((st, i) => {
-    const at = `Bước giải quyết thứ ${i + 1}`
+    const at = `Bước người dân thấy thứ ${i + 1}`
     if (!text(st?.title, 1, 120)) return [`${at}: tiêu đề cần từ 1 đến 120 ký tự`]
     return st.note !== undefined && !text(st.note, 0, 300) ? [`${at}: ghi chú tối đa 300 ký tự`] : []
   })
 }
+
+/** Problems of the papers a reading adds; the rule that one paper must be required belongs to the whole service (validateService). */
+export const documentErrors = (docs) => docs.flatMap((d, i) => {
+  const at = `Giấy tờ thứ ${i + 1}`
+  if (!text(d?.name, 1, 1000)) return [`${at}: tên cần từ 1 đến 1000 ký tự`]
+  return d.docType !== undefined && d.docType !== null && !text(d.docType, 1, 100) ? [`${at}: loại giấy tờ tối đa 100 ký tự`] : []
+})
 
 /**
  * Which part of the procedure on the Xưởng board each refusal below belongs to, so no page has to guess it from the
@@ -83,8 +90,9 @@ const stepErrors = (steps) => {
  * sentences the checks of a draft add (drafts.js).
  */
 export const SERVICE_ERROR_PART = [
-  [/^(Cần ít nhất một giấy tờ bắt buộc|Danh sách trường thông tin|Trường thứ \d+)/, 'giay-to'],
-  [/^(Các bước giải quyết|Bước giải quyết thứ \d+)/, 'quy-trinh'],
+  [/^Cần ít nhất một giấy tờ bắt buộc/, 'giay-to'],
+  [/^(Danh sách trường thông tin|Trường thứ \d+)/, 'to-khai'],
+  [/^(Các bước người dân thấy|Bước người dân thấy thứ \d+)/, 'quy-trinh'],
   [/^(Mã thủ tục|Tên thủ tục|Cần ít nhất một căn cứ pháp lý|Căn cứ pháp lý|Nơi nộp|Thời hạn|Lệ phí|Thiếu mô tả lệ phí|Đã có phiên bản mới hơn)/, 'thong-tin'],
 ]
 

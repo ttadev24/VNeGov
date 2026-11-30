@@ -41,11 +41,12 @@ function parts(quote, words) {
   return out
 }
 
-function EditForm({ step, luong, onSave, onCancel }) {
+function EditForm({ step, luong, edgesFirst, onSave, onCancel }) {
   const first = useRef(null)
+  const edges = useRef(null)
   const others = luong.steps.filter((s) => s.id !== step.id)
   const [f, setF] = useState({ title: step.title, lane: step.lane === AI_LANE.id && step.kind !== 'ai' ? (luong.lanes.find((l) => l.id !== AI_LANE.id)?.id ?? NEW_LANE) : step.lane, newLane: '', time: step.time?.text ?? '', kind: step.kind, does: step.does ?? 'doc-giay', next: step.next.map((e) => ({ to: e.to, label: e.label ?? '' })) })
-  useEffect(() => first.current?.focus(), [])
+  useEffect(() => (edgesFirst ? edges.current : first.current)?.focus(), [])
   const set = (patch) => setF((cur) => ({ ...cur, ...patch }))
   const setEdge = (i, patch) => set({ next: f.next.map((e, j) => (j === i ? { ...e, ...patch } : e)) })
   const fixed = step.kind === 'start' || step.kind === 'end'
@@ -108,7 +109,7 @@ function EditForm({ step, luong, onSave, onCancel }) {
           </select>
         </div>
       )}
-      <fieldset>
+      <fieldset ref={edges} tabIndex={-1} className="wf-edges">
         <legend>Bước kế tiếp</legend>
         {f.next.map((e, i) => (
           <div key={i} className="wf-edge">
@@ -152,7 +153,7 @@ function useStoredQuote(step, source) {
   return { text, state: text ? 'ok' : 'unread' }
 }
 
-export default function WorkflowPanel({ luong, step, readOnly, editing, setEditing, canUndo, act, children }) {
+export default function WorkflowPanel({ luong, step, readOnly, editing, edgesFirst = false, setEditing, canUndo, act, children }) {
   const number = step ? luong.steps.indexOf(step) + 1 : 0
   const lane = step && luong.lanes.find((l) => l.id === step.lane)
   const tone = STATUS[step?.status]
@@ -185,7 +186,7 @@ export default function WorkflowPanel({ luong, step, readOnly, editing, setEditi
             <p className="wf-quote wf-quote-none">Bước này không có câu gốc trong tài liệu. Hãy xem lại trước khi giữ.</p>
           )}
           {editing && !readOnly ? (
-            <EditForm key={step.id} step={step} luong={luong} onCancel={() => setEditing(false)} onSave={(patch) => { act({ t: 'edit', id: step.id, patch }); setEditing(false) }} />
+            <EditForm key={step.id} step={step} luong={luong} edgesFirst={edgesFirst} onCancel={() => setEditing(false)} onSave={(patch) => { act({ t: 'edit', id: step.id, patch }); setEditing(false) }} />
           ) : !readOnly && (
             <div className="wf-actions">
               <button type="button" className="btn" disabled={step.status === 'kept' || step.status === 'edited'} onClick={() => act({ t: 'keep', id: step.id })}><Check aria-hidden="true" />Giữ</button>

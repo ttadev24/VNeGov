@@ -35,6 +35,7 @@ export function reviewLine(id, { service, count = 0 } = {}) {
   switch (id) {
     case 'thong-tin':
       return `${service?.name ?? ''} · ${durationText(service?.processingTime)} · ${service?.offers?.price ?? ''} đồng`
+    case 'to-khai':
     case 'giay-to':
       return `${service?.documentsRequired?.length ?? 0} giấy tờ · ${service?.['x:fields']?.length ?? 0} mục người dân khai`
     case 'quy-tac':
@@ -56,8 +57,8 @@ export const submitText = (parts, day) =>
 /** True when the check lists parts and none changed: there is nothing to submit. */
 export const nothingChanged = (parts) => parts.length > 0 && parts.every((p) => !p.changed)
 
-/** The first step that still holds an edit no save has taken (null when none): the procedure, a blocked rule set, an open reading. */
-export const unsavedStep = ({ unsaved, blocked, reading }) => (unsaved ? 'thong-tin' : blocked ? 'quy-tac' : reading !== null ? 'giay-to' : null)
+/** The first step that still holds an edit no save has taken (null when none): the procedure, or a blocked rule set. */
+export const unsavedStep = ({ unsaved, blocked }) => (unsaved ? 'thong-tin' : blocked ? 'quy-tac' : null)
 
 // Said while the page or a part keeps its saves back because the assistant may be writing the same draft.
 export const HELD_LINE = 'Chưa lưu: trợ lý đang ghi phần này, bản của bạn lưu sau khi xong.'
@@ -72,14 +73,13 @@ export const BEHIND_LINE = 'Trợ lý đã ghi một bản quy trình mới. B�
  * `failed` is { retry } of the save that failed (its owner gives no retry while it is held); `saved` is the time of the
  * last save in words; `waits` says the run that holds the saves waits for the officer's answer.
  */
-export function saveStatus({ reloadError, onReload, failed, busy, saving, notice, readOnly, dirty, reading, behind, held, waits, ready, blocked, saved }) {
+export function saveStatus({ reloadError, onReload, failed, busy, saving, notice, readOnly, dirty, behind, held, waits, ready, blocked, saved }) {
   if (reloadError) return { alert: true, text: `Chưa đọc lại được phần trợ lý vừa ghi, nên bản nháp chưa tự lưu. ${reloadError}`, retry: onReload }
   if (failed) return { alert: true, text: 'Chưa lưu được bản nháp. Bản đang soạn vẫn còn trên màn hình.', retry: failed.retry ?? null }
   if (busy) return { text: busy }
   if (saving) return { text: 'Đang lưu…' }
   if (notice) return { text: notice }
   if (!readOnly) {
-    if (dirty && reading) return { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' }
     if (behind) return { text: BEHIND_LINE }
     if (held) return { text: waits ? HELD_WAIT_LINE : HELD_LINE }
     if (dirty && !ready) return { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' }

@@ -23,7 +23,7 @@ import { readFile } from 'node:fs/promises'
 import { FIELD_ID, RESERVED } from './designer.js'
 import { extractText } from './docText.js'
 import {
-  checkField, cleanText, fieldIds, finishItems, hasExpression, noBars, normalizeField, normText, quoteSpan,
+  checkField, checkPaper, cleanLabel, cleanText, fieldIds, finishItems, hasExpression, noBars, normalizeField, normText, quoteSpan,
 } from './readerChecks.js'
 
 const LONG_QUOTE = 'Nhận hồ sơ, viết Phiếu tiếp nhận và hẹn trả kết quả; chuyển hồ sơ cho công chức Tư pháp - Hộ tịch'
@@ -260,3 +260,56 @@ test('cleaned text matches the web', () => {
   for (const [input, want] of CLEAN_CASES) assert.equal(cleanText(input, 1000).text, want, JSON.stringify(input))
 })
 
+
+test('cleanLabel: drops numbers, fill-in lines and the colon, keeps words in brackets', () => {
+  const cases = [
+    ['Họ, chữ đệm, tên: (1) ..........', 'Họ, chữ đệm, tên'],
+    ['2. Ngày, tháng, năm sinh:', 'Ngày, tháng, năm sinh'],
+    ['Nơi cư trú ……………', 'Nơi cư trú'],
+    ['Họ tên (mẹ):', 'Họ tên (mẹ)'],
+    ['a) Số định danh cá nhân ___', 'Số định danh cá nhân'],
+    ['....', '....'],
+  ]
+  for (const [input, want] of cases) assert.equal(cleanLabel(input), want)
+})
+
+test('checkField: the label is cleaned, the quote is not', () => {
+  const quote = 'Họ, chữ đệm, tên: (1) ....'
+  const lines = mk(quote)
+  const it = checkField({ label: quote, type: 'text', required: false, quote }, { lines, rows: [], index: 0, fromLine: 1, nextFrom: Infinity })
+  assert.equal(it.value.label, 'Họ, chữ đệm, tên')
+  assert.equal(it.value.id, fieldIds(['Họ, chữ đệm, tên'])[0])
+  assert.equal(it.quote, quote)
+})
+
+test('finishItems: labels that differ only by a list number still repeat', () => {
+  const lines = mk('(1) Họ tên', '(2) Họ tên')
+  const items = lines.map((l, index) => checkField({ label: l.text, type: 'text', required: false, quote: l.text }, { lines, rows: [], index, fromLine: 1, nextFrom: Infinity }))
+  assert.ok(finishItems(items).every((it) => it.flags.some((f) => f.code === 'label-duplicate')))
+})
+
+const PAPER_LINES = mk('Thành phần hồ sơ:', 'Tờ khai đăng ký khai tử theo mẫu', 'Giấy uỷ quyền (nếu có)', 'Bản chính giấy báo tử')
+const paper = (name, quote, extra = {}) => ({ name, quote, ...extra })
+const pctx = (index, documents = []) => ({ lines: PAPER_LINES, index, fromLine: 1, nextFrom: Infinity, documents })
+
+test('a paper is required unless its sentence says it depends', () => {
+  const must = checkPaper(paper('Tờ khai đăng ký khai tử theo mẫu', 'Tờ khai đăng ký khai tử theo mẫu'), pctx(0))
+  assert.deepEqual([must.key, must.kind, must.value.name, must.value.required, must.quoteStatus, must.span], ['p1', 'paper', 'Tờ khai đăng ký khai tử theo mẫu', true, 'verbatim', { from: 2, to: 2 }])
+  assert.deepEqual(must.flags, [])
+  const maybe = checkPaper(paper('Giấy uỷ quyền (nếu có)', 'Giấy uỷ quyền (nếu có)', { required: true }), pctx(1))
+  assert.equal(maybe.value.required, false)
+  assert.equal(checkPaper(paper('Giấy tờ khác', 'Bản chính giấy báo tử trong trường hợp chết tại nhà'), pctx(2)).value.required, false)
+})
+
+test('a paper type is kept only when doc-types.json has it, and a list number is dropped from the name', () => {
+  assert.equal(checkPaper(paper('Căn cước', 'Bản chính giấy báo tử', { docType: 'can-cuoc' }), pctx(0)).value.docType, 'can-cuoc')
+  assert.equal(Object.hasOwn(checkPaper(paper('Căn cước', 'Bản chính giấy báo tử', { docType: 'la-hoac' }), pctx(0)).value, 'docType'), false)
+  assert.equal(checkPaper(paper('1. Bản chính giấy báo tử:', 'Bản chính giấy báo tử'), pctx(0)).value.name, 'Bản chính giấy báo tử')
+})
+
+test('a paper not in the text is flagged, one already on the list says so, one without a name is dropped', () => {
+  assert.ok(codesOf(checkPaper(paper('Hộ chiếu', 'Bản sao hộ chiếu còn hạn của người đi khai'), pctx(0))).includes('quote-missing'))
+  const dup = checkPaper(paper('GIẤY ỦY QUYỀN (nếu có)', 'Giấy uỷ quyền (nếu có)'), pctx(0, ['Giấy uỷ quyền (nếu có)']))
+  assert.equal(flag(dup, 'paper-exists').message, 'Đã có trong danh sách')
+  assert.equal(checkPaper({ name: '  ', quote: 'x' }, pctx(0)), null)
+})

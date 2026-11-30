@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 /**
  * Emits each complete object of the top-level array `arrayKey` while JSON streams in.
  * Throws SyntaxError (unparsable item), RangeError (size caps) or TypeError (non-string

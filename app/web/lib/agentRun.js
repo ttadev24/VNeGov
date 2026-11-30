@@ -22,10 +22,12 @@ import { DRAWS_STEPS } from './stepDiff.js'
 
 /** The parts of the procedure each step works on, which stay locked while it runs. */
 export const PART_OF_STEP = {
-  tra_ma_thu_tuc: ['thong-tin', 'giay-to'],
+  tra_ma_thu_tuc: ['thong-tin', 'to-khai', 'giay-to'],
   trich_can_cu: ['thong-tin'],
   tra_dieu_luat: ['thong-tin'],
-  doc_to_khai: ['giay-to'],
+  doc_to_khai: ['to-khai'],
+  trich_giay_to: ['giay-to'],
+  phac_buoc_nguoi_dan: ['quy-trinh'],
   phac_quy_trinh: ['quy-trinh'],
   sua_quy_trinh: ['quy-trinh'],
   kiem_cau_truc: ['quy-trinh'],
@@ -41,6 +43,8 @@ export const STEP_TITLES = {
   trich_can_cu: 'Trích căn cứ từ quyết định công bố',
   tra_dieu_luat: 'Tra điều luật',
   doc_to_khai: 'Đọc mẫu tờ khai',
+  trich_giay_to: 'Trích giấy tờ phải nộp',
+  phac_buoc_nguoi_dan: 'Phác các bước người dân thấy',
   phac_quy_trinh: 'Phác quy trình',
   sua_quy_trinh: 'Sửa quy trình theo yêu cầu',
   kiem_cau_truc: 'Kiểm cấu trúc quy trình',
@@ -63,7 +67,9 @@ export function stepTitle(run, tools) {
 export const toolName = (run, tools) => run.tool ?? (tools?.some((t) => t.name === run.id) ? run.id : null)
 
 const REVIEW_PARTS = {
-  doc_to_khai: 'giay-to',
+  doc_to_khai: 'to-khai',
+  trich_giay_to: 'giay-to',
+  phac_buoc_nguoi_dan: 'quy-trinh',
   phac_quy_trinh: 'quy-trinh',
   sua_quy_trinh: 'quy-trinh',
   tu_sua_cau_truc: 'quy-trinh',
@@ -73,6 +79,8 @@ const REVIEW_PARTS = {
 const NO_FILE = {
   trich_can_cu: 'Không có tệp quyết định công bố',
   doc_to_khai: 'Không có tệp mẫu tờ khai',
+  trich_giay_to: 'Không có tệp quy trình nội bộ hay quyết định công bố',
+  phac_buoc_nguoi_dan: 'Không có tệp quy trình nội bộ',
   phac_quy_trinh: 'Không có tệp quy trình nội bộ',
 }
 
@@ -80,6 +88,8 @@ const REASONS = {
   'da-co': 'Phần này đã có, bạn chọn làm phần còn thiếu',
   'khong-co-can-cu': 'Chưa tìm thấy căn cứ pháp lý',
   'khong-co-quy-trinh': 'Chưa có quy trình để kiểm',
+  'chua-co-quy-trinh': 'Chưa có quy trình',
+  'khong-co-giay-to': 'Không thấy giấy tờ nào trong mục thành phần hồ sơ',
 }
 
 // What the server writes on such a step when a retry starts, so its card reads the same before and after.
@@ -190,7 +200,7 @@ export const busyParts = (state) => new Set(
   Object.values(state.steps).filter((run) => run.state === 'chay').flatMap((run) => PART_OF_STEP[run.id] ?? []),
 )
 
-const DRAFT_PARTS = ['thong-tin', 'giay-to']
+const DRAFT_PARTS = ['thong-tin', 'to-khai', 'giay-to']
 const TAB_PARTS = ['quy-tac', 'quy-trinh']
 // The steps that may write the legislation of the draft, whose articles then have a status to read again.
 const CITING = ['tra_ma_thu_tuc']

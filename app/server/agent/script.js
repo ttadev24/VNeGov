@@ -50,7 +50,7 @@ const HINTS = {
 // A retry of the sketch over a draft that has steps is refused (refuseSketchOver): only a new run asks first.
 const SKETCH_HINTS = { 'draft-changed': 'Bạn chạy lượt mới để trợ lý hỏi trước khi phác lại.' }
 // Why a step was left out on purpose. A skip for one of these is no failure, so the steps after it still run.
-const REASONS = new Set(['khong-co-tep', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
+const REASONS = new Set(['khong-co-tep', 'khong-co-giay-to', 'khong-co-can-cu', 'khong-co-quy-trinh', 'da-co'])
 const INTERRUPTED = { code: 'interrupted', message: 'Việc này bị dừng giữa chừng vì hệ thống gặp sự cố.', hint: RETRY }
 const ASK_MODE = [{ id: 'full', label: 'Phác lại từ đầu' }, { id: 'missing', label: 'Làm phần còn thiếu' }]
 
@@ -171,6 +171,11 @@ async function prepare(def, state, outcomes, ctx) {
       if (missing && await hasForm(ctx, await token())) return { skip: 'da-co' }
       return { input: { fileId } }
     }
+    case 'trich_giay_to': {
+      // The internal process file lists what to hand in; the announcement is the fallback.
+      const [fileId] = [...labelled(state, 'quy-trinh'), ...labelled(state, 'quyet-dinh')]
+      return fileId ? { input: { fileId } } : { skip: 'khong-co-tep' }
+    }
     case 'trich_can_cu': {
       const fileIds = labelled(state, 'quyet-dinh')
       return fileIds.length ? { input: { fileIds } } : { skip: 'khong-co-tep' }
@@ -196,8 +201,16 @@ async function prepare(def, state, outcomes, ctx) {
       if (def.tool === 'kiem_cau_truc' || def.tool === 'tu_sua_cau_truc') {
         return await findWorkflow(ctx, await token()) ? { input: {} } : { skip: 'khong-co-quy-trinh' }
       }
+      if (def.tool === 'phac_buoc_nguoi_dan') return await findWorkflow(ctx, await token()) ? { input: {} } : { skip: 'chua-co-quy-trinh' }
       return { input: {} }
   }
+}
+
+/** The gaps of a fix sentence: the step fixed, and for an inserted step also its title and the step it now leads to. */
+export function insertedVars(f, steps = []) {
+  const title = (id) => steps.find((s) => s.id === id)?.title ?? ''
+  const added = f.after?.next?.[0]?.to
+  return { buoc: f.after?.title ?? '', moi: title(added), sau: title(steps.find((s) => s.id === added)?.next?.[0]?.to) }
 }
 
 /** What the assistant says after a step that went through, from its result only. */
@@ -208,6 +221,10 @@ function saysAfter(def, result, state) {
       return [[{ snapshot: 'ma-trong-danh-muc', row: 'thu-tuc-da-co' }[data.source] ?? 'ma-ngoai-danh-muc', {}]]
     case 'doc_to_khai':
       return [['to-khai-xong', { so_o: data.count ?? 0, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }]]
+    case 'trich_giay_to':
+      return [data.count ? ['giay-to-xong', { so_giay: data.count, ten_tep: nameOf(state, state.inputs.get(def.step)?.fileId) }] : ['khong-co-giay-to', {}]]
+    case 'phac_buoc_nguoi_dan':
+      return [['buoc-nguoi-dan-xong', { so_buoc: data.count ?? 0 }]]
     case 'tra_dieu_luat':
       return [data.articles?.length ? ['can-cu-xong', { so_dieu: data.articles.length }] : ['khong-tim-thay-can-cu', {}]]
     case 'phac_quy_trinh':
@@ -223,7 +240,10 @@ function saysAfter(def, result, state) {
       return [count ? ['quy-tac-xong', { so_quy_tac: count, so_dieu: fruitful }] : ['khong-co-quy-tac', {}]]
     }
     case 'sua_quy_trinh':
-      return [data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}]]
+      return [
+        data.changed ? ['sua-xong', { so_buoc: data.steps?.length ?? 0 }] : ['chi-sua-quy-trinh', {}],
+        ...(data.fixes ?? []).map((f) => ['tu-sua', { cau: sayFix(f.rule, insertedVars(f, data.steps)) }]),
+      ]
     case 'kiem_goi':
       if (data.blockers?.length) return [['con-viec', { so_viec: data.blockers.length }]]
       // Nothing left to fix and nothing changed is no reason to send anything for approval.
@@ -354,6 +374,11 @@ async function runPass(env, steps) {
     }
     const data = result?.data ?? {}
     const built = sentences(saysAfter(def, result ?? {}, state))
+    // A tool that finds nothing to give ends as a skipped step, with the reason it names.
+    if (result?.skip) {
+      outcomes.set(def.step, { kind: 'skip', because: result.skip })
+      return settle(def.step, [append('step.skip', { step: def.step, because: result.skip }), ...sayEvents(built)])
+    }
     outcomes.set(def.step, { kind: 'done', data })
     // The sentences go into the queue right behind the result, so no event of a step beside it comes between.
     return settle(def.step, [

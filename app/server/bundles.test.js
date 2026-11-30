@@ -42,7 +42,7 @@ const RULES = (key) => ({
   facts: [{ id: 'cu-tru', question: 'Nơi cư trú?', options: [{ value: 'ngoai', label: 'Ngoài tỉnh' }] }],
   rules: [{ id: 'r1', when: { any: [{ fact: 'cu-tru', in: ['ngoai'] }] }, then: [{ op: 'require-doc', key }], basis: { article: ARTICLE, quote: QUOTE } }],
 })
-const row = (kind, body, extra = {}) => ({ id: randomUUID(), kind, ref: 'dv.1', body, effective_from: null, status: 'nhap', drafted_by: CV.username, approved_by: null, return_reason: null, process_instance_id: null, bundle: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...extra })
+const row = (kind, body, extra = {}) => ({ id: randomUUID(), kind, ref: 'dv.1', body, effective_from: null, status: 'nhap', drafted_by: CV.username, approved_by: null, return_reason: null, return_part: null, process_instance_id: null, bundle: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...extra })
 
 const param = (path, name) => new RegExp(`[?&]${name}=(?:eq\\.|in\\.\\()([^&)]+)`).exec(path)?.[1]
 
@@ -232,6 +232,97 @@ test('returnBundle returns every waiting part with the same reason', async () =>
   assert.deepEqual(state.drafts.map((d) => [d.status, d.return_reason]), [['tra-ve', 'Thiếu căn cứ cho giấy tờ mới'], ['tra-ve', 'Thiếu căn cứ cho giấy tờ mới']])
 })
 
+test('a bundle returned with a part records it on every waiting draft and the check reports it', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'giay-to' })
+  assert.deepEqual(state.drafts.map((d) => d.return_part), ['giay-to', 'giay-to'])
+  const checked = await checkBundle(args)
+  assert.deepEqual([checked.returnReason, checked.returnPart], ['Thiếu căn cứ cho giấy tờ mới', 'giay-to'])
+})
+
+test('a return with an unknown part is refused and changes nothing', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  await rejects(returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'khac' }), 400, 'Phần cần sửa không hợp lệ')
+  assert.deepEqual(state.drafts.map((d) => [d.status, d.return_part]), [['cho-duyet', null], ['cho-duyet', null]])
+  assert.deepEqual(state.completed, [])
+})
+
+test('an unknown part is refused even when no part is waiting', async () => {
+  const { args } = start({ drafts: [row('quy-tac', RULES('x'), { bundle: 'b1' })] })
+  await rejects(returnBundle({ gw: args.gw, token: 't', bundle: 'b1', reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'khac' }), 400, 'Phần cần sửa không hợp lệ')
+})
+
+test('a second return without a part clears the part of the first', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'quy-tac' })
+  for (const d of state.drafts) d.status = 'cho-duyet'
+  state.tasks = { 'pi-1': 'duyet', 'pi-2': 'duyet' }
+  await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Vẫn còn thiếu căn cứ' })
+  assert.deepEqual(state.drafts.map((d) => d.return_part), [null, null])
+  assert.equal((await checkBundle(args)).returnPart, null)
+})
+
+test('a resubmitted bundle reports no return reason and no part', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  await returnBundle({ gw: args.gw, token: 't', bundle: B, reason: 'Thiếu căn cứ cho giấy tờ mới', part: 'giay-to' })
+  for (const d of state.drafts) d.status = 'cho-duyet'
+  const checked = await checkBundle(args)
+  assert.deepEqual([checked.returnReason, checked.returnPart], [null, null])
+})
+
+// A bundle of the procedure and the rule set, sent back to a tab; the officer then puts the rules back to the ones in force.
+// The rule draft stands first in the table, so its note is the one a check reads first.
+async function returnedThenRulesReverted() {
+  const ctx = start({ draft: withDocs('to-khai', 'giay-moi'), rules: RULES('to-khai'), drafts: [row('quy-tac', RULES('giay-moi'))] })
+  const { bundle } = await submitBundle({ ...ctx.args, user: CV })
+  await returnBundle({ gw: ctx.args.gw, token: 't', bundle, reason: 'Bỏ thay đổi quy tắc đi', part: 'quy-tac' })
+  ctx.state.drafts[0].body = structuredClone(ctx.state.rules)
+  return ctx
+}
+const noteOf = (d) => [d.status, d.return_reason, d.return_part]
+const reported = async (args) => { const { returnReason, returnPart } = await checkBundle(args); return [returnReason, returnPart] }
+
+test('resubmitting takes away the note of a returned part put back to the version in use', async () => {
+  const { args, state } = await returnedThenRulesReverted()
+  const done = state.completed.length
+  assert.deepEqual((await submitBundle({ ...args, user: CV })).submitted, ['thu-tuc'])
+  assert.deepEqual(noteOf(state.drafts.find((d) => d.kind === 'quy-tac')), ['tra-ve', null, null])
+  assert.deepEqual(await reported(args), [null, null])
+  // Only the part being sent moves in Flowable; the part left out keeps its open «sua» task.
+  assert.equal(state.completed.length, done + 1)
+  assert.equal(state.tasks['pi-2'], 'sua')
+})
+
+test('a later return without a tab reports the new reason, not the one of a part left out', async () => {
+  const { args } = await returnedThenRulesReverted()
+  const { bundle } = await submitBundle({ ...args, user: CV })
+  await returnBundle({ gw: args.gw, token: 't', bundle, reason: 'Lệ phí chưa có căn cứ.' })
+  assert.deepEqual(await reported(args), ['Lệ phí chưa có căn cứ.', null])
+})
+
+test('resubmitting takes away the note of the procedure draft when the procedure was put back', async () => {
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts: [row('quy-tac', RULES('to-khai'))] })
+  const { bundle } = await submitBundle({ ...args, user: CV })
+  await returnBundle({ gw: args.gw, token: 't', bundle, reason: 'Bỏ giấy tờ mới đi', part: 'giay-to' })
+  state.service.draft = structuredClone(SERVICE)
+  assert.deepEqual((await submitBundle({ ...args, user: CV })).submitted, ['quy-tac'])
+  assert.deepEqual(noteOf(state.drafts.find((d) => d.kind === 'thu-tuc')), ['tra-ve', null, null])
+  assert.deepEqual(await reported(args), [null, null])
+})
+
+test('finishing a half-sent bundle also takes away the note of a part left out of it', async () => {
+  const [OLD, B] = [randomUUID(), randomUUID()]
+  const drafts = [
+    row('quy-trinh', { steps: [], lanes: [] }, { status: 'tra-ve', bundle: OLD, return_reason: 'Ghi chú của lần trước', return_part: 'quy-trinh', process_instance_id: 'pi-9' }),
+    row('thu-tuc', withDocs('to-khai', 'giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B }),
+    row('quy-tac', RULES('giay-moi'), { bundle: B }),
+  ]
+  const { args, state } = start({ draft: withDocs('to-khai', 'giay-moi'), drafts })
+  assert.deepEqual((await submitBundle({ ...args, user: CV })).submitted, ['quy-tac'])
+  assert.deepEqual(noteOf(state.drafts[0]), ['tra-ve', null, null])
+  assert.deepEqual(await reported(args), [null, null])
+})
+
 test('approveBundle approves nothing when the procedure removes a document the live rules use', async () => {
   const B = randomUUID()
   const { args, state } = start({ rules: RULES('to-khai'), drafts: [row('thu-tuc', withDocs('giay-moi'), { status: 'cho-duyet', process_instance_id: 'pi-1', bundle: B })] })
@@ -324,12 +415,14 @@ test('checkBundle says which part of the procedure each blocker belongs to', asy
     return (await checkBundle({ ...args, gw, user })).blockers.map((b) => [b.kind, b.part])
   }
   assert.deepEqual(await parts({ draft: withDocs() }), [['thu-tuc', 'giay-to']])
+  assert.deepEqual(await parts({ draft: { ...withDocs('a'), 'x:fields': undefined } }), [['thu-tuc', 'to-khai']])
   assert.deepEqual(await parts({ draft: { ...SERVICE, 'x:steps': [] } }), [['thu-tuc', 'quy-trinh']])
+  assert.deepEqual(await parts({ draft: { ...SERVICE, 'x:steps': Array.from({ length: 11 }, (_, i) => ({ title: `B${i}` })) } }), [['thu-tuc', 'quy-trinh']])
   assert.deepEqual(await parts({ draft: { ...SERVICE, processingTime: 'ba ngày' } }), [['thu-tuc', 'thong-tin']])
   // A sentence the checks add on top of validateService stays with the procedure's own facts.
   assert.deepEqual(await parts({ draft: { ...SERVICE, identifier: 'dv.2' } }), [['thu-tuc', 'thong-tin']])
   const workflow = await parts({ drafts: [row('quy-trinh', { steps: [], lanes: [] })] })
   assert.ok(workflow.length > 0)
   assert.deepEqual([...new Set(workflow.map(String))], ['quy-trinh,quy-trinh'])
-  assert.deepEqual(await parts({}, CV), [['thu-tuc', 'giay-to'], ['quy-tac', 'quy-tac']])
+  assert.deepEqual(await parts({}, CV), [['thu-tuc', 'to-khai'], ['quy-tac', 'quy-tac']])
 })

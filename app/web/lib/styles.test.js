@@ -87,6 +87,8 @@ test('every var() used by a stylesheet is defined in tokens.css, in the styleshe
   const known = new Set([...defined(tokens), ...setByScripts(), ...sheets.flatMap((f) => [...defined(read(`../app/${f}`))])])
   // Radix sets this one on the popover it positions.
   known.add('--radix-popover-trigger-width')
+  // pdf.js sets these on the text layer of the A4 sheet.
+  for (const n of ['--min-font-size', '--font-height', '--rotate', '--scale-x']) known.add(n)
   for (const f of sheets) assert.deepEqual([...used(read(`../app/${f}`))].filter((n) => !known.has(n)), [], f)
 })
 

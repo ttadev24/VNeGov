@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
+import { coverOf, coverRings, RETURN_PARTS, approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
 
 const answers = [{ id: 'q1', code: 'HD-4F9K-2M', question: 'Hỏi gì?', draft: { title: 'Tiêu đề', text: 'x' }, checks: { citations: true }, draftedBy: 'an', dueAt: '2026-11-14T00:00:00Z' }]
 const drafts = [
@@ -90,7 +90,7 @@ test('a return reason needs 5 to 500 characters once trimmed', () => {
 
 test('a rule set is read as one row per rule with its results and its basis', () => {
   const rows = ruleRows({ rules: [{ id: 'ly-hon', when: {}, then: [{ op: 'add-doc', doc: { key: 'a', name: 'Bản án ly hôn' } }, { op: 'note', text: 'Nộp bản sao' }], basis: { article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' } }] })
-  assert.deepEqual(rows, [{ id: 'ly-hon', when: '', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' }])
+  assert.deepEqual(rows, [{ id: 'ly-hon', when: '', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn', from: null }])
   assert.deepEqual(ruleRows(undefined), [])
 })
 
@@ -183,4 +183,46 @@ test('a bundle lists every drafter of its parts and none of them may approve it'
   assert.equal(canApprove(item, 'lan'), false)
   assert.equal(canApprove(item, 'binh'), false)
   assert.equal(canApprove(item, 'nhung'), true)
+})
+
+test('coverOf takes the parts of the bundle and the rest from what is in use', () => {
+  const item = { kind: 'bundle', parts: [{ kind: 'thu-tuc', body: { name: 'N' } }, { kind: 'quy-tac', body: { rules: [] } }] }
+  const cur = { service: { name: 'old' }, ruleSet: { rules: [1] }, workflow: { steps: [] } }
+  const c = coverOf(item, cur)
+  assert.deepEqual(c.service, { name: 'N' })
+  assert.deepEqual(c.ruleSet, { rules: [] })
+  assert.deepEqual(c.workflow, { steps: [] })
+  assert.deepEqual(c.changed, { 'to-khai': true, 'giay-to': true, 'quy-trinh': false, 'quy-tac': true })
+  assert.equal(coverOf(item).workflow, undefined)
+})
+
+test('coverOf of a procedure draft marks only the form and the papers as changed', () => {
+  const c = coverOf({ kind: 'procedure', body: { name: 'N' } }, { ruleSet: 1 })
+  assert.deepEqual(c.service, { name: 'N' })
+  assert.equal(c.ruleSet, 1)
+  assert.deepEqual(c.changed, { 'to-khai': true, 'giay-to': true, 'quy-trinh': false, 'quy-tac': false })
+  assert.deepEqual(RETURN_PARTS.map((p) => p.id), [null, 'to-khai', 'giay-to', 'quy-trinh', 'quy-tac'])
+})
+
+test('ruleRows reads the label of an option that came from an answer', () => {
+  const body = { facts: [{ id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn', from: 'HD-1' }] }], rules: [{ id: 'r', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [], basis: {} }] }
+  assert.equal(ruleRows(body)[0].when, 'Tình trạng: Đã ly hôn')
+})
+
+test('a rule row names the answer its option came from, and none for the other rules', () => {
+  const facts = [null, { id: 'f', question: 'Tình trạng', options: [{ value: 'a', label: 'Đã ly hôn' }, { value: 'b', label: 'Hoàn cảnh mới', from: 'HD-4873' }] }]
+  const rules = [
+    { id: 'any', when: { any: [{ fact: 'f', in: ['b'] }] }, then: [] },
+    { id: 'all', when: { all: [null, { fact: 'f', in: ['a', 'b'] }] }, then: [] },
+    { id: 'old', when: { any: [{ fact: 'f', in: ['a'] }] }, then: [] },
+    { id: 'bare', then: [] },
+    null,
+  ]
+  assert.deepEqual(ruleRows({ facts, rules }).map((r) => r.from), ['HD-4873', 'HD-4873', null, null, null])
+})
+
+test('coverRings marks a tab the item changes and says the others stay', () => {
+  const r = coverRings({ 'to-khai': true, 'quy-tac': false })
+  assert.deepEqual(r['to-khai'], { done: 1, total: 1, tone: 'done', text: 'Có thay đổi', dot: false })
+  assert.equal(r['quy-tac'].text, 'Không đổi')
 })

@@ -41,7 +41,7 @@ test('with the login service unreachable, Hỏi đáp still answers and offers t
 test('with the login service unreachable, the home page and the sheet still open', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: /Hỏi thủ tục/ })).toBeVisible()
-  await page.goto('/phieu?thu-tuc=1.004873')
+  await page.goto('/phieu?thu-tuc=1.000894')
   await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
 })
 

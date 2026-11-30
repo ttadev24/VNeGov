@@ -56,10 +56,9 @@ test('submitText names the changed parts and the effective day', () => {
 })
 
 test('unsavedStep names the first step still holding an unsaved edit', () => {
-  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: null }), null)
-  assert.equal(unsavedStep({ unsaved: true, blocked: true, reading: 'form' }), 'thong-tin')
-  assert.equal(unsavedStep({ unsaved: false, blocked: true, reading: 'form' }), 'quy-tac')
-  assert.equal(unsavedStep({ unsaved: false, blocked: false, reading: 'form' }), 'giay-to')
+  assert.equal(unsavedStep({ unsaved: false, blocked: false }), null)
+  assert.equal(unsavedStep({ unsaved: true, blocked: true }), 'thong-tin')
+  assert.equal(unsavedStep({ unsaved: false, blocked: true }), 'quy-tac')
 })
 
 test('the save status puts a failed reload and its retry ahead of a failed save', () => {
@@ -90,7 +89,6 @@ test('the save status order: what runs, a notice, why nothing is saved, the last
   assert.deepEqual(saveStatus({ busy: 'Đang mở…', notice: 'x', held: true }), { text: 'Đang mở…' })
   assert.deepEqual(saveStatus({ saving: true, notice: 'x' }), { text: 'Đang lưu…' })
   assert.deepEqual(saveStatus({ notice: 'x', held: true }), { text: 'x' })
-  assert.deepEqual(saveStatus({ dirty: true, reading: true, held: true }), { text: 'Chưa lưu, đang đọc tài liệu. Áp dụng hoặc đóng khung đọc để tiếp tục tự lưu.' })
   assert.deepEqual(saveStatus({ dirty: true, ready: false }), { text: 'Chưa lưu, đang chờ mã thủ tục hợp lệ' })
   assert.deepEqual(saveStatus({ dirty: true, ready: true, blocked: true }), { text: 'Chưa lưu, quy tắc chưa đủ thông tin' })
   assert.deepEqual(saveStatus({ saved: '10:05' }), { text: 'Đã tự lưu 10:05' })

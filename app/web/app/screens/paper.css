@@ -21,6 +21,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
+  /* The leader's return note (DESIGN.md section 5): a yellow sheet a little askew, on the cover or on the tab it concerns. */
+  .note-sheet { margin: 4px 0 8px; padding: 12px 16px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); transform: rotate(-1deg); overflow-wrap: anywhere; }
+  .note-sheet p { margin: 0; }
+  .note-sheet-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .note-sheet-title svg { flex: none; width: 18px; height: 18px; color: var(--warn); }
+  .note-sheet-reason { margin-top: 4px; }
+  @media (prefers-reduced-motion: reduce) { .note-sheet { transform: none; } }
+
+  /* The key of a review button. */
+  .sg-card kbd { margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--r-xs); font: 600 12px/18px var(--font-body); opacity: 0.7; }
+
   /* Papers in the chat (DESIGN.md section 5): one card per photo with its numbered frames, the fields to check and confirm,
      and the warnings of the reply. The checklist page shares the title and button rules. */
   .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
@@ -83,5 +94,69 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   @container paper-card (min-width: 520px) {
     .paper-card-grid:has(.paper-view) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+  }
+
+  /* Marks and sheet motions (DESIGN.md Marks, Motion): only transform, opacity and clip-path change. */
+  .mark-ai { position: relative; display: inline-block; padding: 0 2px; border-radius: var(--r-xs); background: var(--warn-soft); }
+  .mark-ai-sign { position: absolute; top: -8px; right: -10px; color: var(--warn); }
+  .mark-ai[data-fresh] { animation: mark-stroke 240ms var(--ease) both; }
+  .mark-kept { display: inline-flex; align-items: center; color: var(--ink); }
+  .seal { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 72px; height: 72px; box-sizing: border-box; border: 3px solid var(--accent); border-radius: var(--pill); color: var(--accent); font: 500 11px/1.2 var(--font-mono); text-transform: uppercase; text-align: center; }
+  .seal[data-stamp] { animation: seal-stamp var(--reveal) var(--ease-spring) both; }
+  .sheet-scan { position: relative; overflow: hidden; }
+  .sheet-scan::after { content: ''; position: absolute; inset: 0 0 auto; height: 24%; background: var(--warn-soft); opacity: .7; pointer-events: none; animation: sheet-scan 1.6s linear infinite; }
+  .sheet-flip { position: relative; transform: perspective(1200px) rotateY(0); transform-style: preserve-3d; transition: transform 600ms var(--ease); }
+  .sheet-flip[data-flipped] { transform: perspective(1200px) rotateY(180deg); }
+  .sheet-face-front, .sheet-face-back { backface-visibility: hidden; }
+  .sheet-face-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+
+  /* The A4 sheet (DESIGN.md Sheet) */
+  .sheet { position: relative; padding: 16px; border-radius: var(--r-sm); background: var(--bg); }
+  .sheet-body { position: relative; display: grid; gap: 12px; }
+  .sheet-page { position: relative; aspect-ratio: 210 / 297; overflow: hidden; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+  .sheet-page canvas { display: block; width: 100%; height: 100%; }
+  .sheet-text { position: absolute; inset: 0; overflow: hidden; line-height: 1; }
+  /* pdf.js sets --font-height, --scale-x and --rotate on each span and --min-font-size on the box; this is the part of its own stylesheet that uses them. */
+  .sheet-text > span { position: absolute; color: transparent; white-space: pre; transform-origin: 0 0; cursor: text; font-size: calc(var(--total-scale-factor) * var(--min-font-size, 1) * var(--font-height, 0px)); transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size, 1))); }
+  .sheet-doc { overflow: visible; padding: 8%; box-sizing: border-box; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .sheet-doc img { max-width: 100%; height: auto; }
+  .sheet-doc table { border-collapse: collapse; max-width: 100%; }
+  .sheet-doc td, .sheet-doc th { border: 1px solid var(--line); padding: 2px 4px; }
+  .sheet mark { color: inherit; background: none; }
+  .sheet mark.mark-ai { display: inline; padding: 0; background: var(--warn-soft); }
+  .sheet mark.mark-kept { display: inline; box-shadow: inset 0 -2px var(--ink); }
+  /* Over the page picture the streak must let the canvas text show. */
+  .sheet-text mark.mark-ai { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+  .sheet-text mark.seal-tint { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .sheet mark.sheet-plain { box-shadow: inset 0 -1px var(--ink-3); }
+  .sheet mark.seal-tint { background: var(--accent-soft); }
+  .sheet mark[data-cell] { cursor: pointer; }
+  .sheet [data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .sheet [data-cell]:focus-visible, .sheet-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sheet-reading:empty { display: none; }
+  .sheet-reading { position: absolute; z-index: 1; top: 8px; left: 8px; margin: 0; padding: 2px 8px; border-radius: var(--r-xs); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; }
+  .sheet-page .notice { margin: 16px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
+  .sheet-fallback { margin: 0 16px; padding-left: 20px; font-size: 14px; }
+  .sheet-missing { margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+  .sheet-citizen { position: relative; display: grid; gap: 8px; align-content: start; padding: 8%; font-size: 12px; }
+  .sheet-citizen .seal { position: absolute; top: 12px; right: 12px; width: 48px; height: 48px; border-width: 2px; font-size: 8px; }
+  .sheet-title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sheet-sample { margin: 0; font-size: 11px; color: var(--ink-3); }
+  .sheet-row { display: grid; gap: 2px; cursor: pointer; border-radius: var(--r-xs); }
+  .sheet-label { font-weight: 600; }
+  .sheet-value { min-height: 22px; padding: 2px 0; border-bottom: 1px solid var(--ink-3); }
+  .sheet[data-size='thumb'] { width: 160px; padding: 0; background: none; pointer-events: none; }
+  .sheet[data-size='thumb'] .sheet-doc { overflow: hidden; font-size: 4px; }
+  .sheet[data-size='thumb'] .sheet-citizen { font-size: 4px; }
+  .sheet[data-size='thumb'] .sheet-title { font-size: 6px; }
+
+  @keyframes mark-stroke { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes seal-stamp { from { transform: scale(1.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes sheet-scan { from { transform: translateY(-100%); } to { transform: translateY(420%); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mark-ai[data-fresh], .seal[data-stamp] { animation: none; }
+    .sheet-scan::after { animation: none; inset: 0; height: auto; background: none; opacity: 1; border: 2px solid var(--warn); }
+    .sheet-flip { transition: none; }
   }
 }

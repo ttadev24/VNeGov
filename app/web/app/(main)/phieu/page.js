@@ -34,6 +34,7 @@ import NextStep from '../../../components/checklist/NextStep.js'
 import KeepSheet from '../../../components/checklist/KeepSheet.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeChecklist from '../../../components/large/LargeChecklist.js'
+import Precheck from '../../../components/precheck/Precheck.js'
 
 const enc = encodeURIComponent
 
@@ -43,6 +44,7 @@ export default function ChecklistPage() {
   const { busy, error, run } = useBusy()
   const [start, setStart] = useState(null) // { ma, thuTuc } from the address; null until it is read
   const [sheet, setSheet] = useState(null) // { code, checklist } as the server computed it
+  const [file, setFile] = useState(null) // { serviceCode, first } or { serviceCode, opened }: a procedure with an approved form and rules is a pre-check file
   const [name, setName] = useState('')
   const [prefilling, setPrefilling] = useState(false)
   const [prefilled, setPrefilled] = useState(false) // a confirmed value lands in this sheet's form; read from this tab's sessionStorage after mount
@@ -74,11 +76,18 @@ export default function ChecklistPage() {
   async function open() {
     const { ma, thuTuc } = start
     await run('Đang mở phiếu…', async () => {
-      // A code this tab made: update it, so coming back (Back after confirming a paper in Hỏi đáp) shows the new papers.
-      // Any other code (a mailed link, another device) is only read: opening it never changes the sheet.
-      const own = ma && rememberedProcedure(ma)
-      if (own) return sync(own, ma)
-      if (ma) return setSheet(await publicApi(`/checklists/${enc(ma)}`))
+      if (ma) {
+        // A saved pre-check file opens as it was saved. Any other code: a code this tab made updates its sheet, so coming back
+        // (Back after confirming a paper in Hỏi đáp) shows the new papers; a code from elsewhere (a mailed link, another device)
+        // is only read: opening it never changes the sheet.
+        const own = rememberedProcedure(ma)
+        const found = await publicApi(`/checklists/${enc(ma)}`).catch((e) => { if (own && e.status === 404) return null; throw e })
+        if (found?.precheck) return setFile({ serviceCode: found.checklist.serviceCode, opened: found })
+        return own ? sync(own, ma) : setSheet(found)
+      }
+      // The check stores nothing: it only says whether the procedure has a form and rules to check by.
+      const first = await publicApi(`/precheck/${enc(thuTuc)}/check`, { method: 'POST', body: {} })
+      if (first.precheck) return setFile({ serviceCode: thuTuc, first })
       return sync(thuTuc, rememberedSheet(thuTuc))
     })
   }
@@ -145,6 +154,8 @@ export default function ChecklistPage() {
     )
   }
 
+  if (file) return <Precheck serviceCode={file.serviceCode} name={(file.opened ?? file.first).precheck.name} first={file.first} opened={file.opened} />
+
   if (!sheet) {
     return (
       <div className="check-page" aria-busy={Boolean(busy)}>
@@ -180,6 +191,7 @@ export default function ChecklistPage() {
           <p className="check-kicker">Phiếu chuẩn bị</p>
           <h1>{name || 'Hồ sơ cần chuẩn bị'}</h1>
           <p className="check-promise">Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
+          {sheet.precheck === null && <p className="check-promise">Thủ tục này chưa có tờ khai và quy tắc đã duyệt nên chỉ có danh sách giấy tờ.</p>}
           <span className="chip" data-tone={complete ? 'ok' : 'warn'}>{progressText(view)}</span>
         </div>
       </header>

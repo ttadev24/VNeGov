@@ -25,7 +25,7 @@ test('a part the assistant wrote is taken from the server, the rest stays as typ
   const base = { ...blank(), identifier: '1.004873' }
   const server = { ...blank(), identifier: '1.004873', name: 'Tên mới', documentsRequired: [{ name: 'Đơn', required: true }], 'x:fields': [{ id: 'ho-ten' }], 'x:steps': [{ title: 'S' }] }
   const here = { ...blank(), identifier: '1.004873', name: 'Tên đang gõ', documentsRequired: [{ name: 'Giấy đang gõ', required: true }], 'x:steps': [{ title: 'Đang gõ' }] }
-  const papers = withServerParts(here, server, ['giay-to'], base)
+  const papers = withServerParts(here, server, ['to-khai', 'giay-to'], base)
   assert.equal(papers.name, 'Tên đang gõ')
   assert.deepEqual(papers.documentsRequired, server.documentsRequired)
   assert.deepEqual(papers['x:fields'], server['x:fields'])
@@ -34,8 +34,8 @@ test('a part the assistant wrote is taken from the server, the rest stays as typ
   assert.equal(info.name, 'Tên mới')
   assert.deepEqual(info.documentsRequired, here.documentsRequired)
   assert.deepEqual(info['x:steps'], here['x:steps'])
-  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'giay-to'], base), { ...server, 'x:steps': here['x:steps'] })
-  assert.notEqual(withServerParts(here, server, ['giay-to'], base).documentsRequired, server.documentsRequired)
+  assert.deepEqual(withServerParts(here, server, ['thong-tin', 'to-khai', 'giay-to'], base), { ...server, 'x:steps': here['x:steps'] })
+  assert.notEqual(withServerParts(here, server, ['to-khai', 'giay-to'], base).documentsRequired, server.documentsRequired)
 })
 
 test('a key the step did not write keeps what the officer typed since the last save', () => {
@@ -50,7 +50,7 @@ test('a key the step did not write keeps what the officer typed since the last s
   const both = withServerParts({ ...here, serviceType: 'Chứng thực' }, { ...server, serviceType: 'Tư pháp' }, ['thong-tin'], base)
   assert.equal(both.serviceType, 'Tư pháp')
   // Nothing written at all: the screen stays exactly as typed.
-  assert.deepEqual(withServerParts(here, base, ['thong-tin', 'giay-to'], base), here)
+  assert.deepEqual(withServerParts(here, base, ['thong-tin', 'to-khai', 'giay-to'], base), here)
 })
 
 test('a stored procedure met by a new one is shown whole, and what the officer typed is named', () => {
@@ -89,8 +89,8 @@ test('a procedure the assistant has just created says which boxes typed before i
   const base = { ...blank(), identifier: '1.004873' }
   const server = { ...blank(), identifier: '1.004873', name: 'Tên từ danh mục', documentsRequired: [{ name: 'Đơn', required: true }] }
   const here = { ...base, name: 'Tên đang gõ', 'x:steps': [{ title: 'Đang gõ' }] }
-  const { draft, notice } = adoptCreated(here, server, ['thong-tin', 'giay-to'], base)
-  assert.deepEqual(draft, withServerParts(here, server, ['thong-tin', 'giay-to'], base))
+  const { draft, notice } = adoptCreated(here, server, ['thong-tin', 'to-khai', 'giay-to'], base)
+  assert.deepEqual(draft, withServerParts(here, server, ['thong-tin', 'to-khai', 'giay-to'], base))
   // The steps a citizen meets are no part a step writes: they stay as typed and are not named.
   assert.deepEqual(draft['x:steps'], here['x:steps'])
   assert.equal(notice, 'Trợ lý vừa tạo thủ tục 1.004873 và ghi các phần của nó, nên bạn đang thấy nội dung trợ lý đã ghi. Chưa áp dụng những mục bạn vừa nhập: «Tên thủ tục».')
@@ -133,19 +133,12 @@ test('tabAfter ignores every other key', () => {
 })
 
 test('discardQuestion adds the jobs still running', () => {
-  const q = discardQuestion({ dirty: false, reading: null, running: true })
-  assert.match(q.note, /Còn việc AI đang chạy/)
-  assert.match(discardQuestion({ dirty: true, reading: 'form', running: true }).note, /Còn việc AI đang chạy/)
+  assert.match(discardQuestion({ dirty: false, running: true }).note, /Còn việc AI đang chạy/)
+  assert.match(discardQuestion({ dirty: true, running: true }).note, /Còn việc AI đang chạy/)
 })
 
 test('discardQuestion names what leaving would lose', () => {
-  assert.deepEqual(discardQuestion({ dirty: true, reading: null }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
-  const reading = discardQuestion({ dirty: false, reading: 'flow' })
-  assert.equal(reading.title, 'Bỏ lần đọc tài liệu đang mở?')
-  assert.match(reading.note, /chưa áp dụng vào bản nháp/)
-  const both = discardQuestion({ dirty: true, reading: 'form' })
-  assert.equal(both.title, 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?')
-  assert.equal(both.note, reading.note)
+  assert.deepEqual(discardQuestion({ dirty: true }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
 })
 
 // Same table as CODE_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both together.

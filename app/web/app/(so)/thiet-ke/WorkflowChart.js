@@ -21,7 +21,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { Certificate, Check, ClipboardText, FileText, GitFork, ListChecks, Scan, SealCheck, Sparkle, TrayArrowDown, UserCheck } from '@phosphor-icons/react'
 import { layoutLuong } from '../../../lib/luongLayout.js'
-import { AI_LANE, pathSummary, stepsText, viNum, wrap } from '../../../lib/luongView.js'
+import { AI_LANE, FORK_WORDS, headLines as headLinesOf, hoursRuler, pathSummary, stepsText, unlabeledForks, viNum, wrap } from '../../../lib/luongView.js'
 
 const MARGIN = 12
 const ICON = 32
@@ -29,7 +29,7 @@ const BADGE = 15
 const TEXT = { fontFamily: 'var(--font-body)', fontSize: 12 }
 const MOVE = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 const MARKS = { kept: ['✓'], edited: ['✓'], ai: ['AI'], unsourced: ['?'] }
-const LEGEND_TAIL = ['✦ bước do AI làm', 'Máy kiểm: máy đối chiếu theo quy tắc', 'Con dấu: cổng người chốt']
+const LEGEND_TAIL = ['✦ AI làm', 'Máy kiểm: máy tự đối chiếu', 'Con dấu: cán bộ xác nhận']
 const HEAD_H = 64
 const EXPORT_MIN_W = 560
 const COLORS = [0, 1, 2, 3, 4, 5, 6, 7]
@@ -175,13 +175,14 @@ function Node({ step, n, label, box, color, tileFill, slow, selected, tab, run, 
 
 /**
  * The workflow of a luong as an infographic: one SVG of tiles on a staircase joined by gradient arrows, with a
- * three-line head above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
+ * head of one to three lines above it and the legend under it. `selected` is a step id; picking and arrow keys call `onSelect(id)`.
  * Keys other than arrows go to `onKey(event, id)` unless `readOnly`. `caption` is a line for the foot (title, source, day approved).
  * At step "Chạy thử" `runState` maps a step id to done | now | todo (a step it does not name is todo), and `taken` holds the
  * branches the file went down as `<from>><to>` keys, whose labels are drawn bold. `highlight` is the Set of the step ids
- * to mark as just added or changed by the assistant.
+ * to mark as just added or changed by the assistant. The hours ruler runs over the boxes; a step that forks with no label on
+ * any branch has its arrows dashed and a button «Hồ sơ đi đường nào?» that calls `onFork(id)`.
  */
-export default function WorkflowChart({ luong, selected, onSelect, onKey, readOnly = false, caption = '', runState, taken, highlight }) {
+export default function WorkflowChart({ luong, selected, onSelect, onKey, onFork, readOnly = false, caption = '', runState, taken, highlight }) {
   const mid = useId().replace(/:/g, '')
   const svg = useRef(null)
   const laid = useMemo(() => layoutLuong(luong), [luong])
@@ -189,15 +190,13 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   const steps = luong.steps ?? []
   const at = new Map(laid.nodes.map((b) => [b.id, b]))
   const words = stepsText(luong)
+  const ruler = useMemo(() => hoursRuler(luong), [luong])
+  const blind = useMemo(() => unlabeledForks(luong), [luong])
   const lanes = (luong.lanes ?? []).map((l, i) => ({ ...l, color: (l.id === AI_LANE.id ? AI_LANE.color : l.color ?? i) % 8 }))
   const colorOf = new Map(lanes.map((l) => [l.id, l.color]))
   const colorStep = (s) => colorOf.get(s?.lane) ?? (s?.kind === 'ai' ? AI_LANE.color : 0)
   const stepOf = new Map(steps.map((s) => [s.id, s]))
-  const headLines = [
-    `Tổng ${viNum(hours)} giờ làm việc ở đường chính${missing ? ` · chưa tính ${missing} bước không có số` : ''}`,
-    aiSteps.length ? `AI làm ở bước ${aiSteps.join(', ')}` : 'Chưa có bước nào giao cho AI',
-    `${gates} cổng người chốt`,
-  ]
+  const headLines = headLinesOf({ hours, missing, aiSteps, gates })
   const legend = [...lanes.map((l) => ({ text: l.name, color: l.color })), ...LEGEND_TAIL.map((text) => ({ text }))]
   // Export parts (head and legend as SVG text); hidden on screen, `serialize` puts them into the file.
   let lx = 0
@@ -212,9 +211,11 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   const legendH = ly + 22 + 12
   const box = contentBox(laid)
   const vx = box.x0 - MARGIN
-  const vy = box.y0 - MARGIN
+  // A fork badge sits above its box, in a band of its own, so it covers neither the status mark nor the ruler sentence.
+  const band = blind.length > 0 ? 48 : 0
+  const vy = box.y0 - MARGIN - band
   const vw = box.x1 - box.x0 + 2 * MARGIN
-  const vh = box.y1 - box.y0 + 2 * MARGIN
+  const vh = box.y1 - box.y0 + 2 * MARGIN + band
   const centre = (id) => { const b = at.get(id); return [b.x + b.w / 2, b.y + b.h / 2] }
 
   const move = (e, id) => {
@@ -238,12 +239,19 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
   return (
     <>
       <div className="wf-head">
-        <p>{headLines[0]}</p>
-        <p>{headLines[1]}</p>
-        <p>{headLines[2]}</p>
+        {headLines.map((t) => <p key={t}>{t}</p>)}
       </div>
+      {ruler.total > 0 && (
+        <div className="wf-ruler-box">
+          <div className="wf-ruler" aria-hidden="true" style={{ width: vw }}>
+            {ruler.marks.map((m) => <span key={m.at} className="wf-tick" data-end={m.at / ruler.total > 0.85 || undefined} style={{ left: `${(m.at / ruler.total) * 100}%` }}>{m.label}</span>)}
+          </div>
+          <p className="wf-ruler-text">{ruler.text}</p>
+        </div>
+      )}
+      <div className="wf-stage" style={{ width: vw, height: vh }}>
       <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={vw} height={vh} viewBox={`${vx} ${vy} ${vw} ${vh}`}
-        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${viNum(hours)} giờ làm việc ở đường chính, ${gates} cổng người chốt`} style={{ fontFamily: 'var(--font-body)' }}>
+        role="group" aria-label={`Biểu đồ quy trình: ${steps.length} bước, ${headLines.join(', ')}`} style={{ fontFamily: 'var(--font-body)' }}>
         <defs>
           {COLORS.map((c) => (
             <linearGradient key={c} id={`${mid}-t${c}`} x1="0" y1="0" x2="0" y2="1">
@@ -276,6 +284,9 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
             </g>
           ))}
         </g>
+        {laid.edges.filter((e) => blind.includes(e.from)).map((e, i) => (
+          <path key={i} d={e.d} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 4, strokeDasharray: '8 6' }} />
+        ))}
         {laid.edges.filter((e) => e.label).map((e, i) => (
           <text key={i} x={e.lx} y={e.ly - 10} textAnchor="middle"
             style={{ ...TEXT, fontWeight: taken?.has(`${e.from}>${e.to}`) ? 800 : 600, fill: 'var(--ink)', paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 4, strokeLinejoin: 'round' }}>{e.label}</text>
@@ -299,6 +310,13 @@ export default function WorkflowChart({ luong, selected, onSelect, onKey, readOn
           </g>
         </g>
       </svg>
+      {blind.map((id) => at.get(id) && (
+        <button key={id} type="button" className="wf-fork" style={{ left: at.get(id).x + at.get(id).w / 2 - vx, top: at.get(id).y - vy }}
+          aria-label={`${FORK_WORDS} Bước ${steps.findIndex((s) => s.id === id) + 1}`} onClick={() => onFork?.(id)}>
+          <GitFork aria-hidden="true" weight="bold" />{FORK_WORDS}
+        </button>
+      ))}
+      </div>
       <ul className="wf-legend" aria-label="Màu của các vai">
         {lanes.map((l) => <li key={l.id}><span className="wf-dot" style={{ background: `var(--lane-${l.color})` }} />{l.name}</li>)}
         {LEGEND_TAIL.map((t) => <li key={t}>{t}</li>)}

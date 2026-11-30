@@ -301,7 +301,7 @@ test('doc-types lists the code and name of each paper type for the picker', asyn
   assert.ok(types.length > 0 && types.every((d) => typeof d.code === 'string' && typeof d.name === 'string' && !('fields' in d)))
 })
 
-test('an option that carries `from` is still a fact, and the public facts route never shows it', async (t) => {
+test('an option that came from an answer keeps its origin off the public facts', async (t) => {
   const from = '3f2c1b8e-0000-4000-8000-000000000001'
   const facts = [{ ...FACTS[0], options: [...FACTS[0].options, { value: 'moi', label: 'Trường hợp mới', from }] }]
   assert.equal(isFact(facts[0]), true)

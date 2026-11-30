@@ -23,10 +23,10 @@ const RADIUS = 22
 const LENGTH = 2 * Math.PI * RADIUS
 
 /** The ring of DESIGN.md section 5: done over total of the required papers, with a sentence for a screen reader. */
-export default function ProgressRing({ done, total }) {
+export default function ProgressRing({ done, total, label }) {
   const share = total ? Math.min(1, done / total) : 0
   return (
-    <span className="ring" role="img" aria-label={progressText({ requiredDone: done, requiredTotal: total })}>
+    <span className="ring" role="img" aria-label={label ?? progressText({ requiredDone: done, requiredTotal: total })}>
       <svg viewBox="0 0 56 56" aria-hidden="true" focusable="false">
         <circle className="ring-track" cx="28" cy="28" r={RADIUS} />
         <circle className="ring-bar" cx="28" cy="28" r={RADIUS} strokeDasharray={`${LENGTH * share} ${LENGTH}`} />

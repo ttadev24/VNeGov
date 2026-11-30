@@ -18,18 +18,21 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { ArrowUUpLeft } from '@phosphor-icons/react'
 import { REASON_MAX, reasonProblem } from '../../lib/approvals.js'
 import ErrorBlock from '../ui/ErrorBlock.js'
 
 /**
- * Trả về kèm lý do: the reason is required (5 to 500 characters) before the button works. `onSubmit(reason)` returns a promise; the
- * dialog stays open and shows the error when it rejects. `subject` names what is sent back.
+ * Trả về kèm lý do: the reason is required (5 to 500 characters) before the button works. `onSubmit(reason, part)` returns a promise; the
+ * dialog stays open and shows the error when it rejects. With `parts` ({ id, label }, the first is the whole) it asks which
+ * part needs the change, `onClosed()` runs once the dialog has closed and returns true when it has put the focus elsewhere (otherwise it goes back to the button), «Cả gói» by default, and `onSubmit(reason, part)` gets its id. `subject` names what is sent back.
  */
-export default function ReturnDialog({ open, onOpenChange, subject, onSubmit }) {
+export default function ReturnDialog({ open, onOpenChange, subject, onSubmit, parts, onClosed }) {
   const [reason, setReason] = useState('')
+  const [part, setPart] = useState(null)
+  useEffect(() => { if (!open) setPart(null) }, [open])
   const [state, setState] = useState({ busy: false, error: '' })
   const problem = reasonProblem(reason)
 
@@ -37,8 +40,9 @@ export default function ReturnDialog({ open, onOpenChange, subject, onSubmit }) 
     if (problem) return
     setState({ busy: true, error: '' })
     try {
-      await onSubmit(reason.trim())
+      await onSubmit(reason.trim(), part)
       setReason('')
+      setPart(null)
       setState({ busy: false, error: '' })
       onOpenChange(false)
     } catch (e) {
@@ -50,10 +54,20 @@ export default function ReturnDialog({ open, onOpenChange, subject, onSubmit }) 
     <Dialog.Root open={open} onOpenChange={(next) => !state.busy && onOpenChange(next)}>
       <Dialog.Portal>
         <Dialog.Overlay className="so-dialog-overlay" />
-        <Dialog.Content className="so-dialog">
+        <Dialog.Content className="so-dialog" onCloseAutoFocus={(e) => { if (onClosed?.()) e.preventDefault() }}>
           <Dialog.Title>Trả về kèm lý do</Dialog.Title>
           <Dialog.Description>Chuyên viên sẽ thấy lý do này khi mở lại: {subject}.</Dialog.Description>
           <form onSubmit={(event) => { event.preventDefault(); send() }} className="so-dialog-form">
+            {parts && (
+              <fieldset className="so-field so-parts">
+                <legend>Phần cần sửa</legend>
+                {parts.map((p) => (
+                  <label key={String(p.id)} className="check">
+                    <input type="radio" name="return-part" checked={part === p.id} onChange={() => setPart(p.id)} /> {p.label}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <div className="so-field">
               <label htmlFor="return-reason">Lý do trả về</label>
               <textarea id="return-reason" rows={4} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} aria-describedby="return-hint" required />

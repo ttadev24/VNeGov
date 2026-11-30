@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, answerRows, issuesByCard, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -88,8 +88,15 @@ test('answering a guessed question replaces the guess', () => {
 
 test('rejecting a guess leaves the question unanswered', () => {
   const s = play(initial(SERVICE), guess('ly-hon'), { type: 'rejectGuess', fact: FACT })
-  assert.equal(FACT in s.marks.facts, false)
+  assert.equal(s.marks.facts[FACT].state, 'rejected')
   assert.deepEqual(body(s).facts, {})
+  assert.equal(answerRows([{ id: FACT, question: 'q', options: [{ value: 'ly-hon', label: 'Đã ly hôn' }] }], s)[0].state, 'empty')
+})
+
+test('a rejected guess is not shown again for the same value, but another value is', () => {
+  const s = play(initial(SERVICE), guess('ly-hon'), { type: 'rejectGuess', fact: FACT })
+  assert.equal(play(s, guess('ly-hon')), s)
+  assert.equal(play(s, guess('goa')).marks.facts[FACT].state, 'ai')
 })
 
 test('confirming or rejecting does nothing to a confirmed answer', () => {
@@ -429,4 +436,25 @@ test('five procedures are remembered, the oldest goes first', () => {
   remember(initial(codes[5]), tab)
   assert.equal(recall(codes[1], tab), null)
   for (const code of [codes[0], ...codes.slice(2)]) assert.equal(recall(code, tab).serviceCode, code)
+})
+
+test('answerRows ticks an answered question and leaves a blank other case empty', () => {
+  const questions = [{ id: FACT, question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }]
+  assert.deepEqual(answerRows(questions, initial(SERVICE)), [{ id: `q:${FACT}`, label: questions[0].question, value: '', state: 'empty', note: '' }])
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'answer', fact: FACT, value: 'ly-hon' }))[0].value, 'Đã ly hôn')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'answer', fact: FACT, value: 'ly-hon' }))[0].state, 'kept')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: '' }))[0].state, 'empty')
+  assert.equal(answerRows(questions, reduce(initial(SERVICE), { type: 'other', fact: FACT, text: 'ly hôn ở Hàn' }))[0].value, 'Trường hợp khác: ly hôn ở Hàn')
+})
+
+test('a warning that names a paper type lands on that card only, one that names none on the card its title starts like', () => {
+  const items = [{ key: 'a', docType: 'can-cuoc', title: 'Căn cước của người nam' }, { key: 'b', docType: 'can-cuoc-nu', title: 'Căn cước của người nữ' }, { key: 'c', docType: null, title: 'Hộ chiếu cũ' }]
+  const typedIssue = { text: 'Căn cước chỉ có giá trị đến 2020.', papers: ['can-cuoc-nu'] }
+  const loose = { text: 'Hộ chiếu cũ ghi sai.' }
+  const alone = { text: 'Giấy lạ ghi sai.' }
+  const { of, homeless } = issuesByCard(items, [typedIssue, loose, alone])
+  assert.deepEqual(of(items[0]), [])
+  assert.deepEqual(of(items[2]), [loose])
+  assert.deepEqual(of(items[1]), [typedIssue])
+  assert.deepEqual(homeless, [alone])
 })

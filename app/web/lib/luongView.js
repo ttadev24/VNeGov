@@ -36,8 +36,17 @@ const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 const snapshot = ({ prev, before, ...rest }) => rest
 const prune = (s) => ({ ...s, lanes: s.lanes.filter((l) => s.steps.some((x) => x.lane === l.id)) })
 
-// Same joining rule as the server's dropStep (web may not import it): every step before joins every step after.
-function dropStep(state, id) {
+const PLAIN = ['task', 'start', 'ai']
+const forksBlind = (s, next) => PLAIN.includes(s.kind) && next.length >= 2 && !next.some((e) => e.label)
+
+// same as server/luong.js unlabeledForks (web may not import it)
+/** The question the badge on a fork with no label asks, also said in the text of the step. */
+export const FORK_WORDS = 'Hồ sơ đi đường nào?'
+export const unlabeledForks = (luong) => luong.steps.filter((s) => forksBlind(s, s.next)).map((s) => s.id)
+
+// Same joining rule as the server's dropStep (web may not import it): every step before joins every step after,
+// unless that would leave it forking without a label.
+export function dropStep(state, id) {
   const gone = state.steps.find((s) => s.id === id)
   if (!gone) return state
   const after = gone.next.map((e) => e.to).filter((to) => to !== id)
@@ -45,8 +54,9 @@ function dropStep(state, id) {
     const edge = s.next.find((e) => e.to === id)
     if (!edge) return s
     const next = s.next.filter((e) => e.to !== id)
-    for (const to of after) if (to !== s.id && !next.some((e) => e.to === to)) next.push(edge.label ? { to, label: edge.label } : { to })
-    return { ...s, next }
+    const joined = [...next]
+    for (const to of after) if (to !== s.id && !joined.some((e) => e.to === to)) joined.push(edge.label ? { to, label: edge.label } : { to })
+    return { ...s, next: forksBlind(s, joined) ? next : joined }
   })
   return prune({ ...state, steps, selected: state.selected === id ? null : state.selected })
 }
@@ -152,6 +162,12 @@ export const canSubmit = (state) => state.status === 'done' && state.steps.lengt
 /** A number the Vietnamese way: «0,5», «20,5». */
 export const viNum = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 
+export const headLines = ({ hours, missing, aiSteps, gates }) => [
+  `Tổng ${viNum(hours)} giờ làm việc${missing ? ` (${missing} bước chưa ghi thời gian)` : ''}`,
+  aiSteps.length ? `AI làm bước ${aiSteps.join(', ')}` : '',
+  gates ? `${gates} chỗ cán bộ xác nhận` : '',
+].filter(Boolean)
+
 const hoursOf = (s) => s.time?.hours ?? (s.time?.days != null ? s.time.days * 8 : null)
 
 /** Main path = from `start`, first branch of every step that is not yet on the path; hours of the steps with a number, slowest of all steps. */
@@ -182,6 +198,7 @@ export function pathSummary({ steps = [] }) {
 const STATUS = { ai: 'AI đề xuất', unsourced: 'chưa có câu gốc', kept: 'đã giữ', edited: 'đã sửa' }
 
 export function stepsText({ steps = [], lanes = [] }) {
+  const blind = new Set(unlabeledForks({ steps }))
   const no = new Map(steps.map((s, i) => [s.id, i + 1]))
   return steps.map((s, i) => {
     const h = s.time?.hours
@@ -191,7 +208,7 @@ export function stepsText({ steps = [], lanes = [] }) {
     const lane = lanes.find((l) => l.id === s.lane)?.name ?? s.lane
     const head = s.kind === 'ai' ? [`Bước ${i + 1}, AI: ${AI_TASKS[s.does]?.label ?? s.title}`]
       : s.kind === 'gate' ? [`Bước ${i + 1}, cổng người chốt`, lane] : [`Bước ${i + 1}`, lane]
-    return [...head, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`]
+    return [...head, time, STATUS[s.status], to.length && `tiếp theo ${to.join(', ')}`, blind.has(s.id) && FORK_WORDS]
       .filter(Boolean).join(', ')
   })
 }
@@ -233,4 +250,13 @@ export function wrap(text, max, lines) {
   const cut = (r, room) => (r.length > room ? `${r.slice(0, room - 1)}…` : r)
   if (rows.length <= lines) return rows.map((r) => cut(r, max))
   return rows.slice(0, lines).map((r, i) => (i === lines - 1 ? cut(`${r}…`, max) : r))
+}
+
+/** The ruler over the chart: the hours of the main path, a tick every 8 hours named in days, and the sentence that says it. */
+export function hoursRuler(luong) {
+  const { hours: total, slowest } = pathSummary(luong)
+  const marks = Array.from({ length: Math.floor(total / 8) }, (_, i) => ({ at: (i + 1) * 8, label: `${i + 1} ngày` }))
+  const name = luong.steps.find((s) => s.id === slowest)?.title
+  const text = `Đường chính mất khoảng ${viNum(total)} giờ làm việc${name ? `; bước tốn nhất: "${name}"` : ''}`
+  return { total, marks, text }
 }

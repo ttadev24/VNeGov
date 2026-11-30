@@ -20,7 +20,7 @@
 import { papersOf } from './paperProcedures.js'
 
 // The keys of the draft the part «Giấy tờ và tờ khai» edits; «Các bước người dân thấy» sits in «Quy trình» and stays as typed.
-const PAPER_KEYS = ['documentsRequired', 'x:fields']
+const PART_OF_KEY = { documentsRequired: 'giay-to', 'x:fields': 'to-khai' }
 const OWN_KEYS = ['x:steps']
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // Every box of a draft the officer fills, by the label the screen gives it.
@@ -34,13 +34,13 @@ const BOXES = [
 ]
 
 /**
- * The draft once the assistant may have written `parts` ('thong-tin', 'giay-to') of it on the server, merged three ways against
+ * The draft once the assistant may have written `parts` ('thong-tin', 'to-khai', 'giay-to') of it on the server, merged three ways against
  * `base`, the draft as last saved: a key of those parts comes from `server` when the step changed it, or when the screen
  * still holds the saved value; otherwise what the officer typed since stays. Keys of other parts stay as on screen. The
  * server's values are copied.
  */
 export function withServerParts(current, server, parts, base) {
-  const written = (key) => (PAPER_KEYS.includes(key) ? parts.includes('giay-to') : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
+  const written = (key) => (key in PART_OF_KEY ? parts.includes(PART_OF_KEY[key]) : !OWN_KEYS.includes(key) && parts.includes('thong-tin'))
   const fromServer = (key) => written(key) && (!same(server[key], base?.[key]) || same(current[key], base?.[key]))
   // The server's order first, so a draft that took every key from it reads as unchanged.
   const keys = new Set([...Object.keys(server), ...Object.keys(current)])
@@ -121,19 +121,12 @@ export function tabAfter(tabs, tab, key) {
 /** The tab to show: the one picked while it is still in the row, else `fallback` (a closed trial run gives way to Thủ tục). */
 export const shownTab = (tabs, tab, fallback = 'thu-tuc') => (tabs.includes(tab) ? tab : fallback)
 
-// An open reading holds confirmed and corrected cards that exist nowhere else until they are applied.
-const READING_LOST = 'Các mục đã xác nhận hoặc đã sửa trong khung đọc tài liệu chưa áp dụng vào bản nháp và sẽ mất.'
-
 const STILL_RUNNING = 'Còn việc AI đang chạy, kết quả của nó sẽ mất.'
 
-/** The question asked before leaving the workshop, naming what would be lost: unsaved edits, an open reading, or both. */
-export function discardQuestion({ dirty, reading, running = false }) {
-  const asked = !reading
-    ? { title: 'Bỏ các thay đổi chưa lưu?', note: '' }
-    : { title: dirty ? 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?' : 'Bỏ lần đọc tài liệu đang mở?', note: READING_LOST }
-  if (!running) return asked
-  const title = !reading && !dirty ? 'Rời khi AI đang phác thủ tục?' : asked.title
-  return { title, note: asked.note ? `${asked.note} ${STILL_RUNNING}` : STILL_RUNNING }
+/** The question asked before leaving the workshop, naming what would be lost: unsaved edits, and jobs still running. */
+export function discardQuestion({ dirty, running = false }) {
+  if (!running) return { title: 'Bỏ các thay đổi chưa lưu?', note: '' }
+  return { title: dirty ? 'Bỏ các thay đổi chưa lưu?' : 'Rời khi AI đang phác thủ tục?', note: STILL_RUNNING }
 }
 
 // The same CODE as app/server/designer.js (web/ and server/ may not import each other): change both together. The

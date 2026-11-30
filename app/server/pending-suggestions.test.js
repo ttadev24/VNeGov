@@ -23,7 +23,7 @@ import { pendingSuggestions } from './pending-suggestions.js'
 
 const CV = { username: 'chuyenvien.an' }
 const LD = { username: 'lanhdao.so' }
-const READING = { file_name: 'to-khai.docx', items: [{}, {}, {}], created_by: 'chuyenvien.an' }
+const READING = { kind: 'form', file_name: 'to-khai.docx', items: [{}, {}, {}], created_by: 'chuyenvien.an' }
 const SUGGESTIONS = [{ rules: [{}], created_by: 'chuyenvien.an' }, { rules: [{}, {}], created_by: 'chuyenvien.an' }]
 
 function start() {
@@ -42,11 +42,18 @@ test('open readings and rule suggestions become blockers', async () => {
   const { args, calls } = start()
   const found = await pendingSuggestions({ ...args, user: CV })
   assert.deepEqual(found, [
-    { kind: 'thu-tuc', message: '«Tờ khai»: Còn 3 trường AI đọc từ «to-khai.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'giay-to' },
+    { kind: 'thu-tuc', message: '«Tờ khai»: Còn 3 trường AI đọc từ «to-khai.docx» chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'to-khai' },
     { kind: 'quy-tac', message: '«Quy tắc»: Còn 3 đề xuất của AI chưa dùng hoặc bỏ.', pending: true, part: 'quy-tac' },
   ])
   const reading = calls.find((p) => p.startsWith('/data/service_readings?'))
-  for (const part of ['applied_at=is.null', 'dismissed_at=is.null', 'created_by=eq.chuyenvien.an', 'kind=eq.form']) assert.ok(reading.includes(part), part)
+  for (const part of ['applied_at=is.null', 'dismissed_at=is.null', 'created_by=eq.chuyenvien.an', 'kind=in.(form,papers,steps)']) assert.ok(reading.includes(part), part)
+})
+
+test('an open steps reading says the AI sketched it from the workflow', async () => {
+  const gw = async (_t, path) => (path.startsWith('/data/service_readings?') ? [{ kind: 'steps', file_name: null, items: [{}, {}] }] : [])
+  assert.deepEqual(await pendingSuggestions({ gw, token: 't', code: 'dv.1', user: CV }), [
+    { kind: 'thu-tuc', message: '«Quy trình»: Còn 2 bước AI phác từ quy trình chưa rà. Hãy rà xong hoặc bỏ lần đọc đó.', pending: true, part: 'quy-trinh' },
+  ])
 })
 
 test("another officer's suggestions do not block", async () => {

@@ -33,38 +33,6 @@ export function docType(file) {
   return null
 }
 
-export const READER_IDLE = { id: null, name: '', pages: 0, lines: [], items: [], status: 'idle', error: null, done: null }
-
-export function readerReducer(state, event) {
-  switch (event?.t) {
-    // Clears the previous reading at once, so a failure before any text never shows the old file.
-    case 'start':
-      return { ...READER_IDLE, name: event.name, status: 'reading' }
-    case 'restore': {
-      const { t, ...stored } = event
-      return { ...READER_IDLE, ...stored, status: 'done', done: { count: stored.items.length } }
-    }
-    case 'text':
-      return { ...READER_IDLE, id: event.id, name: event.name, pages: event.pages, lines: event.lines, status: 'reading' }
-    case 'item': {
-      const { t, ...item } = event
-      const at = state.items.findIndex((i) => i.key === item.key)
-      const items = at < 0 ? [...state.items, item] : state.items.map((i, k) => (k === at ? item : i))
-      return { ...state, items }
-    }
-    case 'reset':
-      return { ...state, items: [] }
-    case 'done': {
-      const { t, ...summary } = event
-      return { ...state, status: 'done', done: summary }
-    }
-    case 'error':
-      return { ...state, status: 'error', items: [], error: { code: event.code, message: event.message } }
-    default:
-      return state
-  }
-}
-
 const same = (a, b) => {
   if (a === b) return true
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
@@ -84,46 +52,6 @@ export function undo(key, decisions) {
   return current?.was ? { ...rest, [key]: current.was } : rest
 }
 
-export const suggestedValue = (item, flag) => ({ ...item.value, ...flag.suggest })
-
-export const bulkConfirmable = (item, decision) =>
-  !decision && item.flags.length === 0 && item.quoteStatus !== 'missing'
-
-/**
- * "Xác nhận các mục khớp và không có cờ": what one Xác nhận per card would do, never on a card the person holds (being
- * edited, or with an unsaved draft) nor on a value /apply refuses.
- */
-export function confirmClean(items, decisions, held = new Set()) {
-  let next = decisions
-  for (const item of items) {
-    if (held.has(item.key) || !bulkConfirmable(item, decisions[item.key]) || confirmBlock(item)) continue
-    next = confirm(item, next)
-  }
-  return next
-}
-
-export const keptFields = (items, decisions) => items.filter((i) => i.kind === 'field' && decisions[i.key]?.action !== 'reject')
-
-/**
- * Whether the reading can be applied now, and if not why. held counts the cards being edited or holding an unsaved
- * draft: /apply would get their saved value, and the correction would be lost unseen.
- */
-export function canApply({ state, decisions, held = 0 }) {
-  const fail = (reason) => ({ ok: false, reason })
-  if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
-  if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
-  const open = state.items.filter((i) => !decisions[i.key]).length
-  if (open) return fail(`Còn ${open} mục chưa xác nhận`)
-  if (held) return fail(`Còn ${held} thẻ đang sửa hoặc có thay đổi chưa lưu`)
-  if (!state.items.some((i) => decisions[i.key].action !== 'reject')) return fail('Cần giữ ít nhất 1 trường')
-  for (const [at, item] of state.items.entries()) {
-    const d = decisions[item.key]
-    const problem = d.action === 'reject' ? null : fieldProblem(d.value ?? item.value)
-    if (problem) return fail(`Trường ${at + 1}: ${problem.message}`)
-  }
-  return { ok: true, reason: null }
-}
-
 /**
  * The server names items by key ("Mục f2"), while the cards are numbered over every field read. The key becomes what
  * the card shows; any other sentence is left as is, with decimals written with a comma.
@@ -141,8 +69,8 @@ export function renumberErrors(errors, items) {
  */
 export const mergeApplied = (service, result) => ({ ...service, 'x:fields': result.fields })
 
-/** The newest form reading still waiting for the officer: not applied and not dropped. The list comes newest first. */
-export const openReading = (rows) => rows.find((r) => r.kind === 'form' && r.applied_at == null && r.dismissed_at == null) ?? null
+/** The newest reading of `kind` still waiting for the officer: not applied and not dropped. The list comes newest first. */
+export const openReading = (rows, kind = 'form') => rows.find((r) => r.kind === kind && r.applied_at == null && r.dismissed_at == null) ?? null
 
 /** The reading of this kind applied last; the list comes newest read first, which is not always the one applied last. */
 export const provenanceOf = (readings, kind = 'form') => readings
@@ -161,21 +89,6 @@ export function applyBody({ items, decisions, context }) {
   return body
 }
 
-export function litLines(item) {
-  const lit = new Set()
-  if (item.span) for (let n = item.span.from; n <= item.span.to; n++) lit.add(n)
-  return lit
-}
-
-export const itemAtLine = (items, n) => items.find((i) => i.span && n >= i.span.from && n <= i.span.to)?.key ?? null
-
-const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`)
-
-export function excerptRef(span, lines) {
-  if (!span) return null
-  const pageOf = (n) => lines.find((l) => l.n === n)?.p
-  return `Dòng ${range(span.from, span.to)}, trang ${range(pageOf(span.from), pageOf(span.to))}`
-}
 
 /**
  * Text as /apply keeps it: the server's cleanText (app/server/readerChecks.js) drops control, format and lone surrogate
@@ -249,17 +162,6 @@ export function liveFlags(items, decisions) {
   return next.every((i, at) => i === items[at]) ? items : next
 }
 
-// The first bytes the server checks for each type (app/server/routes/readings.js MAGIC); mirrored, since web may not import it.
-const MAGIC = { 'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2d], [DOCX]: [0x50, 0x4b, 0x03, 0x04] }
-/** Whether a file's first bytes match the type its name claims, so a renamed file is caught before it is sent. */
-export const fileLooksLike = (bytes, type) => Boolean(MAGIC[type]) && MAGIC[type].every((b, i) => bytes[i] === b)
-
-/**
- * Where a block of lit rows should move by (positive: down the text) so its middle sits in the middle of the visible band
- * lo..hi; a block taller than the band shows its top instead.
- */
-export const centreShift = ({ top, bottom, lo, hi }) => (bottom - top > hi - lo ? top - lo : (top + bottom) / 2 - (lo + hi) / 2)
-
 /**
  * A form field as Lưu saves it. A field that is no longer a choice saves empty options: /apply merges an edit into the
  * stored value, so leaving the key out would keep options the person can no longer see, and /apply would refuse them.
@@ -295,19 +197,6 @@ export function cardKey({ key, onCard, modified, composing, ready, state, pendin
   if (flagged) return 'say-flag'
   return blocked ? 'say-block' : 'confirm'
 }
-
-// The card list is one Tab stop: the card focused last, or the first one.
-export const tabStop = (keys, last) => (keys.includes(last) ? last : keys[0] ?? null)
-
-/**
- * Below 1024px only one pane shows. "Kết quả" opens by itself once, for the first card or an empty result, and on every
- * error, which would otherwise stay in a hidden pane, neither seen nor heard.
- */
-export const showResultNow = ({ status, items, shown }) => status === 'error' || (!shown && (items > 0 || status === 'done'))
-
-export const emptySentence = ({ unit }) => `AI không tìm thấy ${unit} nào trong tài liệu này`
-
-export const doneSentence = ({ count, unit }) => (count ? `Đã đọc xong ${count} ${unit}` : emptySentence({ unit }))
 
 // A live region speaks only when its text changes, so the same sentence said twice gets a trailing no-break space.
 export const sayAgain = (prev, text) => (prev === text ? `${text} ` : text)

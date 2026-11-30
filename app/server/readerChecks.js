@@ -17,9 +17,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { DOC_TYPES } from './paperCatalog.js'
 import { FIELD_ID, RESERVED } from './designer.js'
 
+const DOC_TYPE_CODES = new Set(DOC_TYPES.map((t) => t.code))
+
 export const normText = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
+/** Names compared for sameness: the tone mark may sit in two places (ủy and uỷ), so marks are dropped, as are case and spacing. */
+export const sameName = (a, b) => {
+  const key = (s) => normText(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  return key(a) === key(b)
+}
 export const noBars = (s) => normText(String(s ?? '').replace(/\s\|\s/g, ' '))
 
 const words = (s) => noBars(s).toLowerCase().split(/[\s,.;:()]+/).filter(Boolean)
@@ -181,19 +189,46 @@ export function normalizeField(raw) {
 
 const goodOptions = (o) => o.length >= 2 && o.length <= 20 && new Set(o).size === o.length && o.every((x) => x.length <= OPTION_MAX)
 
+/** A label as a person would write it on the form: no list number, fill-in dots or trailing colon. Words in brackets stay. */
+export function cleanLabel(text) {
+  const t = normText(text)
+  const s = normText(
+    t.replace(/[…_]+|\.{2,}/g, ' ')
+      .replace(/^(?:\(\d+\)|\d+[.)]|[A-Za-zĐđ][.)]|[IVXLC]+\.)\s+/, '')
+      .replace(/(?:\s*(?::|\(\d+\)))+\s*$/, ''),
+  )
+  return s || t
+}
+
 /** One form field checked against the text. */
 export function checkField(raw, { lines, index, fromLine }) {
   const field = normalizeField(raw)
   if (!field) return null
-  const label = cleanText(field.label, LABEL_MAX)
+  const cleaned = cleanLabel(field.label)
+  const label = cleanText(cleaned, LABEL_MAX)
   const options = field.options ?? []
   const ev = evidence(field.quote, lines, fromLine)
-  const flags = [...nameFlags([field.label, ...options], label, LABEL_MAX), ...quoteFlags(ev)]
+  const flags = [...nameFlags([cleaned, ...options], label, LABEL_MAX), ...quoteFlags(ev)]
   if (field.type === 'choice' && !goodOptions(options)) {
     flags.push(flagOf('choice-options', `Trường lựa chọn cần từ 2 đến 20 phương án khác nhau, mỗi phương án tối đa ${OPTION_MAX} ký tự`))
   }
   const value = { id: fieldIds([label.text])[0], label: label.text, type: field.type, required: field.required, ...(options.length ? { options } : {}) }
   return { key: `f${index + 1}`, kind: 'field', value, quote: ev.quote, span: ev.span, quoteStatus: ev.status, flags }
+}
+
+const PAPER_NAME_MAX = 1000
+const DEPENDS = /nếu|trường hợp/i
+
+/** One paper to hand in, checked against the text. `documents` holds the names already on the list. */
+export function checkPaper(raw, { lines, index, fromLine, documents = [] }) {
+  const name = cleanText(cleanLabel(textOf(raw?.name)), PAPER_NAME_MAX)
+  if (!name.text) return null
+  const ev = evidence(typeof raw.quote === 'string' ? raw.quote : '', lines, fromLine)
+  const flags = [...nameFlags([name.text], name, PAPER_NAME_MAX), ...quoteFlags(ev)]
+  if (documents.some((d) => sameName(d, name.text))) flags.push(flagOf('paper-exists', 'Đã có trong danh sách'))
+  const value = { name: name.text, required: !DEPENDS.test(`${ev.quote} ${name.text}`) }
+  if (typeof raw.docType === 'string' && DOC_TYPE_CODES.has(raw.docType)) value.docType = raw.docType
+  return { key: `p${index + 1}`, kind: 'paper', value, quote: ev.quote, span: ev.span, quoteStatus: ev.status, flags }
 }
 
 /**

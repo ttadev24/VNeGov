@@ -27,6 +27,7 @@ import { todayVN } from './lawTime.js'
 
 export const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
+export const LOCAL_MODEL = MODEL
 const DAILY_CALLS = 2000
 
 // An unset or empty value means the default; trimmed and lower-cased so ' Ollama ' in a .env still chooses Ollama.

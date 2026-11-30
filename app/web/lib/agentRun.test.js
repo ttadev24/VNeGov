@@ -39,7 +39,7 @@ test('the run of 25/11 ends xong with 3 todo lines', () => {
   const state = fold(RUN_25_11)
   assert.equal(state.status, 'xong')
   assert.equal(state.todo.length, 3)
-  assert.deepEqual(state.todo.map((t) => t.part), ['giay-to', 'quy-tac', 'quy-trinh'])
+  assert.deepEqual(state.todo.map((t) => t.part), ['to-khai', 'quy-tac', 'quy-trinh'])
   assert.equal(state.steps.trich_can_cu.state, 'bo-qua')
   assert.equal(state.steps.tu_sua_cau_truc.fix.rule, 'thieu-ket-thuc-mot')
   assert.equal(state.model, 'qwen3:4b-instruct')
@@ -92,21 +92,21 @@ test('a failed step keeps the code, the sentence and the way out', () => {
 })
 
 test('busy parts while doc_to_khai runs', () => {
-  assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 8))), new Set(['giay-to', 'thong-tin']))
-  assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 10))), new Set(['giay-to']))
+  assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 8))), new Set(['thong-tin', 'to-khai']))
+  assert.deepEqual(busyParts(fold(RUN_25_11.slice(0, 10))), new Set(['to-khai']))
 })
 
 test('failed parts are those of the steps whose latest try failed', () => {
   const state = fold([...RUN_25_11.slice(0, 8), ev(9, 'step.error', { step: 'doc_to_khai', message: 'Lỗi' })])
-  assert.deepEqual(failedParts(state), new Set(['giay-to']))
+  assert.deepEqual(failedParts(state), new Set(['to-khai']))
   assert.deepEqual(failedParts(fold([ev(10, 'step.start', { step: 'doc_to_khai', tool: 'doc_to_khai' })], state)), new Set())
   assert.deepEqual(failedParts(fold(RUN_25_11)), new Set())
 })
 
 test('a step that ends says what the page reads again', () => {
   const nothing = { draft: [], tabs: [], citations: false, check: false }
-  assert.deepEqual(reloadsFor('tra_ma_thu_tuc'), { draft: ['thong-tin', 'giay-to'], tabs: [], citations: true, check: true })
-  assert.deepEqual(reloadsFor('doc_to_khai'), { draft: ['giay-to'], tabs: [], citations: false, check: true })
+  assert.deepEqual(reloadsFor('tra_ma_thu_tuc'), { draft: ['thong-tin', 'to-khai', 'giay-to'], tabs: [], citations: true, check: true })
+  assert.deepEqual(reloadsFor('doc_to_khai'), { draft: ['to-khai'], tabs: [], citations: false, check: true })
   assert.deepEqual(reloadsFor('sua_quy_trinh', { steps: [] }), { draft: [], tabs: ['quy-trinh'], citations: false, check: true })
   assert.deepEqual(reloadsFor('de_xuat_quy_tac'), { draft: [], tabs: ['quy-tac'], citations: false, check: true })
   // The tools of these steps only read (access 'read' on the server), so nothing they did is read again, the check neither.
@@ -133,7 +133,7 @@ test('the page keeps its own writes of the draft back while the assistant may be
   const none = new Set()
   assert.equal(draftHeld({ busy: none, stale: false, fresh: false, going: false }), false)
   assert.equal(draftHeld({ busy: new Set(['thong-tin']), stale: false, fresh: false, going: true }), true)
-  assert.equal(draftHeld({ busy: new Set(['giay-to']), stale: false, fresh: false, going: true }), true)
+  assert.equal(draftHeld({ busy: new Set(['to-khai']), stale: false, fresh: false, going: true }), true)
   assert.equal(draftHeld({ busy: new Set(['quy-trinh']), stale: false, fresh: false, going: true }), false)
   // A step ended, its part is free, but what it wrote is not read back yet.
   assert.equal(draftHeld({ busy: none, stale: true, fresh: false, going: false }), true)
@@ -233,14 +233,14 @@ test('a retry closing a step lost with the server leaves the end it already had'
 test('every step of the two passes has a title and a place in the parts', () => {
   const steps = [...RUN_25_11, ...REVISE_25_11].map((e) => e.data.step).filter(Boolean)
   for (const step of steps) assert.ok(STEP_TITLES[step] && PART_OF_STEP[step], step)
-  assert.equal(Object.keys(STEP_TITLES).length, 11)
+  assert.equal(Object.keys(STEP_TITLES).length, 13)
   assert.deepEqual(Object.keys(PART_OF_STEP).sort(), Object.keys(STEP_TITLES).sort())
 })
 
 test('only the steps that leave something to review name a part', () => {
   assert.deepEqual(
     Object.keys(STEP_TITLES).flatMap((step) => (reviewPart(step) ? [[step, reviewPart(step)]] : [])).sort(),
-    [['de_xuat_quy_tac', 'quy-tac'], ['doc_to_khai', 'giay-to'], ['phac_quy_trinh', 'quy-trinh'], ['sua_quy_trinh', 'quy-trinh'], ['tu_sua_cau_truc', 'quy-trinh']],
+    [['de_xuat_quy_tac', 'quy-tac'], ['doc_to_khai', 'to-khai'], ['phac_buoc_nguoi_dan', 'quy-trinh'], ['phac_quy_trinh', 'quy-trinh'], ['sua_quy_trinh', 'quy-trinh'], ['trich_giay_to', 'giay-to'], ['tu_sua_cau_truc', 'quy-trinh']],
   )
   assert.equal(reviewPart('x'), null)
 })
@@ -454,4 +454,13 @@ test('the tool a card names is the one its step ran, or none for a skipped step 
   assert.equal(toolName({ id: 'kiem_lai_cau_truc', tool: null }, TOOLS), null)
   // Before the declaration is read, a skipped step names no tool rather than a wrong one.
   assert.equal(toolName({ id: 'trich_can_cu', tool: null }, null), null)
+})
+
+test('the tools of papers and citizen steps lock their part and leave it to review', () => {
+  assert.deepEqual(PART_OF_STEP.trich_giay_to, ['giay-to'])
+  assert.deepEqual(PART_OF_STEP.phac_buoc_nguoi_dan, ['quy-trinh'])
+  assert.equal(reviewPart('trich_giay_to', {}), 'giay-to')
+  assert.equal(reviewPart('phac_buoc_nguoi_dan', {}), 'quy-trinh')
+  assert.equal(stepTitle({ id: 'trich_giay_to' }, null), 'Trích giấy tờ phải nộp')
+  assert.equal(skipText('trich_giay_to', 'khong-co-tep'), 'Không có tệp quy trình nội bộ hay quyết định công bố')
 })

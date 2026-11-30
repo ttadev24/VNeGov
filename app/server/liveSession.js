@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { wavFromPcm } from './voice.js'
 
 const BYTES_PER_SECOND = 32000
