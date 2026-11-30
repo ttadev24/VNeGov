@@ -208,7 +208,7 @@ export default function Board() {
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onOpen={open} onAttached={load} onDirty={setDeskDirty} />}
+              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onAttached={load} onDirty={setDeskDirty} />}
               {view === 'bang' && <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />}
               {view === 'cot' && <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>

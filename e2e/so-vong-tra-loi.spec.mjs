@@ -603,6 +603,49 @@ test('a failed refresh keeps the desk honest', async ({ browser }) => {
   await expect(cards(page)).toHaveCount(5, { timeout: 40_000 })
 })
 
+test('a row of the fallback table opens in the slip and asks before unsaved text is dropped', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { asked, ids } = await draftingPair()
+  let fail = false
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await clustersAs(page, (read) => (fail
+    ? { status: 500, json: { error: 'Lỗi thử' } }
+    : { json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } }))
+  await page.goto('/so/hang-viec')
+  await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button').filter({ hasText: asked[1] }).click()
+  const text = pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await text.fill('Phần đang gõ dở.')
+
+  // The clusters cannot be read on the next refresh: the rows come back as the table, and the slip stays.
+  fail = true
+  await expect(page.getByText('Không đọc được các cụm câu hỏi, nên hàng việc hiện ở dạng Bảng.')).toBeVisible({ timeout: 40_000 })
+  await expect(text).toHaveValue('Phần đang gõ dở.')
+  const table = page.getByRole('table', { name: 'Danh sách câu hỏi' })
+  const url = page.url()
+
+  // A new question of the table asks first, and keeping the text keeps the slip, with no second pane beside it.
+  await table.getByRole('button', { name: asked[0] }).click()
+  const keep = page.getByRole('button', { name: 'Giữ để soạn tiếp' })
+  await expect(keep).toBeFocused()
+  await expect(page.locator('#h-pane')).toHaveCount(0)
+  await keep.click()
+  await expect(text).toHaveValue('Phần đang gõ dở.')
+  expect(page.url()).toBe(url)
+
+  // Letting the text go opens that question in the slip itself, on the same page.
+  await table.getByRole('button', { name: asked[0] }).click()
+  await page.getByRole('button', { name: 'Bỏ phần đang gõ' }).click()
+  await expect(pane.getByRole('button', { name: 'Soạn trả lời mới' })).toBeVisible()
+  await expect(page.locator('#h-pane')).toHaveCount(1)
+  expect(page.url()).toBe(url)
+  // A question being drafted opens in the slip too, not on the drafting screen.
+  await table.getByRole('button', { name: asked[1] }).click()
+  await expect(pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })).toHaveValue('Bản nháp đã lưu.')
+  expect(page.url()).toBe(url)
+})
+
 test('«Xem cụm» of the open card brings the stacked pane back into view', async ({ browser }) => {
   const page = await (await browser.newContext({ storageState: authFile('cv'), viewport: { width: 600, height: 800 } })).newPage()
   const { rows, clusters } = deskFixture()

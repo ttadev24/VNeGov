@@ -72,6 +72,15 @@ export function deskCards(clusters, rows, { group = null, query = '' } = {}) {
     .sort((a, b) => dueTime(a.dueAt) - dueTime(b.dueAt) || 0)
 }
 
+/**
+ * A card of one open question, for the pane when the clusters cannot be read and the table opens a row: the question alone,
+ * one person, no knowledge entry.
+ */
+export const rowCard = (row) => ({
+  id: row.id, representative: { id: row.id, code: row.code, question: row.question }, serviceCode: null, people: 1,
+  dueAt: row.status === 'cho-dan' ? null : row.dueAt ?? null, rows: [row.id], knowledge: null,
+})
+
 /** The ticks a new attach sheet opens with: only the rows of the same case that can be attached. */
 export const startTicks = (rows) => new Set(rows.filter((row) => row.same && row.attachable).map((row) => row.id))
 

@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { deskCards, dueGroups } from '../../../../lib/deadlineDesk.js'
+import { deskCards, dueGroups, rowCard } from '../../../../lib/deadlineDesk.js'
 import { settlePane } from '../../../../lib/deskPane.js'
 import { byDue, matchesQuery } from '../../../../lib/queue.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
@@ -47,11 +47,12 @@ export function DeskSkeleton() {
 /**
  * The view "Bàn thư" of Hàng việc (DESIGN.md section 5, Deadline desk): the due strip, the cluster cards and the cluster pane.
  * `rows` are the open questions the board read; the clusters are read again each time they change, so both refresh together.
- * When the clusters cannot be read, the rows are shown as the table with a line saying so, and onOpen opens a row there; an open
- * pane stays. onAttached asks the board to read the queue again after a question moved on; onDirty tells it whether the slip
- * holds text that is not saved, which no refresh and no single click may take away.
+ * When the clusters cannot be read, the rows are shown as the table with a line saying so; an open pane stays, and a row of the
+ * table opens its question in the pane's slip, never on another page or in a second pane. onAttached asks the board to read the
+ * queue again after a question moved on; onDirty tells it whether the slip holds text that is not saved, which no refresh and
+ * no single click may take away.
  */
-export default function Desk({ rows, query, now, me, onOpen, onAttached, onDirty }) {
+export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
   const [read, setRead] = useState(null)
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(null)
@@ -130,6 +131,10 @@ export default function Desk({ rows, query, now, me, onOpen, onAttached, onDirty
     if (shown && card.rows.includes(shown.picked)) again()
     else guard(() => setPane((p) => ({ picked: card.representative.id, members: card.rows, card, opened: (p?.opened ?? 0) + 1 })))
   }
+  const openRow = (row) => {
+    if (row.id === shown?.picked) again()
+    else guard(() => setPane((p) => ({ picked: row.id, members: [row.id], card: rowCard(row), opened: (p?.opened ?? 0) + 1 })))
+  }
   const pick = (id) => {
     if (id !== shown?.picked) guard(() => setPane((p) => ({ ...p, picked: id })))
   }
@@ -157,7 +162,7 @@ export default function Desk({ rows, query, now, me, onOpen, onAttached, onDirty
         )}
       <div className="desk-board">
         <div className="desk-cards" ref={cardsRef}>
-          {failed && <QueueTable rows={byDue(rows.filter((r) => matchesQuery(r, query)))} now={now} me={me.username} onOpen={onOpen} empty={query.trim() ? empty : 'Không có câu hỏi nào.'} />}
+          {failed && <QueueTable rows={byDue(rows.filter((r) => matchesQuery(r, query)))} now={now} me={me.username} selectedId={shown?.picked} onOpen={openRow} empty={query.trim() ? empty : 'Không có câu hỏi nào.'} />}
           {!failed && cards.length === 0 && <p className="so-empty">{empty}</p>}
           {!failed && cards.length > 0 && (
             <ul className="cluster-grid" aria-label="Các cụm câu hỏi">

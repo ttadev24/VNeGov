@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deskCards, dueGroups, keepTicks, startTicks } from './deadlineDesk.js'
+import { deskCards, dueGroups, keepTicks, rowCard, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -130,4 +130,13 @@ test('a refreshed sheet keeps the ticks made by hand', () => {
   const refreshed = [sheetRow('different', false), sheetRow('locked', true, false), sheetRow('unticked', true), sheetRow('arrived', true)]
   assert.deepEqual(keepTicks(ticks, refreshed), new Set(['different']))
   assert.deepEqual(ticks, new Set(['different', 'locked', 'gone']))
+})
+
+test('a row of the table makes a card of its own question', () => {
+  const row = { id: 'q7', code: 'HD-AAAA-BBBB', question: 'Câu hỏi', status: 'moi', dueAt: '2026-11-30T02:00:00.000Z' }
+  assert.deepEqual(rowCard(row), {
+    id: 'q7', representative: { id: 'q7', code: 'HD-AAAA-BBBB', question: 'Câu hỏi' }, serviceCode: null, people: 1,
+    dueAt: '2026-11-30T02:00:00.000Z', rows: ['q7'], knowledge: null,
+  })
+  assert.equal(rowCard({ ...row, status: 'cho-dan' }).dueAt, null, 'a question waiting for the citizen has its clock stopped')
 })
