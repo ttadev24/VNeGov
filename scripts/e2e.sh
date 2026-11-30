@@ -238,6 +238,10 @@ fi
 # and carries the run's stamp, so the item this scenario approves answers only this run's question, never an evaluation case.
 question="Thành lập doanh nghiệp tư nhân cần những giấy tờ gì? (đợt thử $(date +%s))"
 reply=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
+# The model may ask back before it gives up. With both ask-back rounds used the assistant has to say it has no basis.
+if [ "$(jq -r '"\(.kind) \(.source)"' <<<"$reply")" = "clarify ai" ]; then
+  reply=$(ask "$(jq -nc --arg q "$question" '{question: $q, clarifyRounds: 2}')")
+fi
 check "scenario 2: no basis to answer" no-basis "$(jq -r .kind <<<"$reply")"
 made=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/questions" \
   -d "$(jq -nc --arg q "$question" '{question: $q, context: {reason: "no-basis"}}')")
