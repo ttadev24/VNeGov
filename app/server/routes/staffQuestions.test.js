@@ -75,6 +75,8 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         const [, id, status] = /id=eq\.([^&]+)(?:&status=eq\.([^&]+))?/.exec(path)
         const found = byId(decodeURIComponent(id))
         if (!found || (status && found.status !== decodeURIComponent(status))) return []
+        const drafter = /&drafted_by=(eq\.[^&]+|is\.null)/.exec(path)?.[1]
+        if (drafter && (drafter === 'is.null' ? found.drafted_by !== null : `eq.${encodeURIComponent(found.drafted_by ?? '')}` !== drafter)) return []
         Object.assign(found, body)
         return [structuredClone(found)]
       }
@@ -369,7 +371,7 @@ test('lanh-dao-so cannot classify (403)', async (t) => {
 test('draft-ai stores only the AI text on the question', async (t) => {
   const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: CHUNKS[0].text }
   const chat = async () => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Đăng ký khai sinh trong 60 ngày.', citations: ['article:luat-ho-tich-2014/dieu-16'] }) } }] })
-  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], chat, retrieve: async () => [chunk] })
+  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan', drafted_by: 'chuyenvien.an' })], chat, retrieve: async () => [chunk] })
   const res = await call('POST', `/api/questions/${ID}/draft-ai`, {})
   assert.equal(res.statusCode, 200)
   const body = res.json()
@@ -377,9 +379,37 @@ test('draft-ai stores only the AI text on the question', async (t) => {
   assert.deepEqual(body.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(body.checks, GOOD)
   assert.deepEqual(Object.keys(body).sort(), ['checks', 'citations', 'text'], 'the response is the draft, nothing more')
-  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan&process_instance_id=eq.pi-1`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
+  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan&process_instance_id=eq.pi-1&drafted_by=eq.chuyenvien.an`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
   assert.equal(state.rows[0].ai_draft, 'Đăng ký khai sinh trong 60 ngày.')
   assert.equal(state.rows[0].draft, null)
+})
+
+// Opening a question another officer drafts must never start the model, nor replace the AI text that officer works from.
+test('draft-ai refuses a question another officer drafts, before asking the model', async (t) => {
+  let asked = 0
+  const chat = async () => { asked += 1; return { tool_calls: [] } }
+  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan', drafted_by: 'chuyenvien.binh', ai_draft: 'Bản AI của người soạn.' })], chat, retrieve: async () => [] })
+  const res = await call('POST', `/api/questions/${ID}/draft-ai`, {})
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Câu hỏi này do cán bộ khác đang soạn, nên không soạn nháp AI thay được.')
+  assert.equal(asked, 0)
+  assert.deepEqual(writes(state.calls), [])
+  assert.equal(state.rows[0].ai_draft, 'Bản AI của người soạn.')
+})
+
+test('draft-ai keeps the AI text of an officer who took the question meanwhile', async (t) => {
+  const rows = [row({ status: 'dang-soan', drafted_by: null })]
+  const chat = async () => {
+    Object.assign(rows[0], { drafted_by: 'chuyenvien.binh', ai_draft: 'Bản AI của người soạn.' })
+    return { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Đăng ký khai sinh trong 60 ngày.', citations: ['article:luat-ho-tich-2014/dieu-16'] }) } }] }
+  }
+  const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: CHUNKS[0].text }
+  const { state, call } = await start(t, { rows, chat, retrieve: async () => [chunk] })
+  const res = await call('POST', `/api/questions/${ID}/draft-ai`, {})
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Câu hỏi này do cán bộ khác đang soạn, nên không soạn nháp AI thay được.')
+  assert.deepEqual(writes(state.calls).map((c) => c.path), [`/data/questions?id=eq.${ID}&status=eq.dang-soan&process_instance_id=eq.pi-1&drafted_by=is.null`])
+  assert.equal(state.rows[0].ai_draft, 'Bản AI của người soạn.')
 })
 
 test('ask-citizen sends a message from the department and waits for the citizen', async (t) => {

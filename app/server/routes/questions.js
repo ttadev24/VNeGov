@@ -65,6 +65,7 @@ const BAD_IDS = `Hãy chọn từ 1 đến ${MAX_ATTACHED} câu hỏi khác nhau
 const NO_ITEM = 'Không tìm thấy mục tri thức còn hiệu lực'
 const LAPSED_ITEM = 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới'
 const SORTED = 'Câu hỏi đã được phân loại'
+const NOT_YOUR_DRAFT = 'Câu hỏi này do cán bộ khác đang soạn, nên không soạn nháp AI thay được.'
 // Why the attach sheet locks a row: only a question that is still new can be attached.
 const LOCKED = { 'dang-soan': 'Đang soạn', 'lam-ro': 'Đang làm rõ', 'cho-dan': 'Đang làm rõ', 'cho-duyet': 'Chờ duyệt' }
 
@@ -447,10 +448,14 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
+    // The AI text is the drafter's: another officer opening the question must neither start the model nor replace it.
+    const { username } = req.user
+    if (row.drafted_by && row.drafted_by !== username) throw new HttpError(409, NOT_YOUR_DRAFT)
     const draft = await draftWithAi({ gw, token: svc, row, chat, retrieve, now: now() })
     // Kept so the leader sees what the officer changed from it. A failed write fails the request: an answer must never be
-    // shown to the leader as written by hand when the AI wrote it.
-    if (draft.text) await claim(gw, svc, row, 'dang-soan', { ai_draft: draft.text })
+    // shown to the leader as written by hand when the AI wrote it. It is written only while the drafter is still the one read.
+    const drafter = row.drafted_by ? `&drafted_by=eq.${enc(username)}` : '&drafted_by=is.null'
+    if (draft.text) await claim(gw, svc, row, 'dang-soan', { ai_draft: draft.text }, drafter, { busy: NOT_YOUR_DRAFT })
     return draft
   })
 
