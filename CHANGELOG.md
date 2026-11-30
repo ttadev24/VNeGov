@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Hàng việc: câu hỏi gửi từ tiền kiểm mang nhãn nguồn «Từ tiền kiểm»
 - Tab «Quy tắc» hiện mỗi quy tắc thành thẻ «Nếu … thì …» (ở danh sách, ở đề xuất của AI và ở màn duyệt); đề xuất sinh từ một câu trả lời đã duyệt mang chip «Từ câu trả lời HD-…» và, khi cần, một thẻ «Lựa chọn mới» có nút «Giữ lựa chọn» và «Bỏ lựa chọn»: quy tắc cần lựa chọn đó chưa «Dùng đề xuất» được cho tới khi giữ lựa chọn, và bỏ lựa chọn thì bỏ luôn các quy tắc cần nó
 - Lãnh đạo Sở đọc một gói hoặc một thủ tục như bìa chỉ đọc của Xưởng (đầu bìa, bốn tab Tờ khai, Giấy tờ, Quy trình, Quy tắc, mỗi tab ghi «Có thay đổi» hoặc «Không đổi»; phần gói không có được đọc từ bản đang dùng), thay cho khung «Nội dung thủ tục (JSON-LD)»; duyệt xong, bìa đóng dấu «ĐÃ DUYỆT» kèm ngày và tiêu điểm về tiêu đề, còn duyệt lỗi thì không có dấu
 - Khi trả một gói về, Lãnh đạo chọn «Phần cần sửa» (Cả gói, Tờ khai, Giấy tờ, Quy trình hoặc Quy tắc; cột `return_part` của `api.drafts`, migration 039); Xưởng dán tờ ghi chú vàng với lý do lên đúng tab (kèm chấm trên tab) hoặc lên bìa khi trả cả gói, và tờ ghi chú mất khi trình lại. Sau khi trả về, thông báo kết quả nhận tiêu điểm

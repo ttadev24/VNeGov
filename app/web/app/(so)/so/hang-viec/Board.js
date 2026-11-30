@@ -24,7 +24,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
-import { byDue, LANES, lanesOf, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
+import { byDue, LANES, lanesOf, matchesQuery, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
 import { useNow } from '../../../../lib/useNow.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
@@ -36,8 +36,6 @@ import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
 const REFRESH_MS = 15_000
-
-const matches = (row, query) => !query || `${row.question} ${row.code}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))
 
 // On a phone the four lanes are one column: the filter picks the lane shown (DESIGN.md section 5, Queue card).
 function LaneFilter({ lanes, shown, onShow }) {
@@ -100,8 +98,10 @@ export default function Board() {
   const [shown, setShown] = useState(LANES[0].key)
   const [filter, setFilter] = useState('all')
   // The saved view is read after the first paint, so the prerendered page and the browser agree.
-  const [view, setView] = useState('bang')
+  const [picked, setView] = useState('bang')
   useEffect(() => { setView(queueView()) }, [])
+  // The desk ("ban") has no screen here yet, so every view but the lanes is drawn as the table.
+  const view = picked === 'cot' ? 'cot' : 'bang'
   const pickView = (next) => { setView(next); saveQueueView(next) }
 
   const path = status ? `/questions?status=${status}` : '/questions'
@@ -122,7 +122,7 @@ export default function Board() {
     setError('')
   }, REFRESH_MS, { immediate: false }), [path])
 
-  const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matches(r, query))), [rows, query])
+  const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matchesQuery(r, query))), [rows, query])
   const tableRows = useMemo(() => byDue(filter === 'all' ? lanes.flatMap((l) => l.rows) : lanes.find((l) => l.key === filter).rows), [lanes, filter])
   const tableEmpty = query.trim() ? 'Không có câu hỏi nào khớp với từ đang tìm.' : (LANES.find((l) => l.key === filter)?.empty ?? 'Không có câu hỏi nào.')
   const open = (row) => (row.status === 'moi' ? setSelected(row) : router.push(`/so/hang-viec?id=${row.id}`))

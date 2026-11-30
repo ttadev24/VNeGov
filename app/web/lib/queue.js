@@ -43,7 +43,7 @@ export function rowNote(row) {
 /** A citizen's note on a question nobody waits on (DESIGN.md section 5, Queue table); the clarification stage has rowNote. */
 export const wroteNote = (row) => (row.citizenWrote && (row.status === 'moi' || row.status === 'dang-soan') ? 'Người dân vừa viết' : '')
 
-export const SOURCE_LABEL = { 'tro-ly': 'Trợ lý thiếu căn cứ', 'nguoi-dan': 'Người dân hỏi' }
+export const SOURCE_LABEL = { 'tro-ly': 'Trợ lý thiếu căn cứ', 'nguoi-dan': 'Người dân hỏi', 'tien-kiem': 'Từ tiền kiểm' }
 
 const REASON_CODE = { 'no-basis': 'Trợ lý chưa có căn cứ để trả lời' }
 /** Why the assistant handed a question up, in words: a known code is named, an unknown bare code is left out (DESIGN.md section 6). */
@@ -62,6 +62,9 @@ export const waitLabel = (createdAt, now) => {
   return `Chờ ${Math.floor(waited / (24 * HOUR))} ngày`
 }
 
+/** Whether the search words of "Hàng việc" are found in a question or its tracking code; no words match every question. */
+export const matchesQuery = (row, query) => !query || `${row.question} ${row.code}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))
+
 const time = (iso) => {
   const t = new Date(iso).getTime()
   return Number.isNaN(t) ? Infinity : t
@@ -77,8 +80,8 @@ export const byDue = (rows) => [...rows].sort((a, b) =>
 export const STATUS_FILTER = { moi: 'Mới', 'lam-ro': 'Làm rõ', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }
 
 const VIEW_KEY = 'vnegov.queueView'
-export const VIEWS = ['bang', 'cot'] // the table, the lanes of cards
-/** How "Hàng việc" is shown, remembered in this browser only; the table until the officer picks the lanes (or when storage is blocked). */
+export const VIEWS = ['ban', 'bang', 'cot'] // the desk, the table, the lanes of cards
+/** How "Hàng việc" is shown, remembered in this browser only; the desk until the officer picks another view (or when storage is blocked). */
 export function queueView(storage = globalThis.localStorage) {
   try {
     const saved = storage?.getItem(VIEW_KEY)
