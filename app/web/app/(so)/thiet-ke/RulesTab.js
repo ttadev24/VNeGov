@@ -115,9 +115,11 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onK
                       <li key={i} className="rule-proposal">
                         <RuleCard when={words.when} then={words.then} ai />
                         <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                        <button type="button" className="btn btn-sm" disabled={group.saving} aria-disabled={wait ? 'true' : undefined} aria-describedby={wait ? waitId : undefined} onClick={() => !wait && onUse(group, rule)}>Dùng đề xuất</button>
+                        <span className="rule-use">
+                          <button type="button" className="btn btn-sm" disabled={group.saving} aria-disabled={wait ? 'true' : undefined} aria-describedby={wait ? waitId : undefined} onClick={() => !wait && onUse(group, rule)}>Dùng đề xuất</button>
+                          {wait && <small id={waitId} className="rule-note">Giữ lựa chọn mới trước</small>}
+                        </span>
                         <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group, rule)}>Bỏ</button>
-                        {wait && <small id={waitId} className="rule-note">Giữ lựa chọn mới trước</small>}
                       </li>
                     )
                   })}
