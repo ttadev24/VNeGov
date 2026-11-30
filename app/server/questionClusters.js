@@ -22,6 +22,8 @@ import { OTHER, questionsOf, ruleFacts } from './precheck.js'
 // Cosine similarity at which two open questions are shown as asking the same thing; a starting point to tune on real questions.
 export const SIMILAR_MIN = 0.8
 const OTHER_LABEL = 'Trường hợp khác'
+const UNKNOWN_PAPERS = 'Giấy máy chưa biết loại'
+const NO_PAPERS = 'Không có'
 
 export const cosine = (a, b) => {
   let dot = 0
@@ -79,10 +81,21 @@ export function clusterQuestions(rows, vectors, { min = SIMILAR_MIN } = {}) {
 
 const labelOf = (fact, value) => (value === OTHER ? OTHER_LABEL : fact?.options.find((o) => o.value === value)?.label ?? String(value))
 
+const papersOf = (context) => (context.precheck?.papers ?? []).map((name) => name.trim()).filter(Boolean)
+
+// Papers the machine does not know have nothing but their names to go by: two lists are alike when they hold the same names,
+// whatever the order or the case of the letters.
+function samePapers(a, b) {
+  const mine = new Set(a.map((name) => name.toLowerCase()))
+  const theirs = new Set(b.map((name) => name.toLowerCase()))
+  return mine.size === theirs.size && [...mine].every((name) => theirs.has(name))
+}
+
 /**
  * Compares the contexts of two questions on each situation question the rules ask, and on each one either side answered with
- * another case, whose free text cannot be compared. It fails closed: an answer missing on either side is unknown, and
- * nothing is the same case without one procedure on both sides and a rule set that asks something about it.
+ * another case, whose free text cannot be compared; different unknown papers are a difference too. It fails closed: an answer
+ * missing on either side is unknown, and nothing is the same case without one procedure on both sides and a rule set that
+ * asks something about it.
  */
 export function sameCase(a, b, ruleSet) {
   const differs = []
@@ -98,5 +111,8 @@ export function sameCase(a, b, ruleSet) {
     if (!Object.hasOwn(mine, id) || !Object.hasOwn(theirs, id)) unknown.push(question)
     else if (mine[id] !== theirs[id]) differs.push({ question, a: labelOf(fact, mine[id]), b: labelOf(fact, theirs[id]) })
   }
+  const myPapers = papersOf(a)
+  const theirPapers = papersOf(b)
+  if (!samePapers(myPapers, theirPapers)) differs.push({ question: UNKNOWN_PAPERS, a: myPapers.join(', ') || NO_PAPERS, b: theirPapers.join(', ') || NO_PAPERS })
   return { same: asked.length > 0 && !differs.length && !unknown.length, differs, unknown }
 }

@@ -30,6 +30,7 @@ const v = new Map([['a', [1, 0]], ['b', [0.8, 0.6]], ['c', [0.28, 0.96]]]) // a~
 const MARRIED = 'Trước đây bạn đã từng kết hôn chưa?'
 const AGAIN = 'Bạn xin cấp lại giấy đã được cấp trước đó?'
 const PROXY = 'Bạn tự đi nộp hay nhờ người khác?'
+const UNKNOWN_PAPERS = 'Giấy máy chưa biết loại'
 const option = (value, label) => ({ value, label })
 const RULE_SET = {
   facts: [
@@ -101,7 +102,21 @@ test('a pre-check question with only unknown papers still has a text', () => {
   const bare = { ...q('b', 2, { serviceCode: SERVICE, facts: FACTS, precheck: { others: {}, papers: [] } }), question: 'Tên thủ tục: giấy «Bản án» có dùng được không?' }
   assert.equal(clusterText(bare), bare.question)
   assert.deepEqual(idsOf(clusterQuestions([described, bare], together('a', 'b'))), [['a', 'b']])
-  assert.equal(sameCase(described.context, bare.context, RULE_SET).same, true)
+  assert.deepEqual(sameCase(described.context, bare.context, RULE_SET), {
+    same: false, differs: [{ question: UNKNOWN_PAPERS, a: 'bản án của toà ở Mỹ', b: 'Không có' }], unknown: [],
+  })
+})
+
+test('a different unknown paper is a different case', () => {
+  const holding = (...papers) => ({ serviceCode: SERVICE, facts: FACTS, precheck: { others: {}, papers } })
+  assert.deepEqual(sameCase(holding('bản án của toà ở Mỹ'), holding('giấy ủy quyền viết tay'), RULE_SET), {
+    same: false, differs: [{ question: UNKNOWN_PAPERS, a: 'bản án của toà ở Mỹ', b: 'giấy ủy quyền viết tay' }], unknown: [],
+  })
+  assert.deepEqual(sameCase(answered(), holding('Bản án', 'Giấy viết tay'), RULE_SET).differs, [{ question: UNKNOWN_PAPERS, a: 'Không có', b: 'Bản án, Giấy viết tay' }])
+  assert.equal(sameCase(holding('Bản án'), holding('Bản án', 'Giấy viết tay'), RULE_SET).same, false)
+  const alike = { same: true, differs: [], unknown: [] }
+  assert.deepEqual(sameCase(holding('Bản án', 'Giấy viết tay'), holding('  giấy VIẾT tay ', 'bản án'), RULE_SET), alike)
+  assert.deepEqual(sameCase(answered(), holding(), RULE_SET), alike)
 })
 
 test('sameCase tells a different answer from a missing one', () => {
