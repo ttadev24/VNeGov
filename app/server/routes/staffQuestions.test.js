@@ -93,6 +93,11 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         if (query.get('order') === 'answered_at.asc') found.sort((a, b) => a.answered_at.localeCompare(b.answered_at))
         return structuredClone(found.slice(0, Number(query.get('limit') ?? found.length)))
       }
+      if (path.startsWith('/data/questions?merged_into=eq.')) {
+        if (state.failing === 'merged') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+        const into = decodeURIComponent(/merged_into=eq\.([^&]+)/.exec(path)[1])
+        return structuredClone(state.rows.filter((r) => r.merged_into === into))
+      }
       if (path.startsWith('/data/questions?merged_into=in.')) {
         const ids = decodeURIComponent(/merged_into=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',')
         return state.rows.filter((r) => ids.includes(r.merged_into)).map((r) => ({ merged_into: r.merged_into }))
@@ -807,6 +812,57 @@ test('attaching a pre-check question checks its files again', async (t) => {
   assert.equal((await single.call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0001' })).statusCode, 200)
   assert.deepEqual(checked.at(-1), ['1.001193', 'HD-4F9K-2M0A'])
   assert.equal(checked.length, 2)
+})
+
+// What runs after the answer was sent has finished once the queued work has.
+const settled = () => new Promise((done) => { setImmediate(done) })
+const mergedInto = (id, into, extra) => waiting(id, { status: 'da-gop', merged_into: into, ...extra })
+const precheckOf = (serviceCode) => ({ context: { serviceCode, precheck: PRECHECK } })
+
+test('attaching a plain question checks the files of a pre-check question merged into it', async (t) => {
+  const checked = []
+  const recheck = async (...args) => { checked.push(args) }
+  const rows = [row(), mergedInto(MERGED, ID, precheckOf('1.004873')), mergedInto(OTHER, THIRD, precheckOf('1.001193'))]
+  const { call } = await start(t, { rows, items: ITEMS, recheck })
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: true }])
+  await settled()
+  assert.deepEqual(checked, [['1.004873', 'HD-4F9K-2M0A']])
+})
+
+test('each procedure among the attached and merged pre-check questions is checked once, with the attached code', async (t) => {
+  const checked = []
+  const recheck = async (...args) => { checked.push(args) }
+  const rows = [
+    row(precheckOf('1.001193')),
+    mergedInto(OTHER, ID, precheckOf('1.004873')), mergedInto(THIRD, ID, precheckOf('1.004873')),
+    mergedInto(MERGED, ID, precheckOf('1.001193')), mergedInto(numbered(7), ID, { context: { serviceCode: '2.000986' } }),
+  ]
+  const { call } = await start(t, { rows, items: ITEMS, recheck })
+  assert.equal((await call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0001' })).statusCode, 200)
+  await settled()
+  assert.deepEqual(checked.sort(), [['1.001193', 'HD-4F9K-2M0A'], ['1.004873', 'HD-4F9K-2M0A']])
+})
+
+test('attaching a question with no pre-check anywhere checks nothing', async (t) => {
+  const checked = []
+  const recheck = async (...args) => { checked.push(args) }
+  const rows = [row({ context: { serviceCode: '1.001193' } }), mergedInto(MERGED, ID, { context: { serviceCode: '1.001193' } })]
+  const { call } = await start(t, { rows, items: ITEMS, recheck })
+  await handOver(call, [ID])
+  await settled()
+  assert.deepEqual(checked, [])
+})
+
+test('merged questions that cannot be read leave the attach in place and the own files still checked', async (t) => {
+  const checked = []
+  const recheck = async (...args) => { checked.push(args) }
+  const { state, call } = await start(t, { rows: [row(precheckOf('1.004873'))], items: ITEMS, recheck })
+  state.failing = 'merged'
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: true }])
+  await settled()
+  assert.equal(state.rows[0].status, 'da-tra-loi')
+  assert.deepEqual(checked, [['1.004873', 'HD-4F9K-2M0A']])
+  assert.ok(state.calls.some((c) => c.path.startsWith(`/data/questions?merged_into=eq.${ID}`)), 'the merged questions were asked for')
 })
 
 test('a re-check that fails does not undo an attach', async (t) => {

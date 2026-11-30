@@ -315,6 +315,16 @@ export default async function questionRoutes(app, {
     return { item, laws }
   }
 
+  // The files waiting for an attached question, or for one merged into it, are checked once for each procedure those pre-check
+  // questions belong to, always under the attached question's code, which covers the merged ones. Unreadable merged questions
+  // leave its own files to be checked.
+  async function recheckAttached({ svc, row, log }) {
+    const merged = await gw(svc, `/data/questions?merged_into=eq.${enc(row.id)}&select=context`)
+      .catch((err) => { log.error({ err, detail: err.detail }, 'questions merged into an attached question not read'); return [] })
+    const procedures = new Set([row, ...merged].filter((q) => q.context?.precheck).map((q) => q.context.serviceCode))
+    await Promise.all([...procedures].map(async (serviceCode) => recheck?.(serviceCode, row.code)))
+  }
+
   // Answers a new question with an approved entry. The move is made only from 'moi', so two officers cannot both attach one.
   async function attachOne({ svc, row, knowledgeId, log }) {
     if (row.status !== 'moi') throw new HttpError(409, SORTED)
@@ -324,10 +334,8 @@ export default async function questionRoutes(app, {
     const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
     const patch = { status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() }
     await moveAndComplete({ gw, token: svc, row, from: 'moi', patch, taskKey: 'phan-loai', variables: { action: 'attach' }, log })
-    // The files waiting for this question are checked again; nobody waits for it, and its failure leaves the answer in place.
-    if (row.context?.precheck) {
-      Promise.resolve().then(() => recheck?.(row.context.serviceCode, row.code)).catch((err) => log.error({ err }, 're-check after attaching an answer failed'))
-    }
+    // Nobody waits for the re-check, and its failure leaves the answer in place.
+    recheckAttached({ svc, row, log }).catch((err) => log.error({ err }, 're-check after attaching an answer failed'))
   }
 
   // What the officer reviews before handing an entry to a cluster. A row is the same case only when it matches the question the

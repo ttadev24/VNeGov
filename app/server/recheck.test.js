@@ -198,6 +198,22 @@ test('a file whose question has another entry is left alone', async () => {
   assert.deepEqual(db.patches[0].body.others, { [FACT]: CASE })
 })
 
+// HD-0003 was merged into HD-0002 before HD-0002 was handed the entry, so it holds no entry of its own.
+const mergedIntoAttached = (entry) => ({ id: '3f2c1b8e-0000-4000-8000-000000000003', code: 'HD-0003', merged_into: MERGED_QID, ...(entry ? { knowledge_id: entry } : {}) })
+
+test('a file of a question merged into one attached to the entry takes the new option', async () => {
+  const { gw, db } = fakeGw({ questions: [ORIGIN, attached(), mergedIntoAttached()], files: [file({ question_code: 'HD-0003' })] })
+  assert.equal((await run(gw, { questionCode: 'HD-0002' })).changed, 1)
+  assert.equal(db.patches[0].body.outcome, 'thieu')
+  assert.equal(db.patches[0].body.facts[FACT], 'hoa-giai')
+})
+
+test('the entry of a file\'s own question comes before that of the question it was merged into', async () => {
+  const { gw, db } = fakeGw({ questions: [ORIGIN, attached(), mergedIntoAttached('KT-0043')], files: [file({ question_code: 'HD-0003' })] })
+  assert.equal((await run(gw)).changed, 0)
+  assert.deepEqual(db.patches[0].body.others, { [FACT]: CASE })
+})
+
 test('a re-check for one answer leaves the files of other questions alone', async () => {
   const { gw, db } = fakeGw({ files: [file({ question_code: 'HD-0007' })] })
   assert.deepEqual(await run(gw, { questionCode: 'HD-0001' }), { checked: 0, changed: 0, mailed: 0 })
