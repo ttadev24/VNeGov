@@ -102,9 +102,16 @@ test('a pre-check question with only unknown papers still has a text', () => {
   const bare = { ...q('b', 2, { serviceCode: SERVICE, facts: FACTS, precheck: { others: {}, papers: [] } }), question: 'Tên thủ tục: giấy «Bản án» có dùng được không?' }
   assert.equal(clusterText(bare), bare.question)
   assert.deepEqual(idsOf(clusterQuestions([described, bare], together('a', 'b'))), [['a', 'b']])
-  assert.deepEqual(sameCase(described.context, bare.context, RULE_SET), {
-    same: false, differs: [{ question: UNKNOWN_PAPERS, a: 'bản án của toà ở Mỹ', b: 'Không có' }], unknown: [],
-  })
+  assert.deepEqual(sameCase(described.context, bare.context, RULE_SET), { same: false, differs: [], unknown: [UNKNOWN_PAPERS] })
+})
+
+test('a pre-check question sent with no description cannot be compared', () => {
+  const sentBare = { serviceCode: SERVICE, facts: FACTS, precheck: { others: {}, papers: [] } }
+  const unmatched = { same: false, differs: [], unknown: [UNKNOWN_PAPERS] }
+  assert.deepEqual(sameCase(sentBare, sentBare, RULE_SET), unmatched)
+  assert.deepEqual(sameCase(answered(), sentBare, RULE_SET), unmatched)
+  assert.deepEqual(sameCase(sentBare, answered(), RULE_SET), unmatched)
+  assert.deepEqual(sameCase(answered(), answered(), RULE_SET), { same: true, differs: [], unknown: [] }, 'a typed question has no pre-check lines to miss')
 })
 
 test('a different unknown paper is a different case', () => {
@@ -114,9 +121,7 @@ test('a different unknown paper is a different case', () => {
   })
   assert.deepEqual(sameCase(answered(), holding('Bản án', 'Giấy viết tay'), RULE_SET).differs, [{ question: UNKNOWN_PAPERS, a: 'Không có', b: 'Bản án, Giấy viết tay' }])
   assert.equal(sameCase(holding('Bản án'), holding('Bản án', 'Giấy viết tay'), RULE_SET).same, false)
-  const alike = { same: true, differs: [], unknown: [] }
-  assert.deepEqual(sameCase(holding('Bản án', 'Giấy viết tay'), holding('  giấy VIẾT tay ', 'bản án'), RULE_SET), alike)
-  assert.deepEqual(sameCase(answered(), holding(), RULE_SET), alike)
+  assert.deepEqual(sameCase(holding('Bản án', 'Giấy viết tay'), holding('  giấy VIẾT tay ', 'bản án'), RULE_SET), { same: true, differs: [], unknown: [] })
 })
 
 test('sameCase tells a different answer from a missing one', () => {
