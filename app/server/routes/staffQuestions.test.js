@@ -45,7 +45,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: null, draft: null, checks: null, return_reason: null, knowledge_id: null, merged_into: null, answered_at: null, ...extra })
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
-async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck, embed = async (texts) => texts.map(() => [1, 0]), matches = [] } = {}) {
+async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck, embed = async (texts) => texts.map(() => [1, 0]), matches = [], laws = LAWS } = {}) {
   const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false, failing: null, together: 0, held: [], now: NOW }
   const app = await buildApp({
     logger: false,
@@ -118,7 +118,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       if (path.startsWith('/data/knowledge_items')) return state.items
       if (path.startsWith('/data/laws')) {
         if (state.failing === 'laws') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-        return LAWS
+        return laws
       }
       if (path.startsWith('/data/drafts')) return []
       if (path.startsWith('/data/services?code=eq.')) return []
@@ -659,6 +659,16 @@ test('a suggestion is remembered until a newer knowledge entry is approved', asy
   state.items.push(item('KT-0003', 'Mới', '2026-11-13T04:00:00+00:00'))
   await clustersOf(call)
   assert.equal(matchCalls(state), 2)
+})
+
+// A law can stop applying at midnight in Vietnam with nothing else changed: what was found the day before is not kept.
+test('a suggestion is found again on a new day, so an entry whose law lapsed is not offered', async (t) => {
+  const lapsing = { slug: 'luat-het-hom-nay', number: '2/2000/QH10', title: 'Luật hết hôm nay', effective_from: '2000-01-01', effective_to: '2026-11-13' }
+  const items = [{ ...ITEMS[0], citations: [{ kind: 'law', id: 'luat-het-hom-nay/dieu-1' }] }, ITEMS[1]]
+  const { state, call } = await start(t, { items, matches: MATCHES, laws: [...LAWS, lapsing] })
+  assert.equal((await clustersOf(call)).clusters[0].knowledge.id, 'KT-0001')
+  state.now = new Date('2026-11-13T17:01:00Z') // 00:01 on 14 November in Vietnam
+  assert.equal((await clustersOf(call)).clusters[0].knowledge.id, 'KT-0002')
 })
 
 // Chunks of a new entry are embedded after its approval; what is found in between may miss it, so it is not kept for long.

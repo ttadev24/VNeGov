@@ -233,7 +233,8 @@ export default async function questionRoutes(app, {
   }
 
   // The desk reloads itself, so what was found for a text is remembered until a newer knowledge entry is approved. That entry can
-  // be searched only once it is indexed, so what is found before then is remembered for a minute only.
+  // be searched only once it is indexed, so what is found before then is remembered for a minute only. A law can lapse at
+  // midnight in Vietnam, so nothing found is kept past the day it was found on.
   const remembered = new Map()
 
   /** Map cluster id -> the first entry suggested for its representative; a cluster whose lookup failed is left out. */
@@ -241,7 +242,8 @@ export default async function questionRoutes(app, {
     if (!clusters.length) return new Map()
     const [newest] = await gw(svc, '/data/knowledge_items?select=id,approved_at&order=approved_at.desc&limit=1')
     if (!newest) return new Map()
-    const asked = clusters.map(({ id, rows: [row] }) => ({ id, row, key: `${clusterText(row)}|${newest.approved_at}` }))
+    const day = todayVN(now())
+    const asked = clusters.map(({ id, rows: [row] }) => ({ id, row, key: `${clusterText(row)}|${newest.approved_at}|${day}` }))
     const at = now().getTime()
     const found = new Map(asked.filter((a) => remembered.get(a.key)?.until > at).map((a) => [a.key, remembered.get(a.key).entry]))
     const missing = new Map(asked.filter((a) => !found.has(a.key)).map((a) => [a.key, a.row]))
