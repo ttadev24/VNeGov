@@ -135,6 +135,21 @@ export function optionsFromLines(text, before = []) {
   })
 }
 
+/** The text of a box of one answer per line. */
+export const linesOf = (options) => options.map((o) => o.label).join('\n')
+
+/**
+ * The options a question has once its box is left. `shown` is the list whose labels filled the box, `current` the list the
+ * question holds now, which may have gained an option meanwhile. An untouched box returns `current` itself; an edited one is
+ * read as typed, and an option the box never showed stays.
+ */
+export function optionsFromBox(text, shown, current) {
+  if (text === linesOf(shown)) return current
+  const typed = optionsFromLines(text, current)
+  const known = new Set([...shown, ...typed].map((o) => o.value))
+  return [...typed, ...current.filter((o) => !known.has(o.value))]
+}
+
 /** A new option on a question, from an answer. Nothing changes when the option or the question is not there to add to. */
 export function addOption(ruleSet, { fact, value, label, from }) {
   const f = ruleSet.facts.find((x) => x.id === fact)

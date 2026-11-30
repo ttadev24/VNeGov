@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOption, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
+import { addOption, linesOf, optionsFromBox, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
 
 const FACT = { id: 'tinh-trang', options: [{ value: 'chua' }, { value: 'ly-hon' }, { value: 'chet' }] }
 const OTHER = { id: 'cap-lai', options: [{ value: 'khong' }, { value: 'co' }] }
@@ -145,6 +145,37 @@ test('editing one condition group keeps the other', () => {
 test('an option keeps its origin when the labels are edited', () => {
   const before = [{ value: 'a', label: 'A', from: 'HD-1' }, { value: 'b', label: 'B' }]
   assert.deepEqual(optionsFromLines('A\nB\nC', before), [{ value: 'a', label: 'A', from: 'HD-1' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }])
+})
+
+// The box was filled with SHOWN; ARRIVED was then kept from a proposal, so the question holds one answer the box may not show.
+const SHOWN = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]
+const ARRIVED = { value: 'moi', label: 'Mới', from: 'HD-1' }
+const NOW_HELD = [...SHOWN, ARRIVED]
+
+test('linesOf writes one answer per line, the text optionsFromLines reads back', () => {
+  assert.equal(linesOf(NOW_HELD), 'A\nB\nMới')
+  assert.deepEqual(optionsFromLines(linesOf(NOW_HELD), NOW_HELD), NOW_HELD)
+  assert.equal(linesOf([]), '')
+})
+
+test('an options box left untouched changes nothing, even when the question gained an option meanwhile', () => {
+  assert.equal(optionsFromBox('A\nB', SHOWN, NOW_HELD), NOW_HELD)
+  assert.equal(optionsFromBox('A\nB', SHOWN, SHOWN), SHOWN)
+  // Two answers may read alike; passing through the box must not merge them.
+  const alike = [{ value: 'a', label: 'A' }, { value: 'a-2', label: 'A' }]
+  assert.equal(optionsFromBox('A\nA', alike, alike), alike)
+})
+
+test('lines typed while an option arrived are read as typed and the arrived option stays', () => {
+  assert.deepEqual(optionsFromBox('A\nB sửa\nC', SHOWN, NOW_HELD), [{ value: 'a', label: 'A' }, { value: 'b-sua', label: 'B sửa' }, { value: 'c', label: 'C' }, ARRIVED])
+})
+
+test('typing the label of the arrived option does not add it twice', () => {
+  assert.deepEqual(optionsFromBox('Mới\nA', SHOWN, NOW_HELD), [ARRIVED, { value: 'a', label: 'A' }])
+})
+
+test('a line removed from a box that showed its option removes the option', () => {
+  assert.deepEqual(optionsFromBox('A\nB', NOW_HELD, NOW_HELD), SHOWN)
 })
 
 test('addOption adds once and leaves the set it was given untouched', () => {

@@ -23,7 +23,7 @@ import { ArrowClockwise, Plus, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
-import { addFact, addOption, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
+import { addFact, addOption, emptyRule, factInUse, linesOf, localProblems, nextRuleId, optionsFromBox, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
 import { MarkAi } from '../../../components/paper/Marks.js'
 import RuleCard, { AnswerChip } from '../../../components/so/RuleCard.js'
 import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
@@ -39,6 +39,25 @@ const QUOTE_SHOWN = 90
 const blankSet = (code) => ({ service: code, facts: [], rules: [] })
 // The rule set as the server stores it: the same shape whether it came from a draft or the table.
 const normal = (set, code) => ({ service: code, facts: set?.facts ?? [], rules: set?.rules ?? [] })
+
+// Applied when the box is left, so a line being typed is not cut into options on every key. While nothing is typed in it the
+// box follows the options, so one kept from a proposal shows up; typed text is never replaced under the officer.
+function OptionsBox({ id, options, disabled, onApply }) {
+  const box = useRef(null)
+  const shown = useRef(options) // the options whose labels filled the box
+  const [first] = useState(() => linesOf(options))
+  const show = (list) => {
+    box.current.value = linesOf(list)
+    shown.current = list
+  }
+  useEffect(() => { if (box.current.value === linesOf(shown.current)) show(options) }, [options])
+  const leave = () => {
+    const next = optionsFromBox(box.current.value, shown.current, options)
+    if (next !== options) onApply(next)
+    show(next)
+  }
+  return <textarea ref={box} id={id} rows={3} defaultValue={first} disabled={disabled} onBlur={leave} />
+}
 
 function FactList({ ruleSet, disabled, onChange }) {
   return (
@@ -57,9 +76,7 @@ function FactList({ ruleSet, disabled, onChange }) {
               </div>
               <div className="field">
                 <label htmlFor={`fo-${fact.id}`}>Các lựa chọn (mỗi dòng một lựa chọn, ít nhất hai)</label>
-                {/* Applied when the box is left, so a line being typed is not cut into options on every key. */}
-                <textarea id={`fo-${fact.id}`} rows={3} defaultValue={fact.options.map((o) => o.label).join('\n')} disabled={disabled}
-                  onBlur={(e) => onChange(setFact(ruleSet, i, { options: optionsFromLines(e.target.value, fact.options) }))} />
+                <OptionsBox id={`fo-${fact.id}`} options={fact.options} disabled={disabled} onApply={(options) => onChange(setFact(ruleSet, i, { options }))} />
               </div>
               {!disabled && <button type="button" className="btn btn-sm" disabled={used} aria-describedby={used ? `fu-${fact.id}` : undefined} onClick={() => onChange(removeFact(ruleSet, i))}><Trash aria-hidden="true" />Bỏ sự kiện</button>}
               {used && !disabled && <small id={`fu-${fact.id}`} className="rule-note">Có quy tắc đang hỏi sự kiện này, nên chưa bỏ được.</small>}
