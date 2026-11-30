@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { settlePane } from './deskPane.js'
+import { cardKeys, settlePane } from './deskPane.js'
 
 const cluster = (rows) => ({ id: rows[0], rows })
 const open = (...ids) => new Set(ids)
@@ -53,4 +53,28 @@ test('the pane closes only when none of its questions is open and nothing is uns
 test('questions still open but in no cluster read keep the pane, as when the clusters are an older read', () => {
   const pane = { picked: 'q2', members: ['q1', 'q2'] }
   assert.deepEqual(settlePane(pane, [], open('q1', 'q2'), false), { close: false, cluster: null, picked: 'q2', members: ['q1', 'q2'], left: false })
+})
+
+test('a card keeps its key when its oldest question leaves and the cluster changes its id', () => {
+  const first = cardKeys([cluster(['q1', 'q2']), cluster(['q5'])])
+  assert.deepEqual([...first.keys], [['q1', 'q1'], ['q5', 'q5']])
+  const next = cardKeys([cluster(['q2', 'q3']), cluster(['q5'])], first.next)
+  assert.deepEqual([...next.keys], [['q2', 'q1'], ['q5', 'q5']])
+  assert.equal(next.next.get('q3'), 'q1', 'a question that joined takes the key of its card')
+  assert.equal(next.next.has('q1'), false, 'a question that left is forgotten')
+})
+
+test('a new card takes its own id, and a split never gives two cards one key', () => {
+  const { next } = cardKeys([cluster(['q1', 'q2', 'q3'])])
+  const split = cardKeys([cluster(['q2', 'q3']), cluster(['q1']), cluster(['q9'])], next)
+  const keys = [...split.keys.values()]
+  assert.equal(keys[0], 'q1', 'the first card keeps the key')
+  assert.equal(new Set(keys).size, 3)
+  assert.equal(split.keys.get('q9'), 'q9')
+})
+
+test('a key stays the same when the same clusters are read again', () => {
+  const once = cardKeys([cluster(['q1', 'q2']), cluster(['q3'])])
+  const twice = cardKeys([cluster(['q1', 'q2']), cluster(['q3'])], once.next)
+  assert.deepEqual([...twice.keys], [...once.keys])
 })

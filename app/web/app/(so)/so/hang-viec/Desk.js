@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { deskCards, dueGroups, rowCard } from '../../../../lib/deadlineDesk.js'
-import { settlePane } from '../../../../lib/deskPane.js'
+import { cardKeys, settlePane } from '../../../../lib/deskPane.js'
 import { byDue, matchesQuery } from '../../../../lib/queue.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import ClusterCard from '../../../../components/so/ClusterCard.js'
@@ -64,6 +64,8 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
   const asked = useRef(0)
   const settled = useRef(0)
   const seen = useRef(new Set())
+  // The key of each card at the last read, by question, so a card that lost its oldest question stays the same card.
+  const held = useRef(new Map())
   const cardsRef = useRef(null)
   const paneRef = useRef(null)
 
@@ -86,13 +88,16 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
   // Only the clusters whose questions the board holds: a filtered board (?status=) keeps its own.
   const clusters = useMemo(() => (read?.clusters ?? []).filter((c) => c.rows.some((id) => openIds.has(id))), [read, openIds])
   const cards = useMemo(() => deskCards(clusters, rows, { group, query }), [clusters, rows, group, query])
+  // Keyed over every cluster, not only the cards shown, so a card hidden by a filter comes back as the same card.
+  const { keys, next: nextHeld } = useMemo(() => cardKeys(clusters, held.current), [clusters])
+  useEffect(() => { held.current = nextHeld }, [nextHeld])
   const place = pane && settlePane(pane, clusters, openIds, dirty)
   const shown = place && !place.close ? place : null
   const paneCard = shown ? (shown.cluster ?? pane.card) : null
   const paneRows = shown ? shown.members.map((id) => rows.find((r) => r.id === id)).filter(Boolean) : []
 
   // A card is revealed the first time it is drawn, never again on a refresh or a change of filter.
-  useEffect(() => { for (const c of cards) seen.current.add(c.id) }, [cards])
+  useEffect(() => { for (const c of cards) seen.current.add(keys.get(c.id)) }, [cards, keys])
 
   // Each read settles the pane: it follows its question, and closes only when none of its questions is open and nothing is
   // unsaved; the screen heading then takes the focus that the pane held. It runs after every render and writes only a change.
@@ -167,8 +172,8 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
           {!failed && cards.length > 0 && (
             <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
               {cards.map((card) => (
-                <ClusterCard key={card.id} card={{ ...card, fresh: !seen.current.has(card.id), selected: card.id === shown?.cluster?.id }} now={now}
-                  canAttach={me.isCv} onOpen={openCard} />
+                <ClusterCard key={keys.get(card.id)} card={{ ...card, fresh: !seen.current.has(keys.get(card.id)), selected: card.id === shown?.cluster?.id }}
+                  now={now} canAttach={me.isCv} onOpen={openCard} />
               ))}
             </ul>
           )}

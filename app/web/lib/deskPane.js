@@ -32,3 +32,24 @@ export function settlePane({ picked, members }, clusters, openIds, dirty) {
   const shown = openIds.has(picked) || dirty ? picked : remaining[0]
   return { close: false, cluster, picked: shown, members: cluster ? cluster.rows : members, left: !openIds.has(shown) }
 }
+
+/**
+ * The React key of each card, so a card stays the same card while it holds the same questions: a cluster goes by the id of its
+ * oldest open question, and a key taken from that id would draw a new card, play Reveal again and drop the focus on "Xem cụm"
+ * when that question leaves. `before` maps each question to the key of its card at the last read. A cluster takes the first key
+ * one of its questions had and no earlier cluster has taken, else its own id, so two cards never share a key. Returns `keys`
+ * (cluster id -> key) and `next`, the map of the questions held now, for the next read.
+ */
+export function cardKeys(clusters, before = new Map()) {
+  const keys = new Map()
+  const taken = new Set()
+  const free = (key) => key !== undefined && !taken.has(key)
+  for (const c of clusters) {
+    let key = c.rows.map((id) => before.get(id)).find(free) ?? (free(c.id) ? c.id : undefined)
+    for (let n = 1; key === undefined; n += 1) if (free(`${c.id}~${n}`)) key = `${c.id}~${n}`
+    taken.add(key)
+    keys.set(c.id, key)
+  }
+  const next = new Map(clusters.flatMap((c) => c.rows.map((id) => [id, keys.get(c.id)])))
+  return { keys, next }
+}
