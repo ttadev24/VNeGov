@@ -504,6 +504,16 @@ test('a pre-check question carries the situation and no form value', async () =>
   assert.ok(state.patchPaths[0].endsWith('&question_code=is.null'), 'a repeated or concurrent send cannot overwrite a link')
 })
 
+test('an answer saved before another case never travels with the question', async () => {
+  for (const lines of [{ others: {}, papers: [] }, LINES]) {
+    const { gw, state } = filed({ facts: { 'tinh-trang-truoc': 'co', 'khac-hoan-toan': 'a' } })
+    await send(gw, lines)
+    const { notify_email: _address, ...stored } = state.rows[0]
+    assert.deepEqual(stored.context.facts, { 'khac-hoan-toan': 'a' })
+    for (const bad of ['123456789', 'Trần Văn H', 'PCB-', MAIL]) assert.ok(!JSON.stringify(stored).includes(bad), bad)
+  }
+})
+
 test('sending twice gives the same code and one question', async () => {
   const { gw, state } = filed()
   const first = await send(gw, LINES)

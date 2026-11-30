@@ -337,9 +337,12 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
   const described = [...Object.values(others), ...papers]
   const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
   if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  // The file keeps a listed answer saved before the citizen chose another case. It must not be sent, or a case whose line was
+  // left out would read as that answer.
+  const facts = Object.fromEntries(Object.entries(row.facts ?? {}).filter(([id]) => !Object.hasOwn(row.others ?? {}, id)))
   const made = await submitQuestion({
     gw, token, question: `${precheck.name}: ${asked.join('; ')}`.slice(0, MAX_QUESTION),
-    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
+    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
   // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.
