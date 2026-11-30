@@ -46,7 +46,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
 async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck, embed = async (texts) => texts.map(() => [1, 0]), matches = [] } = {}) {
-  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false, failing: null, now: NOW }
+  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false, failing: null, together: 0, held: [], now: NOW }
   const app = await buildApp({
     logger: false,
     now: () => state.now,
@@ -60,6 +60,16 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       const byId = (id) => state.rows.find((r) => r.id === id)
+      if (state.broken && path.startsWith(`/data/questions?id=eq.${state.broken}`)) throw new Error('socket closed at 10.0.0.7')
+      // Reads of one question held back until `together` of them have come, so each of those requests sees it before any writes.
+      if (state.together && method === 'GET' && path.startsWith('/data/questions?id=eq.')) {
+        const read = structuredClone(state.rows.filter((r) => path.includes(`id=eq.${r.id}`)))
+        await new Promise((release) => {
+          state.held.push(release)
+          if (state.held.length === state.together) { state.together = 0; for (const go of state.held) go() }
+        })
+        return read
+      }
       if (path.startsWith('/data/questions?id=eq.') && method === 'GET') return structuredClone(state.rows.filter((r) => r.id === decodeURIComponent(path.split('id=eq.')[1].split('&')[0])))
       if (path.startsWith('/data/questions?id=eq.') && method === 'PATCH') {
         const [, id, status] = /id=eq\.([^&]+)(?:&status=eq\.([^&]+))?/.exec(path)
@@ -76,7 +86,13 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       }
       if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
       if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'lam-ro', 'cho-dan', 'cho-duyet'].includes(r.status)))
-      if (path.startsWith('/data/questions?knowledge_id=')) return []
+      if (path.startsWith('/data/questions?knowledge_id=')) {
+        const query = new URLSearchParams(path.split('?')[1])
+        const found = state.rows.filter((r) => `eq.${r.knowledge_id}` === query.get('knowledge_id')
+          && (query.get('drafted_by') !== 'not.is.null' || r.drafted_by) && (query.get('draft') !== 'not.is.null' || r.draft))
+        if (query.get('order') === 'answered_at.asc') found.sort((a, b) => a.answered_at.localeCompare(b.answered_at))
+        return structuredClone(found.slice(0, Number(query.get('limit') ?? found.length)))
+      }
       if (path.startsWith('/data/questions?merged_into=in.')) {
         const ids = decodeURIComponent(/merged_into=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',')
         return state.rows.filter((r) => ids.includes(r.merged_into)).map((r) => ({ merged_into: r.merged_into }))
@@ -90,7 +106,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         const body = ruleSets[decodeURIComponent(path.split('service_code=eq.')[1].split('&')[0])]
         return body ? [{ body }] : []
       }
-      if (path.startsWith('/data/knowledge_items?id=eq.')) return state.items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
+      if (path.startsWith('/data/knowledge_items?id=eq.')) return state.items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0] && !(path.includes('replaced_by=is.null') && i.replaced_by))
       if (path.startsWith('/data/knowledge_items?select=id,approved_at&order=approved_at.desc')) return [...state.items].sort((a, b) => b.approved_at.localeCompare(a.approved_at)).slice(0, 1)
       if (path.startsWith('/data/knowledge_items')) return state.items
       if (path.startsWith('/data/laws')) {
@@ -683,3 +699,186 @@ test('GET /api/questions/:id still reads one question', async (t) => {
   assert.equal(res.json().code, 'HD-4F9K-2M0A')
 })
 
+
+// Handing one approved entry to several questions.
+const numbered = (n) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
+const handOver = (call, ids, knowledgeId = 'KT-0001') => call('POST', '/api/questions/attach', { knowledgeId, ids })
+const sheet = (call, id = ID, knowledge = 'KT-0001') => call('GET', `/api/questions/clusters/${id}/attach?knowledge=${encodeURIComponent(knowledge)}`)
+const threeOpen = (middle = {}) => [row(), waiting(OTHER, { process_instance_id: 'pi-2', ...middle }), waiting(THIRD, { process_instance_id: 'pi-3' })]
+const THREE_TASKS = { 'pi-1': 'phan-loai', 'pi-2': 'phan-loai', 'pi-3': 'phan-loai' }
+const ALREADY_SORTED = 'Câu hỏi đã được phân loại'
+const GONE = 'Không tìm thấy mục tri thức còn hiệu lực'
+const LAPSED = 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới'
+const OLD_ITEM = { ...ITEMS[0], citations: [{ kind: 'law', id: 'luat-cu/dieu-1' }] }
+
+test('attach answers several questions and keeps going after one that has moved on', async (t) => {
+  const { state, call } = await start(t, { rows: threeOpen({ status: 'dang-soan' }), tasks: THREE_TASKS, items: ITEMS })
+  const res = await handOver(call, [ID, OTHER, THIRD])
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { results: [{ id: ID, ok: true }, { id: OTHER, ok: false, error: ALREADY_SORTED }, { id: THIRD, ok: true }] })
+  assert.deepEqual(state.rows.map((r) => [r.status, r.knowledge_id]), [['da-tra-loi', 'KT-0001'], ['dang-soan', null], ['da-tra-loi', 'KT-0001']])
+  assert.equal(state.rows[2].draft.text, 'Trong 60 ngày.')
+  assert.equal(state.rows[2].answered_at, NOW.toISOString())
+  assert.equal(state.rows[2].drafted_by, null, 'an attached question has no drafter')
+  assert.deepEqual(state.completed.map((c) => c.variables), [[{ name: 'action', value: 'attach' }], [{ name: 'action', value: 'attach' }]])
+})
+
+test('a row that breaks in an unexpected way tells nothing internal and does not stop the next', async (t) => {
+  const { state, call } = await start(t, { rows: threeOpen(), tasks: THREE_TASKS, items: ITEMS })
+  state.broken = OTHER
+  const res = await handOver(call, [OTHER, numbered(9), THIRD])
+  assert.deepEqual(res.json().results, [{ id: OTHER, ok: false, error: 'Lỗi hệ thống, vui lòng thử lại' }, { id: numbered(9), ok: false, error: 'Không tìm thấy câu hỏi' }, { id: THIRD, ok: true }])
+})
+
+test('two officers handing over the same question at once attach it only once', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS })
+  state.together = 2
+  const both = await Promise.all([handOver(call, [ID]), handOver(call, [ID])])
+  const results = both.map((res) => res.json().results[0])
+  assert.deepEqual(results.map((r) => r.ok).sort(), [false, true])
+  assert.equal(results.find((r) => !r.ok).error, 'Câu hỏi đã được xử lý ở bước khác, hãy tải lại')
+  assert.equal(state.completed.length, 1)
+  assert.equal(state.rows[0].status, 'da-tra-loi')
+})
+
+test('attach refuses no ids, twenty-one ids, a repeated id and a malformed one', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS })
+  const lettered = 'abcdefab-1111-4111-8111-111111111111'
+  const refused = [
+    undefined, {}, { knowledgeId: 'KT-0001' }, { knowledgeId: 'KT-0001', ids: [] }, { knowledgeId: 'KT-0001', ids: ID },
+    { knowledgeId: 'KT-0001', ids: Array.from({ length: 21 }, (_, i) => numbered(i)) },
+    { knowledgeId: 'KT-0001', ids: [ID, ID] }, { knowledgeId: 'KT-0001', ids: [lettered, lettered.toUpperCase()] },
+    { knowledgeId: 'KT-0001', ids: [ID, 'x&status=neq.moi'] }, { knowledgeId: 'KT-0001', ids: [[ID]] }, { knowledgeId: 'KT-0001', ids: [null] },
+    { ids: [ID] }, { knowledgeId: 'KT-0001&select=*', ids: [ID] }, { knowledgeId: ['KT-0001'], ids: [ID] },
+  ]
+  for (const payload of refused) {
+    const res = await call('POST', '/api/questions/attach', payload)
+    assert.equal(res.statusCode, 400, JSON.stringify(payload))
+  }
+  assert.deepEqual(state.calls, [])
+  const twenty = await handOver(call, Array.from({ length: 20 }, (_, i) => numbered(i)))
+  assert.equal(twenty.statusCode, 200, 'twenty is the most that is allowed')
+  assert.equal(twenty.json().results.length, 20)
+})
+
+test('attach refuses a body over 8192 bytes', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS })
+  const res = await call('POST', '/api/questions/attach', { knowledgeId: 'KT-0001', ids: [ID], filler: 'x'.repeat(8192) })
+  assert.equal(res.statusCode, 413)
+  assert.deepEqual(state.calls, [])
+})
+
+test('attach refuses an entry whose law has ended', async (t) => {
+  const { state, call } = await start(t, { rows: threeOpen(), tasks: THREE_TASKS, items: [OLD_ITEM] })
+  const res = await handOver(call, [ID, OTHER, THIRD])
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().results, [ID, OTHER, THIRD].map((id) => ({ id, ok: false, error: LAPSED })))
+  assert.deepEqual(writes(state.calls).filter((c) => c.method === 'PATCH'), [])
+  assert.deepEqual(state.completed, [])
+})
+
+test('an entry replaced or lapsed after the sheet was opened is not attached', async (t) => {
+  for (const [change, error] of [[{ replaced_by: 'KT-0002' }, GONE], [{ citations: OLD_ITEM.citations }, LAPSED]]) {
+    const { state, call } = await start(t, { items: [{ ...ITEMS[0] }] })
+    assert.equal((await sheet(call)).statusCode, 200)
+    Object.assign(state.items[0], change)
+    assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: false, error }])
+    assert.deepEqual(writes(state.calls).filter((c) => c.method === 'PATCH'), [])
+  }
+})
+
+test('classify refuses a knowledge id that is not one before it enters an address', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS })
+  const res = await call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0001&replaced_by=not.is.null' })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, GONE)
+  assert.deepEqual(state.calls.filter((c) => c.path.startsWith('/data/knowledge_items')), [])
+})
+
+test('attaching a pre-check question checks its files again', async (t) => {
+  const checked = []
+  const recheck = async (...args) => { checked.push(args) }
+  const context = { serviceCode: '1.001193', precheck: PRECHECK }
+  const rows = [row({ context }), waiting(OTHER, { process_instance_id: 'pi-2', context: { serviceCode: '1.001193' } }), waiting(THIRD, { process_instance_id: 'pi-3', status: 'dang-soan', context })]
+  const { call } = await start(t, { rows, tasks: THREE_TASKS, items: ITEMS, recheck })
+  await handOver(call, [ID, OTHER, THIRD])
+  assert.deepEqual(checked, [['1.001193', 'HD-4F9K-2M0A']], 'not for a plain question, nor for one that was not attached')
+  const single = await start(t, { rows: [row({ context })], items: ITEMS, recheck })
+  assert.equal((await single.call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0001' })).statusCode, 200)
+  assert.deepEqual(checked.at(-1), ['1.001193', 'HD-4F9K-2M0A'])
+  assert.equal(checked.length, 2)
+})
+
+test('a re-check that fails does not undo an attach', async (t) => {
+  const recheck = async () => { throw new Error('down') }
+  const { state, call } = await start(t, { rows: [row({ context: { serviceCode: '1.001193', precheck: PRECHECK } })], items: ITEMS, recheck })
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: true }])
+  assert.equal(state.rows[0].status, 'da-tra-loi')
+})
+
+test('the leader cannot attach', async (t) => {
+  const { state, call } = await start(t, { user: LD, items: ITEMS })
+  for (const res of [await sheet(call), await handOver(call, [ID])]) {
+    assert.equal(res.statusCode, 403)
+    assert.equal(res.json().message, NO_ROLE)
+  }
+  assert.deepEqual(state.calls, [])
+})
+
+const SHEET_RULES = {
+  facts: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', options: [{ value: 'co', label: 'Có' }, { value: 'khong', label: 'Không' }] }],
+  rules: [{ when: { any: [{ fact: 'tinh-trang-truoc', in: ['co'] }] } }],
+}
+const facing = (value) => ({ serviceCode: 'S1', ...(value ? { facts: { 'tinh-trang-truoc': value } } : {}) })
+const answered = (n, extra) => row({ id: numbered(n), code: `HD-DONE-000${n}`, status: 'da-tra-loi', knowledge_id: 'KT-0001', draft: DRAFT, drafted_by: 'chuyenvien.binh', context: facing('khong'), answered_at: '2026-11-12T02:00:00.000Z', ...extra })
+
+test('the attach sheet ticks only the same case and locks a question being drafted', async (t) => {
+  const FIFTH = '55555555-5555-4555-8555-555555555555'
+  const SIXTH = '66666666-6666-4666-8666-666666666666'
+  const open = [
+    row({ context: facing('co') }),
+    waiting(OTHER, { context: facing('khong') }),
+    waiting(THIRD, { context: facing('co'), status: 'dang-soan' }),
+    waiting(MERGED, { context: facing(), status: 'lam-ro' }),
+    waiting(FIFTH, { context: facing('co'), status: 'cho-dan' }),
+    waiting(SIXTH, { context: facing('co'), status: 'cho-duyet' }),
+  ]
+  // The case compared with is that of the question the entry came from: the earliest one a person drafted. A question attached
+  // earlier has no drafter, and one answered later is not it either.
+  const done = [
+    answered(1, { drafted_by: null, answered_at: '2026-11-10T02:00:00.000Z' }),
+    answered(2, { answered_at: '2026-11-13T02:00:00.000Z' }),
+    answered(3, { context: facing('co'), answered_at: '2026-11-11T02:00:00.000Z' }),
+  ]
+  const { state, call } = await start(t, { rows: [...open, ...done], items: ITEMS, ruleSets: { S1: SHEET_RULES } })
+  const res = await sheet(call)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().knowledge, { id: 'KT-0001', title: 'Thời hạn khai sinh', answer: 'Trong 60 ngày.' })
+  const { rows } = res.json()
+  assert.deepEqual(rows.map((r) => [r.id, r.same, r.attachable, r.reason]), [
+    [ID, true, true, null], [OTHER, false, true, null], [THIRD, true, false, 'Đang soạn'],
+    [MERGED, false, false, 'Đang làm rõ'], [FIFTH, true, false, 'Đang làm rõ'], [SIXTH, true, false, 'Chờ duyệt'],
+  ])
+  assert.deepEqual(rows[0], { id: ID, code: 'HD-4F9K-2M0A', question: row().question, same: true, differs: [], unknown: [], attachable: true, reason: null })
+  assert.deepEqual(rows[1].differs, [{ question: 'Tình trạng trước đây?', a: 'Có', b: 'Không' }])
+  assert.deepEqual(rows[3].unknown, ['Tình trạng trước đây?'])
+  assert.deepEqual(writes(state.calls), [])
+  assert.ok(state.calls.some((c) => c.path.startsWith('/data/questions?knowledge_id=eq.KT-0001&drafted_by=not.is.null&draft=not.is.null&order=answered_at.asc&limit=1')))
+})
+
+test('the attach sheet ticks nothing when no question gave rise to the entry', async (t) => {
+  const rows = [row({ context: facing('co') }), answered(1, { drafted_by: null, context: facing('co') })]
+  const { call } = await start(t, { rows, items: ITEMS, ruleSets: { S1: SHEET_RULES } })
+  assert.deepEqual((await sheet(call)).json().rows.map((r) => [r.same, r.differs, r.unknown]), [[false, [], []]])
+})
+
+test('the attach sheet is only for the representative of an open cluster and an entry that can be attached', async (t) => {
+  const rows = [row(), waiting(OTHER), answered(1)]
+  const { state, call } = await start(t, { rows, items: [...ITEMS, { ...OLD_ITEM, id: 'KT-0003' }, { ...ITEMS[0], id: 'KT-0004', replaced_by: 'KT-0001' }] })
+  for (const id of [OTHER, numbered(1), numbered(9), 'x']) assert.equal((await sheet(call, id)).statusCode, 404, id)
+  state.calls.length = 0
+  for (const knowledge of ['', 'KT-9&select=*', 'kt-0001']) assert.equal((await sheet(call, ID, knowledge)).statusCode, 400, knowledge)
+  assert.equal((await call('GET', `/api/questions/clusters/${ID}/attach`)).statusCode, 400)
+  assert.deepEqual(state.calls.filter((c) => c.path.startsWith('/data/knowledge_items?id=')), [])
+  assert.deepEqual([(await sheet(call, ID, 'KT-0003')).json().message, (await sheet(call, ID, 'KT-0004')).json().message, (await sheet(call, ID, 'KT-9999')).json().message], [LAPSED, GONE, GONE])
+})

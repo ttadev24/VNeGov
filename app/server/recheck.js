@@ -42,14 +42,18 @@ export function adoptOptions({ facts, others }, ruleSet, questionIds) {
 }
 
 /**
- * The ids, then the codes, of the question a file is linked to (by its HD code) and of the one it was merged into. An
- * option names its question by id; the codes are for options saved earlier under the question's code.
+ * The ids, then the codes, of the question a file is linked to (by its HD code), of the one it was merged into, and of
+ * every question answered by the same knowledge entry as the file's question: whoever attached it confirmed the same case.
+ * An option names its question by id; the codes are for options saved earlier under the question's code.
  */
 export async function linkedIds({ gw, svc, code }) {
-  const [row] = await gw(svc, `/data/questions?code=eq.${enc(code)}&select=id,merged_into`)
+  const [row] = await gw(svc, `/data/questions?code=eq.${enc(code)}&select=id,code,merged_into,knowledge_id`)
   if (!row) return []
   const [into] = row.merged_into ? await gw(svc, `/data/questions?id=eq.${enc(row.merged_into)}&select=code`) : []
-  return [row.id, row.merged_into, code, into?.code].filter(Boolean)
+  const sameEntry = row.knowledge_id ? await gw(svc, `/data/questions?knowledge_id=eq.${enc(row.knowledge_id)}&select=id,code`) : []
+  const ids = [row.id, row.merged_into, ...sameEntry.map((q) => q.id)]
+  const codes = [code, into?.code, ...sameEntry.map((q) => q.code)]
+  return [...new Set([...ids, ...codes].filter(Boolean))]
 }
 
 // The codes of a question and of the questions merged into it: a file linked to any of them is waiting for this answer.

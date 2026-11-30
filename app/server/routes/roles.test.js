@@ -65,6 +65,8 @@ const STAFF_ROUTES = [
   'GET /api/designer/services/:code/agent/runs',
 ]
 const CV_ROUTES = [
+  'GET /api/questions/clusters/:id/attach',
+  'POST /api/questions/attach',
   'POST /api/questions/:id/classify',
   'POST /api/questions/:id/draft-ai',
   'PUT /api/questions/:id/draft',

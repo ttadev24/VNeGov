@@ -60,6 +60,8 @@ function fakeGw({ rules = withOption(), files = [file()], questions = [{ id: QID
       const code = q.get('code')?.replace('eq.', '')
       const id = q.get('id')?.replace('eq.', '')
       const into = q.get('merged_into')?.replace('eq.', '')
+      const entry = q.get('knowledge_id')?.replace('eq.', '')
+      if (entry) return questions.filter((x) => x.knowledge_id === entry)
       return questions.filter((x) => (code ? x.code === code : id ? x.id === id : x.merged_into === into))
     }
     if (route === '/data/checklists' && method === 'PATCH') {
@@ -163,6 +165,37 @@ test('a file linked to a question merged into the answered one is adopted too', 
   const done = await run(gw, { questionCode: 'HD-0002' })
   assert.equal(done.changed, 1)
   assert.equal(db.patches[0].body.outcome, 'thieu')
+})
+
+// HD-0001 is the question the entry KT-0042 came from; HD-0002 asked the same and was handed the entry.
+const ORIGIN = { id: QID, code: 'HD-0001', merged_into: null, knowledge_id: 'KT-0042' }
+const attached = (entry = 'KT-0042') => ({ id: MERGED_QID, code: 'HD-0002', merged_into: null, knowledge_id: entry })
+
+test('linkedIds adds the ids and codes of the questions answered by the same entry', async () => {
+  const third = '3f2c1b8e-0000-4000-8000-000000000003'
+  const questions = [ORIGIN, attached(), { id: third, code: 'HD-0003', merged_into: null, knowledge_id: 'KT-0043' }]
+  const { gw } = fakeGw({ questions })
+  assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-0002' }), [MERGED_QID, QID, 'HD-0002', 'HD-0001'])
+  assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-0003' }), [third, 'HD-0003'])
+})
+
+test('a file of a question attached to the same entry takes the new option', async () => {
+  const { gw, db } = fakeGw({ questions: [ORIGIN, attached()], files: [file({ question_code: 'HD-0002' })] })
+  assert.equal((await run(gw, { questionCode: 'HD-0002' })).changed, 1)
+  assert.equal(db.patches[0].body.outcome, 'thieu')
+  assert.equal(db.patches[0].body.facts[FACT], 'hoa-giai')
+
+  // An option saved under the code of the question the entry came from is adopted too.
+  const legacy = fakeGw({ rules: withOption('HD-0001'), questions: [ORIGIN, attached()], files: [file({ question_code: 'HD-0002' })] })
+  assert.equal((await run(legacy.gw)).changed, 1)
+  assert.equal(legacy.db.patches[0].body.outcome, 'thieu')
+})
+
+test('a file whose question has another entry is left alone', async () => {
+  const { gw, db } = fakeGw({ questions: [ORIGIN, attached('KT-0043')], files: [file({ question_code: 'HD-0002' })] })
+  assert.equal((await run(gw)).changed, 0)
+  assert.equal(db.patches[0].body.outcome, 'chua-du-can-cu')
+  assert.deepEqual(db.patches[0].body.others, { [FACT]: CASE })
 })
 
 test('a re-check for one answer leaves the files of other questions alone', async () => {

@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from '../forms.js'
+import { GENERIC_ERROR, HttpError } from '../forms.js'
 import { normalizeCode } from '../codes.js'
 import { speechFor } from '../speech.js'
 import { embed as embedTexts, sourceIdOf } from '../rag.js'
@@ -28,7 +28,7 @@ import { listDrafts } from '../drafts.js'
 import {
   submitQuestion, submitPrecheckQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
-  setNotifyEmail, clearNotifyEmail,
+  setNotifyEmail, clearNotifyEmail, withoutBody,
 } from '../questions.js'
 import { checklistRow } from '../checklists.js'
 import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
@@ -39,7 +39,7 @@ import { paperNames } from '../officerHistory.js'
 import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
 import { chat as agentChat } from '../agent.js'
 import { afterAnswer } from '../answerSuggest.js'
-import { clusterText } from '../questionClusters.js'
+import { clusterText, sameCase } from '../questionClusters.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
@@ -57,6 +57,20 @@ const MAX_REMEMBERED = 200
 const PENDING_MEMORY_MS = 60_000
 // Ids named in one read of merged questions, so the address stays short however long the queue is.
 const IDS_PER_READ = 100
+
+const ITEM_ID = /^KT-\d{4,6}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_ATTACHED = 20
+const BAD_IDS = `Hãy chọn từ 1 đến ${MAX_ATTACHED} câu hỏi khác nhau`
+const NO_ITEM = 'Không tìm thấy mục tri thức còn hiệu lực'
+const LAPSED_ITEM = 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới'
+const SORTED = 'Câu hỏi đã được phân loại'
+// Why the attach sheet locks a row: only a question that is still new can be attached.
+const LOCKED = { 'dang-soan': 'Đang soạn', 'lam-ro': 'Đang làm rõ', 'cho-dan': 'Đang làm rõ', 'cho-duyet': 'Chờ duyệt' }
+
+const isItemId = (value) => typeof value === 'string' && ITEM_ID.test(value)
+const isIdList = (ids) => Array.isArray(ids) && ids.length >= 1 && ids.length <= MAX_ATTACHED
+  && ids.every((id) => typeof id === 'string' && UUID.test(id)) && new Set(ids.map((id) => id.toLowerCase())).size === ids.length
 
 // A stored message as staff read it: who wrote, the text, when, and the choices the department offered.
 const messageView = (m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })
@@ -290,6 +304,72 @@ export default async function questionRoutes(app, {
     return { clusters: [...clusters, ...singles].map((c) => clusterView(c, merged, knowledge)), grouped, capped }
   })
 
+  // The entry an officer may hand to a citizen, read again at every use: not replaced, and every law it cites applies today.
+  // Fail closed, as retrieval does.
+  async function attachableItem(svc, knowledgeId) {
+    const [item] = isItemId(knowledgeId) ? await gw(svc, `/data/knowledge_items?id=eq.${enc(knowledgeId)}&replaced_by=is.null&select=id,title,answer,citations`) : []
+    if (!item) throw new HttpError(400, NO_ITEM)
+    const { laws } = await loadLawMaps(gw, svc)
+    const today = todayVN(now())
+    if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw new HttpError(400, LAPSED_ITEM)
+    return { item, laws }
+  }
+
+  // Answers a new question with an approved entry. The move is made only from 'moi', so two officers cannot both attach one.
+  async function attachOne({ svc, row, knowledgeId, log }) {
+    if (row.status !== 'moi') throw new HttpError(409, SORTED)
+    const { item, laws } = await attachableItem(svc, knowledgeId)
+    const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
+    // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
+    const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
+    const patch = { status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() }
+    await moveAndComplete({ gw, token: svc, row, from: 'moi', patch, taskKey: 'phan-loai', variables: { action: 'attach' }, log })
+    // The files waiting for this question are checked again; nobody waits for it, and its failure leaves the answer in place.
+    if (row.context?.precheck) {
+      Promise.resolve().then(() => recheck?.(row.context.serviceCode, row.code)).catch((err) => log.error({ err }, 're-check after attaching an answer failed'))
+    }
+  }
+
+  // What the officer reviews before handing an entry to a cluster. A row is the same case only when it matches the question the
+  // entry came from: the earliest one answered with it that has a drafter, which an attached question never has.
+  app.get('/api/questions/clusters/:id/attach', { preHandler: cvOnly }, async (req) => {
+    const svc = await bffToken()
+    const { clusters, singles } = await similar.clusters(await openRows(svc))
+    const cluster = [...clusters, ...singles].find((c) => c.id === req.params.id)
+    if (!cluster) throw new HttpError(404, 'Không tìm thấy câu hỏi')
+    const { item } = await attachableItem(svc, req.query?.knowledge)
+    const [origin] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&drafted_by=not.is.null&draft=not.is.null&order=answered_at.asc&limit=1&select=context`)
+    const ruleSet = await ruleSetFor(gw, svc, origin?.context?.serviceCode, req.log)
+    return {
+      knowledge: { id: item.id, title: item.title, answer: item.answer },
+      rows: cluster.rows.map((r) => ({
+        id: r.id, code: r.code, question: r.question, ...sameCase(origin?.context, r.context, ruleSet),
+        attachable: r.status === 'moi', reason: LOCKED[r.status] ?? null,
+      })),
+    }
+  })
+
+  // One at a time, each question and the entry read afresh: one that cannot be attached is reported and stops no other.
+  app.post('/api/questions/attach', { preHandler: cvOnly, bodyLimit: 8192 }, async (req) => {
+    const { knowledgeId, ids } = req.body ?? {}
+    if (!isItemId(knowledgeId)) throw new HttpError(400, NO_ITEM)
+    if (!isIdList(ids)) throw new HttpError(400, BAD_IDS)
+    const svc = await bffToken()
+    const results = []
+    for (const id of ids) {
+      try {
+        await attachOne({ svc, row: await loadQuestion(gw, svc, id), knowledgeId, log: req.log })
+        results.push({ id, ok: true })
+      } catch (err) {
+        // As the error handler does: only a message written for users leaves the server.
+        const ours = err instanceof HttpError
+        if (!ours || err.status >= 500) req.log.error({ err: withoutBody(err), detail: err.detail, id }, 'question not attached')
+        results.push({ id, ok: false, error: ours ? err.message : GENERIC_ERROR })
+      }
+    }
+    return { results }
+  })
+
   app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
@@ -329,22 +409,12 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     const { action } = req.body ?? {}
-    if (row.status !== 'moi') throw new HttpError(409, 'Câu hỏi đã được phân loại')
+    if (row.status !== 'moi') throw new HttpError(409, SORTED)
     const run = (patch) => moveAndComplete({ gw, token: svc, row, from: 'moi', patch, taskKey: 'phan-loai', variables: { action }, log: req.log })
     if (action === 'draft') {
       await run({ status: 'dang-soan', drafted_by: req.user.username })
     } else if (action === 'attach') {
-      const { knowledgeId } = req.body
-      const [item] = typeof knowledgeId === 'string' ? await gw(svc, `/data/knowledge_items?id=eq.${enc(knowledgeId)}&replaced_by=is.null&select=id,title,answer,citations`) : []
-      if (!item) throw new HttpError(400, 'Không tìm thấy mục tri thức còn hiệu lực')
-      // Fail closed, as retrieval does: an item whose cited law no longer applies is not attached.
-      const { laws } = await loadLawMaps(gw, svc)
-      const today = todayVN(now())
-      if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw new HttpError(400, 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới')
-      const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
-      // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
-      const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
-      await run({ status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() })
+      await attachOne({ svc, row, knowledgeId: req.body.knowledgeId, log: req.log })
     } else if (action === 'clarify') {
       await enterClarify({ gw, token: svc, row, username: req.user.username, from: 'moi', log: req.log })
     } else if (action === 'merge') {
