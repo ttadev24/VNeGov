@@ -110,7 +110,8 @@ function Detail({ item, me, reveal, listRef, onChanged, onApproved, onClosed, se
   const approve = () => run('Đang duyệt…', async () => {
     setProblems([])
     const res = await api(`${item.path}/approve`, { method: 'POST' })
-    onApproved(item, fmtDate(todayVN()))
+    // Only a procedure or a bundle has a cover to stamp; anything else leaves with the list.
+    if (item.kind === 'bundle' || item.kind === 'procedure') onApproved(item, fmtDate(todayVN()))
     onChanged(res.knowledgeId ? `Đã duyệt và phát hành "${item.title}", mã tri thức ${res.knowledgeId}.` : `Đã duyệt và phát hành "${item.title}".`)
   })
   const sendBack = async (reason, part) => {
@@ -184,7 +185,7 @@ export default function DuyetPage() {
   // Only an item picked from the list scrolls into view; the first one shown on arrival does not.
   const [picked, setPicked] = useState(false)
   const [notice, setNotice] = useState('')
-  // The item just approved stays on screen with its seal until another one is picked; it has left the list by then.
+  // The procedure just approved stays on screen with its seal until another item is picked; it has left the list by then.
   const [sealed, setSealed] = useState(null)
   const listRef = useRef(null)
   const noticeRef = useRef(null)
