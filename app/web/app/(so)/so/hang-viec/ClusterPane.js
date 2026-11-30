@@ -19,34 +19,40 @@
 // ============================================================================
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ShareNetwork, X } from '@phosphor-icons/react'
+import { ShareNetwork, Warning, X } from '@phosphor-icons/react'
 import { rowNote, STATUS_FILTER } from '../../../../lib/queue.js'
+import UnsavedConfirm from '../../../../components/so/UnsavedConfirm.js'
 import Compose from './Compose.js'
 
 /**
  * The right pane of the desk (DESIGN.md section 5, Deadline desk): the citizens' questions of one cluster as bubbles, with no
- * address, then the answer slip of the selected one, which is the drafting screen embedded, so every save, submit and return
- * keeps its one flow and its role guards. `rows` are the cluster's open questions in its order; onDone runs after the selected
- * question moved on, onClose when the officer closes the pane. "Phân phát" is drawn only when onAttach is given.
+ * address, then the answer slip of the picked one, which is the drafting screen embedded, so every save, submit and return keeps
+ * its one flow and its role guards. `rows` are the cluster's open questions in its order; `picked` is the question of the slip,
+ * kept by the desk (`left` when it has left the queue while its text is unsaved). onPick asks to show another question; `asking`
+ * draws the question "the text will be lost" and onAnswer(discard) answers it; onDirty reports unsaved text in the slip; `opened`
+ * changes each time a card opens the pane. onDone runs after a question moved on, onClose when the officer closes the pane.
+ * "Phân phát" is drawn only when onAttach is given.
  */
-export default function ClusterPane({ card, rows, me, onClose, onDone, onAttach }) {
+export default function ClusterPane({ card, rows, me, picked, left, opened, asking, onAnswer, onPick, onDirty, onClose, onDone, onAttach }) {
   const titleId = useId()
   const heading = useRef(null)
-  const [picked, setPicked] = useState(card.representative.id)
-  // Each move of the question reads the slip afresh, so it shows where the question stands now.
-  const [version, setVersion] = useState(0)
-  // A question that left the queue leaves the pane with it; the first one still in the cluster is shown.
-  const selected = rows.find((r) => r.id === picked) ?? rows[0] ?? null
+  // Each question that moved on is read afresh in the slip; the count is kept for each question, so a late answer for one never
+  // reloads another.
+  const [versions, setVersions] = useState({})
+  const current = useRef(picked)
+  current.current = picked
 
-  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [opened])
 
-  const moved = () => {
-    setVersion((v) => v + 1)
+  // A question moved on. The slip that was in the officer's hands has gone or changed under the focus, so the title takes it.
+  const moved = (id, { inPlace = false } = {}) => {
+    if (!inPlace) setVersions((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
+    if (id === current.current) heading.current?.focus()
     onDone?.()
   }
 
   return (
-    <section className="card cluster-pane" aria-labelledby={titleId}>
+    <section className="cluster-pane" aria-labelledby={titleId}>
       <div className="cluster-pane-head">
         <div>
           <h2 id={titleId} ref={heading} tabIndex={-1}>Cụm câu hỏi</h2>
@@ -54,29 +60,35 @@ export default function ClusterPane({ card, rows, me, onClose, onDone, onAttach 
         </div>
         <button type="button" className="btn btn-ghost" aria-label="Đóng cụm" onClick={onClose}><X aria-hidden="true" />Đóng</button>
       </div>
+      {asking && <UnsavedConfirm onDiscard={() => onAnswer(true)} onKeep={() => onAnswer(false)} />}
       {onAttach && me.isCv && card.knowledge && (
         <p><button type="button" className="btn" onClick={() => onAttach(card)}><ShareNetwork aria-hidden="true" />Phân phát {card.knowledge.id}</button></p>
       )}
-      <ul className="cluster-bubbles" aria-label="Câu hỏi của người dân">
-        {rows.map((row) => {
-          const current = row.id === selected?.id
-          return (
-            <li key={row.id}>
-              <button type="button" className="cluster-bubble" aria-pressed={current} onClick={() => setPicked(row.id)}>
-                <span className="cluster-bubble-text">{row.question}</span>
-                <span className="cluster-bubble-line">
-                  <span className="queue-card-code">{row.code}</span>
-                  <span>{rowNote(row) || STATUS_FILTER[row.status]}</span>
-                  {current && <b>Đang xem</b>}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      {selected
-        ? <div className="answer-slip"><Compose key={`${selected.id}:${version}`} id={selected.id} embedded onDone={moved} /></div>
-        : <p className="so-empty">Các câu của cụm này đã rời hàng việc.</p>}
+      {rows.length > 0 && (
+        <ul className="cluster-bubbles" aria-label="Câu hỏi của người dân">
+          {rows.map((row) => {
+            const here = row.id === picked
+            return (
+              <li key={row.id}>
+                <button type="button" className="cluster-bubble" aria-pressed={here} onClick={() => onPick(row.id)}>
+                  <span className="cluster-bubble-text">{row.question}</span>
+                  <span className="cluster-bubble-line">
+                    <span className="queue-card-code">{row.code}</span>
+                    <span>{rowNote(row) || STATUS_FILTER[row.status]}</span>
+                    {here && <b>Đang xem</b>}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {left && (
+        <p className="so-banner" role="status"><Warning aria-hidden="true" />Câu hỏi này đã rời hàng việc, đã được xử lý ở nơi khác. Phần bạn đang gõ vẫn ở dưới đây; hãy chép lại nếu cần trước khi chuyển sang việc khác.</p>
+      )}
+      <div className="answer-slip">
+        <Compose key={`${picked}:${versions[picked] ?? 0}`} id={picked} embedded onDirty={onDirty} onDone={(how) => moved(picked, how)} />
+      </div>
     </section>
   )
 }

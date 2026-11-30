@@ -481,7 +481,12 @@ test('the pane closes when its cluster is gone and the heading takes the focus',
   await card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' }).click()
   await expect(clusterPane(page).getByRole('heading', { name: 'Cụm câu hỏi' })).toBeFocused()
 
-  // The next read of the desk no longer has the cluster, as when its questions were answered elsewhere.
+  // The next read of the desk has neither the cluster nor its questions, as when they were answered elsewhere.
+  await page.route('**/api/questions', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const rows = await (await route.fetch()).json()
+    return route.fulfill({ json: rows.filter((r) => !cluster.rows.includes(r.id)) })
+  })
   await page.route('**/api/questions/clusters', async (route) => {
     const read = await (await route.fetch()).json()
     await route.fulfill({ json: { ...read, clusters: read.clusters.filter((c) => c.id !== cluster.id) } })
@@ -489,4 +494,126 @@ test('the pane closes when its cluster is gone and the heading takes the focus',
   // The desk reads itself again every 15 seconds.
   await expect(clusterPane(page)).toHaveCount(0, { timeout: 40_000 })
   await expect(page.getByRole('heading', { name: 'Hàng việc', level: 1 })).toBeFocused()
+})
+
+// Review of the desk: a refresh, a regrouping or a click must never take away what the officer is typing in the slip. Two real
+// questions are held as one cluster by a route on the clusters read; the second one is being drafted, with a saved draft, so the
+// slip opens without the model.
+async function draftingPair() {
+  const s = Date.now().toString(36)
+  const asked = [`Xin trích lục khai tử bản sao ở đâu? (kiểm thử ${s} a)`, `Xin trích lục khai tử bản sao nộp ở đâu? (kiểm thử ${s} b)`]
+  const ids = []
+  for (const question of asked) ids.push(await openId((await sendQuestion(question)).code))
+  await staffApi('cv', `/questions/${ids[1]}/classify`, { method: 'POST', body: { action: 'draft' } })
+  await staffApi('cv', `/questions/${ids[1]}/draft`, { method: 'PUT', body: { title: asked[1], text: 'Bản nháp đã lưu.', citations: [] } })
+  return { asked, ids }
+}
+const asCluster = (ids, question) => ({ id: ids[0], representative: { id: ids[0], code: 'HD-XXXX-XXXX', question }, serviceCode: null, people: ids.length, dueAt: null, rows: ids, knowledge: null })
+/** Serves the clusters read as `shape()` says at the time of the request. */
+async function clustersAs(page, shape) {
+  await page.route('**/api/questions/clusters', async (route) => {
+    const read = await (await route.fetch()).json()
+    await route.fulfill(shape(read))
+  })
+}
+const nextClustersRead = (page) => page.waitForResponse((r) => r.url().endsWith('/api/questions/clusters'), { timeout: 40_000 })
+
+test('text typed in the slip survives a refresh that regroups the cluster', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { asked, ids } = await draftingPair()
+  let shape = (read) => ({ json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await clustersAs(page, (read) => shape(read))
+  await page.goto('/so/hang-viec')
+  await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await pane.getByRole('button').filter({ hasText: asked[1] }).click()
+  const text = pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await expect(text).toHaveValue('Bản nháp đã lưu.')
+  await text.fill('Bản nháp đã lưu. Phần đang gõ dở.')
+
+  // The oldest question leaves the cluster: the cluster now goes by the id of the second one.
+  shape = (read) => ({ json: { ...read, clusters: [asCluster([ids[1]], asked[1]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  await nextClustersRead(page)
+  await expect(pane).toBeVisible()
+  await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
+  // Grouping fails on the next read: every question alone.
+  shape = (read) => ({ json: { ...read, grouped: false, clusters: [asCluster([ids[0]], asked[0]), asCluster([ids[1]], asked[1]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  await nextClustersRead(page)
+  await expect(page.getByText('Chưa gom được câu giống nhau')).toBeVisible()
+  await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
+  // The question is taken out of the queue elsewhere: the text stays on screen with a notice.
+  await page.route('**/api/questions', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const rows = await (await route.fetch()).json()
+    return route.fulfill({ json: rows.filter((r) => r.id !== ids[1]) })
+  })
+  shape = (read) => ({ json: { ...read, clusters: read.clusters.filter((c) => !c.rows.includes(ids[1])) } })
+  await nextClustersRead(page)
+  await expect(pane.getByText(/đã rời hàng việc/)).toBeVisible()
+  await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
+})
+
+test('a click away from unsaved text asks first', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { asked, ids } = await draftingPair()
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await clustersAs(page, (read) => ({ json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } }))
+  await page.goto('/so/hang-viec')
+  await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  const bubbles = pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button')
+  await bubbles.filter({ hasText: asked[1] }).click()
+  const text = pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await text.fill('Phần đang gõ dở.')
+
+  // Another bubble: asked first, and keeping the text keeps the slip.
+  await bubbles.filter({ hasText: asked[0] }).click()
+  const keep = page.getByRole('button', { name: 'Giữ để soạn tiếp' })
+  await expect(page.getByText('Phần bạn đang gõ chưa được lưu và sẽ mất.')).toBeVisible()
+  await expect(keep).toBeFocused()
+  await keep.click()
+  await expect(text).toHaveValue('Phần đang gõ dở.')
+  await expect(bubbles.filter({ hasText: asked[1] })).toHaveAttribute('aria-pressed', 'true')
+  // A view switch asks too.
+  await page.getByRole('group', { name: 'Cách hiển thị' }).getByRole('button', { name: 'Bảng' }).click()
+  await expect(keep).toBeVisible()
+  await keep.click()
+  await expect(text).toHaveValue('Phần đang gõ dở.')
+  // "Đóng", then letting the text go, closes the pane.
+  await pane.getByRole('button', { name: 'Đóng cụm' }).click()
+  await page.getByRole('button', { name: 'Bỏ phần đang gõ' }).click()
+  await expect(pane).toHaveCount(0)
+})
+
+test('a failed refresh keeps the desk honest', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const { rows, clusters } = deskFixture()
+  let fail = false
+  const late = fakeRow(50, 'moi', new Date(Date.now() - 600_000).toISOString())
+  await page.route('**/api/questions', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: fail ? [...rows, late] : rows }) : route.fallback()))
+  await page.route('**/api/questions/clusters', (route) => (fail ? route.fulfill({ status: 500, json: { error: 'Lỗi thử' } }) : route.fulfill({ json: clusters })))
+  await page.goto('/so/hang-viec')
+  await expect(cards(page)).toHaveCount(5)
+  fail = true
+  // The next refresh cannot read the clusters: the table with the line, and the question that came meanwhile is in it.
+  await expect(page.getByText('Không đọc được các cụm câu hỏi, nên hàng việc hiện ở dạng Bảng.')).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: late.code })).toHaveCount(1)
+  fail = false
+  await expect(cards(page)).toHaveCount(5, { timeout: 40_000 })
+})
+
+test('the pane title takes the focus when the slip changes under it', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const question = `Đăng ký giám hộ cho cháu mồ côi cần những gì? (kiểm thử ${Date.now().toString(36)})`
+  const { code } = await sendQuestion(question)
+  const cluster = await clusterOf(await openId(code))
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.goto('/so/hang-viec')
+  await card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await pane.getByRole('button').filter({ hasText: question }).click()
+  await pane.getByRole('button', { name: 'Cần làm rõ với người dân' }).click()
+  await expect(pane.getByRole('textbox', { name: 'Câu hỏi cho người dân' })).toBeVisible()
+  await expect(pane.getByRole('heading', { name: 'Cụm câu hỏi' })).toBeFocused()
 })

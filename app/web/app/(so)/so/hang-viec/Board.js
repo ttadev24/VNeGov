@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Desk as DeskIcon, Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
@@ -30,6 +30,7 @@ import { staffMe } from '../../../../lib/staffMe.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import QueueCard from '../../../../components/so/QueueCard.js'
 import QueueTable from '../../../../components/so/QueueTable.js'
+import UnsavedConfirm from '../../../../components/so/UnsavedConfirm.js'
 import ClassifyPane from './ClassifyPane.js'
 import Desk, { DeskSkeleton, QUEUE_HEADING } from './Desk.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
@@ -107,10 +108,23 @@ export default function Board() {
   // one status, so it opens the table without changing what is saved.
   const [view, setView] = useState(null)
   useEffect(() => { setView(status ? 'bang' : queueView()) }, [status])
-  const pickView = (next) => {
+  // Text typed in the desk's slip and not saved: a view switch asks first, and the desk stays while it is there.
+  const [deskDirty, setDeskDirty] = useState(false)
+  const [askView, setAskView] = useState(null)
+  const showView = (next) => {
     setView(next)
     setSelected(null)
     saveQueueView(next)
+  }
+  const pickView = (next) => (view === 'ban' && next !== 'ban' && deskDirty ? setAskView(next) : showView(next))
+  const answerView = (discard) => {
+    const next = askView
+    setAskView(null)
+    if (!discard) document.querySelector('.so-view button[aria-pressed="true"]')?.focus()
+    else {
+      setDeskDirty(false)
+      showView(next)
+    }
   }
 
   const path = status ? `/questions?status=${status}` : '/questions'
@@ -130,6 +144,14 @@ export default function Board() {
     setRows(await api(path))
     setError('')
   }, REFRESH_MS, { immediate: false }), [path])
+
+  // The last open question left while the officer was in the list: the focus it held goes to the screen heading.
+  const hadRows = useRef(false)
+  useEffect(() => {
+    if (!rows) return
+    if (rows.length === 0 && hadRows.current && (!document.activeElement || document.activeElement === document.body)) document.getElementById(QUEUE_HEADING)?.focus()
+    hadRows.current = rows.length > 0
+  }, [rows])
 
   const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matchesQuery(r, query))), [rows, query])
   const tableRows = useMemo(() => byDue(filter === 'all' ? lanes.flatMap((l) => l.rows) : lanes.find((l) => l.key === filter).rows), [lanes, filter])
@@ -172,20 +194,21 @@ export default function Board() {
           {LANES.map((l) => <div key={l.key} className="so-lane" data-shown={l.key === shown ? '' : undefined}><Skeleton lines={2} height={84} /></div>)}
         </div>
       )}
-      {rows && rows.length === 0 && (
+      {rows && rows.length === 0 && !deskDirty && (
         <EmptyBlock text="Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây." action={{ label: 'Tải lại', onClick: () => { load(); refreshSoCounts() } }} />
       )}
-      {rows && rows.length > 0 && view && (
+      {rows && (rows.length > 0 || deskDirty) && view && (
         <div className="so-cq">
           <div className="so-toolbar">
             {view === 'bang' && <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />}
             {view === 'cot' && <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />}
             <ViewSwitch view={view} onView={pickView} />
           </div>
+          {askView && <UnsavedConfirm onDiscard={() => answerView(true)} onKeep={() => answerView(false)} />}
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onOpen={open} onAttached={load} />}
+              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onOpen={open} onAttached={load} onDirty={setDeskDirty} />}
               {view === 'bang' && <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />}
               {view === 'cot' && <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>

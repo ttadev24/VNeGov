@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
@@ -95,9 +95,11 @@ function DraftFigureRow({ text, aiText }) {
 /**
  * Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it.
  * `embedded` draws it as the answer slip of the desk: no page head and no way back, its buttons at its foot, the figures of the
- * draft under the text, and onDone in place of going back to the queue once the question moved on.
+ * draft under the text, and onDone() in place of going back to the queue once the question moved on; onDone({ inPlace: true })
+ * when the slip turned into another pane in place (classified, sent to or back from the clarification stage). onDirty(bool)
+ * says whether the officer has typed something not saved yet, here or in the Clarify pane.
  */
-export default function Compose({ id, embedded = false, onDone }) {
+export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const router = useRouter()
   const now = useNow()
   const me = staffMe()
@@ -114,6 +116,13 @@ export default function Compose({ id, embedded = false, onDone }) {
   const [confirmRedo, setConfirmRedo] = useState(false)
   // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
   const [aiText, setAiText] = useState(null)
+  // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
+  const [touched, setTouched] = useState(false)
+  const [clarifyTyped, setClarifyTyped] = useState(false)
+  useEffect(() => {
+    onDirty?.(touched || clarifyTyped)
+    return () => onDirty?.(false)
+  }, [touched, clarifyTyped, onDirty])
 
   const editable = row?.status === 'dang-soan' && me.isCv
 
@@ -124,6 +133,7 @@ export default function Compose({ id, embedded = false, onDone }) {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
       setAiText(ai.text)
+      setTouched(false)
       setChecks(ai.checks)
       setFromAi(true)
       setDirty(true)
@@ -143,6 +153,7 @@ export default function Compose({ id, embedded = false, onDone }) {
       setRow(r)
       setAiText(r.aiDraft ?? null)
       setDirty(false)
+      setTouched(false)
       if (r.draft) {
         setDraft({ title: r.draft.title, text: r.draft.text, citations: r.draft.citations ?? [], ...(r.draft.serviceCode ? { serviceCode: r.draft.serviceCode } : {}) })
         setChecks(r.checks)
@@ -176,6 +187,7 @@ export default function Compose({ id, embedded = false, onDone }) {
   const edit = (next) => {
     setDraft(next)
     setDirty(true)
+    setTouched(true)
   }
 
   async function persist() {
@@ -183,12 +195,20 @@ export default function Compose({ id, embedded = false, onDone }) {
     setDraft(res.draft)
     setChecks(res.checks)
     setDirty(false)
+    setTouched(false)
     setSaved(true)
     setFromAi(false)
   }
 
   // The question moved on: back to the queue, or, in the desk, the slip reads it again.
   const leave = () => (embedded ? onDone?.() : router.push('/so/hang-viec'))
+  // In the desk, a slip that turned into another pane in place says so, so the focus is not left on a button that is gone.
+  const pane = !row ? null : row.status === 'moi' ? 'classify' : CLARIFY.includes(row.status) ? 'clarify' : 'draft'
+  const shownPane = useRef(null)
+  useEffect(() => {
+    if (embedded && shownPane.current && pane && pane !== shownPane.current) onDone?.({ inPlace: true })
+    if (pane) shownPane.current = pane
+  }, [pane, embedded, onDone])
 
   // The last action, so an error can offer "Thử lại" for exactly that action.
   const [last, setLast] = useState(null)
@@ -253,7 +273,7 @@ export default function Compose({ id, embedded = false, onDone }) {
       {row.status === 'moi' ? (
         <ClassifyPane row={row} canAct={me.isCv} embedded={embedded} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : leave())} />
       ) : CLARIFY.includes(row.status) ? (
-        <ClarifyPane row={row} me={me} onChanged={clarified} />
+        <ClarifyPane row={row} me={me} onChanged={clarified} onDirty={setClarifyTyped} />
       ) : (
         <div className="so-cq">
           <div className="so-compose">

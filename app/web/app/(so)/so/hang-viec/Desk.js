@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { deskCards, dueGroups } from '../../../../lib/deadlineDesk.js'
+import { settlePane } from '../../../../lib/deskPane.js'
 import { byDue, matchesQuery } from '../../../../lib/queue.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import ClusterCard from '../../../../components/so/ClusterCard.js'
@@ -46,100 +47,128 @@ export function DeskSkeleton() {
 /**
  * The view "Bàn thư" of Hàng việc (DESIGN.md section 5, Deadline desk): the due strip, the cluster cards and the cluster pane.
  * `rows` are the open questions the board read; the clusters are read again each time they change, so both refresh together.
- * When the clusters were never read, the rows are shown as the table with a line saying so, and onOpen opens a row there.
- * onAttached asks the board to read the queue again after a question moved on.
+ * When the clusters cannot be read, the rows are shown as the table with a line saying so, and onOpen opens a row there; an open
+ * pane stays. onAttached asks the board to read the queue again after a question moved on; onDirty tells it whether the slip
+ * holds text that is not saved, which no refresh and no single click may take away.
  */
-export default function Desk({ rows, query, now, me, onOpen, onAttached }) {
+export default function Desk({ rows, query, now, me, onOpen, onAttached, onDirty }) {
   const [read, setRead] = useState(null)
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(null)
-  const [openId, setOpenId] = useState(null)
+  // The open pane: the picked question, the questions it held at the last read, its last card, and how many times it was opened.
+  const [pane, setPane] = useState(null)
+  const [dirty, setDirty] = useState(false)
+  // What waits for the officer's answer to "the text will be lost".
+  const [asking, setAsking] = useState(null)
   const asked = useRef(0)
+  const settled = useRef(0)
   const seen = useRef(new Set())
   const cardsRef = useRef(null)
   const paneRef = useRef(null)
 
   useEffect(() => {
     const call = ++asked.current
+    // Any answer newer than the last one applied counts, so reads slower than the refresh still land.
     api('/questions/clusters').then(
-      (next) => { if (call === asked.current) { setRead(next); setFailed(false) } },
-      // A failed refresh keeps the clusters read before; the next refresh tries again.
-      (e) => { if (call === asked.current && !e.superseded) setFailed(true) },
+      (next) => { if (call > settled.current) { settled.current = call; setRead(next); setFailed(false) } },
+      (e) => { if (!e.superseded && call > settled.current) { settled.current = call; setFailed(true) } },
     )
   }, [rows])
+  useEffect(() => {
+    onDirty?.(dirty)
+    return () => onDirty?.(false)
+  }, [dirty, onDirty])
 
   const groups = useMemo(() => dueGroups(rows, now), [rows, now])
   const group = groups.find((g) => g.key === active) ?? null
+  const openIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
   // Only the clusters whose questions the board holds: a filtered board (?status=) keeps its own.
-  const clusters = useMemo(() => {
-    const held = new Set(rows.map((r) => r.id))
-    return (read?.clusters ?? []).filter((c) => c.rows.some((id) => held.has(id)))
-  }, [read, rows])
+  const clusters = useMemo(() => (read?.clusters ?? []).filter((c) => c.rows.some((id) => openIds.has(id))), [read, openIds])
   const cards = useMemo(() => deskCards(clusters, rows, { group, query }), [clusters, rows, group, query])
-  const open = clusters.find((c) => c.id === openId) ?? null
-  const openRows = useMemo(() => {
-    if (!open) return []
-    const byId = new Map(rows.map((r) => [r.id, r]))
-    return open.rows.map((id) => byId.get(id)).filter(Boolean)
-  }, [open, rows])
+  const place = pane && settlePane(pane, clusters, openIds, dirty)
+  const shown = place && !place.close ? place : null
+  const paneCard = shown ? (shown.cluster ?? pane.card) : null
+  const paneRows = shown ? shown.members.map((id) => rows.find((r) => r.id === id)).filter(Boolean) : []
 
   // A card is revealed the first time it is drawn, never again on a refresh or a change of filter.
   useEffect(() => { for (const c of cards) seen.current.add(c.id) }, [cards])
 
-  // The open cluster is gone (its questions answered or moved elsewhere): the pane closes, and when the focus was in it the
-  // screen heading takes it.
+  // Each read settles the pane: it follows its question, and closes only when none of its questions is open and nothing is
+  // unsaved; the screen heading then takes the focus that the pane held. It runs after every render and writes only a change.
   useEffect(() => {
-    if (!openId || !read || open) return
-    setOpenId(null)
-    if (!document.activeElement || document.activeElement === document.body) document.getElementById(QUEUE_HEADING)?.focus()
-  }, [openId, read, open])
+    if (!place) return
+    if (place.close) {
+      setPane(null)
+      if (!document.activeElement || document.activeElement === document.body) document.getElementById(QUEUE_HEADING)?.focus()
+      return
+    }
+    const card = place.cluster ?? pane.card
+    if (place.picked !== pane.picked || card !== pane.card || place.members.join() !== pane.members.join()) {
+      setPane((p) => p && { ...p, picked: place.picked, members: place.members, card })
+    }
+  })
 
   // Under the cards (a narrow screen) the pane is brought into view, or opening it would seem to do nothing.
   useEffect(() => {
-    if (openId && isStacked(cardsRef.current, paneRef.current)) scrollToPane(paneRef.current)
-  }, [openId])
+    if (pane?.opened && isStacked(cardsRef.current, paneRef.current)) scrollToPane(paneRef.current)
+  }, [pane?.opened])
 
-  const close = () => {
-    const id = openId
-    setOpenId(null)
-    const button = document.querySelector(`[data-cluster="${CSS.escape(id)}"] .cluster-open`)
+  // A click that would take away unsaved text asks first.
+  const guard = (go) => (dirty ? setAsking(() => go) : go())
+  const answer = (discard) => {
+    const go = asking
+    setAsking(null)
+    if (discard) {
+      setDirty(false)
+      go()
+    } else document.querySelector('.cluster-pane h2')?.focus()
+  }
+  const openCard = (card) => {
+    if (shown && card.rows.includes(shown.picked)) return
+    guard(() => setPane((p) => ({ picked: card.representative.id, members: card.rows, card, opened: (p?.opened ?? 0) + 1 })))
+  }
+  const pick = (id) => {
+    if (id !== shown?.picked) guard(() => setPane((p) => ({ ...p, picked: id })))
+  }
+  const close = () => guard(() => {
+    const id = shown?.cluster?.id
+    setPane(null)
+    const button = id && document.querySelector(`[data-cluster="${CSS.escape(id)}"] .cluster-open`)
     if (button) button.focus()
     else document.getElementById(QUEUE_HEADING)?.focus()
-  }
+  })
 
-  if (!read && failed) {
-    const shown = byDue(rows.filter((r) => matchesQuery(r, query)))
-    return (
-      <div className="desk">
-        <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Chưa có bàn thư</span>Không đọc được các cụm câu hỏi, nên hàng việc hiện ở dạng Bảng.</p>
-        <QueueTable rows={shown} now={now} me={me.username} onOpen={onOpen} empty={query.trim() ? 'Không có câu hỏi nào khớp với từ đang tìm.' : 'Không có câu hỏi nào.'} />
-      </div>
-    )
-  }
-  if (!read) return <DeskSkeleton />
+  if (!read && !failed) return <DeskSkeleton />
 
   const empty = query.trim() ? 'Không có câu hỏi nào khớp với từ đang tìm.' : 'Không có cụm nào trong nhóm này.'
   return (
     <div className="desk">
-      <DeadlineStrip groups={groups} active={active} onPick={setActive} />
-      {!read.grouped && <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Chưa gom được câu giống nhau</span>Mỗi câu hỏi đứng một thẻ.</p>}
-      {read.capped && <p className="so-note">Chỉ gom 100 câu có hạn sớm nhất.</p>}
+      {failed
+        ? <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Chưa có bàn thư</span>Không đọc được các cụm câu hỏi, nên hàng việc hiện ở dạng Bảng.</p>
+        : (
+          <>
+            <DeadlineStrip groups={groups} active={active} onPick={setActive} />
+            {!read.grouped && <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Chưa gom được câu giống nhau</span>Mỗi câu hỏi đứng một thẻ.</p>}
+            {read.capped && <p className="so-note">Chỉ gom 100 câu có hạn sớm nhất.</p>}
+          </>
+        )}
       <div className="desk-board">
         <div className="desk-cards" ref={cardsRef}>
-          {cards.length === 0
-            ? <p className="so-empty">{empty}</p>
-            : (
-              <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
-                {cards.map((card) => (
-                  <ClusterCard key={card.id} card={{ ...card, fresh: !seen.current.has(card.id), selected: card.id === openId }} now={now}
-                    canAttach={me.isCv} onOpen={(c) => setOpenId(c.id)} />
-                ))}
-              </ul>
-            )}
+          {failed && <QueueTable rows={byDue(rows.filter((r) => matchesQuery(r, query)))} now={now} me={me.username} onOpen={onOpen} empty={query.trim() ? empty : 'Không có câu hỏi nào.'} />}
+          {!failed && cards.length === 0 && <p className="so-empty">{empty}</p>}
+          {!failed && cards.length > 0 && (
+            <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
+              {cards.map((card) => (
+                <ClusterCard key={card.id} card={{ ...card, fresh: !seen.current.has(card.id), selected: card.id === shown?.cluster?.id }} now={now}
+                  canAttach={me.isCv} onOpen={openCard} />
+              ))}
+            </ul>
+          )}
         </div>
-        {open && (
+        {shown && (
           <div className="desk-pane" ref={paneRef}>
-            <ClusterPane key={open.id} card={open} rows={openRows} me={me} onClose={close} onDone={onAttached} />
+            <ClusterPane card={paneCard} rows={paneRows} me={me} picked={shown.picked} left={shown.left} opened={pane.opened}
+              asking={Boolean(asking)} onAnswer={answer} onPick={pick} onDirty={setDirty} onClose={close} onDone={onAttached} />
           </div>
         )}
       </div>

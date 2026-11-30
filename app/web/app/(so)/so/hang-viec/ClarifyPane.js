@@ -132,7 +132,7 @@ function CloseDialog({ open, onOpenChange, onSubmit }) {
  * the compose box and its buttons, one primary at a time. `row` is GET /api/questions/:id; `onChanged(status)` runs after the
  * server moved or wrote to the question. Only a specialist acts; the leader reads.
  */
-export default function ClarifyPane({ row, me, onChanged }) {
+export default function ClarifyPane({ row, me, onChanged, onDirty }) {
   const uid = useId()
   const now = useNow()
   const canAct = me.isCv
@@ -147,6 +147,12 @@ export default function ClarifyPane({ row, me, onChanged }) {
   const [last, setLast] = useState(null)
   const [moved, setMoved] = useState(false)
   const textRef = useRef(null)
+  // Text typed for the citizen and not sent yet, so the desk asks before a click takes it away.
+  const typed = Boolean(text.trim() || optionsText.trim())
+  useEffect(() => {
+    onDirty?.(typed)
+    return () => onDirty?.(false)
+  }, [typed, onDirty])
 
   const labels = rule ? [] : optionLabels(optionsText)
   const problem = rule ? '' : optionProblem(labels)
