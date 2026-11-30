@@ -170,12 +170,16 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
           {failed && <QueueTable rows={byDue(rows.filter((r) => matchesQuery(r, query)))} now={now} me={me.username} selectedId={shown?.picked} onOpen={openRow} empty={query.trim() ? empty : 'Không có câu hỏi nào.'} />}
           {!failed && cards.length === 0 && <p className="so-empty">{empty}</p>}
           {!failed && cards.length > 0 && (
-            <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
-              {cards.map((card) => (
-                <ClusterCard key={keys.get(card.id)} card={{ ...card, fresh: !seen.current.has(keys.get(card.id)), selected: card.id === shown?.cluster?.id }}
-                  now={now} canAttach={me.isCv} onOpen={openCard} />
-              ))}
-            </ul>
+            <>
+              {/* The cards' titles are h3: this keeps the outline whole under the screen's h1. */}
+              <h2 className="visually-hidden">Các cụm câu hỏi</h2>
+              <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
+                {cards.map((card) => (
+                  <ClusterCard key={keys.get(card.id)} card={{ ...card, fresh: !seen.current.has(keys.get(card.id)), selected: card.id === shown?.cluster?.id }}
+                    now={now} canAttach={me.isCv} onOpen={openCard} />
+                ))}
+              </ul>
+            </>
           )}
         </div>
         {shown && (
