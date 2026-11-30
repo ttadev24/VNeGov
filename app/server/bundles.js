@@ -121,10 +121,20 @@ async function tieLatestRun({ gw, token, code, bundle, user, log }) {
   }
 }
 
+// A returned part left out of what is being sent is back to the version in use, so its note has been answered and must not
+// outlive the new bundle or win over a later return. Only the note goes: the draft stays «tra-ve» with its Flowable task.
+async function dropReturnNotes({ gw, token, open, sending }) {
+  const kept = new Set(sending.map((r) => r.id))
+  for (const r of open.filter((r) => r.status === 'tra-ve' && !kept.has(r.id) && (r.return_reason || r.return_part))) {
+    await gw(token, `/data/drafts?id=eq.${enc(r.id)}&status=eq.tra-ve`, { method: 'PATCH', prefer: 'return=minimal', body: { return_reason: null, return_part: null } })
+  }
+}
+
 /**
  * Sends the changed parts of a procedure to the Lãnh đạo Sở as one bundle with one effective day. 409 while a part waits
  * for approval, 422 when nothing changed or a check fails. Retry after a failure half way: when every waiting part
  * shares one bundle and parts of that bundle are still nhap or tra-ve, the same call submits just those and returns that bundle.
+ * Before anything is sent, returned parts left out of the bundle lose their return reason and tab.
  * A sent bundle is recorded on the submitter's latest agent run of the procedure, when that run has no bundle yet.
  */
 export async function submitBundle({ gw, token, code, effectiveFrom, user, now = new Date(), log }) {
@@ -137,7 +147,9 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     if (!bundle || waiting.some((r) => r.bundle !== bundle) || !rest.length) {
       throw new HttpError(409, `Phần «${PART_LABEL[waiting[0].kind]}» của thủ tục ${code} đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
     }
-    const service = bodyOf(open.filter((r) => r.bundle === bundle))
+    const parts = open.filter((r) => r.bundle === bundle)
+    const service = bodyOf(parts)
+    await dropReturnNotes({ gw, token, open, sending: parts })
     for (const r of rest) await submitDraft({ gw, token, row: r, user, now, log, service })
     await tieLatestRun({ gw, token, code, bundle, user, log })
     return { bundle, submitted: rest.map((r) => r.kind) }
@@ -159,6 +171,7 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     rows.push(tagged)
   }
   const service = bodyOf(rows)
+  await dropReturnNotes({ gw, token, open, sending: rows })
   for (const r of rows) await submitDraft({ gw, token, row: r, user, now, log, service })
   await tieLatestRun({ gw, token, code, bundle, user, log })
   return { bundle, submitted: rows.map((r) => r.kind) }
