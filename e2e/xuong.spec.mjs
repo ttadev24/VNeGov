@@ -1295,7 +1295,9 @@ test.describe('reduced motion', () => {
     await mockAgent(page, { code: OTHER, runs: [runRow('chay')], events })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(`/thiet-ke?ma=${OTHER}`)
-    await expect(page.locator('.stage-count')).toHaveText('Đã thấy 10 ô', { timeout: 300 })
+    const count = page.locator('.stage-count')
+    await expect(count).toBeVisible() // how long the page takes to mount is not what is measured
+    await expect(count).toHaveText('Đã thấy 10 ô', { timeout: 300 }) // a count-up would start below ten
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
   })
 })
