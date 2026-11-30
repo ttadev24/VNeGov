@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { MarkAi } from '../paper/Marks.js'
 
 /** A rule as «Nếu … thì …». Nothing in it can be pressed, so a button may hold it; `children` is for the basis or the quote. */
