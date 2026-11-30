@@ -74,6 +74,8 @@ async function clearWaiting() {
 }
 test.beforeAll(async () => {
   await clearWaiting()
+  // A run before this one may have left OTHER returned; the list would then say «Trả về» instead of «Bản nháp».
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
   const { draft, ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
   if (!draft) return
   if (draft.status === 'cho-duyet') await staffApi('ld', `/drafts/${draft.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
