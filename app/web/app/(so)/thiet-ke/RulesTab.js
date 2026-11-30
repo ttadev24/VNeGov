@@ -256,17 +256,23 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     setPick(rule.id)
   }
   // The proposal leaves its article's group; a group with nothing left disappears. What is left is kept on the server,
-  // so a reload shows the same box; if that fails the group comes back as it was, with the reason.
-  const saveGroup = async (before, rules, option) => {
+  // so a reload shows the same box; if that fails the group comes back as it was, with the reason. `shown` is the option on
+  // screen until the server has answered.
+  const saveGroup = async (before, rules, option, shown = option) => {
     if (!before || before.saving) return
     const key = keyOf(before)
-    const next = { ...before, rules, option, message: '', saving: true }
+    const next = { ...before, rules, option: shown, message: '', saving: true }
     // `saving` disables the group's buttons until the server has answered, so saves of one group never overlap.
     setGroups((gs) => gs.map((g) => (keyOf(g) === key ? next : g)).filter((g) => keyOf(g) !== key || g.status !== 'ready' || g.rules.length > 0 || g.option))
     const nguon = before.source ? `?nguon=${encodeURIComponent(before.source)}` : ''
     try {
       await api(`/rules/${encodeURIComponent(code)}/suggestions/${encodeURIComponent(before.article)}${nguon}`, { method: 'PUT', body: { rules, option } })
-      setGroups((gs) => gs.map((g) => (keyOf(g) === key ? { ...g, saving: false } : g)))
+      // Only the group being saved changes: a newer answer for it is left as it came.
+      setGroups((gs) => gs.flatMap((g) => {
+        if (keyOf(g) !== key || !g.saving) return [g]
+        const done = { ...g, option, saving: false }
+        return done.rules.length > 0 || done.option ? [done] : []
+      }))
     } catch (e) {
       // A newer answer for this group (a new ask) is not overwritten by the group as it was.
       setGroups((gs) => (gs.some((g) => keyOf(g) === key && !g.saving) ? gs : upsert(gs, { ...before, message: readerHttpMessage(e), saving: false })))
@@ -282,14 +288,12 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     addRule(rule)
   }
   const dropProposal = (group, proposal) => { leaveGroup(group, proposal) }
+  // The option enters the draft only once the server has recorded it as taken, so a save that fails leaves nothing behind.
+  // The draft is read at that moment: what was edited while the server answered stays.
   const keepOption = async (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
     if (!before || before.saving) return
-    change(addOption(work, { ...before.option, from: before.source }))
-    if (await saveGroup(before, before.rules, null) === false) {
-      // The option is already in the rule set on screen; say so, so the card coming back is not a surprise.
-      setGroups((gs) => gs.map((g) => (keyOf(g) === keyOf(before) ? { ...g, message: `Chưa giữ xong lựa chọn: lựa chọn đã vào bản đang soạn nhưng đề xuất chưa được cập nhật. ${g.message}` } : g)))
-    }
+    if (await saveGroup(before, before.rules, null, before.option)) change((w) => addOption(w, { ...before.option, from: before.source }))
   }
   const dropOption = (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
