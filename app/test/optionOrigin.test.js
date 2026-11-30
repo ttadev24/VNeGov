@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { addOption } from '../web/lib/ruleEdit.js'
+import { withKeptOption } from '../web/lib/ruleEdit.js'
 import { adoptOptions } from '../server/recheck.js'
 
 // The two ends of one value: the officer's page keeps an option, and the re-check reads the saved rule set. Neither side may
@@ -31,7 +31,10 @@ const FACT = 'tinh-trang-truoc'
 const CASE = 'Chúng tôi hoà giải tại toà'
 
 test('an option kept on the officer\'s page is the one the re-check adopts', () => {
-  const option = { fact: FACT, value: 'hoa-giai', label: 'Hoà giải tại toà', from: QID }
-  const set = addOption(rules, option)
-  assert.deepEqual(adoptOptions({ facts: {}, others: { [FACT]: CASE } }, set, [QID]), { facts: { [FACT]: 'hoa-giai' }, others: {} })
+  // The group of proposals as the page holds it, kept through the function the page's «Giữ lựa chọn» runs.
+  const group = { source: 'HD-AAAA-BBBB', option: { fact: FACT, value: 'hoa-giai', label: 'Hoà giải tại toà', from: QID } }
+  const { ruleSet, origin } = withKeptOption(rules, group)
+  const saved = JSON.parse(JSON.stringify(ruleSet))
+  assert.deepEqual(adoptOptions({ facts: {}, others: { [FACT]: CASE } }, saved, [QID]), { facts: { [FACT]: 'hoa-giai' }, others: {} })
+  assert.deepEqual(origin, { [QID]: 'HD-AAAA-BBBB' })
 })

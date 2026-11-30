@@ -158,6 +158,15 @@ export function addOption(ruleSet, { fact, value, label, from }) {
   return { ...ruleSet, facts: ruleSet.facts.map((x) => (x === f ? { ...x, options: [...x.options, option] } : x)) }
 }
 
+/**
+ * A proposed option kept from a group ({ source: question code, option }): the set with the option on its question, as the
+ * server gave it, since the re-check of saved files reads its `from` (a question id); and `origin`, the code that names
+ * that id until the server does, empty when the option names no question.
+ */
+export function withKeptOption(ruleSet, { source, option }) {
+  return { ruleSet: addOption(ruleSet, option), origin: option.from ? { [option.from]: source } : {} }
+}
+
 /** True when a condition of the rule, in `any` or in `all`, takes this option. */
 export const usesOption = (rule, { fact, value }) => [...(rule.when.any ?? []), ...(rule.when.all ?? [])].some((c) => c.fact === fact && c.in?.includes(value))
 

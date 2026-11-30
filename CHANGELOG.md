@@ -203,7 +203,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
-- Hồ sơ «Chưa đủ căn cứ» được kiểm lại theo lựa chọn mới sau khi quy tắc được duyệt: bấm «Giữ lựa chọn» không còn ghi mã `HD-…` đè lên nguồn của lựa chọn (lựa chọn đã lưu kiểu cũ vẫn được nhận ra), và chip «Từ câu trả lời HD-…» vẫn hiện ở tab «Quy tắc» và ở các màn duyệt của Lãnh đạo Sở
+- Hồ sơ «Chưa đủ căn cứ» được kiểm lại theo lựa chọn mới sau khi quy tắc được duyệt: bấm «Giữ lựa chọn» không còn ghi mã `HD-…` đè lên nguồn của lựa chọn (lựa chọn đã lưu kiểu cũ vẫn được nhận ra), và chip «Từ câu trả lời HD-…» vẫn hiện ở tab «Quy tắc» và ở các màn duyệt của Lãnh đạo Sở.
 - Bỏ một bước khỏi sơ đồ quy trình không còn tạo ra đường rẽ không nhãn: các mũi tên chỉ được nối sang bước kế khi việc đó không làm bước trước thành chỗ rẽ nhánh không có nhãn.
 - Xưởng: áp dụng danh sách «Các bước người dân thấy» khi đã bỏ hết mọi gợi ý giữ nguyên các bước cán bộ đang có (trước đây báo lỗi 422); trong lúc rà, một dòng cho biết áp dụng sẽ thay bao nhiêu bước hiện có.
 

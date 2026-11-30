@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOption, linesOf, optionsFromBox, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
+import { addOption, withKeptOption, linesOf, optionsFromBox, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
 
 const FACT = { id: 'tinh-trang', options: [{ value: 'chua' }, { value: 'ly-hon' }, { value: 'chet' }] }
 const OTHER = { id: 'cap-lai', options: [{ value: 'khong' }, { value: 'co' }] }
@@ -185,6 +185,18 @@ test('addOption adds once and leaves the set it was given untouched', () => {
   assert.equal(set.facts[0].options.length, 1)
   assert.equal(addOption(next, { fact: 'f', value: 'b', label: 'B' }), next)
   assert.equal(addOption(set, { fact: 'none', value: 'b', label: 'B' }), set)
+})
+
+test('withKeptOption adds the option as the server gave it and names its id by the group it came from', () => {
+  const set = { facts: [{ id: 'f', options: [{ value: 'a', label: 'A' }] }], rules: [] }
+  const kept = withKeptOption(set, { source: 'HD-1', option: { fact: 'f', value: 'b', label: 'B', from: 'id-1' } })
+  assert.deepEqual(kept.ruleSet.facts[0].options.at(-1), { value: 'b', label: 'B', from: 'id-1' })
+  assert.deepEqual(kept.origin, { 'id-1': 'HD-1' })
+  assert.equal(set.facts[0].options.length, 1)
+  // An option that names no question has nothing to name.
+  const bare = withKeptOption(set, { source: 'HD-1', option: { fact: 'f', value: 'b', label: 'B' } })
+  assert.deepEqual(bare.ruleSet.facts[0].options.at(-1), { value: 'b', label: 'B' })
+  assert.deepEqual(bare.origin, {})
 })
 
 test('usesOption sees the option in "any" and in "all"', () => {

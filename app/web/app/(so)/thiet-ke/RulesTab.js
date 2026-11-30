@@ -23,7 +23,7 @@ import { ArrowClockwise, Plus, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
-import { addFact, addOption, emptyRule, factInUse, linesOf, localProblems, nextRuleId, optionsFromBox, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
+import { addFact, addOption, emptyRule, factInUse, linesOf, localProblems, nextRuleId, optionsFromBox, removeFact, ruleOrigin, setFact, usesOption, withKeptOption } from '../../../lib/ruleEdit.js'
 import { MarkAi } from '../../../components/paper/Marks.js'
 import RuleCard, { AnswerChip } from '../../../components/so/RuleCard.js'
 import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
@@ -322,10 +322,9 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     if (!before || before.saving) return
     if (before.rowless) removeGroup(before)
     else if (!(await saveGroup(before, before.rules, null, before.option))) return
-    // The option keeps the question id the server gave it, which the re-check of saved files reads. The server names that
-    // id only once the draft is saved, so until a reload the group it came from does.
-    setOrigins((cur) => ({ ...cur, [before.option.from]: before.source }))
-    change((w) => addOption(w, before.option))
+    // The server names the option's question id only once the draft is saved, so until a reload the group does.
+    setOrigins((cur) => ({ ...cur, ...withKeptOption(work, before).origin }))
+    change((w) => withKeptOption(w, before).ruleSet)
   }
   const dropOption = (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
