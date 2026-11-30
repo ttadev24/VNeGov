@@ -20,8 +20,10 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwise, ArrowLeft, Info, Warning, X } from '@phosphor-icons/react'
+import NoteSheet from '../../../components/paper/NoteSheet.js'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDateTime, moved } from '../../../lib/helpers.js'
+import { appliedList } from '../../../lib/suggestionList.js'
 import { mergeApplied, openReading, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
@@ -55,7 +57,7 @@ import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 const SAMPLE = '2.000635' // the code «Thử với tài liệu mẫu» opens, with the two sample files of ServiceList
 const SAMPLE_ASK = 'Dựng thủ tục từ hai tệp mẫu này'
-const NO_CHECK = { parts: [], blockers: [], returnReason: null }
+const NO_CHECK = { parts: [], blockers: [], returnReason: null, returnPart: null }
 const NO_AFTER = { check: false, citations: false }
 // Said while the page keeps its writes back because the assistant may be writing the same draft.
 const HELD_APPLY = 'Trợ lý đang ghi thủ tục này; bạn áp dụng được khi việc đó xong.'
@@ -530,25 +532,27 @@ export default function DesignerPage() {
   }, [stored?.id])
   // The steps the assistant sketched for the citizen wait in «Quy trình» until every one is kept, edited or dropped.
   const openSteps = locked || !s || isNew ? null : openReading(readings.rows, 'steps')
-  const stepsApplied = (result, count) => {
+  const stepsApplied = (result, kept, sent) => {
     const { s: current } = latest.current
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(current?.identifier ?? null)
     if (!current || result.kind !== 'steps') return
-    setS({ ...current, 'x:steps': result.steps })
-    setNotice(`Đã áp dụng ${count} bước người dân thấy; bản nháp tự lưu.`)
+    const { list, count, changed } = appliedList({ kind: 'steps', current: current['x:steps'] ?? [], sent, result })
+    setS({ ...current, 'x:steps': list })
+    setNotice(changed ? 'Các bước người dân thấy đã đổi trong lúc áp dụng, nên các bước AI phác không thay vào để khỏi ghi đè thay đổi đó.' : `Đã áp dụng ${kept} bước người dân thấy; bản nháp tự lưu.`)
   }
   const stepsGone = () => {
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(latest.current.s?.identifier ?? null)
   }
   const openPapers = locked || !s || isNew ? null : openReading(readings.rows, 'papers')
-  const papersApplied = (result, count) => {
+  const papersApplied = (result, kept, sent) => {
     const { s: current } = latest.current
     setListLeft((c) => ({ ...c, papers: null }))
     loadReadings(current?.identifier ?? null)
     if (!current || result.kind !== 'papers') return
-    setS({ ...current, documentsRequired: result.documentsRequired })
+    const { list, count } = appliedList({ kind: 'papers', current: current.documentsRequired ?? [], sent, result })
+    setS({ ...current, documentsRequired: list })
     setNotice(`Đã thêm ${count} giấy tờ vào danh sách; bản nháp tự lưu.`)
   }
   const papersGone = () => {
@@ -798,8 +802,8 @@ export default function DesignerPage() {
     action: <button type="button" className={`btn ${sample?.waiting ? 'btn-primary' : 'btn-danger'}`} {...off} onClick={idle(sampleGo)}>{sampleAsked.go}</button> }
   // What the cards read (lib/board.js): the draft, the server's check, the parts' own status and the steps of the assistant.
   // `fieldsPending`: the cells of the open reading still undecided, as the form book counts them (before it loads, all the fields).
-  const ctx = { service: s, blockers: check.blockers, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
-    stepsPending: openSteps ? listLeft.steps?.left ?? 1 : 0, papersPending: listLeft.papers?.left ?? 0,
+  const ctx = { service: s, blockers: check.blockers, returnPart: check.returnPart, reading: reading ?? (parked ? 'form' : null), rules: kids['quy-tac'], workflow: kids['quy-trinh'], trial: lastTrial, busy: agentBusy, failed: agentFailed,
+    stepsPending: openSteps ? listLeft.steps?.left ?? 1 : 0, papersPending: openPapers ? listLeft.papers?.left ?? 1 : 0,
     fieldsPending: reading === null && !parked ? 0 : formLeft?.left ?? s?.['x:fields']?.length ?? 0,
     ...(reading !== null && formLeft ? { fieldsTotal: formLeft.total } : {}),
     failedNext: failedNext({ officer: role === 'cv', mine: agent.mine, status: agent.view.status }) }
@@ -828,6 +832,7 @@ export default function DesignerPage() {
   const panel = (id, children, props = {}) => (
     <section id={`xs-panel-${id}`} className="xs-panel sheet" role={id === 'chay-thu' ? undefined : 'tabpanel'} aria-labelledby={id === 'chay-thu' ? undefined : `cv-tab-${id}`} hidden={on !== id} {...props}>
       {agentBusy.has(id) && <p className="rule-note" role="status">{BUSY_PART}</p>}
+      {check.returnReason && check.returnPart === id && <NoteSheet reason={check.returnReason} />}
       {check.blockers.some((b) => b.part === id && !b.pending) && (
         <ul className="cover-reasons">{check.blockers.filter((b) => b.part === id && !b.pending).map((b, i) => <li key={i}><Warning aria-hidden="true" />{b.message}</li>)}</ul>
       )}
@@ -884,7 +889,7 @@ export default function DesignerPage() {
             </div>
           ) : s ? (
             <div className="desk designer">
-              <Cover service={s} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason} readOnly={readOnly} locked={locked} busy={busy}
+              <Cover service={s} code={isNew ? '' : s.identifier} state={shownState} savedLine={status} returnReason={check.returnReason} returnPart={check.returnPart} onTab={show} readOnly={readOnly} locked={locked} busy={busy}
                 waiting={waiting} cannotSubmit={cannotSubmit} todo={todo} empty={empty} reasons={reasons} question={question} places={JURISDICTIONS} basisLabel={basisLabel}
                 warnings={{ citations: pendingWarnings, untried: isNew ? null : trialWarning(lastTrial), pending: kids['quy-tac']?.pending ?? 0, parts: check.parts }}
                 infoOpen={infoOpen} onEditInfo={() => setInfoOpen((o) => !o)} onAddBasis={() => { setInfoOpen(true); setFocusNext('d-law') }}

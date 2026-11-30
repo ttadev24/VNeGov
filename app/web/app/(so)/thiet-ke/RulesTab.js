@@ -23,7 +23,9 @@ import { ArrowClockwise, Plus, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
 import { papersOf } from '../../../lib/paperProcedures.js'
 import { readerHttpMessage } from '../../../lib/reader.js'
-import { addFact, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, setFact } from '../../../lib/ruleEdit.js'
+import { addFact, addOption, emptyRule, factInUse, linesOf, localProblems, nextRuleId, optionsFromBox, removeFact, ruleOrigin, setFact, usesOption } from '../../../lib/ruleEdit.js'
+import { MarkAi } from '../../../components/paper/Marks.js'
+import RuleCard, { AnswerChip } from '../../../components/so/RuleCard.js'
 import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
@@ -37,6 +39,25 @@ const QUOTE_SHOWN = 90
 const blankSet = (code) => ({ service: code, facts: [], rules: [] })
 // The rule set as the server stores it: the same shape whether it came from a draft or the table.
 const normal = (set, code) => ({ service: code, facts: set?.facts ?? [], rules: set?.rules ?? [] })
+
+// Applied when the box is left, so a line being typed is not cut into options on every key. While nothing is typed in it the
+// box follows the options, so one kept from a proposal shows up; typed text is never replaced under the officer.
+function OptionsBox({ id, options, disabled, onApply }) {
+  const box = useRef(null)
+  const shown = useRef(options) // the options whose labels filled the box
+  const [first] = useState(() => linesOf(options))
+  const show = (list) => {
+    box.current.value = linesOf(list)
+    shown.current = list
+  }
+  useEffect(() => { if (box.current.value === linesOf(shown.current)) show(options) }, [options])
+  const leave = () => {
+    const next = optionsFromBox(box.current.value, shown.current, options)
+    if (next !== options) onApply(next)
+    show(next)
+  }
+  return <textarea ref={box} id={id} rows={3} defaultValue={first} disabled={disabled} onBlur={leave} />
+}
 
 function FactList({ ruleSet, disabled, onChange }) {
   return (
@@ -55,9 +76,7 @@ function FactList({ ruleSet, disabled, onChange }) {
               </div>
               <div className="field">
                 <label htmlFor={`fo-${fact.id}`}>Các lựa chọn (mỗi dòng một lựa chọn, ít nhất hai)</label>
-                {/* Applied when the box is left, so a line being typed is not cut into options on every key. */}
-                <textarea id={`fo-${fact.id}`} rows={3} defaultValue={fact.options.map((o) => o.label).join('\n')} disabled={disabled}
-                  onBlur={(e) => onChange(setFact(ruleSet, i, { options: optionsFromLines(e.target.value, fact.options) }))} />
+                <OptionsBox id={`fo-${fact.id}`} options={fact.options} disabled={disabled} onApply={(options) => onChange(setFact(ruleSet, i, { options }))} />
               </div>
               {!disabled && <button type="button" className="btn btn-sm" disabled={used} aria-describedby={used ? `fu-${fact.id}` : undefined} onClick={() => onChange(removeFact(ruleSet, i))}><Trash aria-hidden="true" />Bỏ sự kiện</button>}
               {used && !disabled && <small id={`fu-${fact.id}`} className="rule-note">Có quy tắc đang hỏi sự kiện này, nên chưa bỏ được.</small>}
@@ -72,10 +91,13 @@ function FactList({ ruleSet, disabled, onChange }) {
 
 const shortQuote = (quote) => (quote.length > QUOTE_SHOWN ? `${quote.slice(0, QUOTE_SHOWN)}…` : quote)
 
-const upsert = (groups, group) => (groups.some((g) => g.article === group.article) ? groups.map((g) => (g.article === group.article ? group : g)) : [...groups, group])
+// A group is one article, or one article asked about one approved answer (`source`).
+const keyOf = (g) => `${g.article}|${g.source}`
+const upsert = (groups, group) => (groups.some((g) => keyOf(g) === keyOf(group)) ? groups.map((g) => (keyOf(g) === keyOf(group) ? group : g)) : [...groups, group])
+const toGroup = (g) => ({ article: g.article, source: g.source ?? '', option: g.option ?? null, status: 'ready', rules: g.rules, message: '' })
 
 // The suggestions the assistant stored, one group per article: { article, status: 'ready', rules, message, saving }.
-function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop }) {
+function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onKeepOption, onDropOption }) {
   const uid = useId()
   return (
     <section className="rule-suggest" aria-labelledby={`${uid}-h`}>
@@ -83,30 +105,46 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop }) {
       <p className="rule-note">Muốn trợ lý đề xuất quy tắc từ căn cứ pháp lý, bạn bấm «Lượt mới» trong khung trợ lý rồi gửi một tin nhắn: lượt mới chạy lại các việc, trong đó có đề xuất quy tắc. Nếu trợ lý hỏi, chọn «Phác lại từ đầu» khi thủ tục đã có quy tắc. Bạn đọc và sửa từng đề xuất trước khi dùng.</p>
       {savedError && <p className="rule-error" role="alert">Chưa tải được đề xuất AI đã lưu. {savedError}</p>}
       <div aria-live="polite">
-        {groups.map((group) => (
-          <div key={group.article}>
-            <p className="rule-cited"><ArticleCite labels={labels} id={group.article} /></p>
-            {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
-            {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
-            {group.status === 'ready' && group.rules.length > 0 && (
-              <ul className="rule-found" aria-label="Các đề xuất">
-                {group.rules.map((rule, i) => {
-                  // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
-                  const words = ruleWords(rule, ruleSet.facts, docs)
-                  return (
-                    <li key={i} className="rule-proposal">
-                      <p><span className="rule-kw">Nếu</span> {words.when}</p>
-                      <p><span className="rule-kw">Thì</span> {words.then}</p>
-                      <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
-                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onUse(group.article, rule)}>Dùng đề xuất</button>
-                      <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group.article, rule)}>Bỏ</button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        ))}
+        {groups.map((group) => {
+          // A proposal may rest on the option still waiting: it is read with that option's label.
+          const facts = group.option ? addOption(ruleSet, group.option).facts : ruleSet.facts
+          return (
+            <div key={keyOf(group)} className="rule-group">
+              <p className="rule-cited"><ArticleCite labels={labels} id={group.article} />{group.source && <AnswerChip from={group.source} />}</p>
+              {group.option && (
+                <div className="rule-option" role="group" aria-label="Lựa chọn mới">
+                  <p><MarkAi>Lựa chọn mới cho câu "{ruleSet.facts.find((f) => f.id === group.option.fact)?.question ?? group.option.fact}": {group.option.label}</MarkAi></p>
+                  <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onKeepOption(group)}>Giữ lựa chọn</button>
+                  <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDropOption(group)}>Bỏ lựa chọn</button>
+                </div>
+              )}
+              {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
+              {group.status === 'ready' && group.rules.length === 0 && !group.option && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
+              {group.status === 'ready' && group.rules.length > 0 && (
+                <ul className="rule-found" aria-label="Các đề xuất">
+                  {group.rules.map((rule, i) => {
+                    // Read before it is used: what the rule asks, what it does and the words of the law it rests on.
+                    const words = ruleWords(rule, facts, docs)
+                    // A rule on an option not kept yet cannot be used: the question has no such answer to ask.
+                    const wait = group.option && usesOption(rule, group.option)
+                    const waitId = `${uid}-w${keyOf(group)}-${i}`
+                    return (
+                      <li key={i} className="rule-proposal">
+                        <RuleCard when={words.when} then={words.then} ai />
+                        <p className="rule-note">Trích «{shortQuote(rule.basis.quote)}»</p>
+                        <span className="rule-use">
+                          <button type="button" className="btn btn-sm" disabled={group.saving} aria-disabled={wait ? 'true' : undefined} aria-describedby={wait ? waitId : undefined} onClick={() => !wait && onUse(group, rule)}>Dùng đề xuất</button>
+                          {wait && <small id={waitId} className="rule-note">Giữ lựa chọn mới trước</small>}
+                        </span>
+                        <button type="button" className="btn btn-sm" disabled={group.saving} onClick={() => onDrop(group, rule)}>Bỏ</button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )
+        })}
       </div>
     </section>
   )
@@ -141,7 +179,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
   const [saved, setSaved] = useState('')
   const [draft, setDraft] = useState(null)
   const [pick, setPick] = useState(null) // the id of the rule on screen
-  const [aiIds, setAiIds] = useState([])
+  const [aiFrom, setAiFrom] = useState(new Map()) // rule id → the answer it came from ('' when from an article)
   const [check, setCheck] = useState(NO_CHECK)
   const [docTypes, setDocTypes] = useState([])
   const [labels, setLabels] = useState(new Map())
@@ -150,7 +188,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
   const [groups, setGroups] = useState([])
   const [savedError, setSavedError] = useState('') // why the suggestions kept on the server did not load
   // The suggestions still waiting for «Dùng đề xuất», told to the review step as a warning.
-  const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length : 0), 0)
+  const pending = groups.reduce((n, g) => n + (g.status === 'ready' ? g.rules.length + (g.option ? 1 : 0) : 0), 0)
   const draftRef = useRef(null) // the draft as the last save left it: a save that follows another must not create a second one
   const checkNo = useRef(0)
   const problemBox = useRef(null)
@@ -182,7 +220,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
       setDraft(answer.draft)
       setPick(start.rules[0]?.id ?? null)
       setDocTypes(types)
-      setGroups(kept.list.map((g) => ({ article: g.article, status: 'ready', rules: g.rules, message: '' })))
+      setGroups(kept.list.map(toGroup))
       setSavedError(kept.message)
       remember(articles)
       setLoaded({ status: 'ready' })
@@ -199,7 +237,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     api(`/rules/${encodeURIComponent(code)}/suggestions`).then(
       (list) => {
         if (!live) return
-        setGroups(list.map((g) => ({ article: g.article, status: 'ready', rules: g.rules, message: '' })))
+        setGroups(list.map(toGroup))
         setSavedError('')
       },
       (e) => { if (live) setSavedError(readerHttpMessage(e)) },
@@ -241,28 +279,55 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     setPick(rule.id)
   }
   // The proposal leaves its article's group; a group with nothing left disappears. What is left is kept on the server,
-  // so a reload shows the same box; if that fails the group comes back as it was, with the reason.
-  const leaveGroup = async (article, proposal) => {
-    const before = groups.find((g) => g.article === article)
+  // so a reload shows the same box; if that fails the group comes back as it was, with the reason. `shown` is the option on
+  // screen until the server has answered.
+  const saveGroup = async (before, rules, option, shown = option) => {
     if (!before || before.saving) return
-    const rules = before.rules.filter((r) => r !== proposal)
-    // `saving` disables the group's buttons until the server has answered, so saves of one article never overlap.
-    setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, rules, message: '', saving: true } : g)).filter((g) => g.article !== article || g.status !== 'ready' || g.rules.length > 0))
+    const key = keyOf(before)
+    const next = { ...before, rules, option: shown, message: '', saving: true }
+    // `saving` disables the group's buttons until the server has answered, so saves of one group never overlap.
+    setGroups((gs) => gs.map((g) => (keyOf(g) === key ? next : g)).filter((g) => keyOf(g) !== key || g.status !== 'ready' || g.rules.length > 0 || g.option))
+    const nguon = before.source ? `?nguon=${encodeURIComponent(before.source)}` : ''
     try {
-      await api(`/rules/${encodeURIComponent(code)}/suggestions/${encodeURIComponent(article)}`, { method: 'PUT', body: { rules } })
-      setGroups((gs) => gs.map((g) => (g.article === article ? { ...g, saving: false } : g)))
+      await api(`/rules/${encodeURIComponent(code)}/suggestions/${encodeURIComponent(before.article)}${nguon}`, { method: 'PUT', body: { rules, option } })
+      // Only the group being saved changes: a newer answer for it is left as it came.
+      setGroups((gs) => gs.flatMap((g) => {
+        if (keyOf(g) !== key || !g.saving) return [g]
+        // With no proposal left the server has deleted the row, so an option still waiting is decided on this page alone.
+        const done = { ...g, option, saving: false, rowless: rules.length === 0 }
+        return done.rules.length > 0 || done.option ? [done] : []
+      }))
     } catch (e) {
-      // A newer answer for this article (a new ask) is not overwritten by the group as it was.
-      setGroups((gs) => (gs.some((g) => g.article === article && !g.saving) ? gs : upsert(gs, { ...before, message: readerHttpMessage(e), saving: false })))
+      // A newer answer for this group (a new ask) is not overwritten by the group as it was.
+      setGroups((gs) => (gs.some((g) => keyOf(g) === key && !g.saving) ? gs : upsert(gs, { ...before, message: readerHttpMessage(e), saving: false })))
+      return false
     }
+    return true
   }
-  const useProposal = (article, proposal) => {
-    leaveGroup(article, proposal)
+  const removeGroup = (group) => setGroups((gs) => gs.filter((g) => keyOf(g) !== keyOf(group)))
+  const leaveGroup = (group, proposal) => saveGroup(groups.find((g) => keyOf(g) === keyOf(group)), group.rules.filter((r) => r !== proposal), group.option)
+  const useProposal = (group, proposal) => {
+    leaveGroup(group, proposal)
     const rule = { ...proposal, id: nextRuleId(work.rules) }
-    setAiIds((ids) => [...ids, rule.id])
+    setAiFrom((m) => new Map(m).set(rule.id, group.source))
     addRule(rule)
   }
-  const dropProposal = (article, proposal) => { leaveGroup(article, proposal) }
+  const dropProposal = (group, proposal) => { leaveGroup(group, proposal) }
+  // The option enters the draft only once the server has recorded it as taken, so a save that fails leaves nothing behind.
+  // The draft is read at that moment: what was edited while the server answered stays.
+  const keepOption = async (group) => {
+    const before = groups.find((g) => keyOf(g) === keyOf(group))
+    if (!before || before.saving) return
+    if (before.rowless) removeGroup(before)
+    else if (!(await saveGroup(before, before.rules, null, before.option))) return
+    change((w) => addOption(w, { ...before.option, from: before.source }))
+  }
+  const dropOption = (group) => {
+    const before = groups.find((g) => keyOf(g) === keyOf(group))
+    if (!before) return
+    if (before.rowless) removeGroup(before)
+    else saveGroup(before, before.rules.filter((r) => !usesOption(r, before.option)), null)
+  }
   const replaceRule = (rule) => change({ ...work, rules: work.rules.map((r) => (r.id === rule.id ? rule : r)) })
   const removeRule = () => {
     const rules = work.rules.filter((r) => r.id !== pick)
@@ -305,7 +370,6 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
         {dirty && <span className="chip" data-tone="warn">Có thay đổi chưa lưu</span>}
         {blocked && <span className="rule-note" role="status">Chưa tự lưu được: {gaps[0]}</span>}
       </div>
-      {draft?.status === 'tra-ve' && draft.returnReason && <p className="rule-error" role="status">Lãnh đạo Sở trả về: {draft.returnReason}</p>}
       {draft?.status === 'cho-duyet' && <p className="rule-note" role="status">Bộ quy tắc đang chờ Lãnh đạo Sở duyệt, nên chưa sửa được. Bạn vẫn thử hoàn cảnh được.</p>}
       {problems.length > 0 && (
         <div ref={problemBox} className="rule-error" role="alert" tabIndex={-1}>
@@ -329,7 +393,8 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
           {work.rules.length === 0 && <p className="rule-note">Chưa có quy tắc nào. Thêm quy tắc đầu tiên, hoặc bấm «Lượt mới» trong khung trợ lý để trợ lý đề xuất từ căn cứ pháp lý.</p>}
           {work.rules.map((r, i) => (
             <button key={r.id} type="button" className="rules-nav-item" aria-current={r.id === pick ? 'true' : undefined} onClick={() => setPick(r.id)}>
-              Quy tắc {i + 1}{r.then[0]?.op === 'add-doc' && r.then[0].doc.name ? `: ${r.then[0].doc.name}` : ''}
+              <span className="rules-nav-name">Quy tắc {i + 1}{r.then[0]?.op === 'add-doc' && r.then[0].doc.name ? `: ${r.then[0].doc.name}` : ''}</span>
+              <RuleCard {...ruleWords(r, work.facts, docs)} ai={aiFrom.has(r.id)} from={aiFrom.get(r.id) || ruleOrigin(r, work.facts)} />
             </button>
           ))}
           {!locked && <button type="button" className="btn btn-sm" onClick={() => addRule()}><Plus aria-hidden="true" />Thêm quy tắc</button>}
@@ -337,11 +402,11 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
         <div className="rules-main">
           {selected ? (
             <RuleEditor rule={selected} number={selectedAt + 1} facts={work.facts} docs={docs} docTypes={docTypes} disabled={locked} labels={labels} remember={remember}
-              matches={check.sigs[selected.id] === JSON.stringify(selected.basis) ? check.quotes[selected.id] : undefined} ai={aiIds.includes(selected.id)} onChange={replaceRule} onRemove={removeRule} />
+              matches={check.sigs[selected.id] === JSON.stringify(selected.basis) ? check.quotes[selected.id] : undefined} ai={aiFrom.has(selected.id)} onChange={replaceRule} onRemove={removeRule} />
           ) : (
             <p className="rule-note">Chọn một quy tắc trong danh sách để sửa.</p>
           )}
-          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} groups={groups} savedError={savedError} onUse={useProposal} onDrop={dropProposal} />}
+          {!locked && <Suggest ruleSet={work} docs={docs} labels={labels} groups={groups} savedError={savedError} onUse={useProposal} onDrop={dropProposal} onKeepOption={keepOption} onDropOption={dropOption} />}
         </div>
         <TrySituation code={code} ruleSet={work} service={service} />
       </div>

@@ -19,6 +19,7 @@
 // ============================================================================
 import { serviceFacts } from './blocks.js'
 import { fmtDate } from './helpers.js'
+import { ruleOrigin } from './ruleEdit.js'
 
 // What the approval box holds: answers to citizens (and revisions of a knowledge item, which are answers too), rule sets and procedures.
 export const GROUPS = [
@@ -32,6 +33,26 @@ export const KIND_LABEL = { answer: 'Câu trả lời', revision: 'Bản sửa t
 const DRAFT_KIND = { 'quy-tac': 'rule', 'thu-tuc': 'procedure', 'tri-thuc': 'revision', 'quy-trinh': 'workflow' }
 // The parts of a bundle in the order the leader reads them (the same as KIND_ORDER on the server, which the web may not import).
 const PART_ORDER = ['thu-tuc', 'quy-tac', 'quy-trinh']
+// The tabs a leader can send a bundle back to (the same as RETURN_PARTS of server/drafts.js, without the whole bundle, which is null here).
+export const RETURN_PARTS = [{ id: null, label: 'Cả gói' }, { id: 'to-khai', label: 'Tờ khai' }, { id: 'giay-to', label: 'Giấy tờ' }, { id: 'quy-trinh', label: 'Quy trình' }, { id: 'quy-tac', label: 'Quy tắc' }]
+
+/** What the read-only cover shows: the parts the item holds, the rest from what is in use (`current`), and which tabs the item changes. */
+export function coverOf(item, current = {}) {
+  const part = (kind) => (item.kind === 'bundle' ? item.parts?.find((p) => p.kind === kind) : undefined)
+  const service = item.kind === 'bundle' ? part('thu-tuc')?.body : item.body
+  const ruleSet = part('quy-tac')?.body
+  const workflow = part('quy-trinh')?.body
+  return {
+    service: service ?? current.service,
+    ruleSet: ruleSet ?? current.ruleSet,
+    workflow: workflow ?? current.workflow,
+    changed: { 'to-khai': !!service, 'giay-to': !!service, 'quy-trinh': !!workflow, 'quy-tac': !!ruleSet },
+  }
+}
+
+/** The ring of each tab of the read-only cover: all of it seen (1 of 1), in words whether this item changes the tab. */
+export const coverRings = (changed) => Object.fromEntries(Object.entries(changed).map(([id, on]) => [id, { done: 1, total: 1, tone: 'done', text: on ? 'Có thay đổi' : 'Không đổi', dot: false }]))
+
 export const partKind = (draftKind) => DRAFT_KIND[draftKind]
 
 function draftTitle(d) {
@@ -177,8 +198,8 @@ const whenText = (when, facts) => [
 ].filter(Boolean).join('; và ')
 
 /**
- * A rule set draft, read-only: each rule as { id, when, results, article, quote }, `when` in the words of the questions the
- * citizen answers. Editing is the Xưởng's job; the leader only reads.
+ * A rule set draft, read-only: each rule as { id, when, results, article, quote, from }, `when` in the words of the questions the
+ * citizen answers, `from` the answer an option of the rule came from, or null. Editing is the Xưởng's job; the leader only reads.
  */
 export const ruleRows = (body) => list(body?.rules).map((r) => ({
   id: String(r?.id ?? ''),
@@ -186,6 +207,7 @@ export const ruleRows = (body) => list(body?.rules).map((r) => ({
   results: list(r?.then).map((o) => (OP_TEXT[o?.op] ? OP_TEXT[o.op](o) : String(o?.op ?? ''))),
   article: r?.basis?.article ?? null,
   quote: r?.basis?.quote ?? '',
+  from: ruleOrigin({ when: { any: list(r?.when?.any), all: list(r?.when?.all) } }, list(body?.facts)),
 }))
 
 const NONE = 'Chưa ghi'

@@ -18,8 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { ArrowUUpLeft, PaperPlaneTilt, PencilSimple, Plus, Warning } from '@phosphor-icons/react'
-import { coverFacts } from '../../../../lib/desk.js'
+import { PaperPlaneTilt, PencilSimple, Plus, Warning } from '@phosphor-icons/react'
+import NoteSheet from '../../../../components/paper/NoteSheet.js'
+import { DESK_TABS, coverFacts } from '../../../../lib/desk.js'
 import { nothingChanged } from '../../../../lib/wizard.js'
 import { CitationWarnings } from '../FormParts.js'
 import { Question, SaveLine } from './Question.js'
@@ -34,10 +35,11 @@ import { Question, SaveLine } from './Question.js'
  * `locked` (read only, or waiting) only reads the part. A question (the submit, or leaving with unsaved work) opens in place
  * of the button. `warnings` are { citations, untried, pending, parts }.
  */
-export default function Cover({ service, code, state, savedLine, returnReason, readOnly, locked, busy, waiting, cannotSubmit, todo, empty, reasons, warnings, question, places, basisLabel, infoOpen, onEditInfo, onAddBasis, onSubmit, onTodo, onList, children }) {
+export default function Cover({ service, code, state, savedLine, returnReason, returnPart, onTab, readOnly, locked, busy, waiting, cannotSubmit, todo, empty, reasons, warnings, question, places, basisLabel, infoOpen, onEditInfo, onAddBasis, onSubmit, onTodo, onList, children }) {
   const shut = Boolean(busy || cannotSubmit || todo > 0)
   const said = todo > 0 && !waiting ? null : cannotSubmit ?? (empty ? '' : 'Không còn việc nào trước khi trình')
   const quiet = !(warnings.citations.length > 0 || nothingChanged(warnings.parts) || warnings.pending > 0 || warnings.untried)
+  const tab = returnPart ? DESK_TABS.find((t) => t.id === returnPart) : null
   const facts = coverFacts(service, places)
   return (
     <div className="xb-head cover-head">
@@ -73,7 +75,9 @@ export default function Cover({ service, code, state, savedLine, returnReason, r
           )}
         </div>
       </div>
-      {returnReason && <p className="xb-return" role="status"><ArrowUUpLeft aria-hidden="true" />Lãnh đạo Sở trả về: {returnReason}</p>}
+      {returnReason && (tab
+        ? <button type="button" className="btn btn-ghost cover-returned" onClick={() => onTab(tab.id)}>Lãnh đạo Sở trả về, ghi chú ở tab «{tab.label}»</button>
+        : <NoteSheet reason={returnReason} />)}
       {!readOnly && question && <Question question={question} busy={busy} />}
       {reasons.length > 0 && (
         <ul className="cover-reasons">

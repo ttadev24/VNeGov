@@ -121,14 +121,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .xb-save { flex: 1 1 14rem; margin: 0; color: var(--ink-3); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
   .xb-save[role='alert'] { color: var(--accent-ink); font-weight: 600; }
   .xb-meta { margin: 0; color: var(--ink-2); font-size: 14px; }
-  .xb-return { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--warn-soft); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-  .xb-return svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--warn); }
   .xb-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-block: 1px solid var(--line); }
   .xb-go #d-submit { flex: none; white-space: nowrap; }
   .xb-go #d-submit[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
   .xb-todo { margin: 0; font-weight: 700; }
   /* «Còn N việc» is a link to the first thing left: its words may wrap, unlike a button's. */
-  .xb-todo .btn { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .xb-todo .btn, .cover-returned { justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+  .cover-returned { justify-self: start; }
   .xb-warn { margin: 0; }
   .xb-ask { margin: 0; }
   .xb-ask .choices { justify-content: end; }
@@ -177,6 +176,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-basis { display: grid; gap: 12px; }
   .rule-basis h3, .try-panel h3, .rule-suggest h3 { margin: 0; font-size: 15px; }
   .rule-cited { margin: 0; }
+  .rule-suggest .rule-cited { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rule-group { display: grid; gap: 8px; }
+  .rule-group + .rule-group { margin-top: 12px; }
+  .chip-code { white-space: nowrap; }
   .rule-quote { width: 100%; font-size: 15px; line-height: 1.5; }
   .rule-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .rule-chips .chip svg { width: 14px; height: 14px; }
@@ -190,7 +193,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-found li:not(.rule-proposal) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
   .rule-found .rule-proposal { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
   .rule-proposal p { margin: 0; }
-  .rule-proposal .rule-kw { display: inline-block; margin-right: 8px; }
+  .rule-use { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rules-tab .rule-proposal [aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+  .rules-nav-name { display: block; }
+  .rule-card { display: grid; justify-items: start; gap: 4px; font-size: 14px; font-weight: 400; line-height: 1.5; }
+  .rule-card .mark-ai { display: block; padding: 2px 6px; }
+  .rule-card-row { display: block; }
+  .rule-card-k { display: inline-block; margin-right: 6px; color: var(--ink-3); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .rules-tab .rule-option { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--warn-soft); font-size: 15px; }
+  .rules-tab .rule-option p { flex: 1 1 100%; margin: 0; }
   .rule-error { padding: 12px 16px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
   .rule-error p { margin: 0 0 8px; }
   .rule-error ul { margin: 0 0 8px; padding-left: 1.25rem; }

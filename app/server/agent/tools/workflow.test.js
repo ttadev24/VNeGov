@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { extractText } from '../../docText.js'
-import { sketchConfig } from '../../agent.js'
+import { LOCAL_MODEL, sketchConfig } from '../../agent.js'
 import { readerConfig } from '../../readerLlm.js'
 import { ReadError } from '../../readErrors.js'
 import { insertedVars } from '../script.js'
@@ -255,6 +255,19 @@ test('sua_quy_trinh puts a step it adds after a step in series instead of an unl
   )
 })
 
+test('a new step that already leads on is left as an unlabelled fork for the check', async () => {
+  const old = stored([step('a', 'start', ['c']), step('c', 'end')])
+  const answer = JSON.stringify({ ops: [
+    { op: 'add', step: { id: 'n', title: 'Thu phí', lane: 'Công chức', kind: 'task', next: ['c'], source: 's3', quote: LINE.text } },
+    { op: 'link', from: 'a', to: 'n' },
+  ] })
+  const { ctx, state } = fakeCtx({ drafts: [old], answer })
+  state.sources.push({ sha256: SHA, name: 'quy-trinh.docx', lines: DOC.lines })
+  const r = await change(ctx)
+  assert.deepEqual(r.data.fixes, [])
+  assert.deepEqual(r.data.steps.find((s) => s.id === 'a').next.map((e) => e.to), ['c', 'n'])
+})
+
 test('sua_quy_trinh leaves a branch alone when its edges are labelled, and makes no fix without a fork', async () => {
   const old = stored([step('a', 'start', ['c']), step('c', 'end')])
   const labelled = fakeCtx({ drafts: [old], answer: linkOps({ label: 'Đủ' }) })
@@ -323,6 +336,12 @@ test('phac_buoc_nguoi_dan keeps five steps of seven, cuts a long note, and store
   // The new reading is stored first; the older open ones are then dismissed.
   assert.deepEqual(writes.map((w) => w.method), ['POST', 'PATCH'])
   assert.match(writes[1].path, new RegExp(`kind=eq.steps&id=neq.${row.id}`))
+})
+
+test('the citizen steps record the local model that wrote them', async () => {
+  const { ctx, writes } = citizenCtx(asCall([{ title: 'Nộp hồ sơ' }]))
+  await citizen(ctx)
+  assert.equal(writes[0].body.model, LOCAL_MODEL)
 })
 
 test('phac_buoc_nguoi_dan keeps fewer than three steps with the too-few flag', async () => {

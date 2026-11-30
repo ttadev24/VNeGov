@@ -39,6 +39,25 @@ export const afterDecision = (items, decisions, key) => book.afterDecision(asFie
 export const allDecided = (items, decisions) => book.allDecided(asFields(items), decisions)
 export const decisionBody = book.decisionBody
 
+const nameKey = (p) => String(p?.name ?? '').normalize('NFC').toLocaleLowerCase('vi')
+
+/**
+ * What the list is after the server applied a reading to the list the officer sent (`sent`, with `documentsRequired` or `steps`).
+ * If `current` is what was sent, the server's list is right. If the officer edited meanwhile, the papers added are put on
+ * `current` (once each, by name) and the steps keep `current`; `changed` says so.
+ */
+export function appliedList({ kind, current, sent, result }) {
+  const field = kind === 'papers' ? 'documentsRequired' : 'steps'
+  const same = JSON.stringify(current) === JSON.stringify(sent[field])
+  if (kind === 'steps') return same ? { list: result.steps, count: result.steps.length, changed: false } : { list: current, count: 0, changed: true }
+  // The apply route only appends, so the papers after sent's length are the new ones.
+  const count = result.documentsRequired.length - sent.documentsRequired.length
+  if (same) return { list: result.documentsRequired, count, changed: false }
+  const seen = new Set(current.map(nameKey))
+  const added = result.documentsRequired.slice(sent.documentsRequired.length).filter((p) => !seen.has(nameKey(p)) && seen.add(nameKey(p)))
+  return { list: [...current, ...added], count: added.length, changed: true }
+}
+
 /** The body of /apply: one entry per item (each must be decided) and the part of the draft the kind merges into. */
 export function listApplyBody({ items, decisions, context }) {
   return {

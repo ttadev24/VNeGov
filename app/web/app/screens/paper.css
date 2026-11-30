@@ -21,6 +21,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
+  /* The leader's return note (DESIGN.md section 5): a yellow sheet a little askew, on the cover or on the tab it concerns. */
+  .note-sheet { margin: 4px 0 8px; padding: 12px 16px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); transform: rotate(-1deg); overflow-wrap: anywhere; }
+  .note-sheet p { margin: 0; }
+  .note-sheet-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .note-sheet-title svg { flex: none; width: 18px; height: 18px; color: var(--warn); }
+  .note-sheet-reason { margin-top: 4px; }
+  @media (prefers-reduced-motion: reduce) { .note-sheet { transform: none; } }
+
+  /* The key of a review button. */
+  .sg-card kbd { margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--r-xs); font: 600 12px/18px var(--font-body); opacity: 0.7; }
+
   /* Papers in the chat (DESIGN.md section 5): one card per photo with its numbered frames, the fields to check and confirm,
      and the warnings of the reply. The checklist page shares the title and button rules. */
   .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }

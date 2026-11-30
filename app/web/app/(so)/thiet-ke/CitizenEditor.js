@@ -28,7 +28,7 @@ import { fieldProblem, toSave } from '../../../lib/reader.js'
 import { keyOf, ownId, relabeled, retyped } from './FormParts.js'
 
 const optionsOf = (text) => text.split('\n').map((o) => o.trim()).filter(Boolean)
-const cellsOf = (fields) => fields.map((f, i) => ({ id: `c${i}`, label: f.label || 'Ô chưa đặt nhãn', type: f.type, required: f.required, options: f.options, mark: null }))
+export const cellsOf = (fields) => fields.map((f, i) => ({ id: `c${i}`, label: f.label || 'Ô chưa đặt nhãn', type: f.type, required: f.required, options: f.options, mark: null }))
 
 // The bar of the chosen cell: what the officer may change, written to the draft at once (the page saves it by itself).
 function Bar({ fields, i, move, remove, patch, onRemoved, label }) {

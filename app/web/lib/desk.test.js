@@ -188,3 +188,13 @@ test('the new tools sum up what they found', () => {
   ].reduce((s, e, i) => runReducer(s, { seq: i + 1, at: i, type: e.t, data: e.d }), RUN_IDLE)
   assert.deepEqual(jobChain(v, null).map((c) => c.summary), ['3 giấy', '4 bước'])
 })
+
+test('the papers step reads the internal procedure sheet', () => {
+  const v = [{ t: 'step.start', d: { step: 'trich_giay_to', tool: 'trich_giay_to' } }].reduce((s, e, i) => runReducer(s, { seq: i + 1, at: i, type: e.t, data: e.d }), RUN_IDLE)
+  assert.equal(sheetInFocus(v), 'quy-trinh')
+})
+
+test('the returned tab has a dot', () => {
+  assert.equal(tabRing('quy-tac', ctx({ returnPart: 'quy-tac' })).dot, true)
+  assert.equal(tabRing('giay-to', ctx({ returnPart: 'quy-tac' })).dot, false)
+})

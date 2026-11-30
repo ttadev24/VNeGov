@@ -68,7 +68,7 @@ function TextEdit({ value, fields, onSave, onCancel }) {
 
 /**
  * A stored reading of `kind` ('steps' or 'papers') as a list of cards, each kept, edited or dropped. A decision is sent
- * as it is made, one request per item; the last one applies the reading by itself and calls `onApplied(result, kept)`.
+ * as it is made, one request per item; the last one applies the reading by itself and calls `onApplied(result, kept, context)`.
  * Props: `code` (procedure), `readingId`, `kind`, `context` (what /apply merges into: { steps } or { documentsRequired }),
  * `label` (name of the list), `render(item, value, cell)` (the card's text, default shows a step), `fields` (editable
  * text keys, default a step's title and note) or `editor({ value, onSave, onCancel })` to replace the editor,
@@ -225,7 +225,7 @@ export default function SuggestionList({ code, readingId, kind, context, label, 
         const result = await api(`${base}/apply`, { method: 'POST', body: listApplyBody({ items: reading.items, decisions: now.current, context }) })
         if (!mounted.current) return
         setApplied(true)
-        onApplied(result, kept)
+        onApplied(result, kept, context)
       } catch (e) {
         if (!mounted.current) return
         if (e.status === 404 || e.status === 409) return onGone()
@@ -276,9 +276,9 @@ export default function SuggestionList({ code, readingId, kind, context, label, 
                         : <TextEdit value={cell.value} fields={fields} onSave={(v) => keep(item, v)} onCancel={() => { setEditing(false); box.current?.focus({ preventScroll: true }) }} />
                     ) : (
                       <p className="cell-actions">
-                        {!d && <button type="button" className="btn btn-primary" onClick={() => keep(item)}><Check aria-hidden="true" />Giữ</button>}
-                        {state !== 'drop' && <button type="button" className="btn" onClick={() => setEditing(true)}><PencilSimple aria-hidden="true" />Sửa</button>}
-                        {!d && <button type="button" className="btn btn-ghost" onClick={() => drop(item)}><Trash aria-hidden="true" />Bỏ</button>}
+                        {!d && <button type="button" className="btn btn-primary" aria-keyshortcuts="Enter" onClick={() => keep(item)}><Check aria-hidden="true" />Giữ<kbd aria-hidden="true">⏎</kbd></button>}
+                        {state !== 'drop' && <button type="button" className="btn" aria-keyshortcuts="E" onClick={() => setEditing(true)}><PencilSimple aria-hidden="true" />Sửa<kbd aria-hidden="true">E</kbd></button>}
+                        {!d && <button type="button" className="btn btn-ghost" aria-keyshortcuts="Delete" onClick={() => drop(item)}><Trash aria-hidden="true" />Bỏ<kbd aria-hidden="true">⌫</kbd></button>}
                         {d && <button type="button" className="btn btn-ghost" onClick={() => takeBack(item)}><ArrowUUpLeft aria-hidden="true" />Hoàn tác</button>}
                       </p>
                     ))}

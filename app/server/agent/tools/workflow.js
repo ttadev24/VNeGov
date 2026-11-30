@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
-import { sketchConfig, toolArgs } from '../../agent.js'
+import { LOCAL_MODEL, sketchConfig, toolArgs } from '../../agent.js'
 import { extractText } from '../../docText.js'
 import { createDraft, updateDraft } from '../../drafts.js'
 import { ReadError } from '../../readErrors.js'
@@ -78,10 +78,10 @@ function insertInSeries(before, revised) {
     const added = edges.filter((e) => !old.has(e.to))
     const added1 = added.length === 1 && byId.get(added[0].to)
     if (!old.has(id) || !added1) continue
+    // A new step that already leads somewhere keeps its own way on: the fork stays for the check to report.
+    if (edgesOf(added1.next).length) continue
     const prev = structuredClone(p)
-    const onward = edges.filter((e) => old.has(e.to))
-    // A new step that already leads somewhere keeps its own way on.
-    if (!edgesOf(added1.next).length) added1.next = onward
+    added1.next = edges.filter((e) => old.has(e.to))
     p.next = [added[0]]
     fixes.push({ rule: 'nhanh-khong-nhan', stepId: id, before: prev, after: structuredClone(p) })
   }
@@ -226,7 +226,7 @@ async function sketchCitizen(_input, ctx) {
     return title ? [{ title, ...(note ? { note } : {}) }] : []
   }).slice(0, MAX_CITIZEN_STEPS)
   if (!items.length) throw new ToolError('no-steps')
-  const id = await storeSteps({ gw: ctx.gw, token: async () => guard(ctx), code: ctx.code, user: ctx.user, model: readerConfig().model, items })
+  const id = await storeSteps({ gw: ctx.gw, token: async () => guard(ctx), code: ctx.code, user: ctx.user, model: LOCAL_MODEL, items })
   return { summary: `${items.length} bước`, data: { readingId: id, count: items.length } }
 }
 

@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError, isCalendarDate } from './forms.js'
 import { contentHash } from './knowledge.js'
 import { pendingSuggestions } from './pending-suggestions.js'
-import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable } from './drafts.js'
+import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable, RETURN_PARTS } from './drafts.js'
 import { SERVICE_ERROR_PART } from './designer.js'
 
 const enc = encodeURIComponent
@@ -90,7 +90,7 @@ const blockersOf = async ({ gw, token, parts, now, service }) => {
 /**
  * Runs the checks of every changed part (rules against the bundle's own procedure body); writes nothing. `blockers` lists
  * first what `user` still has open from the AI, then the failed checks. `returnReason` is the Lãnh đạo's reason when a
- * part was sent back, else null: the procedure part comes from services.draft, which has none.
+ * part was sent back, else null, and `returnPart` the tab to fix (or null): the procedure part comes from services.draft, which has none.
  */
 export async function checkBundle({ gw, token, code, now = new Date(), effectiveFrom, user }) {
   const [parts, pending, returned] = await Promise.all([
@@ -104,6 +104,7 @@ export async function checkBundle({ gw, token, code, now = new Date(), effective
     parts: parts.map(({ kind, changed }) => ({ kind, changed })),
     blockers: [...pending, ...await blockersOf({ gw, token, parts, now, service: procedure?.row.body })],
     returnReason: returned.map((r) => r.return_reason).find(Boolean) ?? null,
+    returnPart: returned.find((r) => r.return_reason)?.return_part ?? null,
   }
 }
 
@@ -120,10 +121,20 @@ async function tieLatestRun({ gw, token, code, bundle, user, log }) {
   }
 }
 
+// A returned part left out of what is being sent is back to the version in use, so its note has been answered and must not
+// outlive the new bundle or win over a later return. Only the note goes: the draft stays «tra-ve» with its Flowable task.
+async function dropReturnNotes({ gw, token, open, sending }) {
+  const kept = new Set(sending.map((r) => r.id))
+  for (const r of open.filter((r) => r.status === 'tra-ve' && !kept.has(r.id) && (r.return_reason || r.return_part))) {
+    await gw(token, `/data/drafts?id=eq.${enc(r.id)}&status=eq.tra-ve`, { method: 'PATCH', prefer: 'return=minimal', body: { return_reason: null, return_part: null } })
+  }
+}
+
 /**
  * Sends the changed parts of a procedure to the Lãnh đạo Sở as one bundle with one effective day. 409 while a part waits
  * for approval, 422 when nothing changed or a check fails. Retry after a failure half way: when every waiting part
  * shares one bundle and parts of that bundle are still nhap or tra-ve, the same call submits just those and returns that bundle.
+ * Before anything is sent, returned parts left out of the bundle lose their return reason and tab.
  * A sent bundle is recorded on the submitter's latest agent run of the procedure, when that run has no bundle yet.
  */
 export async function submitBundle({ gw, token, code, effectiveFrom, user, now = new Date(), log }) {
@@ -136,7 +147,9 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     if (!bundle || waiting.some((r) => r.bundle !== bundle) || !rest.length) {
       throw new HttpError(409, `Phần «${PART_LABEL[waiting[0].kind]}» của thủ tục ${code} đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
     }
-    const service = bodyOf(open.filter((r) => r.bundle === bundle))
+    const parts = open.filter((r) => r.bundle === bundle)
+    const service = bodyOf(parts)
+    await dropReturnNotes({ gw, token, open, sending: parts })
     for (const r of rest) await submitDraft({ gw, token, row: r, user, now, log, service })
     await tieLatestRun({ gw, token, code, bundle, user, log })
     return { bundle, submitted: rest.map((r) => r.kind) }
@@ -158,6 +171,7 @@ export async function submitBundle({ gw, token, code, effectiveFrom, user, now =
     rows.push(tagged)
   }
   const service = bodyOf(rows)
+  await dropReturnNotes({ gw, token, open, sending: rows })
   for (const r of rows) await submitDraft({ gw, token, row: r, user, now, log, service })
   await tieLatestRun({ gw, token, code, bundle, user, log })
   return { bundle, submitted: rows.map((r) => r.kind) }
@@ -196,11 +210,12 @@ export async function approveBundle({ gw, token, bundle, user, now = new Date(),
 }
 
 /** Returns every part still waiting with the same reason; the drafter edits and sends the bundle again. */
-export async function returnBundle({ gw, token, bundle, reason, log }) {
+export async function returnBundle({ gw, token, bundle, reason, part = null, log }) {
   const why = typeof reason === 'string' ? reason.trim() : ''
   if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+  if (part !== null && !RETURN_PARTS.includes(part)) throw new HttpError(400, 'Phần cần sửa không hợp lệ')
   const rows = await loadBundle({ gw, token, bundle })
   if (rows.some((r) => r.status === 'da-duyet')) throw new HttpError(409, 'Gói đã duyệt một phần, hãy bấm Duyệt để hoàn tất.')
-  for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, log })
+  for (const row of rows.filter((r) => r.status === 'cho-duyet')) await returnDraft({ gw, token, row, reason: why, part, log })
   return { status: 'tra-ve' }
 }

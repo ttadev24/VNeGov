@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { listCells, progress, firstOpen, afterDecision, allDecided, editedValue, listApplyBody } from './suggestionList.js'
+import { appliedList, listCells, progress, firstOpen, afterDecision, allDecided, editedValue, listApplyBody } from './suggestionList.js'
 
 const paper = (key, name) => ({ key, kind: 'paper', value: { name, required: true }, quote: 'q', flags: [] })
 const items = [paper('p1', 'Căn cước'), paper('p2', 'Ảnh'), paper('p3', 'Đơn')]
@@ -55,4 +55,30 @@ test('an emptied field is sent as an empty string, a field that was never there 
   assert.deepEqual(editedValue({ title: 'A', note: 'x' }, fields, { title: ' B ', note: '  ' }), { title: 'B', note: '' })
   assert.deepEqual(editedValue({ title: 'A' }, fields, { title: 'A', note: '' }), { title: 'A' })
   assert.deepEqual(editedValue({ title: 'A' }, fields, { title: 'A', note: 'n' }), { title: 'A', note: 'n' })
+})
+
+const pap = (name) => ({ name, required: true })
+test('appliedList counts only the papers added', () => {
+  const sent = { documentsRequired: [pap('A')] }
+  const result = { documentsRequired: [pap('A'), pap('B'), pap('C')] }
+  const r = appliedList({ kind: 'papers', current: sent.documentsRequired, sent, result })
+  assert.deepEqual(r, { list: result.documentsRequired, count: 2, changed: false })
+})
+
+test('appliedList adds the new papers to a stack edited meanwhile, once each', () => {
+  const sent = { documentsRequired: [pap('A')] }
+  const result = { documentsRequired: [pap('A'), pap('Đơn'), pap('X')] }
+  const current = [pap('A edited'), pap('đơn')]
+  const r = appliedList({ kind: 'papers', current, sent, result })
+  assert.deepEqual(r.list.map((p) => p.name), ['A edited', 'đơn', 'X'])
+  assert.equal(r.changed, true)
+  assert.equal(r.count, 1)
+})
+
+test('appliedList keeps citizen steps edited meanwhile', () => {
+  const sent = { steps: [{ text: 'a' }] }
+  const result = { steps: [{ text: 'b' }, { text: 'c' }] }
+  assert.deepEqual(appliedList({ kind: 'steps', current: sent.steps, sent, result }), { list: result.steps, count: 2, changed: false })
+  const edited = [{ text: 'mine' }]
+  assert.deepEqual(appliedList({ kind: 'steps', current: edited, sent, result }), { list: edited, count: 0, changed: true })
 })
