@@ -225,6 +225,14 @@ test('the detail suggests the next rule question, and none for a question withou
   assert.deepEqual((await plain.call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đăng ký kết hôn ở đâu?', options: ['Trong nước', 'Nước ngoài'] })).json(), { status: 'cho-dan' })
 })
 
+// A citizen who answered a pre-check question with "Trường hợp khác" has answered it: the officer is not offered it again.
+test('the detail does not suggest a rule question the citizen answered with another case', async (t) => {
+  const context = { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'chua' }, precheck: { others: { 'cap-lai': 'Tôi xin bản sao, không phải cấp lại' }, papers: [] } }
+  const { call } = await start(t, { rows: [row({ context })], ruleSets: { '1.004873': MARRIAGE } })
+  const { suggestion } = (await call('GET', `/api/questions/${ID}`)).json()
+  assert.notEqual(suggestion?.factId, 'cap-lai')
+})
+
 test('suggest-ai answers the model\'s suggestions in the Làm rõ stage only', async (t) => {
   const chat = async () => ({ tool_calls: [{ function: { name: 'goi_y_cau_hoi', arguments: JSON.stringify({ suggestions: [{ text: 'Bạn kết hôn ở nước nào?', options: ['Việt Nam', 'Nước ngoài'] }] }) } }] })
   const retrieve = async () => []

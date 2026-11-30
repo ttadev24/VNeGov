@@ -34,6 +34,7 @@ import { checklistRow } from '../checklists.js'
 import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
+import { ruleFacts } from '../precheck.js'
 import { draftBody, draftQuestion } from '../officerDraft.js'
 import { paperNames } from '../officerHistory.js'
 import { catalogOf, FORM_PREFIX } from '../paperCatalog.js'
@@ -399,7 +400,8 @@ export default async function questionRoutes(app, {
       ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
       ...waitClock(row),
       facts: readableFacts(row.context?.facts, ruleSet),
-      suggestion: ruleSuggestion({ ruleSet, facts: row.context?.facts }),
+      // A question answered "Trường hợp khác" counts as answered, so it is not suggested again.
+      suggestion: ruleSuggestion({ ruleSet, facts: ruleFacts(row.context?.facts, row.context?.precheck?.others) }),
       context: row.context ?? {},
       createdAt: row.created_at,
       draftedBy: row.drafted_by ?? null,
