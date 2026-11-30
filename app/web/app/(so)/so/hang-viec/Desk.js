@@ -123,9 +123,12 @@ export default function Desk({ rows, query, now, me, onOpen, onAttached, onDirty
       go()
     } else document.querySelector('.cluster-pane h2')?.focus()
   }
+  // Opening what is already open brings the pane back to the officer instead: its title takes the focus and, under the cards, it
+  // scrolls into view. Nothing in the slip changes, so nothing is asked.
+  const again = () => setPane((p) => ({ ...p, opened: p.opened + 1 }))
   const openCard = (card) => {
-    if (shown && card.rows.includes(shown.picked)) return
-    guard(() => setPane((p) => ({ picked: card.representative.id, members: card.rows, card, opened: (p?.opened ?? 0) + 1 })))
+    if (shown && card.rows.includes(shown.picked)) again()
+    else guard(() => setPane((p) => ({ picked: card.representative.id, members: card.rows, card, opened: (p?.opened ?? 0) + 1 })))
   }
   const pick = (id) => {
     if (id !== shown?.picked) guard(() => setPane((p) => ({ ...p, picked: id })))

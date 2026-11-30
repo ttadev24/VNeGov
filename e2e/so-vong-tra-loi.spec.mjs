@@ -603,6 +603,26 @@ test('a failed refresh keeps the desk honest', async ({ browser }) => {
   await expect(cards(page)).toHaveCount(5, { timeout: 40_000 })
 })
 
+test('«Xem cụm» of the open card brings the stacked pane back into view', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv'), viewport: { width: 600, height: 800 } })).newPage()
+  const { rows, clusters } = deskFixture()
+  await page.route('**/api/questions', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: rows }) : route.fallback()))
+  await page.route('**/api/questions/clusters', (route) => route.fulfill({ json: clusters }))
+  await page.goto('/so/hang-viec')
+  const open = card(page, 'Câu hỏi mẫu số 30 của bàn thư (kiểm thử)').getByRole('button', { name: 'Xem cụm' })
+  await open.click()
+  const title = clusterPane(page).getByRole('heading', { name: 'Cụm câu hỏi' })
+  await expect(title).toBeFocused()
+  await expect(title).toBeInViewport()
+
+  // Back up at the cards, the same card's «Xem cụm» goes down to the pane it opened.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(title).not.toBeInViewport()
+  await open.click()
+  await expect(title).toBeFocused()
+  await expect(title).toBeInViewport()
+})
+
 test('the pane title takes the focus when the slip changes under it', async ({ browser }) => {
   test.setTimeout(3 * 60_000)
   const question = `Đăng ký giám hộ cho cháu mồ côi cần những gì? (kiểm thử ${Date.now().toString(36)})`
