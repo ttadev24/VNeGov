@@ -46,10 +46,10 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Đăng k
 
 // A small stateful stand-in for the platform: questions, the open Flowable tasks, the knowledge items and the calls made.
 async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loai' }, items = [], approvedBy = {}, rpcFails = false, chat, retrieve, stored = [], ruleSets = {}, recheck, embed = async (texts) => texts.map(() => [1, 0]), matches = [] } = {}) {
-  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false }
+  const state = { user, rows, tasks: { ...tasks }, calls: [], completed: [], rpc: [], messages: [], approved: { ...approvedBy }, items: [...items], unsearchable: new Set(), matchFails: false, failing: null, now: NOW }
   const app = await buildApp({
     logger: false,
-    now: () => NOW,
+    now: () => state.now,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 's',
     chat,
@@ -93,10 +93,14 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       if (path.startsWith('/data/knowledge_items?id=eq.')) return state.items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
       if (path.startsWith('/data/knowledge_items?select=id,approved_at&order=approved_at.desc')) return [...state.items].sort((a, b) => b.approved_at.localeCompare(a.approved_at)).slice(0, 1)
       if (path.startsWith('/data/knowledge_items')) return state.items
-      if (path.startsWith('/data/laws')) return LAWS
+      if (path.startsWith('/data/laws')) {
+        if (state.failing === 'laws') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+        return LAWS
+      }
       if (path.startsWith('/data/drafts')) return []
       if (path.startsWith('/data/services?code=eq.')) return []
       if (path.startsWith('/data/chunks?') && path.includes('embedding=not.is.null')) {
+        if (state.failing === 'probe') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
         const id = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
         return state.unsearchable.has(id) ? [] : [{ source_id: `${id}#p1` }]
       }
@@ -599,18 +603,38 @@ test('a suggestion is remembered until a newer knowledge entry is approved', asy
   assert.equal(matchCalls(state), 2)
 })
 
-// Chunks of a new entry are embedded a moment after its approval; a suggestion made in between would miss it for good.
-test('a suggestion made before the newest entry can be searched is not remembered', async (t) => {
+// Chunks of a new entry are embedded after its approval; what is found in between may miss it, so it is not kept for long.
+test('a suggestion found while the newest entry is being indexed is remembered for a minute', async (t) => {
   const { state, call } = await start(t, { items: ITEMS, matches: MATCHES })
+  const after = async (seconds) => {
+    state.now = new Date(NOW.getTime() + seconds * 1000)
+    state.calls.length = 0
+    assert.equal((await clustersOf(call)).clusters[0].knowledge.id, 'KT-0001')
+    return state.calls.filter((c) => /^\/data\/(rpc\/match_chunks|chunks|laws)/.test(c.path)).length
+  }
   state.unsearchable.add('KT-0002')
-  await clustersOf(call)
-  await clustersOf(call)
-  assert.equal(matchCalls(state), 2)
+  assert.ok(await after(0) > 0)
+  assert.equal(await after(59), 0, 'within the minute nothing is asked')
+  assert.ok(await after(61) > 0, 'after the minute the search runs again')
+  assert.equal(matchCalls(state), 1)
   state.unsearchable.clear()
-  await clustersOf(call)
-  await clustersOf(call)
-  assert.equal(matchCalls(state), 3)
+  assert.equal(await after(100), 0, 'the second search is remembered for its own minute')
+  assert.ok(await after(122) > 0)
+  assert.equal(await after(3600), 0, 'once indexed the result stays')
 })
+
+for (const failing of ['probe', 'laws']) {
+  test(`remembered suggestions are still given when the ${failing} read fails`, async (t) => {
+    const rows = [row()]
+    const { state, call } = await start(t, { rows, items: ITEMS, matches: MATCHES })
+    await clustersOf(call)
+    rows.push(waiting(OTHER, { question: 'Thủ tục khai tử thế nào?', context: { serviceCode: '1.001193' } }))
+    state.failing = failing
+    assert.deepEqual((await clustersOf(call)).clusters.map((c) => c.knowledge?.id ?? null), ['KT-0001', null])
+    state.failing = null
+    assert.deepEqual((await clustersOf(call)).clusters.map((c) => c.knowledge?.id ?? null), ['KT-0001', 'KT-0001'])
+  })
+}
 
 test('a suggestion that cannot be read leaves the cluster without one and is asked again', async (t) => {
   const { state, call } = await start(t, { items: ITEMS, matches: MATCHES })

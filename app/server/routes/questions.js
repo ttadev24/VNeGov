@@ -54,6 +54,7 @@ const questionCode = (raw) => {
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
 const MAX_REMEMBERED = 200
+const PENDING_MEMORY_MS = 60_000
 // Ids named in one read of merged questions, so the address stays short however long the queue is.
 const IDS_PER_READ = 100
 
@@ -216,7 +217,8 @@ export default async function questionRoutes(app, {
     return ids.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), score: best.get(id) }))
   }
 
-  // The desk reloads itself, so what was found for a text is remembered until a newer knowledge entry is approved.
+  // The desk reloads itself, so what was found for a text is remembered until a newer knowledge entry is approved. That entry can
+  // be searched only once it is indexed, so what is found before then is remembered for a minute only.
   const remembered = new Map()
 
   /** Map cluster id -> the first entry suggested for its representative; a cluster whose lookup failed is left out. */
@@ -225,22 +227,23 @@ export default async function questionRoutes(app, {
     const [newest] = await gw(svc, '/data/knowledge_items?select=id,approved_at&order=approved_at.desc&limit=1')
     if (!newest) return new Map()
     const asked = clusters.map(({ id, rows: [row] }) => ({ id, row, key: `${clusterText(row)}|${newest.approved_at}` }))
-    const found = new Map(asked.filter((a) => remembered.has(a.key)).map((a) => [a.key, remembered.get(a.key)]))
+    const at = now().getTime()
+    const found = new Map(asked.filter((a) => remembered.get(a.key)?.until > at).map((a) => [a.key, remembered.get(a.key).entry]))
     const missing = new Map(asked.filter((a) => !found.has(a.key)).map((a) => [a.key, a.row]))
-    if (missing.size) {
-      // A new entry can be searched only a moment after its approval: what is found before then is shown, not remembered.
-      const [indexed, lawMaps] = await Promise.all([
-        gw(svc, `/data/chunks?source_kind=eq.hoi-dap&source_id=like.${enc(`${newest.id}*`)}&embedding=not.is.null&select=source_id&limit=1`),
-        loadLawMaps(gw, svc),
-      ])
+    // A search that cannot start must not take away what is already remembered.
+    const reads = missing.size && await Promise.all([
+      gw(svc, `/data/chunks?source_kind=eq.hoi-dap&source_id=like.${enc(`${newest.id}*`)}&embedding=not.is.null&select=source_id&limit=1`),
+      loadLawMaps(gw, svc),
+    ]).catch((err) => { log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable') })
+    if (reads) {
+      const [indexed, lawMaps] = reads
       await Promise.all([...missing].map(async ([key, row]) => {
         try {
           const [first] = await suggestedKnowledge(svc, row, lawMaps)
           const entry = first ? { id: first.id, title: first.title } : null
           found.set(key, entry)
-          if (!indexed.length) return
-          if (remembered.size >= MAX_REMEMBERED) remembered.clear()
-          remembered.set(key, entry)
+          if (!remembered.has(key) && remembered.size >= MAX_REMEMBERED) remembered.clear()
+          remembered.set(key, { entry, until: indexed.length ? Infinity : now().getTime() + PENDING_MEMORY_MS })
         } catch (err) {
           log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable')
         }
