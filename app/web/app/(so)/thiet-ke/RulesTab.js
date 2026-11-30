@@ -180,6 +180,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
   const [draft, setDraft] = useState(null)
   const [pick, setPick] = useState(null) // the id of the rule on screen
   const [aiFrom, setAiFrom] = useState(new Map()) // rule id → the answer it came from ('' when from an article)
+  const [origins, setOrigins] = useState({}) // an option's `from` (a question id) → the code of that question
   const [check, setCheck] = useState(NO_CHECK)
   const [docTypes, setDocTypes] = useState([])
   const [labels, setLabels] = useState(new Map())
@@ -219,6 +220,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
       draftRef.current = answer.draft
       setDraft(answer.draft)
       setPick(start.rules[0]?.id ?? null)
+      setOrigins(answer.origins ?? {})
       setDocTypes(types)
       setGroups(kept.list.map(toGroup))
       setSavedError(kept.message)
@@ -320,7 +322,10 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     if (!before || before.saving) return
     if (before.rowless) removeGroup(before)
     else if (!(await saveGroup(before, before.rules, null, before.option))) return
-    change((w) => addOption(w, { ...before.option, from: before.source }))
+    // The option keeps the question id the server gave it, which the re-check of saved files reads. The server names that
+    // id only once the draft is saved, so until a reload the group it came from does.
+    setOrigins((cur) => ({ ...cur, [before.option.from]: before.source }))
+    change((w) => addOption(w, before.option))
   }
   const dropOption = (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
@@ -394,7 +399,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
           {work.rules.map((r, i) => (
             <button key={r.id} type="button" className="rules-nav-item" aria-current={r.id === pick ? 'true' : undefined} onClick={() => setPick(r.id)}>
               <span className="rules-nav-name">Quy tắc {i + 1}{r.then[0]?.op === 'add-doc' && r.then[0].doc.name ? `: ${r.then[0].doc.name}` : ''}</span>
-              <RuleCard {...ruleWords(r, work.facts, docs)} ai={aiFrom.has(r.id)} from={aiFrom.get(r.id) || ruleOrigin(r, work.facts)} />
+              <RuleCard {...ruleWords(r, work.facts, docs)} ai={aiFrom.has(r.id)} from={aiFrom.get(r.id) || ruleOrigin(r, work.facts, origins)} />
             </button>
           ))}
           {!locked && <button type="button" className="btn btn-sm" onClick={() => addRule()}><Plus aria-hidden="true" />Thêm quy tắc</button>}

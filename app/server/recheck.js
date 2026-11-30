@@ -41,10 +41,15 @@ export function adoptOptions({ facts, others }, ruleSet, questionIds) {
   return { facts: nextFacts, others: nextOthers }
 }
 
-/** The ids of the question a file is linked to (by its HD code) and of the one it was merged into. */
+/**
+ * The ids, then the codes, of the question a file is linked to (by its HD code) and of the one it was merged into. An
+ * option names its question by id; the codes are for options saved earlier under the question's code.
+ */
 export async function linkedIds({ gw, svc, code }) {
   const [row] = await gw(svc, `/data/questions?code=eq.${enc(code)}&select=id,merged_into`)
-  return row ? [row.id, row.merged_into].filter(Boolean) : []
+  if (!row) return []
+  const [into] = row.merged_into ? await gw(svc, `/data/questions?id=eq.${enc(row.merged_into)}&select=code`) : []
+  return [row.id, row.merged_into, code, into?.code].filter(Boolean)
 }
 
 // The codes of a question and of the questions merged into it: a file linked to any of them is waiting for this answer.

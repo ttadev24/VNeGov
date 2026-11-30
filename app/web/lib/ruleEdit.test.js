@@ -195,8 +195,16 @@ test('usesOption sees the option in "any" and in "all"', () => {
   assert.equal(usesOption({ when: { any: [{ fact: 'f', in: ['a'] }] } }, o), false)
 })
 
-test('ruleOrigin names the answer of the option a rule uses', () => {
-  const facts = [{ id: 'f', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', from: 'HD-9' }] }]
-  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a', 'b'] }] } }, facts), 'HD-9')
-  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a'] }] } }, facts), null)
+test('ruleOrigin shows a code and never an id', () => {
+  const id = '3f2c1b8e-0000-4000-8000-000000000001'
+  const facts = [{ id: 'f', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', from: id }, { value: 'c', label: 'C', from: 'constructor' }] }]
+  const uses = (...values) => ({ when: { any: [{ fact: 'f', in: values }] } })
+  assert.equal(ruleOrigin(uses('a', 'b'), facts, { [id]: 'HD-9' }), 'HD-9')
+  assert.equal(ruleOrigin(uses('a'), facts, { [id]: 'HD-9' }), null)
+  // With no name for the id there is nothing to show.
+  assert.equal(ruleOrigin(uses('b'), facts), null)
+  assert.equal(ruleOrigin(uses('b'), facts, {}), null)
+  assert.equal(ruleOrigin(uses('c'), facts, {}), null)
+  // An option that cannot be named does not hide one that can.
+  assert.equal(ruleOrigin(uses('c', 'b'), facts, { [id]: 'HD-9' }), 'HD-9')
 })

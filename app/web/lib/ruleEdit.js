@@ -161,13 +161,16 @@ export function addOption(ruleSet, { fact, value, label, from }) {
 /** True when a condition of the rule, in `any` or in `all`, takes this option. */
 export const usesOption = (rule, { fact, value }) => [...(rule.when.any ?? []), ...(rule.when.all ?? [])].some((c) => c.fact === fact && c.in?.includes(value))
 
-/** The answer (`from`) of the first option the rule uses that has one, or null. */
-export function ruleOrigin(rule, facts) {
+/**
+ * The question code of the answer behind the first option the rule uses that came from one, or null. An option's `from` is
+ * a question id, which no screen shows: `origins` ({ [from]: code }, from GET /api/rules/:code) names it.
+ */
+export function ruleOrigin(rule, facts, origins = {}) {
   for (const c of [...(rule.when.any ?? []), ...(rule.when.all ?? [])]) {
     const fact = facts.find((f) => f?.id === c?.fact)
     for (const v of c?.in ?? []) {
       const from = fact?.options?.find((o) => o.value === v)?.from
-      if (from) return from
+      if (from && Object.hasOwn(origins, from)) return origins[from]
     }
   }
   return null

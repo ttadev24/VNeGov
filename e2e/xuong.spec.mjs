@@ -1478,13 +1478,15 @@ test('rule suggestions survive a reload', async ({ page }) => {
 // played by the routes; the draft the kept option lands in is played too, so the rules of 1.004873 stay as they are.
 const HD = 'HD-4873'
 const NEW_OPTION = 'e2e-moi'
+const FROM = '00000000-0000-4000-8000-0000000e2e02' // the id of the answered question, as the server writes it on the option
 async function openHdGroup(page, { extra = [] } = {}) {
   const { ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
   const fact = ruleSet.facts[0]
-  const option = { fact: fact.id, value: NEW_OPTION, label: 'Hoàn cảnh thử' }
+  const option = { fact: fact.id, value: NEW_OPTION, label: 'Hoàn cảnh thử', from: FROM }
   const needs = { ...SUGGESTION, id: 'de-xuat-hd', when: { any: [{ fact: fact.id, in: [NEW_OPTION] }] }, then: [{ op: 'note', text: 'Nhắc cho hoàn cảnh thử.' }] }
   let stored = { article: ARTICLE, source: HD, option, rules: [needs, ...extra] }
   const puts = []
+  const saved = [] // the rule sets the page saved as its draft
   await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [stored] }))
   await page.route(/\/rules\/[^/]+\/suggestions\/[^/?]+(\?.*)?$/, (route) => {
     const sent = route.request().postDataJSON()
@@ -1492,13 +1494,23 @@ async function openHdGroup(page, { extra = [] } = {}) {
     stored = { ...stored, rules: sent.rules, option: sent.option }
     return route.fulfill({ json: { rules: sent.rules } })
   })
-  await page.route(/\/api\/drafts(\/[^/]+)?$/, (route) => (['PUT', 'POST'].includes(route.request().method())
-    ? route.fulfill({ json: { id: 'mock', status: 'nhap', body: route.request().postDataJSON().body } }) : route.continue()))
-  return { panel: await openRules(page), puts, fact }
+  await page.route(/\/api\/drafts(\/[^/]+)?$/, (route) => {
+    if (!['PUT', 'POST'].includes(route.request().method())) return route.continue()
+    const { body } = route.request().postDataJSON()
+    saved.push(body)
+    return route.fulfill({ json: { id: 'mock', status: 'nhap', body } })
+  })
+  // Once a draft was saved, a reload reads it back, with the answer its option came from named as the server names it.
+  await page.route(/\/api\/rules\/[^/?]+(\?.*)?$/, async (route) => {
+    if (!saved.length) return route.continue()
+    const real = await (await route.fetch()).json()
+    return route.fulfill({ json: { ...real, draft: { id: 'mock', status: 'nhap', body: saved.at(-1) }, origins: { [FROM]: HD } } })
+  })
+  return { panel: await openRules(page), puts, saved, fact }
 }
 
 test('a suggestion from an answer shows its HD chip, and its rule waits for the new option', async ({ page }) => {
-  const { panel, puts } = await openHdGroup(page)
+  const { panel, puts, saved, fact } = await openHdGroup(page)
   const suggest = panel.getByRole('region', { name: 'AI đề xuất từ điều luật' })
   await expect(suggest.getByText(`Từ câu trả lời ${HD}`)).toBeVisible()
   const option = suggest.getByRole('group', { name: 'Lựa chọn mới' })
@@ -1520,6 +1532,12 @@ test('a suggestion from an answer shows its HD chip, and its rule waits for the 
   expect(puts[0].option).toBeNull()
   await expect(option).toHaveCount(0)
   await expect(use).not.toHaveAttribute('aria-disabled', 'true')
+  // Kept and not reloaded: a rule the officer puts the option on by hand names the answer at once.
+  const choice = panel.getByRole('article', { name: 'Quy tắc 1', exact: true }).getByRole('group', { name: 'Giá trị của điều kiện 1' }).getByRole('button', { name: 'Hoàn cảnh thử' })
+  await choice.click()
+  await expect(rules.first()).toContainText(`Từ câu trả lời ${HD}`)
+  await choice.click()
+  await expect(rules.first()).not.toContainText('Từ câu trả lời')
   await use.click()
   await expect(rules).toHaveCount(before + 1)
   await rules.last().scrollIntoViewIfNeeded()
@@ -1528,6 +1546,13 @@ test('a suggestion from an answer shows its HD chip, and its rule waits for the 
   await expect(panel.getByRole('navigation', { name: 'Các quy tắc' }).getByText(`Từ câu trả lời ${HD}`)).toBeVisible()
   await expect.poll(() => puts.length).toBe(2)
   expect(puts[1].rules).toEqual([])
+  // The draft keeps the question id as the origin of the option, and after a reload the chip still names the answer by its code.
+  await expect.poll(() => saved.at(-1)?.rules.length).toBe(before + 1)
+  expect(saved.at(-1).facts.find((f) => f.id === fact.id).options.find((o) => o.value === NEW_OPTION).from).toBe(FROM)
+  const reloaded = (await openRules(page)).getByRole('navigation', { name: 'Các quy tắc' }).locator('.rules-nav-item')
+  await expect(reloaded).toHaveCount(before + 1)
+  await expect(reloaded.last()).toContainText(`Từ câu trả lời ${HD}`)
+  await expect(reloaded.last()).not.toContainText(FROM)
 })
 
 test('dropping the new option drops the rules that need it and keeps the others', async ({ page }) => {

@@ -58,8 +58,9 @@ function fakeGw({ rules = withOption(), files = [file()], questions = [{ id: QID
     if (route === '/data/areas') return [{ name: 'Phường Test' }]
     if (route === '/data/questions') {
       const code = q.get('code')?.replace('eq.', '')
+      const id = q.get('id')?.replace('eq.', '')
       const into = q.get('merged_into')?.replace('eq.', '')
-      return questions.filter((x) => (code ? x.code === code : x.merged_into === into))
+      return questions.filter((x) => (code ? x.code === code : id ? x.id === id : x.merged_into === into))
     }
     if (route === '/data/checklists' && method === 'PATCH') {
       const code = q.get('code').replace('eq.', '')
@@ -98,9 +99,10 @@ test('an option from another question leaves the file alone', () => {
   assert.deepEqual(got, { facts: {}, others: { [FACT]: CASE } })
 })
 
-test('linkedIds gives the question id and the id of the one it was merged into', async () => {
-  const { gw } = fakeGw({ questions: [{ id: QID, code: 'HD-0001', merged_into: MERGED_QID }] })
-  assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-0001' }), [QID, MERGED_QID])
+test('linkedIds gives the ids and codes of the question and of the one it was merged into', async () => {
+  const { gw } = fakeGw({ questions: [{ id: QID, code: 'HD-0001', merged_into: MERGED_QID }, { id: MERGED_QID, code: 'HD-0002', merged_into: null }] })
+  assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-0001' }), [QID, MERGED_QID, 'HD-0001', 'HD-0002'])
+  assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-0002' }), [MERGED_QID, 'HD-0002'])
   assert.deepEqual(await linkedIds({ gw, svc: 't', code: 'HD-9999' }), [])
 })
 
@@ -121,6 +123,19 @@ test('a file goes from "Chưa đủ căn cứ" to "Còn thiếu" once the rule s
   assert.match(mailer.sent[0].subject, /Còn thiếu/)
   assert.match(mailer.sent[0].text, /https:\/\/vnegov\.test\/phieu\?ma=PCB-AAAA-BB/)
   assert.doesNotMatch(mailer.sent[0].text, /được duyệt/)
+})
+
+test('an option stored with the question code before the fix is still adopted', async () => {
+  const { gw, db } = fakeGw({ rules: withOption('HD-0001') })
+  assert.equal((await run(gw)).changed, 1)
+  assert.equal(db.patches[0].body.outcome, 'thieu')
+  assert.equal(db.patches[0].body.facts[FACT], 'hoa-giai')
+
+  // Also when the answered question is the one the file's question was merged into.
+  const questions = [{ id: MERGED_QID, code: 'HD-0002', merged_into: null }, { id: QID, code: 'HD-0001', merged_into: MERGED_QID }]
+  const merged = fakeGw({ rules: withOption('HD-0002'), questions })
+  assert.equal((await run(merged.gw, { questionCode: 'HD-0002' })).changed, 1)
+  assert.equal(merged.db.patches[0].body.outcome, 'thieu')
 })
 
 test('a second run sends no second mail', async () => {

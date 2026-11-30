@@ -43,7 +43,7 @@ const STORED = { service: CODE, facts: FACTS, rules: [RULE] }
 
 const staff = (role) => ({ username: 'chuyenvien.an', name: 'An', roles: [role], token: 'user' })
 
-async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [], suggestions = [] } = {}) {
+async function start(t, { user = staff('chuyen-vien-so'), chat, published = true, rules = STORED, drafts = [], suggestions = [], questions = [] } = {}) {
   const calls = []
   const writes = []
   const app = await buildApp({
@@ -64,6 +64,10 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
       if (path.startsWith('/data/law_articles?id=in.')) return path.includes(encodeURIComponent(ARTICLE.id)) ? [structuredClone(ARTICLE)] : []
       if (path.startsWith('/data/law_articles?id=eq.')) return decodeURIComponent(path.split('id=eq.')[1].split('&')[0]) === ARTICLE.id ? [structuredClone(ARTICLE)] : []
       if (path.startsWith('/data/drafts')) return structuredClone(drafts)
+      if (path.startsWith('/data/questions?id=in.')) {
+        const ids = decodeURIComponent(path.split('id=in.')[1].split('&')[0]).slice(1, -1).split(',')
+        return questions.filter((q) => ids.includes(q.id))
+      }
       if (path.startsWith('/data/rule_suggestions')) {
         if (opts.method) { writes.push({ path, method: opts.method, prefer: opts.prefer, body: opts.body }); return [] }
         const source = /[?&]source=eq\.([^&]*)/.exec(path)?.[1]
@@ -309,4 +313,34 @@ test('an option that came from an answer keeps its origin off the public facts',
   const res = await call('GET', `/public/services/${CODE}/facts`)
   assert.ok(res.json().facts[0].options.some((o) => o.value === 'moi'))
   assert.equal(res.body.includes(from), false)
+})
+
+// An option that came from an answer names the question by id; one kept before that was fixed names it by its code.
+const FROM_ID = '3f2c1b8e-0000-4000-8000-000000000001'
+const DRAFT_ID = '3f2c1b8e-0000-4000-8000-000000000002'
+const withFrom = (...froms) => [{ ...FACTS[0], options: [...FACTS[0].options, ...froms.map((from, i) => ({ value: `moi-${i}`, label: `Trường hợp mới ${i}`, from }))] }]
+
+test('the staff rules name the code an option came from', async (t) => {
+  // Anything that is neither an id nor a code is officer-written text: it is never put in a query and gets no name.
+  const stored = { ...STORED, facts: withFrom(FROM_ID, 'khong),id.neq.(x') }
+  const draft = { id: '11111111-1111-4111-8111-111111111111', kind: 'quy-tac', ref: CODE, body: { ...STORED, facts: [...withFrom(DRAFT_ID, 'HD-CU00-0001', FROM_ID), { id: 'dang-soan', options: 'x' }, null] }, status: 'nhap' }
+  const questions = [{ id: FROM_ID, code: 'HD-AAAA-0001' }, { id: DRAFT_ID, code: 'HD-BBBB-0002' }]
+  const { call, calls } = await start(t, { rules: stored, drafts: [draft], questions })
+  const res = await call('GET', `/api/rules/${CODE}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().origins, { [FROM_ID]: 'HD-AAAA-0001', [DRAFT_ID]: 'HD-BBBB-0002', 'HD-CU00-0001': 'HD-CU00-0001' })
+  const asked = calls.filter((p) => p.startsWith('/data/questions'))
+  assert.deepEqual(asked.map(decodeURIComponent), [`/data/questions?id=in.(${FROM_ID},${DRAFT_ID})&select=id,code`])
+
+  const none = await start(t)
+  assert.deepEqual((await none.call('GET', `/api/rules/${CODE}`)).json().origins, {})
+  assert.equal(none.calls.some((p) => p.startsWith('/data/questions')), false)
+})
+
+test('neither the code nor the id reaches the public facts', async (t) => {
+  const { call } = await start(t, { rules: { ...STORED, facts: withFrom(FROM_ID, 'HD-CU00-0001') }, questions: [{ id: FROM_ID, code: 'HD-AAAA-0001' }] })
+  const res = await call('GET', `/public/services/${CODE}/facts`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().facts[0].options.length, FACTS[0].options.length + 2)
+  for (const hidden of [FROM_ID, 'HD-AAAA-0001', 'HD-CU00-0001', 'from', 'origins']) assert.equal(res.body.includes(hidden), false, hidden)
 })
