@@ -102,7 +102,7 @@ function Suggest({ ruleSet, docs, labels, groups, savedError, onUse, onDrop, onK
                 </div>
               )}
               {group.status === 'ready' && group.message && <p className="rule-error" role="alert">Chưa lưu được thay đổi của đề xuất. {group.message}</p>}
-              {group.status === 'ready' && group.rules.length === 0 && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
+              {group.status === 'ready' && group.rules.length === 0 && !group.option && <p className="rule-note" role="status">Mô hình không đề xuất được quy tắc nào có đoạn trích khớp nguyên văn. Hãy thử điều luật khác.</p>}
               {group.status === 'ready' && group.rules.length > 0 && (
                 <ul className="rule-found" aria-label="Các đề xuất">
                   {group.rules.map((rule, i) => {
@@ -274,7 +274,8 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
       // Only the group being saved changes: a newer answer for it is left as it came.
       setGroups((gs) => gs.flatMap((g) => {
         if (keyOf(g) !== key || !g.saving) return [g]
-        const done = { ...g, option, saving: false }
+        // With no proposal left the server has deleted the row, so an option still waiting is decided on this page alone.
+        const done = { ...g, option, saving: false, rowless: rules.length === 0 }
         return done.rules.length > 0 || done.option ? [done] : []
       }))
     } catch (e) {
@@ -284,6 +285,7 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
     }
     return true
   }
+  const removeGroup = (group) => setGroups((gs) => gs.filter((g) => keyOf(g) !== keyOf(group)))
   const leaveGroup = (group, proposal) => saveGroup(groups.find((g) => keyOf(g) === keyOf(group)), group.rules.filter((r) => r !== proposal), group.option)
   const useProposal = (group, proposal) => {
     leaveGroup(group, proposal)
@@ -297,12 +299,15 @@ export default function RulesTab({ code, service, readOnly, onStatus, suggestion
   const keepOption = async (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
     if (!before || before.saving) return
-    if (await saveGroup(before, before.rules, null, before.option)) change((w) => addOption(w, { ...before.option, from: before.source }))
+    if (before.rowless) removeGroup(before)
+    else if (!(await saveGroup(before, before.rules, null, before.option))) return
+    change((w) => addOption(w, { ...before.option, from: before.source }))
   }
   const dropOption = (group) => {
     const before = groups.find((g) => keyOf(g) === keyOf(group))
     if (!before) return
-    saveGroup(before, before.rules.filter((r) => !usesOption(r, before.option)), null)
+    if (before.rowless) removeGroup(before)
+    else saveGroup(before, before.rules.filter((r) => !usesOption(r, before.option)), null)
   }
   const replaceRule = (rule) => change({ ...work, rules: work.rules.map((r) => (r.id === rule.id ? rule : r)) })
   const removeRule = () => {
