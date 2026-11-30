@@ -30,6 +30,7 @@ import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
+import { SIMILAR_MIN, cosine } from './questionClusters.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -308,8 +309,6 @@ const MAX_ANSWER = 2000
 const MAX_TITLE = 200
 const MAX_CITATIONS = 20
 const MAX_SIMILAR_ROWS = 100
-// Cosine similarity at which two open questions are shown as asking the same thing; a starting point to tune on real questions.
-const SIMILAR_MIN = 0.8
 const NOT_FOUND = 'Không tìm thấy câu hỏi'
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
 const FILE_NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
@@ -417,14 +416,6 @@ export async function moveAndComplete({ gw, token, row, from, patch, taskKey, va
       .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
     throw err
   }
-}
-
-const cosine = (a, b) => {
-  let dot = 0
-  let na = 0
-  let nb = 0
-  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0
 }
 
 /**
