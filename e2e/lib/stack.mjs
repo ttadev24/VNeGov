@@ -76,8 +76,8 @@ export async function sendQuestion(question, context = { reason: 'no-basis' }) {
  * An approved knowledge item made through the API, as scripts/e2e.sh scenario 2 does with its fixed draft: no LLM, so a spec
  * that needs one item does not depend on another spec having run first. Returns { code, id, knowledgeId }.
  */
-export async function approvedItem({ question, title, text, citations }) {
-  const { code } = await sendQuestion(question)
+export async function approvedItem({ question, title, text, citations, context }) {
+  const { code } = await sendQuestion(question, context)
   const row = (await staffApi('cv', '/questions')).find((q) => q.code === code)
   if (!row) throw new Error(`question ${code} is not in the queue`)
   await staffApi('cv', `/questions/${row.id}/classify`, { method: 'POST', body: { action: 'draft' } })

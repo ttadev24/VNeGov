@@ -22,6 +22,11 @@ import { matchesQuery, timeOf } from './queue.js'
 
 const DAY_MS = 24 * 3600 * 1000
 const WIDE_FROM_PEOPLE = 4
+// The most questions POST /questions/attach takes in one request.
+const ATTACH_BATCH = 20
+const NO_SERVER = 'Không gửi được tới máy chủ'
+const NO_ANSWER = 'Máy chủ không trả lời cho câu này'
+const UNKNOWN_CASE = 'Chưa rõ hoàn cảnh'
 
 // The groups of the due strip, in the order it shows them.
 const GROUPS = [
@@ -80,3 +85,44 @@ export const startTicks = (rows) => new Set(rows.filter((row) => row.same && row
 
 /** The ticks after the rows are read again: those set before whose row can still be attached; none is added. */
 export const keepTicks = (ticks, rows) => new Set(rows.filter((row) => row.attachable && ticks.has(row.id)).map((row) => row.id))
+
+/** The lines under a question of the attach sheet: why it cannot be attached, or how its case compares with the approved one. */
+export function sheetWords({ attachable, reason, same, differs, unknown }) {
+  if (!attachable) return [reason ? `${reason}, không gắn được` : 'Không gắn được']
+  if (same) return ['Cùng thủ tục, cùng hoàn cảnh']
+  const lines = differs.map((d) => `Khác: ${d.question} ${d.a} / ${d.b}`)
+  return !lines.length || unknown.length ? [...lines, UNKNOWN_CASE] : lines
+}
+
+/**
+ * Attaches the questions of one confirmation: each id once, in batches the server takes, one after the other. `post(batch)`
+ * resolves to the server's results. Returns one { id, ok, error? } for each question; a batch that fails as a whole gives all
+ * of its questions that reason and stops no later batch, and a question the answer leaves out is not counted as attached.
+ */
+export async function attachInBatches(ids, post) {
+  const once = [...new Set(ids)]
+  const results = []
+  for (let at = 0; at < once.length; at += ATTACH_BATCH) {
+    const batch = once.slice(at, at + ATTACH_BATCH)
+    let answered = new Map()
+    let error = NO_ANSWER
+    try {
+      answered = new Map((await post(batch)).map((result) => [result.id, result]))
+    } catch (e) {
+      // Only a refusal of the server has words written for the officer; a lost connection has the browser's.
+      error = e.status ? e.message : NO_SERVER
+    }
+    results.push(...batch.map((id) => answered.get(id) ?? { id, ok: false, error }))
+  }
+  return results
+}
+
+/**
+ * The card the focus goes back to after the attach sheet: the shown card holding one of `members`, the questions the sheet was
+ * opened for, or null when none is shown. `done` are the attached ids; undefined while a cluster of the last read still holds
+ * one, so the card is chosen from the desk that stays.
+ */
+export function cardAfterAttach(clusters, cards, members, done) {
+  if (clusters.some((c) => c.rows.some((id) => done.has(id)))) return undefined
+  return cards.find((c) => c.rows.some((id) => members.includes(id))) ?? null
+}

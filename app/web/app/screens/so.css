@@ -201,6 +201,29 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .cluster-bubble-text { overflow-wrap: anywhere; }
   .cluster-bubble-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink-3); font-size: 13px; }
   .cluster-bubble-line b { color: var(--ink); font-weight: 600; }
+  /* The attach sheet: the ask-officer frame (.officer-dialog) as a block, so its foot can stay at the bottom while the list
+     scrolls; the padding keeps a row scrolled to by keyboard clear of that foot. */
+  .officer-dialog.attach-sheet[open] { display: block; scroll-padding-bottom: 168px; }
+  .attach-sheet > * + * { margin-top: 16px; }
+  .attach-answer { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); overflow-wrap: anywhere; }
+  .attach-answer h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+  .attach-answer p { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+  .attach-rows { margin-block-end: 0; padding: 0; list-style: none; }
+  .attach-row { border-top: 1px solid var(--line); }
+  .attach-pick { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 0; }
+  label.attach-pick { cursor: pointer; }
+  .attach-pick input, .attach-dash { flex: none; width: 20px; height: 20px; margin: 0; }
+  .attach-pick input { accent-color: var(--accent); }
+  .attach-dash { color: var(--ink-3); line-height: 20px; text-align: center; }
+  .attach-text { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+  .attach-question { font-size: 15px; line-height: 1.4; }
+  .attach-words { color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+  .attach-sheet .attach-row .error { display: flex; gap: 8px; margin: 0 0 10px 32px; }
+  .attach-row .error svg { flex: none; width: 18px; height: 18px; }
+  .attach-foot { position: sticky; bottom: -16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: -16px; padding: 12px 0 16px; border-top: 1px solid var(--line); background: var(--surface); }
+  .attach-left { margin: 0; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .attach-foot .officer-dialog-actions { margin-left: auto; }
+
   /* The answer slip: the drafting screen in the pane, one column and its buttons at its foot. */
   .answer-slip, .so-slip { display: grid; gap: 12px; min-width: 0; }
   /* The question heads the slip one level under the pane's title, larger than the slip's own section titles. */

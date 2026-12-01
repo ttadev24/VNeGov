@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deskCards, dueGroups, keepTicks, rowCard, startTicks } from './deadlineDesk.js'
+import { attachInBatches, cardAfterAttach, deskCards, dueGroups, keepTicks, rowCard, sheetWords, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -130,6 +130,73 @@ test('a refreshed sheet keeps the ticks made by hand', () => {
   const refreshed = [sheetRow('different', false), sheetRow('locked', true, false), sheetRow('unticked', true), sheetRow('arrived', true)]
   assert.deepEqual(keepTicks(ticks, refreshed), new Set(['different']))
   assert.deepEqual(ticks, new Set(['different', 'locked', 'gone']))
+})
+
+const worded = (over) => ({ same: false, differs: [], unknown: [], attachable: true, reason: null, ...over })
+const married = { question: 'Trước đây đã kết hôn?', a: 'Đã ly hôn', b: 'Trường hợp khác' }
+
+test('each row of the sheet says in words how its case compares', () => {
+  assert.deepEqual(sheetWords(worded({ same: true })), ['Cùng thủ tục, cùng hoàn cảnh'])
+  assert.deepEqual(sheetWords(worded({ differs: [married, { question: 'Ở đâu?', a: 'Trong nước', b: 'Nước ngoài' }] })),
+    ['Khác: Trước đây đã kết hôn? Đã ly hôn / Trường hợp khác', 'Khác: Ở đâu? Trong nước / Nước ngoài'])
+  assert.deepEqual(sheetWords(worded({ unknown: ['Ở đâu?'] })), ['Chưa rõ hoàn cảnh'])
+  assert.deepEqual(sheetWords(worded({})), ['Chưa rõ hoàn cảnh'], 'not the same with nothing to point at')
+  assert.deepEqual(sheetWords(worded({ differs: [married], unknown: ['Ở đâu?'] })),
+    ['Khác: Trước đây đã kết hôn? Đã ly hôn / Trường hợp khác', 'Chưa rõ hoàn cảnh'])
+})
+
+test('a row that cannot be attached says only why', () => {
+  assert.deepEqual(sheetWords(worded({ same: true, attachable: false, reason: 'Đang soạn' })), ['Đang soạn, không gắn được'])
+  assert.deepEqual(sheetWords(worded({ differs: [married], attachable: false })), ['Không gắn được'])
+})
+
+const many = (n) => Array.from({ length: n }, (_, i) => `q${i}`)
+const answers = (ids) => ids.map((id) => ({ id, ok: true }))
+
+test('more than twenty questions go in batches of twenty, one after the other, each question once', async () => {
+  const sent = []
+  let running = 0
+  const results = await attachInBatches([...many(45), 'q0', 'q44'], async (ids) => {
+    assert.equal(running, 0, 'a batch waits for the one before')
+    running += 1
+    await new Promise((resolve) => setImmediate(resolve))
+    running -= 1
+    sent.push(ids)
+    return answers(ids)
+  })
+  assert.deepEqual(sent.map((ids) => ids.length), [20, 20, 5])
+  assert.deepEqual(sent.flat(), many(45))
+  assert.deepEqual(results, answers(many(45)))
+})
+
+test('a batch that fails as a whole keeps its rows with the reason and stops no other', async () => {
+  let call = 0
+  const results = await attachInBatches(many(41), async (ids) => {
+    call += 1
+    if (call === 1) throw Object.assign(new Error('Hệ thống đang bận'), { status: 503 })
+    if (call === 2) throw new TypeError('Failed to fetch')
+    return answers(ids)
+  })
+  assert.deepEqual(results.slice(0, 20), many(20).map((id) => ({ id, ok: false, error: 'Hệ thống đang bận' })))
+  assert.deepEqual(results[20], { id: 'q20', ok: false, error: 'Không gửi được tới máy chủ' })
+  assert.deepEqual(results[40], { id: 'q40', ok: true })
+  assert.equal(results.length, 41)
+})
+
+test('a question the answer leaves out is not counted as attached', async () => {
+  const results = await attachInBatches(['a', 'b'], async () => [{ id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }])
+  assert.deepEqual(results, [{ id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }, { id: 'b', ok: false, error: 'Máy chủ không trả lời cho câu này' }])
+})
+
+test('after the sheet the card is chosen only once no cluster holds an attached question', () => {
+  const done = new Set(['a'])
+  const before = [cluster('a', ['a', 'b'])]
+  assert.equal(cardAfterAttach(before, before, ['a', 'b'], done), undefined, 'the desk still shows the attached question')
+  const after = [cluster('c', ['c']), cluster('b', ['b'])]
+  assert.equal(cardAfterAttach(after, after, ['a', 'b'], done), after[1], 'under whatever id its cluster has now')
+  assert.equal(cardAfterAttach(after, [after[0]], ['a', 'b'], done), null, 'a card the filter hides is gone')
+  assert.equal(cardAfterAttach([cluster('c', ['c'])], [cluster('c', ['c'])], ['a'], done), null)
+  assert.equal(cardAfterAttach(before, before, ['a', 'b'], new Set()), before[0], 'nothing attached: the card is the same')
 })
 
 test('a row of the table makes a card of its own question', () => {

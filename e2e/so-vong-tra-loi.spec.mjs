@@ -19,7 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { LLM_MS, MARRIED_BEFORE, ask, basisLinks, sendToOfficer } from './lib/citizen.mjs'
-import { SERVICE, authFile, lowContrast, publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
+import { SERVICE, approvedItem, authFile, lowContrast, publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
@@ -860,4 +860,231 @@ test('a pre-check question has its chip and the "Hoàn cảnh" block instead of 
     await shows()
     await expect(pane.getByText('Chưa có tin nào giữa Sở và người dân.')).toHaveCount(0)
   })
+})
+
+// Design 2026-11-30-v5-hang-viec, sections 5 to 7: "Phân phát" hands one approved answer to the people with the same case after
+// one review. A right answer must never reach the wrong person, so only a same case is ticked by itself. The first test uses real
+// questions and a real approved entry; no model is asked, as the draft is written through the API.
+const attachSheet = (page) => page.getByRole('dialog')
+const pick = (page, question) => attachSheet(page).getByRole('checkbox', { name: question })
+const sheetRowOf = (page, question) => attachSheet(page).getByRole('listitem').filter({ hasText: question })
+
+test('one approved answer is handed to the same case in one confirmation and the different case stays', async ({ browser }) => {
+  test.setTimeout(6 * 60_000)
+  const mark = Date.now().toString(36)
+  const { precheck } = await publicApi(`/precheck/${SERVICE}/check`, { method: 'POST', body: {} })
+  const [first] = precheck.questions
+  const facts = Object.fromEntries(precheck.questions.map((q) => [q.id, q.options[0].value]))
+  const asked = 'Tôi đi xuất khẩu lao động ở Nhật Bản, công ty đòi giấy xác nhận độc thân thì xin ở đâu?'
+  const ask = (letter) => `${asked} (kiểm thử ${mark} ${letter})`
+  const { knowledgeId } = await approvedItem({
+    question: ask('goc'), context: { serviceCode: SERVICE, facts },
+    title: `Xin giấy xác nhận độc thân để đi lao động ở Nhật Bản (kiểm thử ${mark})`,
+    text: 'Người đi lao động ở Nhật Bản xin giấy xác nhận tình trạng hôn nhân tại Ủy ban nhân dân cấp xã nơi cư trú.',
+    citations: [{ id: `service:${SERVICE}` }],
+  })
+  const questions = [ask('a'), ask('b'), ask('c')]
+  const codes = []
+  for (const [i, question] of questions.entries()) {
+    const own = i === 2 ? { ...facts, [first.id]: first.options[1].value } : facts
+    codes.push((await sendQuestion(question, { serviceCode: SERVICE, facts: own })).code)
+  }
+  const ids = []
+  for (const code of codes) ids.push(await openId(code))
+  // The entry is searchable only once it is indexed, and what the server found before that is kept for a minute.
+  let cluster
+  await expect.poll(async () => {
+    cluster = (await staffApi('cv', '/questions/clusters')).clusters.find((c) => c.rows.includes(ids[0]))
+    return { together: ids.every((id) => cluster?.rows.includes(id)), knowledge: cluster?.knowledge?.id }
+  }, { message: 'the three questions are one cluster that suggests the new entry', timeout: 3 * 60_000, intervals: [5_000] })
+    .toEqual({ together: true, knowledge: knowledgeId })
+  const read = await staffApi('cv', `/questions/clusters/${cluster.id}/attach?knowledge=${knowledgeId}`)
+  const staying = read.rows.length - 2
+
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await page.goto('/so/hang-viec')
+  await card(page, cluster.representative.question).getByRole('button', { name: `Phân phát ${knowledgeId}` }).click()
+  const sheet = attachSheet(page)
+  await expect(sheet).toHaveAccessibleName(`Gắn ${knowledgeId} cho 2 câu`)
+  await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
+  await expect(sheet).toContainText('Người đi lao động ở Nhật Bản xin giấy xác nhận tình trạng hôn nhân')
+  for (const question of questions.slice(0, 2)) {
+    await expect(pick(page, question)).toBeChecked()
+    await expect(sheetRowOf(page, question)).toContainText('Cùng thủ tục, cùng hoàn cảnh')
+  }
+  await expect(pick(page, questions[2])).not.toBeChecked()
+  await expect(sheetRowOf(page, questions[2])).toContainText(`Khác: ${first.question} ${first.options[0].label} / ${first.options[1].label}`)
+  await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(2)
+  await expect(sheet).toContainText(`${staying} câu để lại hàng việc`)
+
+  await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  await expect(sheet).toHaveCount(0)
+  for (const id of ids.slice(0, 2)) {
+    expect(await staffApi('cv', `/questions/${id}`)).toMatchObject({ status: 'da-tra-loi', knowledgeId })
+  }
+  expect((await staffApi('cv', `/questions/${ids[2]}`)).status).toBe('moi')
+  // The card of the question that stayed takes the focus; its representative is now one of those left.
+  const left = await clusterOf(ids[2])
+  expect(left.rows).not.toContain(ids[0])
+  await expect(card(page, left.representative.question).getByRole('button', { name: 'Xem cụm' })).toBeFocused()
+})
+
+// A desk of fixed rows with one cluster that suggests an entry, and its sheet: two same cases, one different, one unclear and one
+// being drafted. `gone` are the questions answered since: the desk reads no longer hold them, and the cluster takes the id of its
+// oldest question left. `answer(ids)` makes the results of each attach call; `sent` and `reads` record the calls.
+const SHEET_ENTRY = { id: 'KT-9999', title: 'Mục mẫu', answer: 'Câu trả lời đã duyệt của Sở (bản mẫu của bàn thư).' }
+const succeed = (ids) => ids.map((id) => ({ id, ok: true }))
+async function sheetDesk(page, { answer = succeed } = {}) {
+  const rows = [1, 2, 3, 4, 5].map((n) => fakeRow(n, n === 5 ? 'dang-soan' : 'moi', VN(2, '12:00:00')))
+  const desk = { rows, gone: new Set(), sent: [], reads: 0 }
+  const open = () => rows.filter((r) => !desk.gone.has(r.id))
+  const sheetRows = [
+    { same: true, differs: [], unknown: [] },
+    { same: true, differs: [], unknown: [] },
+    { same: false, differs: [{ question: 'Trước đây đã kết hôn?', a: 'Đã ly hôn', b: 'Trường hợp khác' }], unknown: [] },
+    { same: false, differs: [], unknown: [] },
+    { same: true, differs: [], unknown: [] },
+  ].map((words, i) => ({ id: rows[i].id, code: rows[i].code, question: rows[i].question, ...words, attachable: i !== 4, reason: i === 4 ? 'Đang soạn' : null }))
+  await page.route('**/api/questions', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: open() }) : route.fallback()))
+  await page.route('**/api/questions/clusters', (route) => {
+    const [head] = open()
+    const clusters = head ? [{ ...asCluster(open().map((r) => r.id), head.question), dueAt: head.dueAt, knowledge: { id: SHEET_ENTRY.id, title: SHEET_ENTRY.title } }] : []
+    return route.fulfill({ json: { clusters, grouped: true, capped: false } })
+  })
+  await page.route('**/api/questions/clusters/*/attach?*', (route) => {
+    desk.reads += 1
+    return route.fulfill({ json: { knowledge: SHEET_ENTRY, rows: sheetRows } })
+  })
+  await page.route('**/api/questions/attach', (route) => {
+    const body = route.request().postDataJSON()
+    desk.sent.push(body)
+    const results = answer(body.ids, desk.sent.length)
+    for (const r of results) if (r.ok) desk.gone.add(r.id)
+    return route.fulfill({ json: { results } })
+  })
+  return desk
+}
+const openSheet = async (page, question) => {
+  await card(page, question).getByRole('button', { name: `Phân phát ${SHEET_ENTRY.id}` }).click()
+  await expect(attachSheet(page).getByRole('checkbox')).toHaveCount(4)
+}
+
+test('a row that fails stays with its reason and can be retried', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const REASON_MOVED = 'Câu hỏi đã được phân loại'
+  const desk = await sheetDesk(page, { answer: (ids, call) => (call === 1 ? [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: REASON_MOVED }] : succeed(ids)) })
+  const [one, two, three, four, five] = desk.rows
+  await page.goto('/so/hang-viec')
+  await openSheet(page, one.question)
+  const sheet = attachSheet(page)
+  await expect(sheetRowOf(page, three.question)).toContainText('Khác: Trước đây đã kết hôn? Đã ly hôn / Trường hợp khác')
+  await expect(sheetRowOf(page, four.question)).toContainText('Chưa rõ hoàn cảnh')
+  await expect(sheetRowOf(page, five.question)).toContainText('Đang soạn, không gắn được')
+  await expect(sheetRowOf(page, five.question).getByRole('checkbox')).toHaveCount(0)
+  await expect(sheet).toContainText('3 câu để lại hàng việc')
+
+  await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  await expect(sheetRowOf(page, two.question).getByRole('alert')).toContainText(REASON_MOVED)
+  await expect(sheetRowOf(page, one.question)).toHaveCount(0)
+  await expect(pick(page, two.question)).toBeChecked()
+  await expect(sheet).toHaveAccessibleName('Gắn KT-9999 cho 1 câu')
+
+  // "Thử lại" sends only the failed row, even with another one ticked by hand, which stays for the officer to confirm.
+  await pick(page, three.question).check()
+  await sheet.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(sheetRowOf(page, two.question)).toHaveCount(0)
+  await expect(pick(page, three.question)).toBeChecked()
+  await expect(sheet.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await expect(sheet.getByRole('alert')).toHaveCount(0)
+  expect(desk.sent).toEqual([{ knowledgeId: 'KT-9999', ids: [one.id, two.id] }, { knowledgeId: 'KT-9999', ids: [two.id] }])
+
+  await sheet.getByRole('button', { name: 'Gắn cho 1 câu' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(desk.sent.at(-1)).toEqual({ knowledgeId: 'KT-9999', ids: [three.id] })
+  expect(desk.reads, 'the list is read once for each opening').toBe(1)
+  await expect(card(page, four.question).getByRole('button', { name: 'Xem cụm' })).toBeFocused()
+})
+
+test('a tick made by hand survives the 15 second refresh', async ({ browser }) => {
+  test.setTimeout(2 * 60_000)
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const desk = await sheetDesk(page)
+  const [one, two, three] = desk.rows
+  await page.goto('/so/hang-viec')
+  await openSheet(page, one.question)
+  await pick(page, three.question).check()
+  await pick(page, two.question).uncheck()
+
+  // The oldest question leaves the cluster, so the next read gives the cluster another id.
+  const regrouped = nextClustersRead(page)
+  desk.gone.add(one.id)
+  await regrouped
+  await expect(page.locator(`[data-cluster="${two.id}"]`)).toHaveCount(1)
+  await expect(pick(page, three.question)).toBeChecked()
+  await expect(pick(page, two.question)).not.toBeChecked()
+  await expect(pick(page, one.question)).toBeChecked()
+  await expect(attachSheet(page)).toHaveAccessibleName('Gắn KT-9999 cho 2 câu')
+  expect(desk.reads, 'the sheet does not read its list again').toBe(1)
+
+  await page.keyboard.press('Escape')
+  await expect(attachSheet(page)).toHaveCount(0)
+  await expect(card(page, two.question).getByRole('button', { name: 'Phân phát KT-9999' })).toBeFocused()
+  expect(desk.sent, 'nothing is attached without the press').toEqual([])
+})
+
+test('the leader sees no "Phân phát"', async ({ browser }) => {
+  for (const role of ['cv', 'ld']) {
+    const page = await (await browser.newContext({ storageState: authFile(role) })).newPage()
+    const desk = await sheetDesk(page)
+    await page.goto('/so/hang-viec')
+    const own = card(page, desk.rows[0].question)
+    await expect(own).toContainText('KT-9999 có thể trả lời cụm này')
+    await own.getByRole('button', { name: 'Xem cụm' }).click()
+    await expect(clusterPane(page)).toBeVisible()
+    // The card and the open pane each have one for the specialist, and neither has one for the leader.
+    await expect(page.getByRole('button', { name: /Phân phát/ })).toHaveCount(role === 'cv' ? 2 : 0)
+  }
+})
+
+test('the screen heading takes the focus when the attach leaves no card', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const desk = await sheetDesk(page)
+  await page.goto('/so/hang-viec')
+  await openSheet(page, desk.rows[0].question)
+  const sheet = attachSheet(page)
+  for (const row of desk.rows.slice(2, 4)) await pick(page, row.question).check()
+  // The question being drafted is answered elsewhere meanwhile, so nothing of the cluster is left.
+  desk.gone.add(desk.rows[4].id)
+  await sheet.getByRole('button', { name: 'Gắn cho 4 câu' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Hàng việc', level: 1 })).toBeFocused()
+})
+
+// Only a new question can be attached, and its slip has nothing to type: text in the slip belongs to another question of the
+// cluster and must outlive the attach.
+test('attaching the rest of a cluster keeps the text typed in the slip', async ({ browser }) => {
+  test.setTimeout(2 * 60_000)
+  const { asked, ids } = await draftingPair()
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const knowledge = { id: SHEET_ENTRY.id, title: SHEET_ENTRY.title }
+  let held = ids
+  await clustersAs(page, (read) => ({ json: { ...read, clusters: replacing(read, ids, [{ ...asCluster(held, asked[ids.indexOf(held[0])]), knowledge }]) } }))
+  const rows = ids.map((id, i) => ({ id, code: `HD-TEST-000${i}`, question: asked[i], same: true, differs: [], unknown: [], attachable: i === 0, reason: i === 0 ? null : 'Đang soạn' }))
+  await page.route('**/api/questions/clusters/*/attach?*', (route) => route.fulfill({ json: { knowledge: SHEET_ENTRY, rows } }))
+  await page.route('**/api/questions/attach', (route) => {
+    held = [ids[1]]
+    return route.fulfill({ json: { results: succeed(route.request().postDataJSON().ids) } })
+  })
+  await page.goto('/so/hang-viec')
+  await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button').filter({ hasText: asked[1] }).click()
+  const text = pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await text.fill('Phần đang gõ dở, chưa lưu.')
+
+  await pane.getByRole('button', { name: 'Phân phát KT-9999' }).click()
+  await attachSheet(page).getByRole('button', { name: 'Gắn cho 1 câu' }).click()
+  await expect(attachSheet(page)).toHaveCount(0)
+  await expect(card(page, asked[1]).getByRole('button', { name: 'Xem cụm' })).toBeFocused()
+  await expect(text).toHaveValue('Phần đang gõ dở, chưa lưu.')
 })
