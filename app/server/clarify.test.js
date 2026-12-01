@@ -32,6 +32,7 @@ const RULES = { facts: [{ id: 'tinh-trang', question: 'Trước đây bạn đã
 const question = (extra = {}) => ({ id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', context: { serviceCode: '1.001' }, status: 'lam-ro',
   process_instance_id: 'pi-1', due_at: DUE, created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null, drafted_by: 'chuyenvien.an',
   waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, closed_reason: null, closed_at: null, notify_email: null, ...extra })
+const DRAFT = { title: 'T', text: 'Văn bản', citations: [] }
 
 // The answer loop of vong-tra-loi.bpmn20.xml: where completing a step with these variables takes the process.
 const NEXT = {
@@ -218,6 +219,23 @@ test('the officer who presses "Đã rõ" takes the question, whoever clarified i
     await markClear({ gw, token: 't', row, username: 'chuyenvien.binh', now: () => NOW })
     assert.equal(state.rows[0].drafted_by, 'chuyenvien.binh', row.status)
   }
+})
+
+test('"Đã rõ" on a saved draft keeps its drafter, so whoever wrote the text cannot come to approve it', async () => {
+  for (const row of [question({ draft: DRAFT }), waiting({ draft: DRAFT })]) {
+    const { gw, state } = platform({ rows: [structuredClone(row)], tasks: { 'pi-1': row.status === 'cho-dan' ? 'cho-nguoi-dan' : 'lam-ro' } })
+    await markClear({ gw, token: 't', row, username: 'chuyenvien.binh', now: () => NOW })
+    assert.equal(state.rows[0].status, 'dang-soan', row.status)
+    assert.equal(state.rows[0].drafted_by, 'chuyenvien.an', row.status)
+  }
+})
+
+test('a clear of a saved draft whose step fails leaves its drafter as it was', async () => {
+  const row = question({ draft: DRAFT })
+  const { gw, state } = platform({ rows: [structuredClone(row)], tasks: { 'pi-1': 'soan' } })
+  await assert.rejects(markClear({ gw, token: 't', row, username: 'chuyenvien.binh', now: () => NOW }), rejectsWith(409))
+  assert.equal(state.rows[0].status, 'lam-ro')
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.an')
 })
 
 test('a clear whose step fails gives the question back to the officer who held it', async () => {
