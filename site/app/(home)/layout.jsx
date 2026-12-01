@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import './home.css';
+import './effects.css';
 
 export default function Layout({ children }) {
   return <div className="vg-home">{children}</div>;

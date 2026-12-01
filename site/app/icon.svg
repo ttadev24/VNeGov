@@ -20,10 +20,7 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="VNeGov">
-  <rect width="64" height="64" rx="14" fill="#121826"/>
-  <g transform="translate(9.6 9.6) scale(0.7)">
-    <path d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" fill="#c81e1e"/>
-    <path d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" fill="#d9a521"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 3.75 56 56" width="64" height="64" fill="none" role="img" aria-label="VNeGov">
+  <path d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" fill="#c81e1e"/>
+  <path d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" fill="#d9a521"/>
 </svg>

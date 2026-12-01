@@ -30,6 +30,15 @@ const COPY_STATES = {
   failed: { label: 'Không chép được', Icon: Warning },
 };
 
+// A headline word with its place in the entrance order.
+function Word({ i, children }) {
+  return (
+    <span className="fx-w" style={{ '--i': i }}>
+      {children}
+    </span>
+  );
+}
+
 export function Hero({ law, ward, serviceCode }) {
   const [copy, setCopy] = useState('idle');
   const { label, Icon } = COPY_STATES[copy];
@@ -48,21 +57,30 @@ export function Hero({ law, ward, serviceCode }) {
 
   return (
     <section className="hero" id="top">
+      <div className="fx-hero-bg" aria-hidden="true">
+        <span className="fx-aurora" />
+        <span className="fx-floor" />
+        <span className="fx-streak" />
+        <span className="fx-streak" />
+        <span className="fx-streak" />
+      </div>
       <div className="copy">
         <span className="pill">
           <b>OLP 2026</b>Phần mềm Nguồn mở, HUTECH-FOSS
         </span>
         <h1>
-          Hỏi một câu.
+          <Word i={0}>Hỏi</Word> <Word i={1}>một</Word> <Word i={2}>câu.</Word>
           <br />
-          Có{' '}
+          <Word i={3}>Có</Word>{' '}
           <em>
-            căn cứ
+            <Word i={4}>
+              <span className="fx-shine">căn cứ</span>
+            </Word>
             <svg viewBox="0 0 260 18" preserveAspectRatio="none" aria-hidden="true">
               <path d="M3 12 C 60 4, 140 4, 257 10" />
             </svg>
           </em>{' '}
-          từng con số.
+          <Word i={5}>từng</Word> <Word i={6}>con</Word> <Word i={7}>số.</Word>
         </h1>
         <p className="lede">
           Trợ lý nguồn mở giúp người dân TP.HCM chuẩn bị hồ sơ một cửa sau sáp nhập, kèm điều luật
