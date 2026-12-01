@@ -28,6 +28,7 @@ import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
+import { answerPath } from '../basisPath.js'
 import { versionAt } from '../versions.js'
 import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
@@ -40,6 +41,7 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const SERVICE_CODE = /^\d\.\d{6}$/
+const ENTRY_CITATION = /^hoi-dap:(KT-\d{4,6})(#p\d+)?$/
 const MAX_FACTS = 10
 const MAX_FACT_VALUE = 60
 const FACT_ID = /^[a-z0-9-]{1,40}$/
@@ -223,6 +225,23 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     })
   }
 
+  // The basis path of an answer, with viaOffice when it rests on an approved entry. The entries it cites are read only
+  // here, and a path that cannot be built never costs the citizen the answer.
+  async function pathOf(svc, result, at) {
+    if (result.kind !== 'answer') return {}
+    try {
+      const ids = [...new Set((result.citations ?? []).flatMap((c) => ENTRY_CITATION.exec(c.id)?.[1] ?? []))]
+      const rows = ids.length ? await gw(svc, `/data/knowledge_items?id=in.${encodeURIComponent(`(${ids.join(',')})`)}&select=id,title,approved_at,citations`) : []
+      const entries = new Map(rows.map((r) => [r.id, { id: r.id, title: r.title, approvedAt: r.approved_at, citations: r.citations }]))
+      const path = answerPath({ result, knowledge: entries, now: at })
+      if (!path) return {}
+      return { path, ...(path.some((step) => step.kind === 'knowledge') && { viaOffice: true }) }
+    } catch (err) {
+      log.warn({ err }, 'basis path not built; the answer goes out without it')
+      return {}
+    }
+  }
+
   async function answerQuestion(req, { speech = true } = {}) {
     const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
@@ -283,7 +302,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       const counted = clarifyRounds === 0 && !NOT_QUESTIONS.has(result.kind)
       const kinds = [...(counted ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
       if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
-      const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
+      // "Today" in a path is the real day, whatever day the question asks about.
+      const explained = await pathOf(svc, result, at)
+      const answer = { ...result, ...explained, asOf, ...(dated && { serviceVersions: found.versions }) }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       if (!speech || !result.text) return answer
       // The signed turn, like the signed sentences, is for the web page only; the MCP takes no history.

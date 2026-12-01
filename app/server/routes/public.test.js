@@ -28,8 +28,9 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [] } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, now } = {}) {
   const usage = []
+  const entryReads = []
   const app = await buildApp({
     logger: false,
     bffToken: async () => 'service',
@@ -38,6 +39,11 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
         usage.push(opts.body)
         if (usageFails) throw new Error('write refused')
         return null
+      }
+      if (path.startsWith('/data/knowledge_items?id=in.')) {
+        entryReads.push(decodeURIComponent(path))
+        if (entriesDown) throw new Error('read refused')
+        return entries
       }
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
@@ -50,12 +56,13 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
       if (path.startsWith('/data/services?select=code,name&')) return [{ code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' }]
       return []
     },
-    retrieve: async () => [CHUNK],
+    retrieve: async () => chunks,
     chat,
+    ...(now && { now }),
     ...(turnSigner && { turnSigner }),
   })
   t.after(() => app.close())
-  return { app, usage, ask: (payload) => app.inject({ method: 'POST', url: '/public/ask', payload }) }
+  return { app, usage, entryReads, ask: (payload) => app.inject({ method: 'POST', url: '/public/ask', payload }) }
 }
 
 test('facts with 11 keys is rejected 400', async (t) => {
@@ -322,4 +329,66 @@ test('GET /public/laws is an empty list when no law is loaded', async (t) => {
   const r = await app.inject({ method: 'GET', url: '/public/laws' })
   assert.equal(r.statusCode, 200)
   assert.deepEqual(r.json(), [])
+})
+
+const ARTICLE_CHUNK = { source_kind: 'article', source_id: 'nd-123-2015/dieu-22', text: 'Điều 22. Hồ sơ gồm tờ khai.' }
+const ENTRY_CHUNK = { source_kind: 'hoi-dap', source_id: 'KT-0007', text: 'Ly hôn rồi cần gì? Cần tờ khai.' }
+// The row holds more than the read asks for, so a test can see that nothing else is copied.
+const ENTRY_ROW = { id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approved_at: '2027-03-01T01:00:00Z', citations: [{ kind: 'law', id: 'nd-123-2015/dieu-22' }], approved_by: 'lanh.dao', drafted_by: 'chuyen.vien', question_id: '3f2c1b8e-0000-4000-8000-000000000001', answer: 'LOI NGUOI KHAC' }
+const citing = (...citations) => async () => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations }) } }] })
+const SOURCES = ['service:1.004873', 'article:nd-123-2015/dieu-22']
+const taught = (extra = {}) => ({
+  ruleBody: null,
+  chunks: [CHUNK, ARTICLE_CHUNK, ENTRY_CHUNK],
+  chat: citing(...SOURCES, 'hoi-dap:KT-0007'),
+  entries: [ENTRY_ROW],
+  now: () => new Date('2027-03-01T05:00:00Z'),
+  ...extra,
+})
+const QUESTION = { question: 'Đã ly hôn thì cần giấy gì?' }
+
+test('an answer that cites an approved entry carries its path', async (t) => {
+  const { ask, entryReads } = await start(t, taught())
+  // The day the person looks at moves the sources, never what "today" means for an approval.
+  for (const payload of [QUESTION, { ...QUESTION, asOf: '2027-01-15' }]) {
+    const res = await ask(payload)
+    assert.equal(res.statusCode, 200)
+    const body = res.json()
+    assert.equal(body.kind, 'answer')
+    assert.deepEqual(body.path.map((s) => s.kind), ['service', 'article', 'knowledge'])
+    assert.deepEqual(body.path.at(-1), { kind: 'knowledge', id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approvedOn: '2027-03-01', today: true })
+    assert.equal(body.viaOffice, true)
+    // A token is random base64, which could spell anything.
+    assert.doesNotMatch(JSON.stringify(body, (name, value) => (['token', 'turn'].includes(name) ? undefined : value)), /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|chuyen\.vien|LOI NGUOI KHAC/)
+  }
+  assert.equal(entryReads[0], '/data/knowledge_items?id=in.(KT-0007)&select=id,title,approved_at,citations')
+})
+
+test('an answer with no entry carries no viaOffice', async (t) => {
+  const { ask, entryReads } = await start(t, taught({ chat: citing(...SOURCES) }))
+  const body = (await ask(QUESTION)).json()
+  assert.deepEqual(body.path.map((s) => s.kind), ['service', 'article'])
+  assert.ok(!('viaOffice' in body))
+  assert.deepEqual(entryReads, [])
+})
+
+test('an unreadable entry leaves the answer without a path', async (t) => {
+  const { ask, entryReads } = await start(t, taught({ entriesDown: true }))
+  const res = await ask(QUESTION)
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.equal(body.kind, 'answer')
+  assert.equal(entryReads.length, 1)
+  assert.ok(body.text && body.speech.length)
+  assert.ok(!('path' in body) && !('viaOffice' in body))
+})
+
+test('a clarify or a no-basis reply has no path', async (t) => {
+  for (const [kind, extra] of [['clarify', { ruleBody: rules }], ['no-basis', { chat: citing() }]]) {
+    const { ask, entryReads } = await start(t, taught(extra))
+    const body = (await ask({ ...QUESTION, serviceCode: '1.004873' })).json()
+    assert.equal(body.kind, kind)
+    assert.ok(!('path' in body) && !('viaOffice' in body), kind)
+    assert.deepEqual(entryReads, [])
+  }
 })
