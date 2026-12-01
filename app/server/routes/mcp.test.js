@@ -273,3 +273,27 @@ test('the internal routes never read X-Forwarded-For', async (t) => {
   }
   assert.equal(events.recorded.length, 2)
 })
+
+test('/internal/mcp/ask carries the path of the answer, with nothing internal', async (t) => {
+  const row = { id: 'KT-0007', title: 'Nộp ở đâu?', approved_at: '2026-01-01T00:00:00Z', citations: [], approved_by: 'lanh.dao', question_id: '3f2c1b8e-0000-4000-8000-000000000001' }
+  const gw = async (_t, path) => {
+    if (path.startsWith('/data/knowledge_items?id=in.')) return [row]
+    if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+    return path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : []
+  }
+  const retrieve = async () => [{ source_kind: 'hoi-dap', source_id: 'KT-0007', text: 'Nộp ở đâu? Nộp tại phường.' }]
+  const chat = async () => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Nộp tại phường.', citations: ['hoi-dap:KT-0007'] }) } }] })
+  const { app } = await start(t, { answerOpts: { gw, retrieve, chat } })
+  const payload = { question: 'Nộp hồ sơ ở đâu?' }
+  const res = await post(app, '/internal/mcp/ask', payload)
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.deepEqual(body.path.map((s) => [s.kind, s.id]), [['knowledge', 'KT-0007']])
+  assert.equal(body.viaOffice, true)
+  assert.doesNotMatch(res.body, /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao/)
+  const citizen = await app.inject({ method: 'POST', url: '/public/ask', payload })
+  assert.deepEqual(citizen.json().path, body.path)
+  // Only the web page reads aloud.
+  assert.ok(!('pathSpeech' in body) && !('speech' in body))
+  assert.ok(citizen.json().pathSpeech.length > 0)
+})

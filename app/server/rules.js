@@ -28,6 +28,9 @@ function condTruth(cond, facts) {
   return cond.in.includes(facts[cond.fact])
 }
 
+/** Every condition a rule names: those of `any`, then those of `all`. */
+export const conditionsOf = (when) => [...(when.any ?? []), ...(when.all ?? [])]
+
 // Three-valued: true, false, or null when a needed fact is still unknown.
 function whenTruth(when, facts) {
   const any = when.any ?? []
@@ -44,6 +47,9 @@ function whenTruth(when, facts) {
 function whenFacts(when) {
   return [...(when.any ?? []), ...(when.all ?? [])].map((c) => c.fact)
 }
+
+/** The rules whose condition holds for these facts, in the order of the set; one still waiting for a fact has not fired. */
+export const firedRules = (ruleSet, facts = {}) => (ruleSet?.rules ?? []).filter((r) => whenTruth(r.when, facts) === true)
 
 function conditionOf(name) {
   const tail = name.match(/,\s*((?:chỉ khi|nếu)[^]*)$/i)

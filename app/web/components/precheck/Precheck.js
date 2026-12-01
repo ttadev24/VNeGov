@@ -141,6 +141,10 @@ export default function Precheck({ serviceCode, name, first, opened }) {
     heading.current?.focus()
   }, [state.step])
 
+  // A reading belongs to what is on the screen. Another step or question, changed answers, a new result (a save included) or a
+  // check under way can take its «Dừng» away, so it stops with them.
+  useEffect(() => { voice.stop() }, [state.step, question, key, checked.res, pending])
+
   // What the citizen said in Hỏi đáp is read once for the page: the model's guesses and filled cells are suggestions to confirm. A model
   // that is down or a failed call gives no mark and no message; the steps go on as they would without it.
   useEffect(() => {
@@ -266,7 +270,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}
           {state.step === 3 && <FormStep fields={fields} rows={rows} left={left} selected={selected} onSelect={setSelected} dispatch={dispatch} focusSelected />}
           {state.step === 4 && (
-            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
+            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech} />
           )}
           <button type="button" className="btn precheck-view" onClick={view}><Files aria-hidden="true" />Xem tờ khai</button>
           <div className="precheck-nav">

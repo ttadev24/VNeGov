@@ -23,8 +23,9 @@ import { publicApi } from './api.js'
 import { createPlayer } from './player.js'
 
 /**
- * Reading signed sentences aloud for a page that has one text to read: { speak, reading, read(speech), handlers }.
- * `speak` is true when the server can read aloud; `reading` is the { state, index, notes } ReadAloud draws. Leaving the page silences it.
+ * Reading signed sentences aloud, one text at a time: { speak, reading, read(speech, id), handlers(speech, id), stop }.
+ * `speak` is true when the server can read aloud; `reading` is the { id, state, index, notes } ReadAloud draws. A page with more
+ * than one text to read gives each an `id` and shows the reading under that text only. Leaving the page silences it.
  */
 export function useSpeech() {
   const [speak, setSpeak] = useState(false)
@@ -37,17 +38,19 @@ export function useSpeech() {
     return () => { player.current?.close(); player.current = null }
   }, [])
 
-  function read(speech) {
+  function read(speech, id) {
     const p = get()
     p.unlock()
-    setReading({ state: 'preparing', index: null, notes: {} })
+    setReading({ id, state: 'preparing', index: null, notes: {} })
+    // Starting this one stops the one before, whose last words about itself must not land here.
+    const patch = (change) => setReading((r) => (r && r.id === id ? { ...r, ...change(r) } : r))
     p.play(speech, {
-      sentence: (i) => setReading((r) => r && { ...r, index: i }),
-      skip: (i, note) => setReading((r) => r && { ...r, notes: { ...r.notes, [i]: note } }),
-      state: (s) => setReading((r) => r && { ...r, state: s }),
+      sentence: (i) => patch(() => ({ index: i })),
+      skip: (i, note) => patch((r) => ({ notes: { ...r.notes, [i]: note } })),
+      state: (s) => patch(() => ({ state: s })),
     })
   }
-  const handlers = (speech) => ({ onRead: () => read(speech), onPause: () => get().pause(), onResume: () => get().resume(), onStop: () => get().stop() })
+  const handlers = (speech, id) => ({ onRead: () => read(speech, id), onPause: () => get().pause(), onResume: () => get().resume(), onStop: () => get().stop() })
   const stop = () => player.current?.stop()
   return { speak, reading, read, stop, handlers }
 }

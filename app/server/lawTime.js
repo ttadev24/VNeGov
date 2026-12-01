@@ -18,6 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+/** An ISO day as people in Vietnam write it, dd/mm/yyyy. */
+export const dmy = (day) => day.split('-').reverse().join('/')
+
 // A law applies from its effective day itself; the day is Vietnam's, so a law due on 01/3 binds from 00:00 ICT, not 07:00.
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 

@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { MAX_QUESTION } from './askParam.js'
+import { stepView } from './basisPath.js'
 import { deadlineText } from './checklistView.js'
 import { durationText } from './helpers.js'
 import { isDontKnow, isGreeting } from './conversation.js'
@@ -129,7 +130,8 @@ export function citedBasis(text, basis, uncited = 2) {
 /**
  * What the answer card draws from a /public/ask answer (DESIGN.md section 5, Answer card). A procedure answer gets its facts line
  * and the basis folded, and two chips at most when the text cites nothing; an answer without one (a ward lookup) gets one chip.
- * The basis is folded whenever a line has no chip, so every line can be reached.
+ * The basis is folded whenever a line has no chip, so every line can be reached. `path` holds the links of the basis path it
+ * can draw; `viaOffice` says one of them is an approved answer of the Department.
  */
 export function answerView(result) {
   const blocks = Array.isArray(result?.blocks) ? result.blocks : []
@@ -137,7 +139,10 @@ export function answerView(result) {
   const basis = items('basis')
   const procedure = Boolean(result?.serviceCode)
   const chips = citedBasis(result?.text, basis, procedure ? 2 : 1)
+  const path = Array.isArray(result?.path) ? result.path.filter((s) => stepView(s)) : []
   return {
+    path,
+    viaOffice: path.some((s) => s.kind === 'knowledge'),
     basis,
     chips,
     docs: items('docs'),
