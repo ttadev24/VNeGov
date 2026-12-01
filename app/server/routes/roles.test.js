@@ -35,6 +35,7 @@ const STAFF_ROUTES = [
   'GET /api/drafts',
   'GET /api/knowledge',
   'GET /api/knowledge/:id',
+  'GET /api/knowledge/graph',
   'GET /api/designer/services',
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
