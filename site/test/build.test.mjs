@@ -49,6 +49,19 @@ test('the home page shows the headline and the setup command', (t) => {
   assert.ok(text.includes('./scripts/init-env.sh'));
 });
 
+// The page must read before JavaScript runs, so the scripted chat ships in its end state.
+test('the home page holds the ask demo answer and the closed loop in its HTML', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const home = JSON.parse(readFileSync(join(out, '..', '.generated', 'home.json'), 'utf8'));
+  const text = visibleText(read('index.html'));
+  assert.ok(text.includes('Kịch bản minh hoạ'));
+  assert.ok(text.includes('4.000 đ/bản'));
+  assert.ok(text.includes('03 ngày làm việc'));
+  assert.ok(text.includes(home.ask.quoteDeadline));
+  for (const doc of home.ask.docs) assert.ok(text.includes(doc), doc);
+  assert.ok(text.includes('Bốn mắt'));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));
