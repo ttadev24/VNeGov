@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkItems, checksPassed } from './draftChecks.js'
+import { checkItems, checksPassed, readyToSubmit } from './draftChecks.js'
 
 test('a draft that has not been checked has no chips and cannot pass', () => {
   assert.deepEqual(checkItems(null), [])
@@ -36,4 +36,13 @@ test('a failing check names the problem, not just the colour', () => {
   const items = checkItems({ citations: true, numbers: false, inForce: true })
   assert.deepEqual(items.map((i) => i.ok), [true, false, true])
   assert.equal(items[1].text, 'Có con số không nằm trong nguồn đã trích')
+})
+
+test('only the saved and checked text on screen may be submitted', () => {
+  const ready = { editable: true, saved: true, dirty: false, checks: { citations: true, numbers: true, inForce: true } }
+  assert.equal(readyToSubmit(ready), true)
+  assert.equal(readyToSubmit({ ...ready, dirty: true }), false)
+  assert.equal(readyToSubmit({ ...ready, saved: false }), false)
+  assert.equal(readyToSubmit({ ...ready, editable: false }), false)
+  assert.equal(readyToSubmit({ ...ready, checks: { ...ready.checks, numbers: false } }), false)
 })

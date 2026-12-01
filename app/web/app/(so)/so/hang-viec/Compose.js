@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
-import { checkItems, checksPassed } from '../../../../lib/draftChecks.js'
+import { checkItems, readyToSubmit } from '../../../../lib/draftChecks.js'
 import { draftFigures } from '../../../../lib/figures.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
@@ -103,7 +103,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const router = useRouter()
   const now = useNow()
   const me = staffMe()
-  const { busy, error, run } = useBusy()
+  const { busy, error, run, clearError } = useBusy()
   const [row, setRow] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [draft, setDraft] = useState(null)
@@ -121,6 +121,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const [clarifyTyped, setClarifyTyped] = useState(false)
   // The title as last read or saved: one that differs was typed, and stays unsaved text after an AI draft, which keeps it.
   const cleanTitle = useRef('')
+  const saveButton = useRef(null)
   useEffect(() => {
     onDirty?.(touched || clarifyTyped)
     return () => onDirty?.(false)
@@ -247,7 +248,14 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
     setLast(name)
     actions[name]()
   }
-  const retry = () => actions[last]?.()
+  const canSubmit = readyToSubmit({ editable, saved, dirty, checks })
+  // A retried submit passes the gate of its button. Text typed since the failure is saved and checked first: the error gives
+  // way to the note beside the button, which says so, and the focus goes to "Lưu và kiểm".
+  const retry = () => {
+    if (last !== 'submit' || canSubmit) return actions[last]?.()
+    clearError()
+    saveButton.current?.focus()
+  }
   const noteId = useId()
 
   if (loadError && embedded) return <ErrorBlock message="Không tải được câu hỏi này." kept="Câu hỏi và bản nháp vẫn được lưu trên máy chủ." onRetry={load} />
@@ -262,7 +270,6 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   }
   if (!row || !draft) return embedded ? <div aria-busy="true"><DraftSkeleton /></div> : <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
 
-  const canSubmit = editable && saved && !dirty && checksPassed(checks)
   const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
   const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={perform('clarify')}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
   const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
@@ -324,7 +331,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
                       )}
                       <div className="so-actions-row so-actbar-row">
                         <span className="so-actbar-more">{clarifyButton}{redoButton}</span>
-                        <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={perform('save')}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                        <button type="button" ref={saveButton} className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={perform('save')}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
                         {blocked && <p id={noteId} className="so-actbar-note">{blocked}</p>}
                         <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={perform('submit')}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                       </div>

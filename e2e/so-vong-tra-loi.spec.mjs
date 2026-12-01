@@ -744,6 +744,37 @@ test('«Thử lại» after a refused AI draft asks for the draft again, never a
   expect(saves).toBe(1)
 })
 
+test('a retried submit never sends text older than the screen', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { ids } = await draftingPair()
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  let submits = 0
+  // The saved draft cites nothing, so its checks are served as passed to open the submit button without a model.
+  await page.route(`**/api/questions/${ids[1]}`, async (route) => {
+    const read = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...read, checks: { citations: true, numbers: true, inForce: true } } })
+  })
+  // The first submit fails; a second one would be accepted, and the screen would leave with the typed text.
+  await page.route(`**/api/questions/${ids[1]}/submit`, (route) => {
+    submits += 1
+    return route.fulfill(submits === 1 ? { status: 500, json: { message: 'Lỗi thử' } } : { json: {} })
+  })
+  await page.goto(`/so/hang-viec?id=${ids[1]}`)
+  const submit = page.getByRole('button', { name: 'Trình Lãnh đạo Sở' })
+  await submit.click()
+  const retry = page.getByRole('button', { name: 'Thử lại' })
+  await expect(retry).toBeVisible()
+  const text = page.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await text.fill('Bản nháp đã lưu. Sửa sau lần trình hỏng.')
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  await expect(page.getByText('Chưa trình được: hãy bấm Lưu và kiểm.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lưu và kiểm' })).toBeFocused()
+  await expect(submit).toBeDisabled()
+  await expect(text).toHaveValue('Bản nháp đã lưu. Sửa sau lần trình hỏng.')
+  expect(submits).toBe(1)
+})
+
 test('a typed title survives «Soạn lại» and still asks before it is dropped', async ({ browser }) => {
   test.setTimeout(3 * 60_000)
   const { asked, ids } = await draftingPair()
