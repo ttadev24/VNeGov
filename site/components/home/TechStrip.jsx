@@ -80,10 +80,19 @@ export function TechStrip() {
   return (
     <section className="stack" aria-label="Công nghệ nguồn mở">
       <div className="lbl">Dựng hoàn toàn trên công nghệ nguồn mở</div>
-      <div className="mq">
-        <div className="track">
-          <Names />
-          <Names copy />
+      <div className="fx-rows">
+        <div className="mq">
+          <div className="track">
+            <Names />
+            <Names copy />
+          </div>
+        </div>
+        {/* The second row repeats the same names the other way, so readers skip it. */}
+        <div className="mq fx-rev" aria-hidden="true">
+          <div className="track">
+            <Names copy />
+            <Names copy />
+          </div>
         </div>
       </div>
     </section>

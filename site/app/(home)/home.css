@@ -403,9 +403,8 @@ html:has(.vg-home) {
 
 /* Seal stage */
 .vg-home .stage {
-  --seal-disc: var(--red);
-  --seal-ring: var(--red-ink);
-  --seal-dim: rgb(18 24 38 / 0.35);
+  --seal-petal: var(--red);
+  --seal-bud: #d9a521;
   position: relative;
 }
 .vg-home .stage::before {
