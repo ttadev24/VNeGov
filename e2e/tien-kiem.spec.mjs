@@ -565,3 +565,204 @@ test('a file sent to the department shows its four marks and the newest result o
   await expect(page.getByText('Bạn mang theo bản chính Căn cước khi nộp hồ sơ.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', '/phieu?ma=PCB-7K2Q-9M')
 })
+
+// Design section 5.7: before a case goes to the department the citizen reads, in "Cán bộ Sở sẽ thấy", exactly what will be sent.
+const OTHER_CASE = 'Tôi ly hôn với Trần Thị Mẫu ở nước ngoài, bản án chưa được công nhận'
+const MASKED = 'Tôi ly hôn với [đã ẩn] ở nước ngoài, bản án chưa được công nhận'
+const FACT_LINE = { kind: 'fact', id: 'muc-dich-truoc', label: 'Bạn xin giấy này lần đầu cho mục đích này?', text: 'Không, xin lần đầu cho mục đích này' }
+const OTHER_LINE = { kind: 'other', id: 'tinh-trang-truoc', label: FIRST, text: MASKED }
+const PREVIEW = { lines: [FACT_LINE, OTHER_LINE], named: true }
+
+const askOffice = (page) => page.getByRole('button', { name: 'Hỏi cán bộ Sở' })
+const office = (page) => page.getByRole('dialog', { name: 'Cán bộ Sở sẽ thấy' })
+const otherBox = (page) => office(page).getByRole('textbox', { name: `${FIRST} Trường hợp khác` })
+const sendOffice = (page) => office(page).getByRole('button', { name: 'Gửi Sở' })
+
+/** A file without grounds, standing on step 4: another case for the first question, the declaration filled in. */
+async function toUnknown(page) {
+  await open(page)
+  await page.getByRole('radio', { name: 'Trường hợp khác', exact: true }).check()
+  await page.getByRole('textbox', { name: 'Mô tả trường hợp của bạn trong một câu' }).fill(OTHER_CASE)
+  await next(page).click()
+  await answer(page, ANSWERS.slice(1))
+  await next(page).click()
+  await fillForm(page)
+  await next(page).click()
+  await expect(stamp(page, 'Chưa đủ căn cứ')).toBeVisible()
+}
+
+/** The preview answered by the test; the bodies the page sent are collected. */
+async function fakePreview(page, json = PREVIEW) {
+  const bodies = []
+  await page.route('**/public/precheck/*/preview', (route) => {
+    bodies.push(route.request().postDataJSON())
+    return route.fulfill({ json })
+  })
+  return bodies
+}
+
+/** Every write to a file or a question, in the order the page sent them. */
+function writes(page) {
+  const seen = []
+  page.on('request', (r) => {
+    if (r.method() === 'GET' || !/\/public\/(checklists|questions)/.test(r.url())) return
+    seen.push({ what: `${r.method()} ${new URL(r.url()).pathname.replace(/PCB-[A-Z0-9-]+/, 'PCB')}`, body: r.postDataJSON() })
+  })
+  return seen
+}
+
+test('the preview shows the situation with names hidden and no form value', async ({ page }) => {
+  const asked = await fakePreview(page)
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  const dialog = office(page)
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Thủ tục:')
+  await expect(dialog.getByRole('definition').filter({ hasText: FACT_LINE.text })).toBeVisible()
+  await expect(otherBox(page)).toHaveValue(MASKED)
+  await expect(otherBox(page)).toBeFocused()
+  // The hidden segment is marked under the words of the box.
+  await expect(dialog.locator('.mask-field mark')).toHaveCount(1)
+  await expect(dialog.locator('.mask-field mark')).toHaveAttribute('data-t', '[đã ẩn]')
+  await expect(dialog).toContainText('Họ tên, số giấy tờ và tờ khai của bạn không được gửi.')
+  await expect(dialog).toContainText('Hồ sơ sẽ được lưu để máy kiểm lại khi Sở trả lời.')
+  await expect(dialog).not.toContainText('Hãy tự xoá tên người')
+  // The preview asks with the situation only, and the dialog holds nothing of the declaration.
+  expect(Object.keys(asked[0]).sort()).toEqual(['facts', 'others', 'unknownPapers'])
+  for (const [, value] of FORM) {
+    await expect(dialog).not.toContainText(value)
+    expect(JSON.stringify(asked[0])).not.toContain(value)
+  }
+  expect(await page.evaluate(lowContrast)).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(askOffice(page)).toBeFocused()
+  expect(sent, 'looking at the preview stores and sends nothing').toEqual([])
+})
+
+test('the citizen can edit a line before sending', async ({ page }) => {
+  const paper = { kind: 'paper', id: 'anh-1', label: 'Giấy chưa biết loại', text: 'Bản án của [đã ẩn]' }
+  await fakePreview(page, { lines: [...PREVIEW.lines, paper], named: true })
+  await page.route('**/public/questions', (route) => route.fulfill({ json: { code: 'HD-TEST-0001' } }))
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  const paperBox = office(page).getByRole('textbox', { name: 'Giấy chưa biết loại' })
+  await expect(paperBox).toHaveValue(paper.text)
+
+  // With every box empty there is nothing to ask.
+  await otherBox(page).fill('')
+  await paperBox.fill('  ')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(office(page)).toContainText('Hãy mô tả điều bạn muốn hỏi cán bộ')
+
+  const edited = 'Tôi ly hôn ở nước ngoài và muốn kết hôn lại'
+  await otherBox(page).fill(edited)
+  // Words typed after the machine hid the names are not looked at again, so the citizen is told to look.
+  await expect(office(page)).toContainText('Hãy tự xoá tên người trong câu trước khi gửi')
+  await sendOffice(page).click()
+  await expect(office(page).getByText('HD-TEST-0001')).toBeVisible()
+  const question = sent.find((w) => w.what === 'POST /public/questions').body
+  const file = await office(page).getByRole('link', { name: 'Theo dõi hồ sơ' }).getAttribute('href')
+  // The emptied paper line is left out, and nothing else travels with the question.
+  expect(question).toEqual({ checklist: file.split('ma=')[1], lines: { facts: [FACT_LINE.id], others: { 'tinh-trang-truoc': edited }, papers: [] } })
+})
+
+test('with the model down the preview asks to remove names by hand', async ({ page }) => {
+  await fakePreview(page, { lines: [{ ...OTHER_LINE, text: OTHER_CASE }], named: false })
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(office(page)).toContainText('Hãy tự xoá tên người trong câu trước khi gửi')
+  await expect(otherBox(page)).toHaveValue(OTHER_CASE)
+  await expect(sendOffice(page)).toBeEnabled()
+})
+
+test('a preview that fails says so, sends nothing and can be asked again', async ({ page }) => {
+  let down = true
+  await page.route('**/public/precheck/*/preview', (route) => (down ? route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }) : route.fulfill({ json: PREVIEW })))
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(office(page).getByRole('alert')).toContainText('Chưa xem trước được: Lỗi thử')
+  await expect(sendOffice(page)).toBeDisabled()
+  down = false
+  await office(page).getByRole('button', { name: 'Thử lại' }).click()
+  await expect(otherBox(page)).toBeFocused()
+  await office(page).getByRole('button', { name: 'Huỷ' }).click()
+  await expect(askOffice(page)).toBeFocused()
+  expect(sent).toEqual([])
+})
+
+test('a file the department need not see says why and offers no second send', async ({ page }) => {
+  await fakePreview(page)
+  await page.route('**/public/questions', (route) => route.fulfill({ status: 409, json: { message: 'Hồ sơ này không cần hỏi cán bộ' } }))
+  await toUnknown(page)
+  await askOffice(page).click()
+  await sendOffice(page).click()
+  const refusal = office(page).getByRole('alert')
+  await expect(refusal).toHaveText('Chưa gửi được: Hồ sơ này không cần hỏi cán bộ')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(office(page).getByRole('button', { name: 'Huỷ' })).toBeFocused()
+  // Editing a box changes nothing about the refusal: the answers of the file decided it.
+  await otherBox(page).fill('Câu khác')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(refusal).toBeVisible()
+})
+
+test('sending saves the file first and shows an HD code', async ({ page }) => {
+  await fakePreview(page)
+  const sent = writes(page)
+  let refused = false
+  // The first send of the question fails; the second goes to the server.
+  await page.route('**/public/questions', (route) => {
+    if (refused) return route.fallback()
+    refused = true
+    return route.fulfill({ status: 500, json: { message: 'Lỗi thử' } })
+  })
+  await toUnknown(page)
+  await askOffice(page).click()
+  const edited = `${MASKED} (kiểm thử ${Date.now().toString(36)})`
+  await otherBox(page).fill(edited)
+  await sendOffice(page).dblclick()
+  await expect(office(page).getByRole('alert')).toContainText('Lỗi thử')
+  await expect(otherBox(page)).toHaveValue(edited)
+  expect(sent.map((w) => w.what), 'one file and one question for a double click').toEqual(['POST /public/checklists', 'POST /public/questions'])
+
+  await sendOffice(page).click()
+  const code = office(page).locator('code')
+  await expect(code).toHaveText(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/, { timeout: 30_000 })
+  const question = (await code.textContent()).trim()
+  // The retry saves the same file again, and never makes a second one.
+  expect(sent.map((w) => w.what).slice(2)).toEqual(['PATCH /public/checklists/PCB', 'POST /public/questions'])
+  const link = office(page).getByRole('link', { name: 'Theo dõi hồ sơ' })
+  await expect(link).toHaveAttribute('href', new RegExp(`^/theo-doi\\?ma=${CODE.source}$`))
+  const file = (await link.getAttribute('href')).split('ma=')[1]
+
+  await office(page).getByRole('button', { name: 'Đóng', exact: true }).last().click()
+  const line = page.locator('.precheck-asked')
+  await expect(line).toContainText(`Đã gửi Sở, mã ${question}`)
+  await expect(line).toBeFocused()
+  await expect(askOffice(page)).toHaveCount(0)
+  await expect(page.locator('.precheck-main .btn-primary')).toHaveText('Lưu hồ sơ, lấy mã')
+
+  // The file opened by its code knows it has asked.
+  await gotoLimited(page, `/phieu?ma=${file}`)
+  await expect(page.locator('.precheck-asked')).toContainText(question)
+  await expect(askOffice(page)).toHaveCount(0)
+})
+
+test('in Chữ lớn "Cán bộ Sở sẽ thấy" covers the screen with 64px controls', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('vnegov.chu-lon', '1'))
+  await fakePreview(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(otherBox(page)).toBeVisible()
+  const dialog = office(page)
+  const view = page.viewportSize()
+  expect((await dialog.boundingBox()).width).toBeGreaterThanOrEqual(view.width - 1)
+  for (const control of await dialog.getByRole('button').all()) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(64)
+  expect((await otherBox(page).boundingBox()).height).toBeGreaterThanOrEqual(64)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

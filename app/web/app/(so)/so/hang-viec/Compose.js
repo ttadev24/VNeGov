@@ -36,7 +36,8 @@ import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js
 import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
-import Exchange from '../../../../components/so/Exchange.js'
+import Exchange, { Situation } from '../../../../components/so/Exchange.js'
+import SourceChip from '../../../../components/so/SourceChip.js'
 import ClarifyPane from './ClarifyPane.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
@@ -285,7 +286,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
           <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
           <h1>{CLARIFY.includes(row.status) ? 'Làm rõ với người dân' : 'Soạn trả lời'}</h1>
           {/* The Clarify pane carries the code and the deadline itself. */}
-          {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
+          {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /> {row.status !== 'moi' && <SourceChip source={row.source} />}</p>}
         </div>
       </header>}
 
@@ -297,7 +298,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
         <div className="so-cq">
           <div className="so-compose">
             <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
-              {embedded && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
+              {embedded && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /> <SourceChip source={row.source} /></p>}
               <p className="so-label">Câu hỏi</p>
               <Heading id="h-question" className="so-question">{row.question}</Heading>
               {row.ruleSuggested === false && <p className="so-note">Chưa đề xuất được quy tắc từ câu trả lời này</p>}
@@ -305,7 +306,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
               <AskedBefore askedBefore={row.askedBefore} />
               {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
               {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
-              {(row.messages.length > 0 || row.facts?.length > 0) && <Exchange messages={row.messages} facts={row.facts} title="Trao đổi với người dân" />}
+              {row.precheck && <Situation precheck={row.precheck} facts={row.facts} />}
+              {(row.messages.length > 0 || (!row.precheck && row.facts?.length > 0)) && <Exchange messages={row.messages} facts={row.precheck ? [] : row.facts} title="Trao đổi với người dân" />}
               <div className="so-chips-row">
                 {fromAi && <span className="chip" data-tone="warn"><Sparkle aria-hidden="true" />Bản nháp AI</span>}
                 <CheckChips checks={checks} />

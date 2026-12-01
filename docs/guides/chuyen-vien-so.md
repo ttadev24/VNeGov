@@ -29,13 +29,46 @@ Bấm **Cán bộ Sở** ở góc trên bên phải của cổng để đăng nh
 
 ## 1. Hàng việc
 
-Trang `/so/hang-viec` mặc định là một bảng xếp theo hạn; nút **Cột** chia nó thành bốn cột: **Mới**, **Làm rõ** (câu người dân đã trả lời trước, câu đang chờ người dân sau), **Đang soạn** và **Chờ duyệt**. Trang tự đọc lại mỗi 15 giây, nên câu trả lời của người dân hiện mà không cần tải lại. Mỗi dòng ghi câu hỏi, trạng thái và một đồng hồ hạn; hạn là số ngày lịch đặt bằng `ANSWER_DUE_DAYS` (mặc định 2), không tính giờ làm việc. Câu quá hạn có màu cảnh báo; câu đang chờ người dân ghi hạn «Tạm dừng». Câu ở chặng Làm rõ mang nhãn **Người dân đã trả lời**, **Hết hạn chờ** hoặc **Chờ người dân trả lời**; câu mới hay đang soạn mà người dân vừa viết thêm mang nhãn **Người dân vừa viết**. Ô tìm lọc theo chữ trong câu hỏi.
+Trang `/so/hang-viec` có ba kiểu hiển thị: **Bàn thư** (mặc định, mục dưới), **Bảng** (một bảng xếp theo hạn) và **Cột** (bốn cột **Mới**, **Làm rõ** với câu người dân đã trả lời trước và câu đang chờ người dân sau, **Đang soạn**, **Chờ duyệt**). Kiểu bạn chọn được nhớ trên máy; liên kết lọc theo trạng thái (`?status=`) mở Bảng. Trang tự đọc lại mỗi 15 giây, nên câu trả lời của người dân hiện mà không cần tải lại. Mỗi câu có một đồng hồ hạn; hạn là số ngày lịch đặt bằng `ANSWER_DUE_DAYS` (mặc định 2), không tính giờ làm việc. Câu quá hạn có màu cảnh báo; câu đang chờ người dân ghi hạn «Tạm dừng». Câu ở chặng Làm rõ mang nhãn **Người dân đã trả lời**, **Hết hạn chờ** hoặc **Chờ người dân trả lời**; câu mới hay đang soạn mà người dân vừa viết thêm mang nhãn **Người dân vừa viết**. Ô tìm lọc theo chữ trong câu hỏi.
 
-Câu hỏi đến từ nút **Hỏi cán bộ** của người dân. Nó kèm ngữ cảnh: thủ tục, phường, hoàn cảnh đã trả lời và lý do trợ lý không trả lời. Người dân không để lại tên hay số điện thoại; bạn chỉ liên lạc được với họ qua cuộc trao đổi trên trang theo dõi. Nếu họ để lại email, màn Làm rõ ghi «Người dân nhận thông báo qua email»; bạn không bao giờ thấy địa chỉ. Nội dung câu hỏi có thể chứa thông tin cá nhân họ tự gõ: đừng chép nó vào câu trả lời.
+Câu hỏi đến từ nút **Hỏi cán bộ** của người dân, hoặc từ kết quả tiền kiểm hồ sơ (mục «Câu hỏi từ tiền kiểm»). Câu từ nút **Hỏi cán bộ** kèm ngữ cảnh: thủ tục, phường, hoàn cảnh đã trả lời và lý do trợ lý không trả lời. Người dân không để lại tên hay số điện thoại; bạn chỉ liên lạc được với họ qua cuộc trao đổi trên trang theo dõi. Nếu họ để lại email, màn Làm rõ ghi «Người dân nhận thông báo qua email»; bạn không bao giờ thấy địa chỉ. Nội dung câu hỏi có thể chứa thông tin cá nhân họ tự gõ: đừng chép nó vào câu trả lời.
+
+### Bàn thư
+
+- **Dải hạn** gồm năm nhóm theo ngày Việt Nam: **Quá hạn**, **Hôm nay**, **Mai**, **Sau** và **Chờ dân** (câu đang chờ người dân). Mỗi nhóm ghi số câu; bấm để lọc thẻ, bấm lại để bỏ lọc. Khi lọc theo nhóm hay theo ô tìm, một thẻ hiện nguyên cả cụm nếu có câu của nó khớp.
+- **Thẻ cụm** gom các câu giống nhau của cùng một thủ tục: câu đại diện (câu cũ nhất), «N người hỏi» (tính cả câu đã gộp), hạn gần nhất («Tạm dừng» khi mọi câu đang chờ người dân) và, khi máy tìm được mục tri thức gần, «KT-… có thể trả lời cụm này». Thẻ xếp theo hạn. Máy gom và gợi ý theo độ giống của chữ nên có thể nhầm: đọc từng câu và đọc mục trước khi dùng.
+- Dòng **Chưa gom được câu giống nhau** nghĩa là mô hình nhúng chưa trả lời: mỗi câu một thẻ, không có gợi ý nên không có nút «Phân phát». Khi hàng việc quá 100 câu, màn ghi «Chỉ gom 100 câu có hạn sớm nhất.». Dòng **Chưa có bàn thư** nghĩa là không đọc được các cụm: các câu hiện dạng bảng, bấm một dòng thì câu mở trong ngăn bên phải.
+- **Xem cụm** mở ngăn bên phải: từng câu của người dân (không có địa chỉ), câu bạn đang chọn ghi «Đang xem», và dưới đó là phiếu trả lời của câu ấy. Phiếu chính là ngăn phân loại, màn làm rõ hay màn soạn ở các mục dưới, cùng nút và cùng quyền. Khi soạn, hàng **Con số trong bản nháp** liệt kê các con số của câu trả lời: số AI viết còn nguyên mang bút dạ, số bạn gõ hay sửa là chữ thường. Mỗi phiếu chỉ trả lời câu đang chọn; câu khác của cụm vẫn ở hàng việc.
+- **Phần đang gõ chưa lưu.** Bấm sang câu khác, thẻ khác, **Đóng** hoặc đổi sang Bảng hay Cột khi phiếu còn chữ chưa lưu thì màn hỏi «Phần bạn đang gõ chưa được lưu và sẽ mất.»: chọn **Bỏ phần đang gõ** hoặc **Giữ để soạn tiếp**. Việc trang tự đọc lại không xoá chữ; nếu câu đã được xử lý ở nơi khác, ngăn giữ chữ kèm lời nhắc chép lại. Trước khi chuyển sang mục khác trên thanh bên, tải lại trang hay đóng tab, hãy lưu hoặc chép phần đang gõ.
+
+### Phân phát một câu trả lời đã duyệt
+
+Khi một mục tri thức đã duyệt có thể trả lời cả cụm, thẻ cụm và ngăn cụm có nút **Phân phát KT-…** (chỉ Chuyên viên). Phiếu hiện câu trả lời đã duyệt ở trên và từng câu của cụm ở dưới. Máy so hoàn cảnh của mỗi câu với câu hỏi đã sinh ra mục đó:
+
+| Dòng chữ dưới câu | Ô chọn khi mở phiếu |
+|---|---|
+| «Cùng thủ tục, cùng hoàn cảnh» | đã tích sẵn |
+| «Khác: …» (câu hỏi hoàn cảnh, trường hợp đã duyệt / trường hợp của câu này) | trống, bạn tích được |
+| «Chưa rõ hoàn cảnh» | trống, bạn tích được |
+| «Đang soạn», «Đang làm rõ» hoặc «Chờ duyệt», kèm «không gắn được» | không có ô |
+
+Mục không có câu hỏi gốc do chuyên viên soạn (ví dụ bản cập nhật tri thức) thì không câu nào được tích sẵn. Máy không so được chữ tự do: hai câu cùng chọn «Trường hợp khác» ở một câu hỏi vẫn có thể được ghi là cùng hoàn cảnh dù lời mô tả khác nhau, nên hãy đọc từng câu đã tích. Khi tự tích một câu «Khác» hay «Chưa rõ», bạn là người quyết định mục đó trả lời đúng câu ấy.
+
+Chỉ khi bấm **Gắn cho N câu** thì câu mới được gắn: người hỏi nhận ngay câu trả lời, không qua Lãnh đạo Sở duyệt lại, và màn không có nút gỡ. Chân phiếu ghi số câu để lại hàng việc; quá 20 câu thì phiếu tự gửi thành nhiều đợt. Trong lúc gửi, nút ghi «Đang gắn…» và phiếu chưa đóng được.
+
+- Câu không gắn được nằm lại trong phiếu kèm lý do «Chưa gắn được: …». Nếu không nhận được kết quả từ máy chủ, dòng ghi «Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.»
+- **Thử lại** chỉ gửi các câu lỗi còn được tích; bỏ tích để chừa một câu. Câu đã được trả lời bằng đúng mục này (lần gửi trước mất kết quả, hoặc cán bộ khác đã gắn) không bị gắn lần hai mà rời phiếu như gắn xong. Khi gửi lại cũng không gắn được (câu không còn là câu mới hay không còn tồn tại, mục đã bị thay hay trích luật đã hết hiệu lực), dòng chỉ còn câu hỏi và lý do, không còn ô chọn và không nằm trong **Thử lại**.
+- Sau một lần gửi, phiếu tự đóng nếu không còn câu nào được tích và không còn dòng lỗi. Ngoài lúc đang gửi, **Thôi** hoặc phím Esc đóng phiếu.
+- Danh sách không đọc lại khi phiếu đang mở. Máy chủ gom lại cụm lúc đọc phiếu; nếu phiếu có ít câu hơn thẻ vừa bấm thì phiếu nói rõ, và câu không có trong phiếu lần này không được gắn.
+- Không đọc được phiếu thì bấm **Thử lại**. Nếu phiếu báo «Cụm câu hỏi này đã đổi» thì bấm **Thôi** rồi mở lại **Phân phát** từ thẻ vừa cập nhật. Nếu phiếu báo mục tri thức không còn hiệu lực hoặc trích luật đã hết hiệu lực thì không có **Thử lại**: bấm **Thôi**.
+
+### Câu hỏi từ tiền kiểm
+
+Người dân có hồ sơ tiền kiểm «Chưa đủ căn cứ» bấm **Hỏi cán bộ Sở**, đọc và sửa khối «Cán bộ Sở sẽ thấy» rồi gửi. Câu mang nhãn **Từ tiền kiểm**; ngăn phân loại, màn làm rõ và màn soạn hiện khối **Hoàn cảnh**: các câu hỏi hoàn cảnh đã trả lời, mỗi «Trường hợp khác» kèm câu người dân viết (tô nổi) và các dòng «Giấy máy chưa biết loại». Câu hỏi không mang phường/xã, giá trị tờ khai, giá trị đọc từ giấy hay mã hồ sơ. Chữ người dân viết đã che số và email, nhưng vẫn có thể còn tên người: đừng chép vào câu trả lời. Khi câu được duyệt trả lời hoặc được gắn mục tri thức, máy kiểm lại hồ sơ đang chờ.
 
 ### Phân loại một câu mới
 
-Bấm thẻ ở cột Mới để mở ngăn phân loại. Máy chủ đã tìm sẵn hai thứ:
+Ở Bàn thư, ngăn phân loại là phiếu của câu mới đang chọn trong ngăn cụm; ở Bảng hay Cột, bấm câu mới để mở nó. Máy chủ đã tìm sẵn hai thứ:
 
 - **Mục tri thức gần nhất** đã được duyệt. Nếu mục đó trả lời đúng câu hỏi, bấm **Gắn mục này**. Người hỏi nhận ngay câu trả lời của mục, không cần Lãnh đạo duyệt lại vì mục đã được duyệt.
 - **Các câu đang chờ giống câu này.** Nếu cùng một câu hỏi, bấm **Gộp vào câu này**. Câu mới nhận câu trả lời khi câu chính được duyệt, và bạn chỉ soạn một lần.
@@ -44,9 +77,9 @@ Không có gì phù hợp thì bấm **Soạn trả lời mới**. Câu hỏi c�
 
 ### Soạn trả lời
 
-Câu mới được phân loại "soạn" (hoặc bạn mở thẻ ở cột Đang soạn) thì vào màn **Soạn trả lời**. Bên trái là câu hỏi, cuộc trao đổi với người dân và các dữ kiện đã làm rõ (chỉ đọc), và lý do trả về nếu có. Bạn có:
+Câu mới được phân loại "soạn" (hoặc bạn mở một câu đang soạn) thì vào màn **Soạn trả lời**; ở Bàn thư màn này nằm trong phiếu của ngăn cụm. Bên trái là câu hỏi, cuộc trao đổi với người dân và các dữ kiện đã làm rõ (chỉ đọc), và lý do trả về nếu có. Bạn có:
 
-1. **Bản nháp AI.** Hệ thống soạn sẵn một nháp bằng cùng bộ truy xuất và cùng máy kiểm của trợ lý, có dùng các dữ kiện đã làm rõ và các tin của người dân; chip «Bản nháp AI» cho biết phần nào do máy soạn. Nháp chỉ là điểm xuất phát: AI có thể sai, đọc lại từng câu. Bấm **Soạn lại** để máy soạn lại (nếu bạn đã sửa, hộp xác nhận hỏi có bỏ phần đã sửa không).
+1. **Bản nháp AI.** Với câu do chính bạn soạn, hệ thống soạn sẵn một nháp bằng cùng bộ truy xuất và cùng máy kiểm của trợ lý, có dùng các dữ kiện đã làm rõ và các tin của người dân; chip «Bản nháp AI» cho biết phần nào do máy soạn. Nháp chỉ là điểm xuất phát: AI có thể sai, đọc lại từng câu. Bấm **Soạn lại** để máy soạn lại (nếu bạn đã sửa, hộp xác nhận hỏi có bỏ phần đã sửa không). Mở câu đồng nghiệp đang soạn thì AI không tự chạy, và bấm **Soạn lại** bị từ chối: «Câu hỏi này do cán bộ khác đang soạn, nên không soạn nháp AI thay được.»
 2. **Câu hỏi dạng chung.** Viết lại câu hỏi không có thông tin cá nhân (không tên, không số giấy tờ). Nó thành tiêu đề của mục tri thức và người sau sẽ thấy nó.
 3. **Câu trả lời.** Sửa tự do. Mọi con số (lệ phí, thời hạn, số ngày) phải có trong đoạn nguồn được trích; bên phải là các đoạn nguồn, phần bạn lặp lại được tô sáng. Bạn có thể bỏ một trích dẫn nhưng không thêm trích dẫn mới ở màn này.
 4. **Ba phép kiểm**, hiện thành ba chip và chạy lại mỗi lần bấm **Lưu và kiểm**: trích dẫn hợp lệ (đoạn nằm trong nguồn), con số khớp nguồn, và điều luật được trích còn hiệu lực. Chip ghi rõ phép nào chưa qua.

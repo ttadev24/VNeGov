@@ -22,6 +22,12 @@ import { matchesQuery, timeOf } from './queue.js'
 
 const DAY_MS = 24 * 3600 * 1000
 const WIDE_FROM_PEOPLE = 4
+// The most questions POST /questions/attach takes in one request.
+const ATTACH_BATCH = 20
+const OUTCOME_UNKNOWN = 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.'
+const UNKNOWN_CASE = 'Chưa rõ hoàn cảnh'
+// The server turns a request down with a 4xx before it attaches anything; 408 is a timeout, which says nothing of the kind.
+const isRefusal = ({ status }) => status >= 400 && status < 500 && status !== 408
 
 // The groups of the due strip, in the order it shows them.
 const GROUPS = [
@@ -80,3 +86,72 @@ export const startTicks = (rows) => new Set(rows.filter((row) => row.same && row
 
 /** The ticks after the rows are read again: those set before whose row can still be attached; none is added. */
 export const keepTicks = (ticks, rows) => new Set(rows.filter((row) => row.attachable && ticks.has(row.id)).map((row) => row.id))
+
+/** The rows after a send: an attached one leaves, and one that no further send can attach (`final`) is locked. */
+export function rowsAfterAttach(rows, results) {
+  const byId = new Map(results.map((result) => [result.id, result]))
+  return rows.filter((row) => !byId.get(row.id)?.ok).map((row) => (byId.get(row.id)?.final ? { ...row, attachable: false, final: true } : row))
+}
+
+/**
+ * The lines under a question of the attach sheet: why it cannot be attached, or how its case compares with the approved one. A row
+ * a send locked has none: the reason of its failure says why.
+ */
+export function sheetWords({ attachable, reason, same, differs, unknown, final }) {
+  if (final) return []
+  if (!attachable) return [reason ? `${reason}, không gắn được` : 'Không gắn được']
+  if (same) return ['Cùng thủ tục, cùng hoàn cảnh']
+  const lines = differs.map((d) => `Khác: ${d.question} ${d.a} / ${d.b}`)
+  return !lines.length || unknown.length ? [...lines, UNKNOWN_CASE] : lines
+}
+
+/**
+ * Attaches the questions of one confirmation: each id once, in batches the server takes, one after the other. `post(batch)`
+ * resolves to the server's results. Returns one result for each question: the server's { id, ok, error?, final? };
+ * { id, ok: false, error } with the server's reason when it refused the whole batch, which attached nothing; or
+ * { id, ok: false, unknown: true } when no result came for it (a lost connection, a timeout, a server error, an answer that left
+ * it out), since it may have been attached. A batch that fails stops no later batch.
+ */
+export async function attachInBatches(ids, post) {
+  const once = [...new Set(ids)]
+  const results = []
+  for (let at = 0; at < once.length; at += ATTACH_BATCH) {
+    const batch = once.slice(at, at + ATTACH_BATCH)
+    const answered = await post(batch)
+      .then((list) => new Map(list.map((result) => [result.id, result])))
+      .catch((e) => new Map(isRefusal(e) ? batch.map((id) => [id, { id, ok: false, error: e.message }]) : []))
+    results.push(...batch.map((id) => answered.get(id) ?? { id, ok: false, unknown: true }))
+  }
+  return results
+}
+
+/**
+ * What the attach sheet says when its list can never be read, so "Thử lại" could not succeed: why, and what to do. null when the
+ * read can be tried again. A 404 is a cluster that went with its oldest question; a 400 is an entry that can no longer be used.
+ */
+export function deadRead({ status, message }) {
+  if (status === 404) return ['Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.', 'Chưa câu nào được gắn. Hãy bấm Thôi, rồi mở lại «Phân phát» từ thẻ vừa cập nhật.']
+  if (status === 400) return [`${message}.`, 'Chưa câu nào được gắn. Hãy bấm Thôi để về hàng việc.']
+  return null
+}
+
+/**
+ * The line for a sheet that lists fewer questions than its card held at the click, or null: the server groups the open questions
+ * again when it reads the list, so one may have been answered, or left the cluster, since the desk was read.
+ */
+export const fewerRowsLine = (listed, onCard) => (listed < onCard
+  ? `Phiếu có ${listed} câu, ít hơn ${onCard} câu trên thẻ vừa bấm, vì cụm đã đổi từ lần đọc trước. Câu không có trong phiếu thì lần này không được gắn.`
+  : null)
+
+/** What the row of a question that was not reported attached says. Only a reason the server gave has words for the officer. */
+export const failureLine = ({ unknown, error }) => (unknown ? OUTCOME_UNKNOWN : `Chưa gắn được: ${error}`)
+
+/**
+ * The card the focus goes back to after the attach sheet: the shown card holding one of `members`, the questions the sheet was
+ * opened for, or null when none is shown. `done` are the attached ids; undefined while a cluster of the last read still holds
+ * one, so the card is chosen from the desk that stays.
+ */
+export function cardAfterAttach(clusters, cards, members, done) {
+  if (clusters.some((c) => c.rows.some((id) => done.has(id)))) return undefined
+  return cards.find((c) => c.rows.some((id) => members.includes(id))) ?? null
+}

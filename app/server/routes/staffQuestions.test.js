@@ -767,7 +767,7 @@ test('attach answers several questions and keeps going after one that has moved 
   const { state, call } = await start(t, { rows: threeOpen({ status: 'dang-soan' }), tasks: THREE_TASKS, items: ITEMS })
   const res = await handOver(call, [ID, OTHER, THIRD])
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { results: [{ id: ID, ok: true }, { id: OTHER, ok: false, error: ALREADY_SORTED }, { id: THIRD, ok: true }] })
+  assert.deepEqual(res.json(), { results: [{ id: ID, ok: true }, { id: OTHER, ok: false, error: ALREADY_SORTED, final: true }, { id: THIRD, ok: true }] })
   assert.deepEqual(state.rows.map((r) => [r.status, r.knowledge_id]), [['da-tra-loi', 'KT-0001'], ['dang-soan', null], ['da-tra-loi', 'KT-0001']])
   assert.equal(state.rows[2].draft.text, 'Trong 60 ngày.')
   assert.equal(state.rows[2].answered_at, NOW.toISOString())
@@ -779,7 +779,7 @@ test('a row that breaks in an unexpected way tells nothing internal and does not
   const { state, call } = await start(t, { rows: threeOpen(), tasks: THREE_TASKS, items: ITEMS })
   state.broken = OTHER
   const res = await handOver(call, [OTHER, numbered(9), THIRD])
-  assert.deepEqual(res.json().results, [{ id: OTHER, ok: false, error: 'Lỗi hệ thống, vui lòng thử lại' }, { id: numbered(9), ok: false, error: 'Không tìm thấy câu hỏi' }, { id: THIRD, ok: true }])
+  assert.deepEqual(res.json().results, [{ id: OTHER, ok: false, error: 'Lỗi hệ thống, vui lòng thử lại' }, { id: numbered(9), ok: false, error: 'Không tìm thấy câu hỏi', final: true }, { id: THIRD, ok: true }])
 })
 
 test('two officers handing over the same question at once attach it only once', async (t) => {
@@ -789,6 +789,7 @@ test('two officers handing over the same question at once attach it only once', 
   const results = both.map((res) => res.json().results[0])
   assert.deepEqual(results.map((r) => r.ok).sort(), [false, true])
   assert.equal(results.find((r) => !r.ok).error, 'Câu hỏi đã được xử lý ở bước khác, hãy tải lại')
+  assert.equal(results.find((r) => !r.ok).final, true)
   assert.equal(state.completed.length, 1)
   assert.equal(state.rows[0].status, 'da-tra-loi')
 })
@@ -824,7 +825,7 @@ test('attach refuses an entry whose law has ended', async (t) => {
   const { state, call } = await start(t, { rows: threeOpen(), tasks: THREE_TASKS, items: [OLD_ITEM] })
   const res = await handOver(call, [ID, OTHER, THIRD])
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().results, [ID, OTHER, THIRD].map((id) => ({ id, ok: false, error: LAPSED })))
+  assert.deepEqual(res.json().results, [ID, OTHER, THIRD].map((id) => ({ id, ok: false, error: LAPSED, final: true })))
   assert.deepEqual(writes(state.calls).filter((c) => c.method === 'PATCH'), [])
   assert.deepEqual(state.completed, [])
 })
@@ -834,7 +835,7 @@ test('an entry replaced or lapsed after the sheet was opened is not attached', a
     const { state, call } = await start(t, { items: [{ ...ITEMS[0] }] })
     assert.equal((await sheet(call)).statusCode, 200)
     Object.assign(state.items[0], change)
-    assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: false, error }])
+    assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: false, error, final: true }])
     assert.deepEqual(writes(state.calls).filter((c) => c.method === 'PATCH'), [])
   }
 })
@@ -984,4 +985,49 @@ test('the attach sheet is only for the representative of an open cluster and an 
   assert.equal((await call('GET', `/api/questions/clusters/${ID}/attach`)).statusCode, 400)
   assert.deepEqual(state.calls.filter((c) => c.path.startsWith('/data/knowledge_items?id=')), [])
   assert.deepEqual([(await sheet(call, ID, 'KT-0003')).json().message, (await sheet(call, ID, 'KT-0004')).json().message, (await sheet(call, ID, 'KT-9999')).json().message], [LAPSED, GONE, GONE])
+})
+
+test('attach answers ok for a question already answered with the same entry, and changes nothing', async (t) => {
+  const done = answered(1)
+  // The entry has lapsed since, which does not take back an answer already given.
+  const { state, call } = await start(t, { rows: [done], items: [OLD_ITEM] })
+  assert.deepEqual((await handOver(call, [done.id])).json().results, [{ id: done.id, ok: true }])
+  assert.deepEqual(writes(state.calls), [])
+  assert.deepEqual(state.completed, [])
+})
+
+test('a question answered with another entry is refused for good, and Phân loại still refuses an answered one', async (t) => {
+  const other = answered(1, { knowledge_id: 'KT-0002' })
+  const same = answered(2)
+  const { state, call } = await start(t, { rows: [other, same], items: ITEMS })
+  assert.deepEqual((await handOver(call, [other.id])).json().results, [{ id: other.id, ok: false, error: ALREADY_SORTED, final: true }])
+  const classified = await call('POST', `/api/questions/${same.id}/classify`, { action: 'attach', knowledgeId: 'KT-0001' })
+  assert.equal(classified.statusCode, 409)
+  assert.deepEqual(writes(state.calls), [])
+})
+
+test('a question whose process is not at the step yet can be tried again', async (t) => {
+  const { state, call } = await start(t, { items: ITEMS, tasks: {} })
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: false, error: 'Quy trình của câu hỏi chưa ở bước này' }])
+  assert.equal(state.rows[0].status, 'moi')
+})
+
+const drafted = (text) => ({ ...DRAFT, text })
+
+test('an attached answer is copied from the question the sheet compares with: the earliest one a person drafted', async (t) => {
+  const done = [
+    answered(1, { drafted_by: null, draft: drafted('Bản của câu được gắn'), answered_at: '2026-11-10T02:00:00.000Z' }),
+    answered(2, { draft: drafted('Bản soạn sau'), answered_at: '2026-11-13T02:00:00.000Z' }),
+    answered(3, { draft: drafted('Bản soạn đầu tiên'), answered_at: '2026-11-11T02:00:00.000Z' }),
+  ]
+  const { state, call } = await start(t, { rows: [row(), ...done], items: ITEMS })
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: true }])
+  assert.equal(state.rows[0].draft.text, 'Bản soạn đầu tiên')
+})
+
+test('with no drafted question an attached answer is copied from one answered with the entry', async (t) => {
+  const done = answered(1, { drafted_by: null, draft: drafted('Bản của câu được gắn') })
+  const { state, call } = await start(t, { rows: [row(), done], items: ITEMS })
+  await handOver(call, [ID])
+  assert.equal(state.rows[0].draft.text, 'Bản của câu được gắn')
 })

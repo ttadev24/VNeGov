@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useState } from 'react'
+import Link from 'next/link'
 import { DownloadSimple, EnvelopeSimple, FloppyDisk, PaperPlaneTilt } from '@phosphor-icons/react'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import { useMailOn } from '../../lib/useMailOn.js'
@@ -27,6 +28,7 @@ import CiteLink from '../ui/CiteLink.js'
 import { ReadBar } from '../ReadAloud.js'
 import KeepSheet from '../checklist/KeepSheet.js'
 import Skeleton from '../ui/Skeleton.js'
+import { ASKED_ID } from './AskOffice.js'
 import CheckSeal from './CheckSeal.js'
 
 const WAIT_FOR_CODE = 'Lưu hồ sơ trước để bản PDF có mã'
@@ -60,17 +62,17 @@ function Notify({ onSave, busy }) {
 
 /**
  * Step 4: the Check stamp, what lies under it (DESIGN.md section 5, Check stamp; design 5.6) and the three buttons. The primary button
- * is "Hỏi cán bộ Sở" for a file without grounds and "Lưu hồ sơ, lấy mã" for any other. "Tải PDF" and "Gửi email" wait for the code.
- * `onAsk` opens the question to the Sở; without it the button says so instead of doing nothing.
+ * is "Hỏi cán bộ Sở" for a file without grounds that has not asked yet and "Lưu hồ sơ, lấy mã" for any other. "Tải PDF" and
+ * "Gửi email" wait for the code. `onAsk` opens "Cán bộ Sở sẽ thấy"; a file with a `questionCode` shows the sent line instead.
  */
-export default function ResultStep({ checklist, precheck, pending, stale, onGo, code, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
+export default function ResultStep({ checklist, precheck, pending, stale, onGo, code, questionCode, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
   const labels = useLawLabels()
   const mailOn = useMailOn()
   const mail = useMailSend(onSend)
   const { result } = precheck
   const { outcome, missing, unknown } = result
   const bring = checklist.items.filter((i) => i.required === 'yes' && i.docType !== 'to-khai')
-  const asking = outcome === 'chua-du-can-cu'
+  const asking = outcome === 'chua-du-can-cu' && !questionCode
   const canEmail = mailOn || saved?.canEmail
 
   if (pending) return <div role="status" aria-busy="true"><p>Đang kiểm hồ sơ…</p><Skeleton lines={3} height={72} /></div>
@@ -126,8 +128,16 @@ export default function ResultStep({ checklist, precheck, pending, stale, onGo, 
         </section>
       )}
 
+      {questionCode && (
+        <p className="precheck-asked" id={ASKED_ID} tabIndex={-1}>
+          <span>Đã gửi Sở, mã <b className="mono">{questionCode}</b>.</span>
+          <Link href={`/theo-doi?ma=${encodeURIComponent(code)}`} prefetch={false}>Theo dõi hồ sơ</Link>
+        </p>
+      )}
+
       <div className="precheck-actions">
-        {asking && <button type="button" className="btn btn-primary" disabled={!onAsk} onClick={onAsk}><PaperPlaneTilt aria-hidden="true" />Hỏi cán bộ Sở</button>}
+        {/* Waits for a save under way: asking saves too, and two first saves would make two files. */}
+        {asking && <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={onAsk}><PaperPlaneTilt aria-hidden="true" />Hỏi cán bộ Sở</button>}
         {saveButton}
         {code
           ? <a className="btn" href={`/public/checklists/${encodeURIComponent(code)}/pdf`} target="_blank" rel="noopener noreferrer"><DownloadSimple aria-hidden="true" />Tải PDF</a>
@@ -139,7 +149,6 @@ export default function ResultStep({ checklist, precheck, pending, stale, onGo, 
         )}
       </div>
       {!code && <p className="help-line" id="precheck-wait">{WAIT_FOR_CODE}</p>}
-      {asking && !onAsk && <p className="help-line">Gửi câu hỏi cho Sở chưa mở ở bản này.</p>}
       {code && dirty && <p className="help-line">Hồ sơ đã đổi sau lần lưu. Bản PDF và mã mở lại vẫn là lần lưu gần nhất cho tới khi bạn bấm «Lưu thay đổi».</p>}
       {error && <p className="check-error" role="alert">{error}</p>}
 

@@ -21,19 +21,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { deskCards, dueGroups, rowCard } from '../../../../lib/deadlineDesk.js'
+import { cardAfterAttach, deskCards, dueGroups, rowCard } from '../../../../lib/deadlineDesk.js'
 import { cardKeys, mayTakeFocus, settlePane } from '../../../../lib/deskPane.js'
 import { byDue, matchesQuery } from '../../../../lib/queue.js'
+import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import ClusterCard from '../../../../components/so/ClusterCard.js'
 import DeadlineStrip from '../../../../components/so/DeadlineStrip.js'
 import QueueTable from '../../../../components/so/QueueTable.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
+import AttachSheet from './AttachSheet.js'
 import ClusterPane from './ClusterPane.js'
 
 /** The id of the screen heading "Hàng việc", which takes the focus when the open cluster is gone. */
 export const QUEUE_HEADING = 'hang-viec-title'
 export const focusQueueHeading = () => document.getElementById(QUEUE_HEADING)?.focus()
+
+// "Xem cụm" of the card of this cluster takes the focus, or the screen heading when no such card is drawn.
+function focusCard(clusterId) {
+  const button = clusterId && document.querySelector(`[data-cluster="${CSS.escape(clusterId)}"] .cluster-open`)
+  if (button) button.focus()
+  else focusQueueHeading()
+}
 
 /** The loading placeholder in the shape of the desk: the strip, then a few cards. */
 export function DeskSkeleton() {
@@ -49,11 +58,12 @@ export function DeskSkeleton() {
  * The view "Bàn thư" of Hàng việc (DESIGN.md section 5, Deadline desk): the due strip, the cluster cards and the cluster pane.
  * `rows` are the open questions the board read; the clusters are read again each time they change, so both refresh together.
  * When the clusters cannot be read, the rows are shown as the table with a line saying so; an open pane stays, and a row of the
- * table opens its question in the pane's slip, never on another page or in a second pane. onAttached asks the board to read the
- * queue again after a question moved on. `dirty` says the slip holds text that is not saved, which no refresh and no single
- * click may take away; the board keeps it, and onDirty sets it.
+ * table opens its question in the pane's slip, never on another page or in a second pane. A specialist's "Phân phát" opens the
+ * attach sheet, which onSheet reports open or closed so the board keeps the desk under it. onAttached asks the board to read
+ * the queue again after a question moved on, or may have. `dirty` says the slip holds text that is not saved, which no refresh
+ * and no single click may take away; the board keeps it, and onDirty sets it.
  */
-export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty }) {
+export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty, onSheet }) {
   const [read, setRead] = useState(null)
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(null)
@@ -62,6 +72,11 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
   const [pane, setPane] = useState(null)
   // What waits for the officer's answer to "the text will be lost".
   const [asking, setAsking] = useState(null)
+  // The open attach sheet, held as it was at the click, so a regrouping behind it never changes what it asks for: the cluster,
+  // the entry, the cluster's questions, the button that opened it and `done`, the ids it reports attached.
+  const [sheet, setSheet] = useState(null)
+  // The closed sheet whose focus still has to be put back.
+  const [back, setBack] = useState(null)
   const asked = useRef(0)
   const settled = useRef(0)
   const seen = useRef(new Set())
@@ -114,6 +129,39 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
     if (pane?.opened && isStacked(cardsRef.current, paneRef.current)) scrollToPane(paneRef.current)
   }, [pane?.opened])
 
+  const attach = (card) => {
+    setBack(null)
+    setSheet({ clusterId: card.id, knowledgeId: card.knowledge.id, members: card.rows, opener: document.activeElement, done: new Set() })
+  }
+  const sheetOpen = Boolean(sheet)
+  useEffect(() => {
+    onSheet(sheetOpen)
+    return () => onSheet(false)
+  }, [sheetOpen, onSheet])
+  const sheetDone = (ids) => {
+    // Added to the set the state already holds: the sheet may close before the desk has drawn again.
+    for (const id of ids) sheet.done.add(id)
+    refreshSoCounts()
+    onAttached()
+  }
+  const sheetClosed = () => {
+    setSheet(null)
+    // A browser that does not focus a clicked button leaves the page body as the opener; the card then takes the focus.
+    if (!sheet.done.size && sheet.opener !== document.body && sheet.opener?.isConnected) sheet.opener.focus()
+    else setBack(sheet)
+  }
+  // Once the desk no longer holds an attached question, the focus goes to the card of those left, or to the screen heading. It
+  // waits for that read, so the card cannot move or go from under it, and leaves a focus the officer has put elsewhere.
+  useEffect(() => {
+    if (!back) return
+    const card = failed ? null : cardAfterAttach(read.clusters, cards, back.members, back.done)
+    if (card === undefined) return
+    setBack(null)
+    const held = document.activeElement
+    if (held !== back.opener && held?.id !== QUEUE_HEADING && !mayTakeFocus(held, document.body, cardsRef.current)) return
+    focusCard(card?.id)
+  })
+
   // A click that would take away unsaved text asks first.
   const guard = (go) => (dirty ? setAsking(() => go) : go())
   const answer = (discard) => {
@@ -138,9 +186,7 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
   const close = () => guard(() => {
     const id = shown?.cluster?.id
     setPane(null)
-    const button = id && document.querySelector(`[data-cluster="${CSS.escape(id)}"] .cluster-open`)
-    if (button) button.focus()
-    else focusQueueHeading()
+    focusCard(id)
   })
 
   if (!read && !failed) return <DeskSkeleton />
@@ -168,7 +214,7 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
               <ul className="cluster-grid" aria-label="Các cụm câu hỏi">
                 {cards.map((card) => (
                   <ClusterCard key={keys.get(card.id)} card={{ ...card, fresh: !seen.current.has(keys.get(card.id)), selected: card.id === shown?.cluster?.id }}
-                    now={now} canAttach={me.isCv} onOpen={openCard} />
+                    now={now} canAttach={me.isCv} onOpen={openCard} onAttach={attach} />
                 ))}
               </ul>
             </>
@@ -177,10 +223,11 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
         {shown && (
           <div className="desk-pane" ref={paneRef}>
             <ClusterPane card={paneCard} rows={paneRows} me={me} picked={shown.picked} left={shown.left} opened={pane.opened}
-              asking={Boolean(asking)} onAnswer={answer} onPick={pick} onDirty={onDirty} onClose={close} onDone={onAttached} />
+              asking={Boolean(asking)} onAnswer={answer} onPick={pick} onDirty={onDirty} onClose={close} onDone={onAttached} onAttach={attach} />
           </div>
         )}
       </div>
+      {sheet && <AttachSheet clusterId={sheet.clusterId} knowledgeId={sheet.knowledgeId} onCard={sheet.members.length} onDone={sheetDone} onClose={sheetClosed} />}
     </div>
   )
 }

@@ -59,7 +59,7 @@ Lưu ý khi duyệt:
 
 ## 2. Hàng việc và Kho tri thức
 
-Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Cột **Làm rõ** gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
+Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Trang mặc định mở ở kiểu **Bàn thư** (nhóm câu hỏi giống nhau và hạn trả lời); chọn **Cột** để thấy cột **Làm rõ**, nơi gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
 
 **Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN`, bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay**, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD của từng mục. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
 

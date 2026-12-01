@@ -29,7 +29,8 @@ import { useBusy } from '../../../../lib/useBusy.js'
 import { useNow } from '../../../../lib/useNow.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import AskedBefore from '../../../../components/so/AskedBefore.js'
-import Exchange from '../../../../components/so/Exchange.js'
+import Exchange, { Situation } from '../../../../components/so/Exchange.js'
+import SourceChip from '../../../../components/so/SourceChip.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 
 const MAX_MESSAGE = 1000
@@ -242,13 +243,15 @@ export default function ClarifyPane({ row, me, onChanged, onDirty }) {
       <p className="so-sub">
         <span className="so-code">{row.code}</span>
         {row.status === 'cho-dan' ? <span className="chip">Hạn trả lời: tạm dừng</span> : <DueChip dueAt={row.dueAt} now={now} />}
+        <SourceChip source={row.source} />
       </p>
       {reasonText(row.context?.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
       <AskedBefore askedBefore={row.askedBefore} />
       {note && <p className="so-banner" role="status">{note}</p>}
       {row.notifies && <p className="so-note"><EnvelopeSimple aria-hidden="true" />Người dân nhận thông báo qua email</p>}
       <ServicePicker code={serviceCode} canAct={canAct} disabled={Boolean(busy)} onPick={(code) => perform({ kind: 'service', code })} />
-      <Exchange messages={row.messages} facts={row.facts} title="Trao đổi với người dân" />
+      {row.precheck && <Situation precheck={row.precheck} facts={row.facts} />}
+      <Exchange messages={row.messages} facts={row.precheck ? [] : row.facts} title="Trao đổi với người dân" />
 
       {canAct && (
         <>
