@@ -134,7 +134,7 @@ Reads lines of text with boxes from images and PDFs. Python packages are pinned 
 | Radix UI (`radix-ui`) | 1.8.1 | MIT | Accessible primitives for dialogs, popovers, menus and tabs, unstyled ([ADR 0020](docs/adr/0020-giao-dien-moi.md)); pulls in `@radix-ui/*`, `@floating-ui/*`, `react-remove-scroll` and others, all MIT, and `tslib` (0BSD) | https://github.com/radix-ui/primitives |
 | Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | The icon set of the web client | https://github.com/phosphor-icons/react |
 
-Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
+Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and the optional `@img/sharp-*` packages, of which `@img/sharp-libvips-*`, `@img/sharp-win32-*` and `@img/sharp-wasm32` carry LGPL-3.0-or-later (the last two together with Apache-2.0, `@img/sharp-wasm32` also with MIT) and the others are Apache-2.0.
 
 ## Document reader (server, ADR 0018)
 
@@ -217,10 +217,10 @@ Installed by npm from `site/package-lock.json`, pinned exactly in `site/package.
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
 | JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
 
-`site/package-lock.json` locks 378 packages (43 of them build-time only), each with its `license` field: MIT, Apache-2.0, ISC, BSD-3-Clause, 0BSD, OFL-1.1 (the two fonts), CC0-1.0 (`simple-icons`), CC-BY-4.0 (`caniuse-lite`), BlueOak-1.0.0 (`graceful-fs`), MPL-2.0 (`lightningcss-*`, build time, used unmodified) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` that Next.js lists for image optimisation, which the site turns off (`images.unoptimized`). None of them is shipped in an image of the system.
+`site/package-lock.json` locks 378 packages (43 of them build-time only), each with its `license` field: MIT, Apache-2.0, ISC, BSD-3-Clause, 0BSD, OFL-1.1 (the two fonts), CC0-1.0 (`simple-icons`), CC-BY-4.0 (`caniuse-lite`), BlueOak-1.0.0 (`graceful-fs`), MPL-2.0 (`lightningcss-*`, build time, used unmodified) and the optional `@img/sharp-*` packages that Next.js lists for image optimisation, which the site turns off (`images.unoptimized`): `@img/sharp-libvips-*` (LGPL-3.0-or-later), `@img/sharp-win32-*` (Apache-2.0 AND LGPL-3.0-or-later) and `@img/sharp-wasm32` (Apache-2.0 AND LGPL-3.0-or-later AND MIT) carry the LGPL, the other `@img/sharp-*` are Apache-2.0. None of them is shipped in an image of the system.
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 162 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, MIT-0 (`nodemailer`), and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
+`app/package-lock.json` locks 162 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, MIT-0 (`nodemailer`), and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-bearing `@img/sharp-*` packages named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.
