@@ -1364,10 +1364,594 @@ html:has(.vg-home) {
   color: #fff;
 }
 
+/* Ward merge lookup and grid */
+.vg-home .sh p .mono {
+  font: 14px 'JetBrains Mono', monospace;
+}
+.vg-home .merge {
+  line-height: normal;
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  margin-top: 40px;
+  border-top: 1px solid var(--line);
+}
+.vg-home .merge .look {
+  padding: 40px 40px 40px 48px;
+  border-right: 1px solid var(--line);
+  position: relative;
+  background:
+    linear-gradient(180deg, rgb(200 30 30 / 0.06), transparent 40%),
+    var(--tint);
+  display: flex;
+  flex-direction: column;
+}
+.vg-home .merge label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.vg-home .merge .qfield {
+  position: relative;
+}
+.vg-home .merge .qbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: #fff;
+  padding: 0 12px;
+  height: 50px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+  box-shadow: 0 10px 24px -18px rgb(18 24 38 / 0.4);
+}
+.vg-home .merge .qbox > svg {
+  flex: none;
+  color: var(--ink3);
+}
+.vg-home .merge .qbox:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 4px rgb(18 24 38 / 0.08);
+}
+.vg-home .merge .qbox input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  font: 500 15px 'Be Vietnam Pro', system-ui, sans-serif;
+  background: transparent;
+  color: var(--ink);
+}
+.vg-home .merge .qbox input::placeholder {
+  color: #6b7585;
+}
+.vg-home .merge .sug {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 13px);
+  background: #fff;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  box-shadow: 0 24px 40px -24px rgb(18 24 38 / 0.4);
+  overflow: hidden;
+  z-index: 5;
+}
+.vg-home .merge .sug li {
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.vg-home .merge .sug li small {
+  color: var(--ink3);
+  font-size: 12.5px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.vg-home .merge .sug li.act,
+.vg-home .merge .sug li:hover {
+  background: var(--tint);
+}
+.vg-home .merge .sug .sp {
+  white-space: nowrap;
+  font: 600 10.5px 'JetBrains Mono', monospace;
+  color: var(--red-ink);
+  background: var(--red-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.vg-home .merge .res {
+  margin-top: 22px;
+  flex: 1;
+}
+.vg-home .merge .empty b {
+  font-size: 14px;
+  color: var(--ink2);
+}
+.vg-home .merge .pres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.vg-home .merge .pres button {
+  border: 1px solid var(--line2);
+  background: #fff;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font: 500 13px 'Be Vietnam Pro', system-ui, sans-serif;
+  cursor: pointer;
+  color: var(--ink2);
+  transition:
+    border-color 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+.vg-home .merge .pres button:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+.vg-home .merge .card {
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  background: #fff;
+  overflow: hidden;
+  animation: vg-enter 0.5s var(--ease) both;
+  box-shadow: 0 24px 40px -30px rgb(18 24 38 / 0.5);
+}
+.vg-home .merge .card .from {
+  padding: 16px 18px;
+  border-bottom: 1px dashed var(--line2);
+}
+.vg-home .merge .card small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.vg-home .merge .card .from b {
+  font-size: 18px;
+  text-decoration: line-through;
+  text-decoration-color: rgb(200 30 30 / 0.6);
+  text-decoration-thickness: 2px;
+}
+.vg-home .merge .card .to {
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+.vg-home .merge .card .to b {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.vg-home .merge .card .opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+.vg-home .merge .card .opt em {
+  font: normal 500 11px 'JetBrains Mono', monospace;
+  color: var(--ink3);
+  margin-left: auto;
+}
+.vg-home .merge .card .warn {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  font-size: 13px;
+  padding: 10px 18px;
+  line-height: 1.5;
+}
+.vg-home .merge .card .uri {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  font: 12px 'JetBrains Mono', monospace;
+  color: var(--ink3);
+}
+.vg-home .merge .kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+.vg-home .merge .kpis div {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.vg-home .merge .kpis b {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  display: block;
+}
+.vg-home .merge .kpis span {
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.vg-home .merge .kpis .r b {
+  color: var(--red);
+}
+.vg-home .merge .viz {
+  position: relative;
+  padding: 28px 40px 24px;
+  background: linear-gradient(rgb(18 24 38 / 0.035) 1px, transparent 1px) 0 0 / 100% 35px;
+}
+.vg-home .merge .seg {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vg-home .merge .seg button {
+  border: 1px solid var(--line2);
+  background: #fff;
+  padding: 8px 14px;
+  font: 600 13px 'Be Vietnam Pro', system-ui, sans-serif;
+  color: var(--ink2);
+  cursor: pointer;
+  border-radius: 999px;
+  transition:
+    background-color 0.25s,
+    border-color 0.25s,
+    color 0.25s;
+}
+.vg-home .merge .seg button.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.vg-home .merge .ctr {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--ink3);
+}
+.vg-home .merge .ctr b {
+  font-size: 34px;
+  color: var(--ink);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+.vg-home .merge .tiles {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 14px;
+  overflow: visible;
+}
+.vg-home .merge .cell {
+  transform-box: fill-box;
+  transform-origin: center;
+  fill: #c3c9d2;
+  cursor: pointer;
+}
+.vg-home .merge .live .cell {
+  transition:
+    transform 1.4s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0.8s,
+    fill 0.4s;
+}
+.vg-home .merge .cell.sp {
+  fill: var(--red);
+}
+.vg-home .merge .cell.hl {
+  fill: var(--ink);
+}
+.vg-home .merge .after .cell {
+  opacity: 0;
+  pointer-events: none;
+}
+.vg-home .merge .nt {
+  stroke: none;
+  opacity: 0;
+  cursor: pointer;
+}
+.vg-home .merge .live .nt {
+  transition:
+    opacity 0.6s 0.9s,
+    fill 0.3s;
+}
+.vg-home .merge .after .nt {
+  opacity: 1;
+}
+.vg-home .merge .nt:hover {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.vg-home .merge .nt.hl,
+.vg-home .merge .nt.hl2 {
+  fill: var(--red) !important;
+}
+.vg-home .merge .ntx {
+  font: 600 9.5px 'JetBrains Mono', monospace;
+  fill: var(--ink3);
+  pointer-events: none;
+  opacity: 0;
+}
+.vg-home .merge .live .ntx {
+  transition: opacity 0.6s 1s;
+}
+.vg-home .merge .after .ntx {
+  opacity: 1;
+}
+.vg-home .merge .ntx.dk,
+.vg-home .merge .ntx.hl {
+  fill: #fff;
+}
+.vg-home .merge .blbl {
+  font: 600 12px 'Be Vietnam Pro', system-ui, sans-serif;
+  fill: var(--ink2);
+  white-space: pre;
+}
+.vg-home .merge .live .blbl {
+  transition: opacity 0.5s;
+}
+.vg-home .merge .after .blbl {
+  opacity: 0;
+}
+.vg-home .merge .vfoot {
+  display: flex;
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--ink3);
+  margin-top: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vg-home .merge .vfoot i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.vg-home .merge .vfoot .k-old {
+  background: #c3c9d2;
+}
+.vg-home .merge .vfoot .k-count {
+  background: linear-gradient(90deg, #e6e8ec, #4a5160);
+}
+.vg-home .merge .vfoot .k-split {
+  background: var(--red);
+}
+.vg-home .merge .vfoot .mono {
+  margin-left: auto;
+  font: 11.5px 'JetBrains Mono', monospace;
+}
+.vg-home .merge .tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 8px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  max-width: 280px;
+  z-index: 4;
+}
+.vg-home .merge .tip span {
+  display: block;
+}
+.vg-home .merge .tip span + span {
+  color: #aab2c0;
+}
+
+/* Architecture diagram */
+.vg-home .archband {
+  margin-top: 44px;
+  border-top: 1px solid var(--line);
+  position: relative;
+  background:
+    linear-gradient(rgb(60 70 120 / 0.06) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, rgb(60 70 120 / 0.06) 1px, transparent 1px) 0 0 / 28px 28px,
+    #eef1f6;
+}
+.vg-home .arch {
+  line-height: normal;
+  padding: 48px;
+  position: relative;
+}
+.vg-home .arch .wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+}
+.vg-home .arch .wires path {
+  fill: none;
+  stroke: #9aa4b3;
+  stroke-width: 1.3;
+  stroke-dasharray: 4 5;
+}
+.vg-home .arch .wires path.u {
+  stroke: var(--red);
+  stroke-opacity: 0.45;
+}
+.vg-home .arch .wires circle.u {
+  fill: var(--red);
+}
+.vg-home .arch .wires circle.s {
+  fill: var(--ink3);
+}
+.vg-home .arch .tier {
+  display: grid;
+  gap: 12px;
+  position: relative;
+  z-index: 2;
+}
+.vg-home .arch .lbl {
+  font: 500 12px 'JetBrains Mono', monospace;
+  color: var(--ink3);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.vg-home .arch ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vg-home .arch .row6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.vg-home .arch .row7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+}
+.vg-home .arch .gap {
+  height: 54px;
+}
+.vg-home .arch .tile {
+  --mx: 50%;
+  --my: 50%;
+  background:
+    radial-gradient(180px circle at var(--mx) var(--my), rgb(200 30 30 / 0.1), transparent 60%),
+    #fff;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  padding: 14px;
+  min-height: 104px;
+  transition:
+    transform 0.3s var(--ease),
+    box-shadow 0.3s,
+    border-color 0.3s;
+  position: relative;
+}
+.vg-home .arch .tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--ink);
+  box-shadow: 0 18px 30px -20px rgb(18 24 38 / 0.5);
+}
+.vg-home .arch .tile .lg {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.vg-home .arch .tile .g {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.vg-home .arch .tile b {
+  font-size: 15px;
+  display: block;
+}
+.vg-home .arch .tile span {
+  font-size: 12.5px;
+  color: var(--ink3);
+  display: block;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.vg-home .arch .tile em {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  font: normal 500 10.5px 'JetBrains Mono', monospace;
+  color: var(--ink3);
+}
+.vg-home .arch .tile.hot {
+  border-color: rgb(200 30 30 / 0.6);
+}
+.vg-home .arch .tile.gw {
+  grid-column: 1 / -1;
+  background:
+    radial-gradient(400px circle at var(--mx) var(--my), rgb(200 30 30 / 0.35), transparent 60%),
+    var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.vg-home .arch .tile.gw .lg {
+  margin: 0;
+}
+.vg-home .arch .tile.gw .g {
+  background: var(--red);
+}
+.vg-home .arch .tile.gw span,
+.vg-home .arch .tile.gw em {
+  color: #aab2c0;
+}
+.vg-home .arch .flows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 22px;
+  font-size: 13px;
+  color: var(--ink3);
+  position: relative;
+  z-index: 2;
+}
+.vg-home .arch .flows i {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  border-top: 2px dashed;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.vg-home .arch .flows .u {
+  color: var(--red);
+}
+.vg-home .arch .flows .s {
+  color: #9aa4b3;
+}
+.vg-home .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Below this width the links no longer fit beside the search box; the docs sidebar still lists them. */
 @media (max-width: 959px) {
   .vg-home .topnav .links {
     display: none;
+  }
+  .vg-home .merge {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vg-home .merge .look {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .vg-home .arch .row6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .vg-home .arch .row7 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -1477,6 +2061,48 @@ html:has(.vg-home) {
   }
   .vg-home .beat h3 {
     font-size: 24px;
+  }
+  .vg-home .merge {
+    margin-top: 32px;
+  }
+  .vg-home .merge .look {
+    padding: 28px 20px;
+  }
+  .vg-home .merge .qbox .kbd {
+    display: none;
+  }
+  .vg-home .merge .sug li {
+    flex-wrap: wrap;
+  }
+  .vg-home .merge .sug li small {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .vg-home .merge .viz {
+    padding: 24px 16px;
+  }
+  .vg-home .merge .seg {
+    flex-wrap: wrap;
+  }
+  .vg-home .merge .ctr {
+    flex-basis: 100%;
+    margin: 8px 0 0;
+  }
+  .vg-home .merge .vfoot .mono {
+    margin-left: 0;
+  }
+  .vg-home .archband {
+    margin-top: 32px;
+  }
+  .vg-home .arch {
+    padding: 28px 16px;
+  }
+  .vg-home .arch .row6,
+  .vg-home .arch .row7 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vg-home .arch .gap {
+    height: 40px;
   }
   .vg-home .stack .lbl {
     padding: 0 16px 0 20px;

@@ -19,12 +19,14 @@
 // ============================================================================
 import home from '@/.generated/home.json';
 import { Ambient } from '@/components/home/Ambient';
+import { ArchDiagram } from '@/components/home/ArchDiagram';
 import { AskDemo } from '@/components/home/AskDemo';
 import { Dock } from '@/components/home/Dock';
 import { Hero } from '@/components/home/Hero';
 import { HomeNav } from '@/components/home/HomeNav';
 import { LoopStory } from '@/components/home/LoopStory';
 import { TechStrip } from '@/components/home/TechStrip';
+import { WardMerge } from '@/components/home/WardMerge';
 
 function lawLabel(quoteId, clause) {
   const match = /^nd-(\d+)-(\d{4})\/dieu-(\d+)$/.exec(quoteId);
@@ -57,6 +59,27 @@ function hiepThanh({ olds, news }) {
 }
 
 const shortName = (name) => name.replace(/^(Phường|Xã|Thành phố|Quận|Huyện|Thị xã) /, '');
+
+// The lookup's example buttons, by code: Bến Nghé, Hiệp Thành (Thủ Dầu Một), Linh Đông, Tam Lập.
+const PRESET_CODES = ['26740', HIEP_THANH_THU_DAU_MOT, '26821', '25876'];
+
+const lowerFirst = (s) => s[0].toLowerCase() + s.slice(1);
+
+function mergeProps({ olds, news, provinces, counts }) {
+  const presets = PRESET_CODES.map((code) => {
+    const index = olds.findIndex((entry) => entry[4] === code);
+    if (index < 0) throw new Error(`home.json: ward code ${code} is missing from wards.olds`);
+    return { index, label: shortName(olds[index][0]) };
+  });
+  // The one old unit with no ward code is the island district, counted in the grid but not in the ward figure.
+  const uncounted = olds.filter((entry) => !entry[4]);
+  if (uncounted.length !== 1 || counts.oldUnits - counts.old !== 1) {
+    throw new Error('home.json: expected exactly one old unit outside the ward count (Côn Đảo)');
+  }
+  const [name, , , [newIdx]] = uncounted[0];
+  const note = `Kể cả ${lowerFirst(name)}, nay là ${lowerFirst(news[newIdx])}.`;
+  return { olds, news, provinces, counts, presets, note };
+}
 
 // A long clause is shown up to a word break, marked as cut; the full sentence stays in home.json.
 function excerpt(text, max) {
@@ -103,6 +126,8 @@ export default function HomePage() {
         <TechStrip />
         <AskDemo ask={askProps(home.ask, ward)} />
         <LoopStory quoteId={home.ask.quoteId} />
+        <WardMerge {...mergeProps(home.wards)} />
+        <ArchDiagram adrs={home.adrs.map(({ num, title }) => ({ num, title }))} />
       </div>
       <Dock />
     </>

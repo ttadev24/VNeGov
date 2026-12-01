@@ -7,7 +7,7 @@
     "sync": "node scripts/sync.mjs",
     "dev": "npm run sync && next dev",
     "build": "npm run sync && next build",
-    "test": "node --test test/*.test.mjs scripts/lib/*.test.mjs"
+    "test": "node --test test/*.test.mjs scripts/lib/*.test.mjs components/home/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.3.0",

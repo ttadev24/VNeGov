@@ -67,6 +67,16 @@ test('the home page holds the ask demo answer and the closed loop in its HTML', 
   assert.ok(text.includes('Bốn mắt'));
 });
 
+// Ward data also travels in the page's script payload, so script bodies are dropped before matching.
+test('the home page shows the ward merge and the architecture diagram in its HTML', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const text = visibleText(read('index.html').replace(/<script\b[\s\S]*?<\/script>/g, ''));
+  assert.ok(text.includes('441 phường cũ thành 168'));
+  assert.ok(text.includes('168 phường, xã, đặc khu mới'));
+  assert.ok(text.includes('Kể cả huyện Côn Đảo, nay là đặc khu Côn Đảo.'));
+  assert.ok(text.includes('Apache APISIX :9080'));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));
