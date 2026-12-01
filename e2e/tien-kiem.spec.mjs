@@ -20,51 +20,18 @@
 import { expect, test } from '@playwright/test'
 import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, holdSpeech, speakOn, taught } from './lib/basis.mjs'
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
+import { ANSWERS, FIRST, FORM, answer, cells, fillForm, heading, next, open } from './lib/precheck.mjs'
 import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
 
 // Design 2026-11-26-tien-kiem-design, sections 5.2 to 5.6 and 10: the four steps of "Chuẩn bị hồ sơ", the declaration at the side, the check
 // stamp, and the code that is only made when the citizen asks for it. 1.004873 is the procedure with an approved form and rules.
 const CODE = /PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/
-const FIRST = 'Trước đây bạn đã từng kết hôn chưa?'
-const ANSWERS = ['Chưa từng', 'Không, xin lần đầu cho mục đích này', 'Tự nộp']
-const FORM = [
-  ['Họ, chữ đệm và tên', 'Nguyễn Văn Mẫu'],
-  ['Ngày, tháng, năm sinh', '12/03/1961'],
-  ['Số định danh cá nhân', '079061000000'],
-  ['Mục đích sử dụng', 'Đăng ký kết hôn'],
-]
 const WIDE = { width: 1440, height: 900 }
 
 const steps = (page) => page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' })
-const heading = (page, name) => page.getByRole('heading', { level: 2, name })
-const next = (page) => page.getByRole('button', { name: 'Tiếp tục', exact: true })
 const back = (page) => page.getByRole('button', { name: 'Quay lại', exact: true })
 const stamp = (page, text) => page.getByRole('img', { name: new RegExp(`^Kết quả kiểm trước: ${text instanceof RegExp ? text.source : text}$`) })
-const cells = (page) => page.getByRole('list', { name: 'Các ô của tờ khai' })
 const sheetRow = (page, label) => page.locator('.precheck-side .sheet-row').filter({ hasText: label })
-
-async function open(page, service = SERVICE) {
-  await gotoLimited(page, `/phieu?thu-tuc=${service}`)
-  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
-}
-
-/** Answers the three questions of step 1 with the given option labels and goes on to step 2. */
-async function answer(page, labels = ANSWERS) {
-  for (const label of labels) {
-    await page.getByRole('radio', { name: label, exact: true }).check()
-    await next(page).click()
-  }
-  await expect(heading(page, 'Giấy tờ')).toBeVisible()
-}
-
-async function fillForm(page, pairs = FORM) {
-  for (const [label, value] of pairs) {
-    await cells(page).getByRole('button', { name: new RegExp(`^${label}`) }).click()
-    const box = cells(page).getByLabel(label, { exact: true })
-    if (await box.evaluate((el) => el.tagName) === 'SELECT') await box.selectOption(value)
-    else await box.fill(value)
-  }
-}
 
 /** Steps 1 to 3 filled in, the paper step skipped, standing on step 4. */
 async function toResult(page, { labels, pairs } = {}) {
