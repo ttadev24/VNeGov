@@ -96,8 +96,8 @@ test('the nodes are listed by column, a procedure centred on its entries', () =>
 test('what the table says of an ended article is told beside it', () => {
   const map = basisMap(LATER)
   assert.deepEqual(map.nowIs, {
-    [`a:${OLD}`]: { to: [`n:${NEW}`], changes: ['doi-noi-dung'], confidence: 'can-xac-minh', missing: false },
-    [`a:${OTHER}`]: { to: [], changes: [], confidence: null, missing: true },
+    [`a:${OLD}`]: { to: [`n:${NEW}`], changes: ['doi-noi-dung'], confidence: 'can-xac-minh', removed: false, missing: false },
+    [`a:${OTHER}`]: { to: [], changes: [], confidence: null, removed: false, missing: true },
   })
   assert.deepEqual(map.edges.filter((e) => e.next).map((e) => [e.from, e.to]), [[`a:${OLD}`, `n:${NEW}`]])
   assert.equal(node(map, `a:${OLD}`).unsure, true)
@@ -147,6 +147,16 @@ test('a replaced entry keeps its line and no longer counts for the article', () 
   assert.deepEqual(map.links, basisMap(input).links)
   const cited = basisMap({ ...replaced, crosswalk: [{ from: OLD, to: [OTHER], changes: ['gop'], confidence: 'cao' }] })
   assert.equal(node(cited, `n:${OTHER}`).uses, 0)
+})
+
+test('an article is called removed only when every row of the table removes it', () => {
+  const lineFor = (changes, to = []) => basisMap({ ...LATER, crosswalk: [{ from: OLD, to, changes, confidence: 'cao' }] })
+  const told = (map) => [map.nowIs[`a:${OLD}`].removed, /Đã bỏ/.test(node(map, `a:${OLD}`).aria)]
+  assert.deepEqual(told(lineFor(['bo'])), [true, true])
+  assert.deepEqual(told(lineFor(['cho-nghi-dinh'])), [false, false])
+  assert.deepEqual(told(lineFor(['bo', 'cho-nghi-dinh'])), [false, false])
+  assert.deepEqual(told(lineFor(['bo', 'gop'], [NEW])), [false, false])
+  assert.equal(lineFor(['bo']).nowIs[`a:${OTHER}`].removed, false)
 })
 
 test('sixty-one entries fold by procedure and sixty do not', () => {

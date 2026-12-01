@@ -139,9 +139,11 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
     const line = lines.get(a.id)
     const missing = !line && a.status === 'het-hieu-luc' && !graph.crosswalkFailed
     const unsure = line?.confidence === UNSURE
+    // No target alone is no removal: a rule left to a decree may have none yet.
+    const removed = Boolean(line) && !line.to.length && line.changes.every((c) => c === 'bo')
     const note = `${uses} mục dựa vào`
-    const node = place(2, ay, { key: `a:${a.id}`, kind: 'article', h: heights[uses >= 5 ? 2 : uses >= 2 ? 1 : 0], title: a.label, note, state: a.status, chip, uses, unsure, aria: spoken(a.label, wordsOf(chip), note, unsure && 'Cần xác minh', missing && 'Chưa có đối chiếu') })
-    if (line || missing) nowIs[node.key] = { to: (line?.to ?? []).map((id) => `n:${id}`), changes: line?.changes ?? [], confidence: line?.confidence ?? null, missing }
+    const node = place(2, ay, { key: `a:${a.id}`, kind: 'article', h: heights[uses >= 5 ? 2 : uses >= 2 ? 1 : 0], title: a.label, note, state: a.status, chip, uses, unsure, aria: spoken(a.label, wordsOf(chip), note, removed && 'Đã bỏ', unsure && 'Cần xác minh', missing && 'Chưa có đối chiếu') })
+    if (line || missing) nowIs[node.key] = { to: (line?.to ?? []).map((id) => `n:${id}`), changes: line?.changes ?? [], confidence: line?.confidence ?? null, removed, missing }
     ay += node.h + m.row
   }
 
