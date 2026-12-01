@@ -324,6 +324,24 @@ test('a refused lookup by question code is logged without the codes', async () =
   assert.match(err.message, /502/)
 })
 
+test('a refused lookup by question id is logged without the ids', async () => {
+  const merged = question(1, { merged_into: uuid(2) })
+  // The first read, then the one for the question it was merged into.
+  for (const reached of [uuid(1), uuid(2)]) {
+    const gw = async (_svc, path) => {
+      if (!path.startsWith('/data/questions?id=')) return []
+      if (path.includes(reached)) throw Object.assign(new Error('refused'), { status: 502, detail: `GET ${path} -> 500` })
+      return [merged]
+    }
+    const sheet = await filed()
+    const logged = []
+    assert.equal(await withPaths({ gw, svc: 't', ...sheet, now: NOW, log: { error: (...args) => logged.push(args) } }), sheet.precheck)
+    const [[{ err, ...fields }, message]] = logged
+    assert.doesNotMatch(JSON.stringify([fields, message, { ...err, message: err.message, stack: err.stack, cause: String(err.cause) }]), /[0-9a-f]{8}-[0-9a-f]{4}-/)
+    assert.match(err.message, /502/)
+  }
+})
+
 test('the procedure name a draft starts with is kept as a title', async () => {
   for (const title of ['Cấp Giấy xác nhận', 'CẤP  GIẤY XÁC NHẬN', 'Giấy xác nhận']) assert.equal((await titleOf(title)).shown.title, title)
 })
