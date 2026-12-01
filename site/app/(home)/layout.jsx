@@ -17,9 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { baseOptions } from '@/lib/layout.shared';
+import './home.css';
 
 export default function Layout({ children }) {
-  return <HomeLayout {...baseOptions()}>{children}</HomeLayout>;
+  return <div className="vg-home">{children}</div>;
 }

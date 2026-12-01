@@ -17,10 +17,41 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import home from '@/.generated/home.json';
+import { Ambient } from '@/components/home/Ambient';
+import { Dock } from '@/components/home/Dock';
+import { Hero } from '@/components/home/Hero';
+import { HomeNav } from '@/components/home/HomeNav';
+import { TechStrip } from '@/components/home/TechStrip';
+
+function lawLabel(quoteId) {
+  const match = /^nd-(\d+)-(\d{4})\/dieu-(\d+)$/.exec(quoteId);
+  if (!match) throw new Error(`home.json: unexpected ask.quoteId "${quoteId}"`);
+  const [, number, year, article] = match;
+  return `Điều ${article} NĐ ${number}/${year}`;
+}
+
+// The hero shows the ward that the "Hỏi thử" example settles on: the first new ward of Hiệp Thành.
+function answeredWard({ olds, news }) {
+  const old = olds.find(([name]) => name === 'Phường Hiệp Thành');
+  if (!old) throw new Error('home.json: Phường Hiệp Thành is missing from wards.olds');
+  return news[old[3][0]];
+}
+
 export default function HomePage() {
   return (
-    <div className="flex flex-col justify-center text-center flex-1">
-      <h1 className="text-2xl font-bold mb-4">VNeGov</h1>
-    </div>
+    <>
+      <Ambient />
+      <div className="wrap">
+        <HomeNav />
+        <Hero
+          law={lawLabel(home.ask.quoteId)}
+          ward={answeredWard(home.wards)}
+          serviceCode={home.ask.serviceCode}
+        />
+        <TechStrip />
+      </div>
+      <Dock />
+    </>
   );
 }

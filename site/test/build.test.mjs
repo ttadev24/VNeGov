@@ -34,6 +34,21 @@ test('the home page loads its assets under the base path', (t) => {
   assert.ok(read('index.html').includes(`${basePath}/_next/`));
 });
 
+// React splits text nodes with comments and the headline wraps a word in markup, so match on visible text.
+const visibleText = (html) =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+
+test('the home page shows the headline and the setup command', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const text = visibleText(read('index.html'));
+  assert.ok(text.includes('Hỏi một câu.'));
+  assert.ok(text.includes('Có căn cứ từng con số'));
+  assert.ok(text.includes('./scripts/init-env.sh'));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));
