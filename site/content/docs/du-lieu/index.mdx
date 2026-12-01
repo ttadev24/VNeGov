@@ -1,0 +1,65 @@
+---
+title: Nguồn dữ liệu và giấy phép
+description: "Địa giới, điều luật, thủ tục: nguồn, giấy phép, chốt chặn hiệu lực và điểm cần xác minh"
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp mỗi lần ứng dụng khởi động. Mọi lệ phí, thời hạn, giá trị sử dụng và đoạn trích trong hệ thống lấy từ `app/data/services/*.jsonld` và `app/data/laws/*.json`.
+
+<Callout type="warn">
+
+**Chưa có người có chuyên môn pháp lý rà dữ liệu này.** Dải chữ này ở đầu trang `/nguon` của ứng dụng cho tới khi có. Những điểm chỉ người có chuyên môn kết luận được nằm ở [Dữ liệu cần xác minh](/docs/tham-khao/can-xac-minh).
+
+</Callout>
+
+## Nguồn
+
+Bảng dưới chép nguyên văn mục "Nguồn" của README. Nguồn, sha256 và cách sinh lại từng tệp: [Nguồn dữ liệu (bản đầy đủ)](/docs/tham-khao/du-lieu-nguon).
+
+| Dữ liệu | Nguồn | Giấy phép |
+|---|---|---|
+| Ánh xạ phường, xã cũ → mới (`app/data/areas-hcm.csv`, `areas-dong-nai.csv`, `areas-vn-names.csv`) | [tranngocminhhieu/vietnamadminunits](https://github.com/tranngocminhhieu/vietnamadminunits), tệp `convert_legacy_2025_with_location_and_default_ward.csv`, commit `7fac8c4` | MIT (`LICENSES/MIT.txt`) |
+| Điều luật (`app/data/laws/*.json`): Luật Hộ tịch 2014, Luật Hộ tịch 2026 (03/2026/QH16, đủ 30 điều, hiệu lực 01/3/2027), Luật Hôn nhân và gia đình 2014, NĐ 123/2015, NĐ 23/2015, NĐ 104/2022, NĐ 120/2025, TT 04/2020/TT-BTP, TT 226/2016/TT-BTC, TT 281/2016/TT-BTC, TT 85/2019/TT-BTC, NQ 18/2026/NQ-HĐND TP.HCM | Chép nguyên văn từ Công báo, vanban.chinhphu.vn, văn bản hợp nhất của Bộ Tư pháp và trang HĐND TP.HCM (`sourceUrl` trong từng tệp; kiểm tra hiệu lực 04/11/2026, riêng Luật Hộ tịch 2026, TT 281/2016 và TT 85/2019 là 10/11/2026 và lấy từ Công báo). Không dùng các bộ dữ liệu Hugging Face nêu trong đặc tả. TT 226/2016 lấy chữ từ Lawgical.vn (nguồn thứ cấp) vì bản PDF chính thức là bản quét | Văn bản quy phạm pháp luật không thuộc đối tượng bảo hộ quyền tác giả; tệp JSON theo Apache-2.0 |
+| Bốn thủ tục (`app/data/services/*.jsonld`): 1.001193 khai sinh, 1.004873 xác nhận tình trạng hôn nhân, 1.000894 kết hôn, 2.000815 chứng thực bản sao; mỗi thủ tục có các bước người dân thấy (`x:steps`) viết tay | Trang thủ tục trên Cổng Dịch vụ công quốc gia (vpcp.dichvucong.gov.vn, `dcterms:source` trong từng tệp, đọc 04/11/2026) | Thông tin công khai; tệp theo Apache-2.0 |
+| Thủ tục 2.000635 (chỉ có ảnh chụp `app/data/snapshots/services/2.000635.jsonld`) | Giá trị lấy từ văn bản đã đọc (TT 281/2016, Luật Hộ tịch 2014, QĐ 85/QĐ-BTP) và trang thủ tục trên Cổng cũ (`dcterms:source`), đọc 10/11/2026; mỗi Cổng chỉ đọc một trang của thủ tục này, không có công cụ quét | Thông tin công khai; tệp theo Apache-2.0 |
+| Quy tắc hoàn cảnh của 1.004873 (`app/data/rules/1.004873.json`), danh mục loại giấy (`app/data/doc-types.json`) và mẫu tờ khai (`app/data/forms/1.004873.json`) | Do nhóm viết; mỗi quy tắc dẫn một điều luật trong `laws/` và đoạn trích là đoạn con nguyên văn của điều đó (có test kiểm) | Apache-2.0 |
+| Giấy mẫu để đánh giá OCR và kiểm thử (`app/data/sample-papers/`) | Do nhóm dựng bằng `scripts/build-sample-papers.mjs`: chữ "MẪU", tên và số bịa, không mô phỏng chi tiết bảo an, không dùng giấy tờ thật của ai | Apache-2.0 (khai báo trong `REUSE.toml`) |
+| Bảng đối chiếu Luật Hộ tịch 2014 → 2026 (`app/data/crosswalk/`) | Làm tay từ hai luật trong `laws/`; mỗi đoạn trích kiểm bằng test là đoạn con nguyên văn | Apache-2.0 |
+| Quy trình nội bộ TP.HCM (`app/data/qtnb/hcm-3424.json`) và bảng so sánh các tỉnh cho 2.000635 (`app/data/qtnb/2.000635-cac-tinh.json`) | QĐ 3424/QĐ-UBND ngày 25/12/2025 của UBND TP.HCM, tệp đính kèm trên vpub.hochiminhcity.gov.vn (Cổng yêu cầu ghi rõ nguồn khi phát hành lại); các quyết định của Hà Nội, Cao Bằng, Lạng Sơn, An Giang, Huế (đường dẫn và sha256 trong tệp), đọc 10/11/2026 | Văn bản hành chính; nguồn được ghi rõ, không có giấy phép riêng; tệp tổng hợp theo Apache-2.0 |
+| Sổ bằng chứng (`app/data/evidence/evidence.json`) | Do nhóm viết: tài liệu đã đọc, khẳng định kèm đoạn trích và mức kiểm, danh sách cần xác minh | Apache-2.0 |
+
+## Chốt chặn hiệu lực
+
+Mỗi luật có ngày bắt đầu (`effectiveFrom`) và có thể có ngày cuối còn hiệu lực (`effectiveTo`). Luật Hộ tịch 03/2026/QH16 đã nằm trong kho nhưng chỉ có hiệu lực từ 01/3/2027, nên hôm nay trợ lý không truy xuất và không trích điều của nó, bộ chọn căn cứ của Xưởng không liệt kê nó. Luật Hộ tịch 60/2014/QH13 hết hiệu lực sau 28/02/2027.
+
+Ô «Xem như ngày» ở đầu mọi trang của ứng dụng cho chọn một ngày từ 01/01/2020 đến 31/12/2040; trợ lý, Xưởng, trang điều luật và phiên bản thủ tục trả lời theo đúng ngày đó. Ngày chỉ đổi cách đọc, không ghi gì.
+
+## Trang `/nguon`
+
+Trang công khai trả lời câu hỏi «con số này lấy ở đâu», gồm bốn phần: Bằng chứng (khẳng định kèm đoạn trích và mức kiểm), Đối chiếu Luật 2014 sang 2026, Quy trình nội bộ, Cần xác minh. Ba mức kiểm là *khớp văn bản gốc*, *các nguồn lệch nhau* và *chưa đối chiếu được*; không có mức nào gọi là «đã thẩm định».
+
+## Dữ liệu minh hoạ
+
+Câu hỏi "[Minh hoạ]", lịch sử sử dụng 30 ngày và người dùng thử do `./scripts/seed-demo.py` tạo ra chỉ để trình diễn: đó là **dữ liệu minh hoạ, không phải số liệu thật** về người dân hỏi gì.
+
+Thiết kế chốt chặn và sổ bằng chứng: mục "Chốt chặn hiệu lực, sổ bằng chứng và trang `/nguon`" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du). Dữ liệu liên kết: [ADR 0008](/docs/adr/0008-json-ld).

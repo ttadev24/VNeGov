@@ -1,6 +1,6 @@
 ---
-title: Trang tài liệu VNeGov
-description: Tài liệu của VNeGov, trợ lý chuẩn bị hồ sơ thủ tục một cửa
+title: Giới thiệu
+description: VNeGov là gì, giải quyết việc gì và không làm gì
 ---
 {/*
 ============================================================================
@@ -24,4 +24,48 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */}
 
-Trang này là khung ban đầu của trang tài liệu.
+VNeGov là bài dự thi OLP Phần mềm Nguồn mở 2026 của nhóm HUTECH-FOSS 2026, chủ đề *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*. Hệ thống có hai tầng:
+
+- **Tầng 1, nền tảng dịch vụ lõi** (không có giao diện): định danh và SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình, két bí mật.
+- **Tầng 2, trợ lý chuẩn bị hồ sơ thủ tục một cửa** cho TP.HCM sau sáp nhập: người dân hỏi bằng tiếng Việt, nhận câu trả lời có căn cứ, chụp giấy tờ để biết còn thiếu gì, rồi mang về một phiếu chuẩn bị.
+
+## Vấn đề
+
+Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị hành chính cấp xã, không còn cấp huyện. TP.HCM mới gộp TP.HCM, Bình Dương và Bà Rịa - Vũng Tàu. Người dân không biết phường cũ của mình nay là phường nào, thủ tục nộp ở đâu, cần giấy tờ gì, lệ phí bao nhiêu, căn cứ văn bản nào; cán bộ một cửa phải trả lời lặp lại những câu đó. Nộp hồ sơ thì đã có Cổng Dịch vụ công và VNeID; khoảng trống nằm ở **bước chuẩn bị** trước khi nộp.
+
+## Vòng khép kín
+
+Người dân hỏi, trợ lý trả lời có căn cứ hoặc nhận là chưa có căn cứ. Câu chưa có căn cứ đi vào vòng trả lời của Sở Tư pháp: Chuyên viên soạn, Lãnh đạo duyệt, người duyệt khác người soạn. Câu trả lời đã duyệt thành một mục tri thức JSON-LD có địa chỉ riêng, nên người sau hỏi cùng câu được trả lời ngay.
+
+Song song là chuỗi chuẩn bị: địa danh cũ, phường mới, thủ tục, giấy tờ, lệ phí, thời hạn kèm điều luật, giấy tờ đã có (đọc từ ảnh), phiếu chuẩn bị có tờ khai điền sẵn.
+
+<Callout title="Năm nguyên tắc">
+1. Mỗi khẳng định về giấy tờ, lệ phí, thời hạn gắn với một điều luật hoặc thủ tục vừa truy xuất; con số do máy chủ lấy từ dữ liệu, AI không viết số.
+2. Không đoán phường, không đoán hoàn cảnh: phường cũ bị chia thì người dân tự chọn; thiếu sự kiện thì máy chủ hỏi lại bằng câu hỏi của quy tắc.
+3. Ảnh giấy tờ không được lưu.
+4. Bốn mắt: không ai tự soạn rồi tự duyệt.
+5. Thủ tục và quy tắc mới không cần lập trình: soạn trong Xưởng, Lãnh đạo Sở duyệt.
+</Callout>
+
+## VNeGov không phải là gì
+
+- Không phải nơi nộp hồ sơ. VNeGov đứng **trước** Cổng Dịch vụ công, không thay nó; phiếu chuẩn bị là thứ người dân mang sang Cổng hoặc tới quầy ([ADR 0025](/docs/adr/0025-luong-moi)).
+- Không phải ý kiến pháp lý đã thẩm định. Chưa có người có chuyên môn pháp lý rà dữ liệu ([Dữ liệu](/docs/du-lieu)).
+- Người dân không có tài khoản; chỉ cán bộ Sở đăng nhập.
+
+## Ba chủ đề OLP trong một chuỗi
+
+| Kỳ OLP | Công nghệ | Ở đâu trong VNeGov |
+|---|---|---|
+| 2023 | LLM và RAG | Trợ lý hỏi đáp bắt buộc trích dẫn, truy xuất đi theo liên kết JSON-LD ([RAG và kiểm trích dẫn](/docs/kien-truc/rag-kiem-trich-dan)) |
+| 2024 | Low-code | Xưởng thủ tục và quy tắc "nếu, thì", mọi thay đổi qua Lãnh đạo Sở duyệt ([Xưởng](/docs/so/xuong)) |
+| 2025 | Dữ liệu mở liên kết | Địa giới, thủ tục, điều luật và mục tri thức có URI ổn định `/id/...` ([Dữ liệu liên kết](/docs/kien-truc/du-lieu-lien-ket)) |
+
+Nguồn: mục "Vấn đề giải quyết" của README; kiến trúc đầy đủ ở [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du).
+
+<Cards>
+  <Card title="Cài đặt" href="/docs/bat-dau/cai-dat" description="Dựng toàn bộ hệ thống bằng một lệnh" />
+  <Card title="Người dân" href="/docs/nguoi-dan/hoi-dap" description="Hỏi đáp, đọc giấy tờ, tiền kiểm, hỏi cán bộ" />
+  <Card title="Sở Tư pháp" href="/docs/so/vong-tra-loi" description="Vòng trả lời, kho tri thức, Xưởng, điều hành" />
+  <Card title="Kiến trúc" href="/docs/kien-truc" description="Hai tầng, luồng token, RAG, dữ liệu liên kết" />
+</Cards>

@@ -1,0 +1,70 @@
+---
+title: Vòng trả lời
+description: Chuyên viên soạn, Lãnh đạo duyệt, người duyệt khác người soạn
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+Câu hỏi người dân gửi qua «Hỏi cán bộ» đi vào quy trình Flowable `vong-tra-loi`. Chuyên viên Sở (`chuyen-vien-so`) làm việc ở hàng việc `/so/hang-viec`; Lãnh đạo Sở (`lanh-dao-so`) duyệt ở `/so/duyet`. Cách dùng từng màn: [Hướng dẫn cho Chuyên viên Sở](/docs/huong-dan/chuyen-vien-so), [Hướng dẫn cho Lãnh đạo Sở](/docs/huong-dan/lanh-dao-so).
+
+<Steps>
+<Step>
+
+### Phân loại
+
+Chuyên viên gắn một mục tri thức có sẵn (người hỏi nhận ngay câu trả lời của mục đó), gộp vào câu đang chờ, hoặc soạn mới. Máy chủ tìm sẵn mục gần nhất và các câu gần giống bằng cùng truy xuất vector.
+
+</Step>
+<Step>
+
+### Làm rõ khi cần
+
+Chuyên viên hỏi thêm người dân, có thể bằng câu hỏi và lựa chọn lấy từ quy tắc của thủ tục, nên giá trị người dân bấm là giá trị quy tắc biết. Người dân trả lời trên trang theo dõi. Flowable chạy hai đồng hồ: nhắc sau `CLARIFY_REMIND_AFTER` và hết hạn chờ sau `CLARIFY_WAIT_LIMIT` ([ADR 0033](/docs/adr/0033-chang-lam-ro-trong-flowable)).
+
+</Step>
+<Step>
+
+### Soạn
+
+Nháp AI dùng cùng bộ RAG và máy kiểm của trợ lý. Mỗi lần lưu chạy ba phép kiểm: căn cứ, con số khớp nguồn, luật còn hiệu lực; không gửi duyệt được khi có phép báo lỗi. Chuyên viên viết lại câu hỏi ở dạng chung để làm tiêu đề mục tri thức.
+
+</Step>
+<Step>
+
+### Duyệt hoặc trả về
+
+Màn Chờ duyệt đặt câu trả lời được trình cạnh nháp AI và đánh dấu từng chữ chuyên viên thêm và bỏ. Lãnh đạo duyệt, hoặc trả về kèm lý do bắt buộc thì câu quay lại Soạn.
+
+</Step>
+</Steps>
+
+<Callout title="Bốn mắt">
+
+Người duyệt phải khác người soạn, kiểm ở BFF và ở cơ sở dữ liệu. Khi duyệt, một giao dịch lưu câu trả lời cho mọi câu hỏi gắn với nó, tạo mục tri thức `KT-NNNN` và ghi một dòng sổ duyệt chỉ thêm ([ADR 0027](/docs/adr/0027-vong-tra-loi-flowable), [ADR 0028](/docs/adr/0028-tri-thuc-json-ld)).
+
+</Callout>
+
+Sau khi duyệt, BFF cập nhật chỉ mục RAG; người sau hỏi cùng câu được trả lời ngay từ mục tri thức ([Kho tri thức](/docs/so/kho-tri-thuc)).
+
+Hạn trả lời tính theo ngày lịch (`ANSWER_DUE_DAYS`), không tính giờ làm việc hay ngày lễ. Sơ đồ đầy đủ của hai quy trình `vong-tra-loi` và `duyet-ban-thao`: mục "Vòng trả lời của Sở" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du).

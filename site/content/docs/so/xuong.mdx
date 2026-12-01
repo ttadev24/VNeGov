@@ -1,0 +1,57 @@
+---
+title: Xưởng thủ tục
+description: Soạn thủ tục, quy tắc và quy trình không cần lập trình viên
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+Xưởng ở `/thiet-ke`. Chuyên viên Sở làm mọi việc; Lãnh đạo Sở chỉ xem. Muốn thêm hoặc sửa một thủ tục hay quy tắc, dùng Xưởng và để Lãnh đạo Sở duyệt, không cần sửa mã.
+
+## Bảng rà
+
+Mỗi thủ tục mở thành một bảng rà một cột: nút «Trình duyệt» ở đầu, năm thẻ phần, mỗi thẻ có trạng thái bằng chữ và việc kế tiếp.
+
+| Phần | Việc |
+|---|---|
+| Thông tin | Thông tin chung, nơi nộp, căn cứ chọn từ kho điều luật |
+| Giấy tờ và tờ khai | Giấy tờ kèm loại giấy, trường tờ khai, rà lần trợ lý đọc mẫu tờ khai |
+| Quy tắc | Sự kiện hoàn cảnh và quy tắc "nếu, thì" kèm đoạn trích nguyên văn; đề xuất của trợ lý từ điều luật; ô "Thử hoàn cảnh" gọi đúng hàm tính phiếu của máy chủ |
+| Quy trình | Các bước người dân thấy và sơ đồ trợ lý phác ([ADR 0035](/docs/adr/0035-phac-quy-trinh), [ADR 0037](/docs/adr/0037-buoc-ai-va-cong-nguoi-chot)) |
+| Chạy thử | Chạy quy trình đang soạn trên Flowable thật với bộ hồ sơ mẫu; không bắt buộc ([ADR 0038](/docs/adr/0038-chay-thu-tren-flowable)) |
+
+## Trợ lý dựng thủ tục
+
+Bảng rà đứng cạnh khung chat «Trợ lý dựng thủ tục». Cán bộ gõ mã hoặc thả tới 5 tệp; trợ lý tra mã, đọc mẫu tờ khai, phác quy trình, xin đề xuất quy tắc rồi kiểm gói, mỗi việc một thẻ, và tab «Dấu vết» cho thấy từng việc chạy ra sao. Trợ lý không tự áp dụng gì ([ADR 0040](/docs/adr/0040-agent-theo-kich-ban)).
+
+Khi đọc mẫu tờ khai (PDF có lớp chữ hoặc Word, tối đa 10 MB và 50 trang), chữ gốc hiện cạnh các thẻ AI đọc; chưa có gì vào bản nháp cho tới khi cán bộ xác nhận từng mục ([ADR 0018](/docs/adr/0018-doc-tai-lieu)).
+
+## Trình một gói
+
+Thay đổi tự lưu thành bản nháp. «Trình duyệt» kiểm cả thủ tục, quy tắc và quy trình rồi trình **một gói** cho Lãnh đạo Sở với ngày hiệu lực chung ([ADR 0036](/docs/adr/0036-goi-duyet-thu-tuc)). Thủ tục chỉ thành bản đang dùng khi được duyệt và tới ngày hiệu lực; khi đó nó có ngay trong danh mục, trang thủ tục, URI và câu trả lời của trợ lý.
+
+<Callout type="warn">
+
+«AI đề xuất từ điều luật» chỉ là gợi ý: máy kiểm bảo đảm đoạn trích là nguyên văn, không bảo đảm quy tắc đúng nghĩa. Một tab hay cán bộ khác đang mở cùng thủ tục có thể ghi đè phần trợ lý vừa ghi. Xem mục "Hạn chế đã biết" của README.
+
+</Callout>
+
+Từng bước bấm: [Hướng dẫn cho Chuyên viên Sở](/docs/huong-dan/chuyen-vien-so). Kịch bản trình diễn: [Xưởng thủ tục với trợ lý](/docs/demo/kich-ban-xuong). Quyết định gốc: [ADR 0010](/docs/adr/0010-thiet-ke-thu-tuc).
