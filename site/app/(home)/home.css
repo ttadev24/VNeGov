@@ -573,6 +573,17 @@ html:has(.vg-home) {
 .vg-home .mq .wm:hover {
   color: var(--ink);
 }
+.vg-home .mq .mk {
+  display: flex;
+}
+/* Brand logos keep their colour; a black one takes the ink so it shows in dark mode. */
+.vg-home .bm {
+  display: block;
+  flex: none;
+}
+.vg-home .bm.mono {
+  color: var(--ink);
+}
 @keyframes vg-marquee {
   to {
     transform: translateX(-50%);

@@ -32,30 +32,43 @@ import {
   Vault,
   VectorThree,
 } from '@phosphor-icons/react/ssr';
+import {
+  siDocker,
+  siFastify,
+  siKeycloak,
+  siNextdotjs,
+  siOllama,
+  siOpenbao,
+  siPostgresql,
+} from 'simple-icons';
+import { BrandMark } from './BrandMark';
 
 const STACK = [
-  ['Keycloak', Key],
-  ['PostgreSQL', Database],
+  ['Keycloak', Key, siKeycloak],
+  ['PostgreSQL', Database, siPostgresql],
   ['Apache APISIX', ArrowsSplit],
   ['PostgREST', BracketsCurly],
   ['Flowable', FlowArrow],
   ['SeaweedFS', HardDrives],
-  ['OpenBao', Vault],
-  ['Next.js', AppWindow],
-  ['Fastify', Lightning],
-  ['Ollama', Cpu],
+  ['OpenBao', Vault, siOpenbao],
+  ['Next.js', AppWindow, siNextdotjs],
+  ['Fastify', Lightning, siFastify],
+  ['Ollama', Cpu, siOllama],
   ['Tesseract', Scan],
   ['pgvector', VectorThree],
-  ['Docker Compose', Stack],
+  ['Docker Compose', Stack, siDocker],
 ];
 
+// A third entry is the simple-icons logo; a technology without one keeps its Phosphor icon (Apache APISIX has no logo of its own, only the foundation's).
 // The marquee scrolls two copies of the list; the second only closes the loop, so readers skip it.
 function Names({ copy = false }) {
   return (
     <ul className="set" aria-hidden={copy || undefined}>
-      {STACK.map(([name, Icon]) => (
+      {STACK.map(([name, Icon, logo]) => (
         <li key={name} className="wm">
-          <Icon size={20} aria-hidden="true" />
+          <span className="mk" aria-hidden="true">
+            <BrandMark icon={logo} fallback={Icon} label={name} />
+          </span>
           {name}
         </li>
       ))}

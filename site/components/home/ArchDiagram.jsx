@@ -36,17 +36,19 @@ import {
   Vault,
   Waveform,
 } from '@phosphor-icons/react';
+import { siFastify, siKeycloak, siModelcontextprotocol, siNextdotjs, siOllama, siOpenbao, siPostgresql } from 'simple-icons';
 import { useEffect, useRef, useState } from 'react';
+import { BrandMark } from './BrandMark';
 
 // adr: the ADR that chose the part, checked against home.json; tag: shown instead of the ADR number.
-// ref: the tiles the token wires run between.
+// ref: the tiles the token wires run between; logo: the simple-icons logo, drawn instead of the Phosphor icon.
 const TIER2 = [
-  { ref: 'web', icon: AppWindow, adr: '0012', name: 'Web', note: 'Người dân và Sở, xuất trang tĩnh' },
-  { ref: 'bff', icon: Lightning, tag: 'Fastify', name: 'BFF :8000', note: 'Trợ lý, Xưởng, kiểm trích dẫn', hot: true },
-  { icon: Cpu, adr: '0006', name: 'Ollama', note: 'qwen3:4b-instruct, bge-m3' },
+  { ref: 'web', icon: AppWindow, adr: '0012', name: 'Web', note: 'Người dân và Sở, xuất trang tĩnh', logo: siNextdotjs },
+  { ref: 'bff', icon: Lightning, tag: 'Fastify', name: 'BFF :8000', note: 'Trợ lý, Xưởng, kiểm trích dẫn', hot: true, logo: siFastify },
+  { icon: Cpu, adr: '0006', name: 'Ollama', note: 'qwen3:4b-instruct, bge-m3', logo: siOllama },
   { icon: Scan, adr: '0023', name: 'OCR', note: 'Tesseract, khung toạ độ' },
   { icon: Waveform, adr: '0016', name: 'Giọng nói', note: 'ASR, TTS chạy tại chỗ' },
-  { icon: PlugsConnected, adr: '0021', name: 'MCP', note: 'Cắm rút, chỉ đọc' },
+  { icon: PlugsConnected, adr: '0021', name: 'MCP', note: 'Cắm rút, chỉ đọc', logo: siModelcontextprotocol },
 ];
 const GATEWAY = {
   ref: 'gw',
@@ -56,25 +58,29 @@ const GATEWAY = {
   note: 'Cổng zero-trust: kiểm access token Keycloak cho /data và /workflow',
 };
 const TIER1 = [
-  { ref: 'kc', icon: Key, adr: '0001', name: 'Keycloak', note: 'SSO, vai Sở' },
+  { ref: 'kc', icon: Key, adr: '0001', name: 'Keycloak', note: 'SSO, vai Sở', logo: siKeycloak },
   { ref: 'pr', icon: BracketsCurly, adr: '0003', name: 'PostgREST', note: 'API tự sinh, RLS' },
-  { ref: 'pg', icon: Database, adr: '0007', name: 'PostgreSQL', note: 'pgvector, sổ chỉ thêm', hot: true },
+  { ref: 'pg', icon: Database, adr: '0007', name: 'PostgreSQL', note: 'pgvector, sổ chỉ thêm', hot: true, logo: siPostgresql },
   { ref: 'fl', icon: FlowArrow, adr: '0005', name: 'Flowable', note: 'BPMN vòng trả lời' },
   { icon: HardDrives, adr: '0004', name: 'SeaweedFS', note: 'S3, văn bản gốc' },
-  { icon: Vault, adr: '0014', name: 'OpenBao', note: 'Két bí mật' },
+  { icon: Vault, adr: '0014', name: 'OpenBao', note: 'Két bí mật', logo: siOpenbao },
   { icon: Graph, adr: '0008', name: 'JSON-LD', note: 'URI /id/...' },
 ];
 const TOKEN_PATH =
   'Đường đi của token: Web gọi BFF; BFF mang token người dùng qua cổng APISIX tới PostgREST rồi PostgreSQL; ' +
   'BFF mang token dịch vụ vnegov-bff qua cổng tới Flowable; cổng kiểm token bằng khoá công khai của Keycloak.';
 
-// The one place a tile's mark is drawn, so a logo can replace the icon without touching the tiles.
-function TileIcon({ icon: Icon }) {
+// The one place a tile's mark is drawn: the project's logo when simple-icons has one, else a Phosphor icon on a dark chip.
+function TileIcon({ icon: Icon, logo, name }) {
   return (
     <span className="lg" aria-hidden="true">
-      <span className="g">
-        <Icon size={15} />
-      </span>
+      {logo ? (
+        <BrandMark icon={logo} label={name} size={22} />
+      ) : (
+        <span className="g">
+          <Icon size={15} />
+        </span>
+      )}
     </span>
   );
 }
@@ -107,7 +113,7 @@ function Tile({ tile, adrs, label, refs, className }) {
       title={tile.adr ? `ADR ${tile.adr}: ${adrTitle(adrs, tile.adr)}` : undefined}
       onPointerMove={followPointer}
     >
-      <TileIcon icon={tile.icon} />
+      <TileIcon icon={tile.icon} logo={tile.logo} name={tile.logo?.title} />
       <div>
         <b>{tile.name}</b>
         <span>{tile.note}</span>

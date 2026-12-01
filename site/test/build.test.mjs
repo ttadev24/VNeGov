@@ -77,6 +77,17 @@ test('the home page shows the ward merge and the architecture diagram in its HTM
   assert.ok(text.includes('Apache APISIX :9080'));
 });
 
+// The strip is in the HTML twice (the second copy is aria-hidden), so the logos are matched, not counted.
+test('the home page shows the open-source logos in their brand colours', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const html = read('index.html');
+  assert.ok(html.includes('aria-label="Keycloak"'));
+  assert.ok(html.includes('fill="#4169E1"'));
+  // Logos whose brand colour is black follow the theme ink, so they stay visible in dark mode.
+  assert.ok(html.includes('fill="currentColor"'));
+  assert.ok(!html.includes('fill="#000000"'));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));

@@ -213,10 +213,11 @@ Installed by npm from `site/package-lock.json`, pinned exactly in `site/package.
 | Tailwind CSS (`tailwindcss`), `@tailwindcss/postcss` | 4.3.5 | MIT | Styling of the docs site (build time) | https://github.com/tailwindlabs/tailwindcss |
 | PostCSS (`postcss`) | 8.5.34 | MIT | CSS pipeline that runs Tailwind CSS (build time) | https://github.com/postcss/postcss |
 | Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | Icons of the docs site | https://github.com/phosphor-icons/react |
+| Simple Icons (`simple-icons`) | 16.39.0 | CC0-1.0 | Logos of the open-source projects the system is built on (Keycloak, PostgreSQL, OpenBao, Next.js, Fastify, Ollama, Docker, Model Context Protocol), shown unmodified in the tech strip and the architecture tiles of the docs homepage; only the icons imported are bundled. The package is CC0, but each logo is a trademark of its owner and is shown only to name the project, not to suggest that the project endorses VNeGov (see the package `DISCLAIMER.md`) | https://github.com/simple-icons/simple-icons |
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
 | JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
 
-`site/package-lock.json` locks 377 packages (43 of them build-time only), each with its `license` field: MIT, Apache-2.0, ISC, BSD-3-Clause, 0BSD, OFL-1.1 (the two fonts), CC-BY-4.0 (`caniuse-lite`), BlueOak-1.0.0 (`graceful-fs`), MPL-2.0 (`lightningcss-*`, build time, used unmodified) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` that Next.js lists for image optimisation, which the site turns off (`images.unoptimized`). None of them is shipped in an image of the system.
+`site/package-lock.json` locks 378 packages (43 of them build-time only), each with its `license` field: MIT, Apache-2.0, ISC, BSD-3-Clause, 0BSD, OFL-1.1 (the two fonts), CC0-1.0 (`simple-icons`), CC-BY-4.0 (`caniuse-lite`), BlueOak-1.0.0 (`graceful-fs`), MPL-2.0 (`lightningcss-*`, build time, used unmodified) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` that Next.js lists for image optimisation, which the site turns off (`images.unoptimized`). None of them is shipped in an image of the system.
 
 ## Transitive npm packages
 
