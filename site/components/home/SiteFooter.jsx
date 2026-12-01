@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -63,7 +63,7 @@ export function SiteFooter() {
             <VnegovMark size={24} />
             <span>VNeGov</span>
           </a>
-          <p>Chính quyền số. Bài dự thi OLP Phần mềm Nguồn mở 2026 của HUTECH-FOSS.</p>
+          <p>Trợ lý thủ tục số. Bài dự thi OLP Phần mềm Nguồn mở 2026 của HUTECH-FOSS.</p>
         </div>
         {COLUMNS.map(([heading, links]) => (
           <nav key={heading} aria-label={heading}>

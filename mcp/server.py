@@ -1,5 +1,5 @@
 # ============================================================================
-# VNeGov — Chính Quyền Số
+# VNeGov — Trợ Lý Thủ Tục Số
 # Copyright (C) 2026  HUTECH-FOSS 2026
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,7 +34,7 @@ from events import EventLog
 from limits import AccountLimits
 
 INSTRUCTIONS = (
-    'Máy chủ chỉ đọc của VNeGov – Chính Quyền Số: tra phường/xã, thủ tục hành chính, điều luật và kiểm chứng giấy tờ '
+    'Máy chủ chỉ đọc của VNeGov – Trợ Lý Thủ Tục Số: tra phường/xã, thủ tục hành chính, điều luật và kiểm chứng giấy tờ '
     'do VNeGov cấp. Mỗi kết quả có trường "nguon" là địa chỉ công khai; hãy trích dẫn địa chỉ đó khi trả lời người dùng. '
     'Không có công cụ ghi và không trả dữ liệu cá nhân.'
 )

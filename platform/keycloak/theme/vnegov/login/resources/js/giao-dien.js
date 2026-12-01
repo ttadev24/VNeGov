@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,7 +34,7 @@ const panel = () => {
   const brand = document.getElementById('kc-header-wrapper')
   if (!header || !brand || header.querySelector('.vn-lead')) return
   const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text })
-  brand.append(el('small', 'vn-sub', 'Chính quyền số'))
+  brand.append(el('small', 'vn-sub', 'Trợ lý thủ tục số'))
   const roles = el('ul', 'vn-roles', '')
   for (const [who, what] of [
     ['Người dân', 'nộp hồ sơ và theo dõi hồ sơ của mình.'],

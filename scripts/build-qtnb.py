@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================================
-# VNeGov — Chính Quyền Số
+# VNeGov — Trợ Lý Thủ Tục Số
 # Copyright (C) 2026  HUTECH-FOSS 2026
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
