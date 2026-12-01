@@ -112,11 +112,11 @@ export default function Board() {
   const [sheetOpen, setSheetOpen] = useState(false)
   // The saved view is read after the first paint, so the prerendered page and the browser agree. A status filter is a list of
   // one status, so it opens the table without changing what is saved. A filter that comes or goes drops the picked question,
-  // whose pane would otherwise stand beside the desk, and leaves a desk with unsaved text where it is.
+  // whose pane would otherwise stand beside the desk, and leaves a desk with unsaved text or an open attach sheet where it is.
   const [view, setView] = useState(null)
   useEffect(() => {
     setSelected(null)
-    setView((current) => (current === 'ban' && deskDirty ? current : status ? 'bang' : queueView()))
+    setView((current) => (current === 'ban' && (deskDirty || sheetOpen) ? current : status ? 'bang' : queueView()))
   }, [status])
   const [askView, setAskView] = useState(null)
   const showView = (next) => {

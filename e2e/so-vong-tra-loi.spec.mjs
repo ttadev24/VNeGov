@@ -1160,6 +1160,24 @@ test('a repeated failure is said again, and a failed row left unticked keeps the
   await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
 })
 
+test('a filter that comes back keeps the desk while the attach sheet is open', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page, { answer: (ids) => [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED }] })
+  await page.route(queueRead, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: desk.rows.filter((r) => !desk.gone.has(r.id)) }) : route.fallback()))
+  await page.goto('/so/hang-viec?status=moi')
+  await page.getByRole('link', { name: 'Bỏ lọc' }).click()
+  await openSheet(page, desk.rows[0].question)
+  await attachSheet(page).getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  const reason = sheetRowOf(page, desk.rows[1].question).getByRole('alert')
+  await expect(reason).toContainText(MOVED)
+
+  // The browser's Back button brings the filtered address back, which would otherwise open "Bảng" under the sheet.
+  await page.goBack()
+  await expect(page.getByText(/^Đang lọc:/)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Cách hiển thị' }).locator('[aria-pressed="true"]')).toHaveText('Bàn thư')
+  await expect(reason).toContainText(MOVED)
+})
+
 // Only a new question can be attached, and its slip has nothing to type: text in the slip belongs to another question of the
 // cluster and must outlive the attach.
 test('attaching the rest of a cluster keeps the text typed in the slip', async ({ browser }) => {
