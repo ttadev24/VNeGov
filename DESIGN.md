@@ -369,7 +369,7 @@ Components use English `kebab-case` class names. Every component has hover, focu
   - **"Bản người dân"** is drawn from the cells already reviewed (label, type, required), pre-filled with one fixed sample person in the code (name, birth date and residence all invented, labelled "Người mẫu"), in the layout the citizen will see in Pre-check.
   - Size: `data-size="thumb"` on `.sheet` draws a 160px first page as a picture (no cells, no list, `inert` and `aria-hidden`), for the trays of the Xưởng. The two faces of the page turn sit in `SheetFlip`, which makes the hidden face `inert`.
   - Text equivalent: the sheet carries a list of its cells with `role="list"`, so a screen reader hears each cell with its mark (section 7).
-- **Motion** (`.reveal`, `.skeleton`, `.fold`, `.btn`, `.sheet-scan`, `.sheet-flip` with `[data-flipped]`, `.mark-ai[data-fresh]`, `.seal[data-stamp]`): motion appears only in the places below, each with a reason, and only `transform`, `opacity` and `clip-path` change. The seven motions of the visual interface:
+- **Motion** (`.reveal`, `.skeleton`, `.fold`, `.btn`, `.sheet-scan`, `.sheet-flip` with `[data-flipped]`, `.mark-ai[data-fresh]`, `.seal[data-stamp]`, `.cover-fly`): motion appears only in the places below, each with a reason, and only `transform`, `opacity` and `clip-path` change. The seven motions of the visual interface:
 
   | Motion | Where | What it shows | How |
   |---|---|---|---|

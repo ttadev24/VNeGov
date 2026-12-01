@@ -284,6 +284,52 @@ async function submitOther() {
 const bundleCard = (ld) => ld.getByRole('button').filter({ hasText: 'Gói thủ tục' }).filter({ hasText: OTHER })
 const asLeader = async (browser) => (await (await browser.newContext({ storageState: authFile('ld') })).newPage())
 
+// «Fold and tray» (DESIGN.md, Motion): a copy of the cover head lasts 400ms, so every one the page ever adds is noted.
+const noteFlights = (page) => page.addInitScript(() => {
+  window.__flights = []
+  new MutationObserver((records) => {
+    for (const node of records.flatMap((r) => [...r.addedNodes])) {
+      if (node.classList?.contains('cover-fly')) window.__flights.push({ hidden: node.getAttribute('aria-hidden'), ids: node.querySelectorAll('[id]').length + (node.id ? 1 : 0) })
+    }
+  }).observe(document, { childList: true, subtree: true })
+})
+const flightsOf = (page) => page.evaluate(() => window.__flights)
+const sentNotice = (page) => page.getByRole('status').filter({ hasText: `Đã trình gói thủ tục ${OTHER}.` })
+// OTHER with one more đồng of fee, sent from its cover: «Trình duyệt» pressed and the question answered.
+async function sendFromCover(page) {
+  await clearWaiting()
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openInfo(page)
+  const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
+  await expect(fee).not.toHaveValue('')
+  await fee.fill(String(Number(await fee.inputValue()) + 1))
+  await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Trình duyệt' }).click()
+  await page.getByRole('alertdialog', { name: 'Trình gói thủ tục cho Lãnh đạo Sở?' }).getByRole('button', { name: 'Trình duyệt' }).click()
+}
+
+test('a refused submit moves nothing', async ({ page }) => {
+  await noteFlights(page)
+  await page.route(`**/api/designer/services/${OTHER}/submit`, (route) => route.fulfill({ status: 422, json: { message: 'Bản thảo chưa qua được phép kiểm', errors: ['Phép kiểm thử từ chối.'] } }))
+  await sendFromCover(page)
+  await expect(page.getByRole('alert').filter({ hasText: 'Phép kiểm thử từ chối.' })).toBeVisible()
+  expect(await flightsOf(page)).toEqual([])
+  await expect(page.locator('.cover-fly')).toHaveCount(0)
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
+})
+
+test('an accepted submit locks the cover and focuses the notice', async ({ page }) => {
+  await noteFlights(page)
+  await sendFromCover(page)
+  await expect(sentNotice(page)).toBeFocused()
+  await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
+  // One copy flew, unheard by a screen reader and doubling no id, and it is gone.
+  expect(await flightsOf(page)).toEqual([{ hidden: 'true', ids: 0 }])
+  await expect(page.locator('.cover-fly')).toHaveCount(0)
+  await clearWaiting()
+})
+
 test('an approve that fails stamps no seal, and the retry stamps it and puts the focus on the title', async ({ browser }) => {
   await submitOther()
   const ld = await asLeader(browser)
@@ -1299,6 +1345,16 @@ test.describe('reduced motion', () => {
     await expect(count).toBeVisible() // how long the page takes to mount is not what is measured
     await expect(count).toHaveText('Đã thấy 10 ô', { timeout: 300 }) // a count-up would start below ten
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+  })
+
+  test('with reduced motion the notice is there at once', async ({ page }) => {
+    await noteFlights(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await sendFromCover(page)
+    await expect(sentNotice(page)).toBeFocused()
+    await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
+    expect(await flightsOf(page)).toEqual([])
+    await clearWaiting()
   })
 })
 
