@@ -71,13 +71,20 @@ export function splitTitle(md) {
   throw new Error('splitTitle: no "# " title line found');
 }
 
+// Passive forms ("được ... thay", "bị ... sửa") mean another ADR changed this one; active
+// forms ("Thay phần ... của ADR 0006") mean this ADR changed another, so it stays accepted.
+// Link targets are dropped first so the dot in "0025-luong-moi.md" does not end a sentence.
+const PARTLY_REPLACED = /đã thu hẹp|đã thay bởi|đã đổi|(?<!\p{L})được[^.;]*?(?<!\p{L})thay(?!\p{L})|(?<!\p{L})bị[^.;]*?(?<!\p{L})sửa(?!\p{L})/iu;
+
+function isPartlyReplaced(status) {
+  return PARTLY_REPLACED.test(status.replace(/\]\([^)]*\)/g, ']'));
+}
+
 export function adrStatus(md) {
   const line = md.split('\n').find((l) => l.startsWith('Trạng thái:'));
   if (!line) throw new Error('adrStatus: no "Trạng thái:" line found');
   const status = line.slice('Trạng thái:'.length).trim();
-  if (/^chấp nhận/i.test(status)) {
-    return /đã thay bởi|đã thu hẹp/i.test(status) ? 'partial' : 'accepted';
-  }
+  if (/^chấp nhận/i.test(status)) return isPartlyReplaced(status) ? 'partial' : 'accepted';
   if (/^đã thay bởi/i.test(status)) return 'superseded';
   throw new Error(`adrStatus: unknown status "${status.slice(0, 40)}"`);
 }

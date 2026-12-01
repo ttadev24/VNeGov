@@ -78,6 +78,35 @@ test('adrStatus: replacing part of another ADR keeps this one accepted', () => {
   assert.equal(adrStatus('Trạng thái: chấp nhận. Thay phần chọn mô hình của ADR 0006.\n'), 'accepted');
 });
 
+test('adrStatus: an ADR that others replaced or amended in part is partial', () => {
+  const lines = [
+    'Trạng thái: chấp nhận; phần chọn mô hình được ADR 0011 đo lại và thay thế (vẫn `qwen3:4b-instruct`).',
+    'Trạng thái: chấp nhận. Bổ sung [ADR 0006](0006-ollama-qwen3.md) và [ADR 0011](0011-arm64-va-mo-hinh.md). Phần «tuỳ chọn, mặc định tắt» được thay bởi [ADR 0034](0034-claude-mac-dinh.md).',
+    'Trạng thái: chấp nhận. Giữ nguyên lựa chọn Flowable của [ADR 0005](0005-flowable.md); thay việc sinh BPMN theo từng thủ tục của [ADR 0010](0010-thiet-ke-thu-tuc.md). Phần "trạng thái chờ người dân nằm ở bảng" đã được [ADR 0033](0033-chang-lam-ro-trong-flowable.md) thay: chặng Làm rõ có bước riêng trong quy trình.',
+    'Trạng thái: chấp nhận; một phần bị [ADR 0041](0041-tien-kiem-ho-so.md) sửa: phiếu chuẩn bị thành hồ sơ tiền kiểm có tờ khai.',
+  ];
+  for (const line of lines) assert.equal(adrStatus(line + '\n'), 'partial', line);
+});
+
+test('adrStatus: an ADR that replaces part of another stays accepted', () => {
+  const lines = [
+    'Trạng thái: chấp nhận. Thay phần "trạng thái chờ người dân nằm ở bảng" của [ADR 0027](0027-vong-tra-loi-flowable.md). Thiết kế: [x](../design/a.md), mục 6.2.',
+    'Trạng thái: chấp nhận. Thay phần "tuỳ chọn, mặc định tắt" của [ADR 0030](0030-claude-tuy-chon.md) và [ADR 0031](0031-doc-giay-bang-mo-hinh-thi-giac.md); các phần khác của hai ADR giữ nguyên.',
+    'Trạng thái: chấp nhận. Sửa một phần [ADR 0025](0025-luong-moi.md) và [ADR 0032](0032-gui-phieu-qua-email.md).',
+  ];
+  for (const line of lines) assert.equal(adrStatus(line + '\n'), 'accepted', line);
+});
+
+test('adrStatus labels the real ADRs of the repo', () => {
+  const dir = join(root, 'docs', 'adr');
+  const label = (name) => adrStatus(readFileSync(join(dir, name), 'utf8'));
+  const partial = ['0006-ollama-qwen3', '0010-thiet-ke-thu-tuc', '0014-openbao', '0025-luong-moi', '0027-vong-tra-loi-flowable', '0030-claude-tuy-chon', '0031-doc-giay-bang-mo-hinh-thi-giac', '0032-gui-phieu-qua-email', '0035-phac-quy-trinh'];
+  const accepted = ['0011-arm64-va-mo-hinh', '0033-chang-lam-ro-trong-flowable', '0034-claude-mac-dinh', '0038-chay-thu-tren-flowable', '0041-tien-kiem-ho-so'];
+  for (const name of partial) assert.equal(label(name + '.md'), 'partial', name);
+  for (const name of accepted) assert.equal(label(name + '.md'), 'accepted', name);
+  assert.equal(label('0013-goi-thu-tuc-mo.md'), 'superseded');
+});
+
 test('adrStatus throws on a missing or unknown status line', () => {
   assert.throws(() => adrStatus('# ADR\n\nKhông có dòng trạng thái.\n'), /status/i);
   assert.throws(() => adrStatus('Trạng thái: nháp.\n'), /status/i);
