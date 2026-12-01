@@ -35,7 +35,7 @@ export const metadata = {
 
 export default function Layout({ children }) {
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang="vi">
       <body className="flex flex-col min-h-screen">
         <Provider>{children}</Provider>
       </body>

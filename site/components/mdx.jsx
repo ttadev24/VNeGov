@@ -25,5 +25,3 @@ export function getMDXComponents(components) {
     ...components,
   };
 }
-
-export const useMDXComponents = getMDXComponents;
