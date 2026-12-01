@@ -47,10 +47,11 @@ function sealDots() {
       const r = Math.hypot(x, y);
       const ring = r > 0.84 && r < 1.0;
       const disc = r < 0.68;
+      // Canvas y grows downward, as in CHECK_MARK, so the corner of the check sits below its two ends.
       const cut =
         Math.min(
-          distanceToSegment(x, -y, CHECK_MARK[0], CHECK_MARK[1]),
-          distanceToSegment(x, -y, CHECK_MARK[1], CHECK_MARK[2]),
+          distanceToSegment(x, y, CHECK_MARK[0], CHECK_MARK[1]),
+          distanceToSegment(x, y, CHECK_MARK[1], CHECK_MARK[2]),
         ) < 0.085;
       if (ring || (disc && !cut)) {
         dots.push([x, y, ring ? 0.06 : 0.18 * Math.sqrt(Math.max(0, 1 - (r / 0.68) ** 2)), false]);
