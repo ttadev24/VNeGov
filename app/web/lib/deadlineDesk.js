@@ -125,6 +125,16 @@ export async function attachInBatches(ids, post) {
   return results
 }
 
+/**
+ * What the attach sheet says when its list can never be read, so "Thử lại" could not succeed: why, and what to do. null when the
+ * read can be tried again. A 404 is a cluster that went with its oldest question; a 400 is an entry that can no longer be used.
+ */
+export function deadRead({ status, message }) {
+  if (status === 404) return ['Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.', 'Chưa câu nào được gắn. Hãy bấm Thôi, rồi mở lại «Phân phát» từ thẻ vừa cập nhật.']
+  if (status === 400) return [`${message}.`, 'Chưa câu nào được gắn. Hãy bấm Thôi để về hàng việc.']
+  return null
+}
+
 /** What the row of a question that was not reported attached says. Only a reason the server gave has words for the officer. */
 export const failureLine = ({ unknown, error }) => (unknown ? OUTCOME_UNKNOWN : `Chưa gắn được: ${error}`)
 

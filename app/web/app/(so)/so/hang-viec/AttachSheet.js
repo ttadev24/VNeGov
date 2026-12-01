@@ -22,7 +22,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ShareNetwork, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { attachInBatches, failureLine, keepTicks, rowsAfterAttach, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
+import { attachInBatches, deadRead, failureLine, keepTicks, rowsAfterAttach, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 
@@ -79,11 +79,14 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
       },
       (e) => {
         if (stale) return
-        // The cluster went with its oldest question, so the same read can never work; the desk is read again for a new card.
-        if (e.status === 404) {
-          setRead({ phase: 'moved' })
-          onDone([])
-        } else setRead({ phase: 'error', message: e.message })
+        const dead = deadRead(e)
+        if (!dead) {
+          setRead({ phase: 'error', message: e.message })
+          return
+        }
+        // The same read can never work, so the desk is read again for the cards as they are now.
+        setRead({ phase: 'dead', lines: dead })
+        onDone([])
       },
     )
     return () => { stale = true }
@@ -134,10 +137,9 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
         <h2 id={titleId}>{ready ? `Gắn ${knowledgeId} cho ${ticks.size} câu` : `Phân phát ${knowledgeId}`}</h2>
       </div>
       {read.phase === 'loading' && <div aria-busy="true"><p role="status">Đang đọc các câu trong cụm…</p><Skeleton lines={3} height={56} /></div>}
-      {read.phase === 'moved' && (
+      {read.phase === 'dead' && (
         <div className="error-block" role="alert">
-          <p>Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.</p>
-          <p>Chưa câu nào được gắn. Hãy bấm Thôi, rồi mở lại «Phân phát» từ thẻ vừa cập nhật.</p>
+          {read.lines.map((line) => <p key={line}>{line}</p>)}
         </div>
       )}
       {read.phase === 'error' && (
@@ -179,7 +181,7 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
  * The attach sheet (DESIGN.md section 5, Deadline desk): the approved entry `knowledgeId` on top, and one row for each question
  * of the cluster `clusterId`, as the server compares its case with the one the entry was approved for. Only the same case is
  * ticked at the start, and nothing is attached without the press on "Gắn cho N câu". onDone(ids) runs when the desk should be
- * read again, after each send and after a cluster the server no longer knows, with the ids reported attached (maybe none);
+ * read again, after each send and after a list that can never be read, with the ids reported attached (maybe none);
  * onClose() runs after the dialog has closed. It is drawn in the page body, so nothing the desk redraws behind it moves it.
  */
 export default function AttachSheet(props) {

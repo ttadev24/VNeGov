@@ -1121,6 +1121,25 @@ test('a row handled elsewhere loses its tick and its retry and keeps the reason'
   await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
 })
 
+test('a sheet whose entry can no longer be used says why and offers no retry', async ({ browser }) => {
+  const LAPSED = 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới'
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page)
+  await page.route('**/api/questions/clusters/*/attach?*', (route) => route.fulfill({ status: 400, json: { message: LAPSED } }))
+  await page.goto('/so/hang-viec')
+  const opener = card(page, desk.rows[0].question).getByRole('button', { name: 'Phân phát KT-9999' })
+  await expect(opener).toBeVisible()
+  const reread = page.waitForResponse((r) => queueRead(new URL(r.url())), { timeout: 5_000 })
+  await opener.click()
+  const sheet = attachSheet(page)
+  await expect(sheet.getByRole('alert')).toContainText(`${LAPSED}.`)
+  await expect(sheet.getByRole('alert')).toContainText('Chưa câu nào được gắn. Hãy bấm Thôi để về hàng việc.')
+  await expect(sheet.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await reread
+  await sheet.getByRole('button', { name: 'Thôi' }).click()
+  await expect(opener).toBeFocused()
+})
+
 test('a send with no answer says the outcome is unknown and reads the desk again', async ({ browser }) => {
   const page = await staffPageOf(browser)
   const desk = await sheetDesk(page)

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachInBatches, cardAfterAttach, deskCards, dueGroups, failureLine, keepTicks, rowCard, rowsAfterAttach, sheetWords, startTicks } from './deadlineDesk.js'
+import { attachInBatches, cardAfterAttach, deadRead, deskCards, dueGroups, failureLine, keepTicks, rowCard, rowsAfterAttach, sheetWords, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -160,6 +160,14 @@ test('after a send an attached row leaves and one the server will never take is 
 
 test('a row locked by a send says only the reason of its failure', () => {
   assert.deepEqual(sheetWords(worded({ same: true, attachable: false, final: true })), [])
+})
+
+test('a list that can never be read says why, and one that can be tried again does not', () => {
+  assert.deepEqual(deadRead({ status: 404, message: 'Không tìm thấy câu hỏi' }),
+    ['Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.', 'Chưa câu nào được gắn. Hãy bấm Thôi, rồi mở lại «Phân phát» từ thẻ vừa cập nhật.'])
+  assert.deepEqual(deadRead({ status: 400, message: 'Không tìm thấy mục tri thức còn hiệu lực' }),
+    ['Không tìm thấy mục tri thức còn hiệu lực.', 'Chưa câu nào được gắn. Hãy bấm Thôi để về hàng việc.'])
+  for (const status of [undefined, 401, 429, 500, 502]) assert.equal(deadRead({ status, message: 'x' }), null, String(status))
 })
 
 const many = (n) => Array.from({ length: n }, (_, i) => `q${i}`)
