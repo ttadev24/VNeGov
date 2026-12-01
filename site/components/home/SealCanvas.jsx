@@ -19,50 +19,14 @@
 // ============================================================================
 'use client';
 import { useEffect, useRef } from 'react';
+import { logoDots } from './logoDots';
 
-const CHECK_MARK = [
-  [-0.34, 0.0],
-  [-0.1, 0.25],
-  [0.36, -0.26],
-];
 const LIGHT = [-0.45, -0.55, 0.7];
 const POINTER_REACH = 90;
 // Under reduced motion the orbit stops with the front cards low on either side, clear of the stage edge.
 const STILL_TIME = (50 * Math.PI) / 180 / 0.32;
 const TILT = -0.2;
 const STAGE_MARGIN = 12;
-
-function distanceToSegment(px, py, a, b) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(a[0] + t * dx - px, a[1] + t * dy - py);
-}
-
-// Halftone dots of the seal on the unit square, as [x, y, depth, dim].
-function sealDots() {
-  const dots = [];
-  const step = 0.03;
-  for (let y = -1; y <= 1; y += step) {
-    for (let x = -1; x <= 1; x += step) {
-      const r = Math.hypot(x, y);
-      const ring = r > 0.84 && r < 1.0;
-      const disc = r < 0.68;
-      // Canvas y grows downward, as in CHECK_MARK, so the corner of the check sits below its two ends.
-      const cut =
-        Math.min(
-          distanceToSegment(x, y, CHECK_MARK[0], CHECK_MARK[1]),
-          distanceToSegment(x, y, CHECK_MARK[1], CHECK_MARK[2]),
-        ) < 0.085;
-      if (ring || (disc && !cut)) {
-        dots.push([x, y, ring ? 0.06 : 0.18 * Math.sqrt(Math.max(0, 1 - (r / 0.68) ** 2)), false]);
-      } else if (!cut && r > 0.72 && r < 0.8) {
-        dots.push([x, y, -0.02, true]);
-      }
-    }
-  }
-  return dots;
-}
 
 function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
   const { w, h, cx, cy, r } = view;
@@ -71,7 +35,7 @@ function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
   const cosX = Math.cos(turnX);
   const sinX = Math.sin(turnX);
   ctx.clearRect(0, 0, w, h);
-  for (const [x, y, z, dim] of dots) {
+  for (const [x, y, z, part] of dots) {
     const X = x * cosY + z * sinY;
     let Z = -x * sinY + z * cosY;
     const Y = y * cosX - Z * sinX;
@@ -80,9 +44,8 @@ function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
     const sx = cx + X * r * scale;
     const sy = cy + Y * r * scale;
 
-    const radius = Math.hypot(x, y);
-    const nx = dim ? 0 : radius < 0.7 ? x * 0.9 : x * 0.3;
-    const ny = dim ? 0 : radius < 0.7 ? y * 0.9 : y * 0.3;
+    const nx = x * 0.6;
+    const ny = y * 0.6;
     const NX = nx * cosY + sinY;
     let NZ = -nx * sinY + cosY;
     const NY = ny * cosX - NZ * sinX;
@@ -100,10 +63,11 @@ function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
       oy = (dy / d) * push;
     }
 
-    ctx.fillStyle = dim ? colors.dim : radius > 0.84 ? colors.ring : colors.disc;
-    ctx.globalAlpha = dim ? 1 : 0.55 + lum * 0.45;
+    ctx.fillStyle = colors[part];
+    // The shading stays gentle: the two colours of the logo must read on every side while the mark turns.
+    ctx.globalAlpha = 0.82 + lum * 0.18;
     ctx.beginPath();
-    ctx.arc(sx + ox, sy + oy, Math.max(0.4, (dim ? 0.9 : 0.5 + lum * 2) * scale * (r / 260)), 0, Math.PI * 2);
+    ctx.arc(sx + ox, sy + oy, Math.max(0.4, (1.45 + lum * 0.9) * scale * (r / 260)), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -141,7 +105,7 @@ export function SealCanvas({ children }) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Same breakpoint as the one-column rules in home.css; change both together.
     const oneColumn = matchMedia('(max-width: 767px)');
-    const dots = sealDots();
+    const dots = logoDots();
     const view = {};
     const pointer = { x: -999, y: -999 };
     let sizes = [];
@@ -153,9 +117,8 @@ export function SealCanvas({ children }) {
     // The site has one theme, so the seal colours are read once instead of on every frame.
     const style = getComputedStyle(stage);
     const colors = {
-      disc: style.getPropertyValue('--seal-disc').trim(),
-      ring: style.getPropertyValue('--seal-ring').trim(),
-      dim: style.getPropertyValue('--seal-dim').trim(),
+      petal: style.getPropertyValue('--seal-petal').trim(),
+      bud: style.getPropertyValue('--seal-bud').trim(),
     };
 
     const render = (t, turnY, turnX) => {
