@@ -135,6 +135,20 @@ test('an article five entries rest on is taller than one', () => {
   assert.equal(node(basisMap(input, { large: true }), `k:${kt(1)}`).h, 96)
 })
 
+test('a replaced entry keeps its line and no longer counts for the article', () => {
+  const items = Array.from({ length: 5 }, (_, i) => item(i + 1))
+  const links = [...items.map((i) => [i.id, OLD]), [kt(4), OTHER], [kt(5), OTHER], [kt(1), DECREE], [kt(2), DECREE], [kt(3), DECREE], [kt(4), DECREE]]
+  const input = graph({ items, links, articles: [article(OLD), article(OTHER), article(DECREE)] })
+  const replaced = { ...input, items: items.map((i, n) => (n < 3 ? i : { ...i, status: 'da-thay', replacedBy: kt(1) })) }
+  const map = basisMap(replaced)
+  const nodes = [OLD, OTHER, DECREE].map((id) => node(map, `a:${id}`))
+  assert.deepEqual(nodes.map((n) => [n.uses, n.h, n.note]), [[3, 80, '3 mục dựa vào'], [0, 64, '0 mục dựa vào'], [3, 80, '3 mục dựa vào']])
+  assert.match(nodes[1].aria, /0 mục dựa vào$/)
+  assert.deepEqual(map.links, basisMap(input).links)
+  const cited = basisMap({ ...replaced, crosswalk: [{ from: OLD, to: [OTHER], changes: ['gop'], confidence: 'cao' }] })
+  assert.equal(node(cited, `n:${OTHER}`).uses, 0)
+})
+
 test('sixty-one entries fold by procedure and sixty do not', () => {
   const sixty = basisMap(many(60))
   assert.equal(keys(sixty, 'item').length, 60)

@@ -83,6 +83,10 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
     restingOn.set(article, [...(restingOn.get(article) ?? []), item])
   }
 
+  // Every cited article has its place; only the entries still in the store count as resting on it.
+  const replaced = new Set(graph.items.filter((i) => i.replacedBy).map((i) => i.id))
+  const usesOf = (id) => (restingOn.get(id) ?? []).filter((item) => !replaced.has(item)).length
+
   const entryOf = (item) => {
     const later = basesOf.get(item.id).map((id) => articles.get(id)).filter((a) => a.status === 'chua-hieu-luc').map((a) => a.from).sort()
     const chip = chipOf({ state: item.status, until: item.until, from: later.at(-1), replacedBy: item.replacedBy }, graph.asOf)
@@ -130,7 +134,7 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
   let ay = m.head
   // Only cited articles stand here: what the table adds to the graph has its own column, so it never pushes one of these down.
   for (const a of graph.articles.filter((x) => restingOn.has(x.id))) {
-    const uses = restingOn.get(a.id).length
+    const uses = usesOf(a.id)
     const chip = chipOf({ state: a.status, until: a.until, from: a.from }, graph.asOf)
     const line = lines.get(a.id)
     const missing = !line && a.status === 'het-hieu-luc' && !graph.crosswalkFailed
@@ -154,7 +158,7 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
     const a = articles.get(key.slice(2))
     const chip = chipOf({ state: a.status, until: a.until, from: a.from }, graph.asOf)
     const unsure = from.some((n) => n.unsure)
-    const node = place(3, Math.max(ny, from[0].y), { key, kind: 'next', title: a.label, state: a.status, chip, uses: a.uses, unsure, aria: spoken(`Nay là ${a.label}`, wordsOf(chip), `thay cho ${from.map((n) => n.title).join(' và ')}`, unsure && 'Cần xác minh') })
+    const node = place(3, Math.max(ny, from[0].y), { key, kind: 'next', title: a.label, state: a.status, chip, uses: usesOf(a.id), unsure, aria: spoken(`Nay là ${a.label}`, wordsOf(chip), `thay cho ${from.map((n) => n.title).join(' và ')}`, unsure && 'Cần xác minh') })
     ny = node.y + node.h + m.row
   }
 

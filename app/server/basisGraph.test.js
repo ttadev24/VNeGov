@@ -96,7 +96,14 @@ test('a replaced entry points at the one that replaced it', () => {
   const g = graph([item('KT-0001', cite(`${OLD}/dieu-5`), { replaced_by: 'KT-0002' }), item('KT-0002', cite(`${OLD}/dieu-5`), { replaced_by: 'KT-0003' }), item('KT-0003', cite(`${NEW}/dieu-3`))])
   assert.deepEqual(g.items.map((i) => [i.status, i.replacedBy]), [['da-thay', 'KT-0002'], ['da-thay', 'KT-0003'], ['dang-dung', null]])
   assert.deepEqual(g.counts, { review: 0, soon: 0 })
-  assert.equal(article(g, `${OLD}/dieu-5`).uses, 2)
+  assert.equal(article(g, `${OLD}/dieu-5`).uses, 0)
+  assert.deepEqual(g.links.filter(([, id]) => id === `${OLD}/dieu-5`).map(([id]) => id), ['KT-0001', 'KT-0002'])
+})
+
+test('only an entry still in the store rests on an article', () => {
+  const g = graph([item('KT-0001', cite(`${OLD}/dieu-5`), { replaced_by: 'KT-0002' }), item('KT-0002', cite(`${OLD}/dieu-5`))])
+  assert.equal(article(g, `${OLD}/dieu-5`).uses, 1)
+  assert.equal(g.links.length, 2)
 })
 
 test('everything is listed by code, an article number as a number', () => {

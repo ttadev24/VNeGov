@@ -84,7 +84,8 @@ export function basisGraph({ items, laws, services, crosswalk, asOf, today }) {
   const listed = [...items].sort((a, b) => byCode(a.id, b.id)).map((item) => {
     const cited = articlesOf(item).map((id) => {
       const article = articles.get(id) ?? articleOf(id, lawBySlug, asOf)
-      articles.set(id, { ...article, uses: article.uses + 1 })
+      // A replaced entry keeps its line to the article and no longer rests on it.
+      articles.set(id, { ...article, uses: article.uses + (item.replaced_by ? 0 : 1) })
       links.push([item.id, id])
       return article
     })
