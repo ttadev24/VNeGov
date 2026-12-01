@@ -18,17 +18,16 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+import { curve } from './graphLines.js'
+
+export { related } from './graphLines.js'
+
 // The drawing of /do-thi (DESIGN.md section 5, Graph page) is computed here, not measured from the page: the boxes and the lines
 // come from the same numbers, so the lines always land on the boxes, at any zoom. A box keeps a fixed height; its name is clamped
 // on screen and given whole in its accessible name and title.
 export const METRICS = { col: 232, gap: 72, node: 64, row: 12, head: 40, article: 44, indent: 16, block: 24 }
 // Chữ lớn: 64px targets and room for 20px text (DESIGN.md section 7).
 export const LARGE_METRICS = { col: 300, gap: 72, node: 96, row: 16, head: 52, article: 64, indent: 16, block: 32 }
-
-const curve = (x1, y1, x2, y2) => {
-  const mx = (x1 + x2) / 2
-  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`
-}
 
 /**
  * Boxes and lines for the four columns of the graph: old wards, new wards, services, documents (their articles under them when
@@ -115,21 +114,4 @@ export function graphLayout(view, { open = new Set(), docsOpen = new Set(), metr
     .map((label, c) => ({ x: xs[c], w: m.col, label }))
   const height = Math.max(m.head, ...nodes.map((n) => n.y + n.h)) + m.row
   return { width: xs[3] + m.col, height, heads, nodes, links, edges, trunk }
-}
-
-/** Every box on the path through `key`: what leads to it and what it leads to, not its neighbours' other branches. */
-export function related(links, key) {
-  const out = new Set()
-  if (!key) return out
-  const walk = (from, to) => {
-    const queue = [key]
-    while (queue.length) {
-      const k = queue.shift()
-      for (const l of links) if (l[from] === k && !out.has(l[to])) { out.add(l[to]); queue.push(l[to]) }
-    }
-  }
-  walk(0, 1)
-  walk(1, 0)
-  out.add(key)
-  return out
 }
