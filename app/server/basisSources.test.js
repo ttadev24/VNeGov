@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { entriesOf, rulesApprovedAt, withPaths } from './basisSources.js'
+import { citedEntries, entriesOf, rulesApprovedAt, withPaths } from './basisSources.js'
 import { evaluateRow } from './checklists.js'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), 'utf8'))
@@ -139,6 +139,20 @@ test('a malformed origin is never put in a path', async () => {
   const replaced = await entriesFor({ questions: [question(1, { knowledge_id: 'KT-0001' })], items: [entry('KT-0001', { replaced_by: 'KT-0002)&x=(' })] }, [uuid(1)])
   assert.equal(replaced.found.size, 0)
   assert.equal(lookups(replaced.calls, 'knowledge_items').length, 1)
+})
+
+test('only the cited entries a path can show have their titles checked', async () => {
+  const rows = [entry('KT-0004'), entry('KT-0003'), entry('KT-0002'), entry('KT-0001', { approved_at: null })]
+  const calls = []
+  const gw = async (_svc, path) => {
+    calls.push(decodeURIComponent(path))
+    return path.startsWith('/data/knowledge_items?id=') ? rows : []
+  }
+  const result = { citations: ['KT-0001', 'KT-0002#p1', 'KT-0002#p2', 'KT-0003', 'KT-0004', 'KT-1) or'].map((id) => ({ id: `hoi-dap:${id}` })) }
+  const found = await citedEntries({ gw, svc: 't', result })
+  assert.deepEqual([...found.keys()], ['KT-0002', 'KT-0003'])
+  assert.equal(calls[0], '/data/knowledge_items?id=in.(KT-0001,KT-0002,KT-0003,KT-0004)&replaced_by=is.null&select=id,title,approved_at,citations')
+  assert.deepEqual(calls.filter((path) => path.includes('?knowledge_id=')).map((path) => path.match(/KT-\d+/g)), [['KT-0002'], ['KT-0003']])
 })
 
 const version = (effective_from, approved_seq, body = rules) => ({ service_code: '1.004873', effective_from, approved_seq, body })

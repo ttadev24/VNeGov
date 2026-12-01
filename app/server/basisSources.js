@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
-import { itemPath, originOf, ruleOfItem } from './basisPath.js'
+import { citedOf, ENTRY_ID, itemPath, originOf, ruleOfItem, shownEntries } from './basisPath.js'
 import { todayVN } from './lawTime.js'
 import { precheckLines } from './precheck.js'
 import { firedRules } from './rules.js'
@@ -27,7 +27,6 @@ const enc = encodeURIComponent
 // What may go into a filter. None of the shapes allows a comma, a bracket or "&".
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const QUESTION_CODE = /^HD-[\w-]{1,20}$/
-const ENTRY_ID = /^KT-\d{4,6}$/
 const SERVICE_CODE = /^[\w.-]{1,40}$/
 const MAX_REPLACEMENTS = 3
 // How far back the entries an entry replaced are followed to check its title.
@@ -37,10 +36,11 @@ const is = (shape) => (value) => typeof value === 'string' && shape.test(value)
 const isUuid = is(UUID)
 const isEntryId = is(ENTRY_ID)
 
-// The rows whose column holds one of the values, which have all passed their shape; nothing is asked for no value.
-async function rowsOf({ gw, svc, table, column, values, select }) {
+// The rows whose column holds one of the values, which have all passed their shape, narrowed by `where`; nothing is asked
+// for no value.
+async function rowsOf({ gw, svc, table, column, values, where = '', select }) {
   if (!values.length) return []
-  return gw(svc, `/data/${table}?${column}=in.${enc(`(${[...new Set(values)].join(',')})`)}&select=${select}`)
+  return gw(svc, `/data/${table}?${column}=in.${enc(`(${[...new Set(values)].join(',')})`)}${where}&select=${select}`)
 }
 
 // The entry number each origin leads to: that of the question it names, or of the one it was merged into (followed once).
@@ -124,7 +124,7 @@ function repeats(title, { question, context }) {
  * title is left out when it repeats a citizen's words from any question behind the entry or one it replaced, and also when
  * that cannot be checked. Never throws.
  */
-export async function withShownTitles({ gw, svc, entries, log }) {
+async function withShownTitles({ gw, svc, entries, log }) {
   return Promise.all(entries.map(async ({ title, ...entry }) => {
     try {
       const line = isEntryId(entry.id) ? await withEarlier({ gw, svc, id: entry.id }) : null
@@ -153,6 +153,18 @@ export async function entriesOf({ gw, svc, origins = [], log }) {
   const entries = new Map(reached.map(([, row]) => [row.id, { id: row.id, title: row.title, approvedAt: row.approved_at }]))
   const shown = new Map((await withShownTitles({ gw, svc, entries: [...entries.values()], log })).map((entry) => [entry.id, entry]))
   return new Map(reached.map(([from, row]) => [from, shown.get(row.id)]))
+}
+
+/**
+ * The entries in force that the path of an answer shows, as Map<id, {id, title?, approvedAt, citations}>, the title only as
+ * withShownTitles allows. A cited entry that has been replaced is left out. Rejects when the entries cannot be read.
+ */
+export async function citedEntries({ gw, svc, result, log }) {
+  const ids = [...citedOf(result, 'hoi-dap').keys()].filter(isEntryId)
+  const rows = await rowsOf({ gw, svc, table: 'knowledge_items', column: 'id', values: ids, where: '&replaced_by=is.null', select: 'id,title,approved_at,citations' })
+  const found = new Map(rows.map((row) => [row.id, { id: row.id, title: row.title, approvedAt: row.approved_at, citations: row.citations }]))
+  const shown = await withShownTitles({ gw, svc, entries: shownEntries(result, found), log })
+  return new Map(shown.map((entry) => [entry.id, entry]))
 }
 
 /**
@@ -190,7 +202,7 @@ export async function withPaths({ gw, svc, loaded, checklist, precheck, now = ne
       entriesOf({ gw, svc, origins: asked.map(({ rule }) => originOf(rule, facts, ruleSet)).filter(Boolean), log }),
       rulesApprovedAt({ gw, svc, code: service.identifier, ruleSet, now }),
     ])
-    const paths = asked.map(({ key }) => ({ key, steps: itemPath({ key, service, ruleSet, facts, knowledge, approvals: { rulesAt }, now }) }))
+    const paths = asked.map(({ key, rule }) => ({ key, steps: itemPath({ rule, service, ruleSet, facts, knowledge, approvals: { rulesAt }, now }) }))
     return { ...precheck, paths }
   } catch (err) {
     log?.error({ err, code: loaded?.service?.identifier }, 'basis paths not built; the pre-check goes out without them')

@@ -17,12 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { todayVN } from './lawTime.js'
+import { dmy, todayVN } from './lawTime.js'
 import { ruleSentence } from './publicRules.js'
 import { sourceIdOf } from './rag.js'
-import { firedRules } from './rules.js'
+import { conditionsOf } from './rules.js'
+import { speechFor } from './speech.js'
 
-const ENTRY_ID = /^KT-\d{4,6}$/
+export const ENTRY_ID = /^KT-\d{4,6}$/
 const SERVICE_LABEL = /^Thủ tục /
 const MAX_ARTICLES = 3
 const MAX_ENTRIES = 2
@@ -34,7 +35,7 @@ export const ruleOfItem = (fired, key) => fired.findLast((r) => r.then.some(touc
 
 // The options the citizen chose that make conditions of the rule true, in the order the rule names them.
 const chosenOptions = (rule, facts, ruleSet) =>
-  [...(rule.when.any ?? []), ...(rule.when.all ?? [])]
+  conditionsOf(rule.when)
     .filter((c) => c.in.includes(facts[c.fact]))
     .map((c) => ruleSet?.facts?.find((f) => f.id === c.fact)?.options.find((o) => o.value === facts[c.fact]))
     .filter(Boolean)
@@ -53,11 +54,17 @@ const dayOf = (at) => (at && !Number.isNaN(Date.parse(at)) ? todayVN(new Date(at
 // Every step is built from named fields only: options, entries and results also carry ids, codes and account names, so none
 // of them is ever copied whole into a path.
 
+// The approval day of an entry a path can show, one that has its number too; else null.
+const shownDayOf = (entry) => {
+  const day = dayOf(entry?.approvedAt)
+  return day && ENTRY_ID.test(entry.id) ? day : null
+}
+
 // The link of an approved entry, or null when its number or approval day is missing. An entry may come without a title: one
 // that repeats a citizen's words is taken off before it gets here.
 function entryStep(entry, now) {
-  const approvedOn = dayOf(entry?.approvedAt)
-  if (!approvedOn || !ENTRY_ID.test(entry.id)) return null
+  const approvedOn = shownDayOf(entry)
+  if (!approvedOn) return null
   return { kind: 'knowledge', id: entry.id, ...(entry.title && { title: entry.title }), approvedOn, today: approvedOn === todayVN(now) }
 }
 
@@ -66,28 +73,28 @@ const articleStep = (id, quote) => (id ? { kind: 'article', id, ...(quote && { q
 
 /**
  * Why a paper is asked for in a pre-check: the choice, the procedure, the rule that fired, its article and the approved entry
- * the choice came from, each only when proven. null when no fired rule touches the paper.
+ * the choice came from, each only when proven. `rule` is the fired rule behind the paper, as ruleOfItem finds it; null
+ * without one.
  * `knowledge` maps an option's `from` to {id, title?, approvedAt}; `approvals.rulesAt` is the instant the rule set was approved.
  */
-export function itemPath({ key, service, ruleSet, facts = {}, knowledge, approvals, now = new Date() }) {
-  const rule = ruleOfItem(firedRules(ruleSet, facts), key)
+export function itemPath({ rule, service, ruleSet, facts = {}, knowledge, approvals, now = new Date() }) {
   if (!rule) return null
   const chosen = chosenOptions(rule, facts, ruleSet)
   // The choice shown is the one the entry came from, so the two ends of the path speak of the same case.
-  const shown = learnedOption(chosen) ?? chosen[0]
-  const from = originOf(rule, facts, ruleSet)
+  const learned = learnedOption(chosen)
+  const shown = learned ?? chosen[0]
   const approvedOn = dayOf(approvals?.rulesAt)
   return [
     shown?.label ? { kind: 'answer', label: shown.label } : null,
     serviceStep(service?.identifier, service?.name),
     { kind: 'rule', text: ruleSentence(rule, service, ruleSet), ...(approvedOn && { approvedOn }) },
     articleStep(rule.basis?.article, rule.basis?.quote),
-    from ? entryStep(knowledge?.get(from), now) : null,
+    learned ? entryStep(knowledge?.get(learned.from), now) : null,
   ].filter(Boolean)
 }
 
 // The cited sources of one kind by source id, in citation order; the parts of a long source count as the one source.
-function citedOf(result, kind) {
+export function citedOf(result, kind) {
   const cited = new Map()
   for (const citation of result.citations ?? []) {
     if (!citation.id.startsWith(`${kind}:`)) continue
@@ -96,6 +103,10 @@ function citedOf(result, kind) {
   }
   return cited
 }
+
+/** The cited entries an answer path shows: the first two, in citation order, that have a number and an approval day. */
+export const shownEntries = (result, knowledge) =>
+  [...citedOf(result, 'hoi-dap').keys()].map((id) => knowledge?.get(id)).filter(shownDayOf).slice(0, MAX_ENTRIES)
 
 // An answer names its procedure only in the label of the procedure's own citation, which falls back to the code.
 function citedService(result) {
@@ -111,25 +122,20 @@ function citedService(result) {
  */
 export function answerPath({ result, knowledge, now = new Date() }) {
   if (result?.kind !== 'answer') return null
-  const entries = [...citedOf(result, 'hoi-dap').keys()]
-    .map((id) => knowledge?.get(id))
-    .map((entry) => ({ step: entryStep(entry, now), citations: entry?.citations ?? [] }))
-    .filter(({ step }) => step)
-    .slice(0, MAX_ENTRIES)
+  const entries = shownEntries(result, knowledge)
   const service = citedService(result)
   if (!service && !entries.length) return null
-  const relied = new Set(entries.flatMap((e) => e.citations.filter((c) => c.kind === 'law').map((c) => c.id)))
+  const relied = new Set(entries.flatMap((e) => (e.citations ?? []).filter((c) => c.kind === 'law').map((c) => c.id)))
   const quotes = new Map((result.blocks ?? []).find((b) => b.type === 'basis')?.items.map((i) => [i.id, i.quote]))
   const articles = [...citedOf(result, 'article')]
     .sort(([a], [b]) => relied.has(b) - relied.has(a))
     .slice(0, MAX_ARTICLES)
     .map(([id, citation]) => articleStep(id, quotes.get(citation.id)))
-  const steps = [service, ...articles, ...entries.map((e) => e.step)].filter(Boolean)
+  const steps = [service, ...articles, ...entries.map((e) => entryStep(e, now))].filter(Boolean)
   return service && steps.length === 1 ? null : steps
 }
 
 const ended = (text) => (/[.?!]$/.test(text) ? text : `${text}.`)
-const dmy = (day) => day.split('-').reverse().join('/')
 const articleName = (id) => {
   const part = id.split('/')[1] ?? ''
   return part.startsWith('dieu-') ? `Điều ${part.slice(5)}` : 'Phụ lục'
@@ -147,3 +153,13 @@ const SAID = {
 
 /** The words of a path to read aloud, in the order on screen; empty without a path. */
 export const pathText = (steps) => (steps ?? []).map((s) => SAID[s.kind](s)).join(' ')
+
+/** The signed pieces that read a path aloud; null when they cannot be made, once `onError` has taken the error. */
+export function speechOfPath(steps, signer, onError) {
+  try {
+    return speechFor(pathText(steps), signer)
+  } catch (err) {
+    onError(err)
+    return null
+  }
+}

@@ -34,6 +34,8 @@ import { ASKED_ID } from './AskOffice.js'
 import CheckSeal from './CheckSeal.js'
 
 const WAIT_FOR_CODE = 'Lưu hồ sơ trước để bản PDF có mã'
+// The id of the reading of the result, apart from those of the paths.
+const RESULT_READING = 'result'
 
 /** The address that gets a mail when the machine checks the file again (DESIGN.md section 5, Keep and carry). It is sent once, in the save, and kept nowhere here. */
 function Notify({ onSave, busy }) {
@@ -103,7 +105,7 @@ export default function ResultStep({ checklist, precheck, pending, stale, onGo, 
     <div className="precheck-result">
       {stale && <p className="help-line">Dấu và danh sách dưới đây là của lần kiểm trước, chưa tính các thay đổi gần nhất.</p>}
       <CheckSeal result={result} />
-      {voice && speech?.result?.length > 0 && <ReadBar total={speech.result.length} reading={voice.reading?.id?.startsWith('path:') ? null : voice.reading} {...voice.handlers(speech.result)} />}
+      {voice && speech?.result?.length > 0 && <ReadBar total={speech.result.length} reading={voice.reading?.id === RESULT_READING ? voice.reading : null} {...voice.handlers(speech.result, RESULT_READING)} />}
 
       {outcome === 'du' && (
         <section aria-labelledby="precheck-bring">

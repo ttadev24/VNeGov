@@ -24,7 +24,8 @@ import { SealCheck } from '@phosphor-icons/react'
 import { CiteQuote } from '../answer/CiteChip.js'
 import Disclosure from '../answer/Disclosure.js'
 import { ReadBar } from '../ReadAloud.js'
-import { keepsBar, saidStillTrue, stepView, underWay } from '../../lib/basisPath.js'
+import { keepsBar, saidStillTrue, stepView } from '../../lib/basisPath.js'
+import { underWay } from '../../lib/player.js'
 
 // The paths this page has already drawn, by their first link: a result seen once does not reveal its links again.
 const drawn = new WeakSet()

@@ -28,8 +28,8 @@ import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
-import { answerPath, pathText } from '../basisPath.js'
-import { withShownTitles } from '../basisSources.js'
+import { answerPath, speechOfPath } from '../basisPath.js'
+import { citedEntries } from '../basisSources.js'
 import { versionAt } from '../versions.js'
 import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
@@ -42,7 +42,6 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const SERVICE_CODE = /^\d\.\d{6}$/
-const ENTRY_CITATION = /^hoi-dap:(KT-\d{4,6})(#p\d+)?$/
 const MAX_FACTS = 10
 const MAX_FACT_VALUE = 60
 const FACT_ID = /^[a-z0-9-]{1,40}$/
@@ -231,10 +230,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
   async function pathOf(svc, result, at) {
     if (result.kind !== 'answer') return {}
     try {
-      const ids = [...new Set((result.citations ?? []).flatMap((c) => ENTRY_CITATION.exec(c.id)?.[1] ?? []))]
-      const rows = ids.length ? await gw(svc, `/data/knowledge_items?id=in.${encodeURIComponent(`(${ids.join(',')})`)}&replaced_by=is.null&select=id,title,approved_at,citations`) : []
-      const entries = await withShownTitles({ gw, svc, log, entries: rows.map((r) => ({ id: r.id, title: r.title, approvedAt: r.approved_at, citations: r.citations })) })
-      const path = answerPath({ result, knowledge: new Map(entries.map((entry) => [entry.id, entry])), now: at })
+      const knowledge = await citedEntries({ gw, svc, result, log })
+      const path = answerPath({ result, knowledge, now: at })
       if (!path) return {}
       return { path, ...(path.some((step) => step.kind === 'knowledge') && { viaOffice: true }) }
     } catch (err) {
@@ -246,12 +243,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
   // The path is read aloud from its own signed sentences; one that cannot be made ready stays silent.
   function spokenPath(path) {
     if (!path) return {}
-    try {
-      return { pathSpeech: speechFor(pathText(path), signer) }
-    } catch (err) {
-      log.warn({ err }, 'basis path not made ready for reading aloud')
-      return {}
-    }
+    const pathSpeech = speechOfPath(path, signer, (err) => log.warn({ err }, 'basis path not made ready for reading aloud'))
+    return pathSpeech ? { pathSpeech } : {}
   }
 
   async function answerQuestion(req, { speech = true } = {}) {
@@ -313,9 +306,11 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       // A greeting is not a question, and "không nhớ" answers the assistant's own question about the ward.
       const counted = clarifyRounds === 0 && !NOT_QUESTIONS.has(result.kind)
       const kinds = [...(counted ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
-      if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
-      // "Today" in a path is the real day, whatever day the question asks about.
-      const explained = await pathOf(svc, result, at)
+      // The count and the path do not wait for each other. "Today" in a path is the real day, whatever day the question asks about.
+      const [, explained] = await Promise.all([
+        kinds.length ? recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode }) : null,
+        pathOf(svc, result, at),
+      ])
       const answer = { ...result, ...explained, asOf, ...(dated && { serviceVersions: found.versions }) }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       if (!speech || !result.text) return answer

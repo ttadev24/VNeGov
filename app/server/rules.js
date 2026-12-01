@@ -28,6 +28,9 @@ function condTruth(cond, facts) {
   return cond.in.includes(facts[cond.fact])
 }
 
+/** Every condition a rule names: those of `any`, then those of `all`. */
+export const conditionsOf = (when) => [...(when.any ?? []), ...(when.all ?? [])]
+
 // Three-valued: true, false, or null when a needed fact is still unknown.
 function whenTruth(when, facts) {
   const any = when.any ?? []

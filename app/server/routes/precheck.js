@@ -23,7 +23,7 @@ import { HttpError } from '../forms.js'
 import { cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
 import { fillForm, guessFacts, officePreview } from '../precheckAi.js'
 import { speechFor } from '../speech.js'
-import { pathText } from '../basisPath.js'
+import { speechOfPath } from '../basisPath.js'
 import { BODY_LIMIT, keysOf, paperInput, serviceCodeOf, wardOf } from './checklists.js'
 
 // As many sentences, as long, as the page keeps of a session.
@@ -40,12 +40,8 @@ function saidOf(said) {
 // A path is an extra: one that cannot be made ready for reading stays silent, and the check goes out all the same.
 function spokenPaths(paths, signer, log) {
   return Object.fromEntries(paths.flatMap(({ key, steps }) => {
-    try {
-      return [[key, speechFor(pathText(steps), signer)]]
-    } catch (err) {
-      log.error({ err, key }, 'basis path not made ready for reading aloud')
-      return []
-    }
+    const speech = speechOfPath(steps, signer, (err) => log.error({ err, key }, 'basis path not made ready for reading aloud'))
+    return speech ? [[key, speech]] : []
   }))
 }
 

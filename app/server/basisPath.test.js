@@ -56,16 +56,19 @@ const FACTS = { [FACT]: 'ly-hon-nuoc-ngoai', 'cap-lai': 'khong', 'uy-quyen': 'tu
 const ENTRY = { id: 'KT-0042', title: 'Ly hôn ở nước ngoài', approvedAt: '2026-12-09T01:00:00Z' }
 const NOW = new Date('2026-12-09T05:00:00Z')
 
-const path = (changes = {}) => itemPath({
-  key: KEY,
-  service,
-  ruleSet: learned(),
-  facts: FACTS,
-  knowledge: new Map([[QID, ENTRY]]),
-  approvals: { rulesAt: '2026-12-08T18:00:00Z' },
-  now: NOW,
-  ...changes,
-})
+const path = (changes = {}) => {
+  const { key, ...args } = {
+    key: KEY,
+    service,
+    ruleSet: learned(),
+    facts: FACTS,
+    knowledge: new Map([[QID, ENTRY]]),
+    approvals: { rulesAt: '2026-12-08T18:00:00Z' },
+    now: NOW,
+    ...changes,
+  }
+  return itemPath({ rule: ruleOfItem(firedRules(args.ruleSet, args.facts), key), ...args })
+}
 const kinds = (steps) => steps.map((s) => s.kind)
 
 test('a file path runs from the answer to the approved entry', () => {
