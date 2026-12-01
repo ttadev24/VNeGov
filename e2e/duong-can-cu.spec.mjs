@@ -75,10 +75,10 @@ function withoutMine(ruleSet) {
   }
 }
 
-// A proposal of the model is taken as the new rule only when it surely asks the next citizen for one more paper.
+// A proposal of the model is taken as the new rule only when it surely asks the next citizen for one more paper and no more.
 const asksOneMore = (rule, option, keys) => conditions(rule).length > 0
   && conditions(rule).every((c) => c.fact === option.fact && c.in.includes(option.value))
-  && rule.then.some((o) => o.op === 'add-doc' && o.doc.required === true && !keys.includes(o.doc.key))
+  && rule.then.length === 1 && rule.then[0].op === 'add-doc' && rule.then[0].doc.required === true && !keys.includes(rule.then[0].doc.key)
 
 /** «Giữ lựa chọn» in the Quy tắc tab, as the officer does it; returns once the draft holds the option. */
 async function keepOnScreen(browser, option) {
@@ -129,7 +129,7 @@ async function teachRules(browser, { question, base, tag }) {
   const body = { ...from, service: SERVICE, facts, rules: [...from.rules, rule] }
   await staffApi('cv', draft ? `/drafts/${draft.id}` : '/drafts', draft ? { method: 'PUT', body: { body } } : { method: 'POST', body: { kind: 'quy-tac', ref: SERVICE, body } })
   expect(optionIn((await rulesNow()).draft.body, option.value).from).toBe(question.id)
-  return { option, paper: rule.then.find((o) => o.op === 'add-doc').doc.name }
+  return { option, paper: rule.then[0].doc.name }
 }
 
 /** Every answer of a public route the page receives, with the words inside the signed speech tokens spelled out. */
