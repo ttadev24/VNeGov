@@ -305,6 +305,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-width: 639px) {
     .so-dl > div { grid-template-columns: minmax(0, 1fr); }
   }
+  /* "Hoàn cảnh" of a pre-check question: each question over its answer; another case and an unknown paper in words, the first on a mark. */
+  .so-situation { display: grid; gap: 8px; }
+  .so-situation h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .so-situation p { margin: 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+  .so-situation .so-dl > div { grid-template-columns: minmax(0, 1fr); }
+  .so-situation .so-dl > .so-other { padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); }
+  .so-situation .so-other dt { color: var(--ink-2); }
   .so-answer-text { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
   .word-diff { display: grid; gap: 6px; }
   .word-diff-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.2; }

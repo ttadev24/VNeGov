@@ -19,7 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { LLM_MS, MARRIED_BEFORE, ask, basisLinks, sendToOfficer } from './lib/citizen.mjs'
-import { SERVICE, authFile, publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
+import { SERVICE, authFile, lowContrast, publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
@@ -796,4 +796,65 @@ test('a typed title survives «Soạn lại» and still asks before it is droppe
   await bubbles.filter({ hasText: asked[0] }).click()
   await expect(page.getByRole('button', { name: 'Giữ để soạn tiếp' })).toBeVisible()
   await expect(title).toHaveValue('Tiêu đề đang gõ dở')
+})
+
+// Design 2026-11-26-tien-kiem-design, section 6: a question sent from a pre-check file shows the officer the situation, never the
+// declaration. The file and its question are made through the public API, as "Gửi Sở" makes them, so no model is called.
+test('a pre-check question has its chip and the "Hoàn cảnh" block instead of free text', async ({ browser }) => {
+  const mark = Date.now().toString(36)
+  const other = `Tôi ly hôn ở nước ngoài, bản án chưa được công nhận (kiểm thử ${mark})`
+  const paper = 'Bản án ly hôn nước ngoài'
+  const FIRST_FACT = 'tinh-trang-truoc'
+  const unknownPapers = [{ source: 'anh-1', name: paper }]
+  const { precheck } = await publicApi(`/precheck/${SERVICE}/check`, { method: 'POST', body: { others: { [FIRST_FACT]: other } } })
+  const rest = precheck.questions.filter((q) => q.id !== FIRST_FACT)
+  const facts = Object.fromEntries(rest.map((q) => [q.id, q.options[0].value]))
+  const file = await publicApi('/checklists', { method: 'POST', body: { serviceCode: SERVICE, facts, others: { [FIRST_FACT]: other }, unknownPapers, form: { holderName: 'Nguyễn Văn Mẫu' } } })
+  const { code } = await publicApi('/questions', { method: 'POST', body: { checklist: file.code, lines: { others: { [FIRST_FACT]: other }, papers: [paper] } } })
+  const id = await openId(code)
+  const question = (await staffApi('cv', `/questions/${id}`)).question
+
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const pane = clusterPane(page)
+  const open = async () => {
+    const cluster = await clusterOf(id)
+    await page.goto('/so/hang-viec')
+    await card(page, cluster.representative.question).getByRole('button', { name: 'Xem cụm' }).click()
+    await pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button').filter({ hasText: mark }).click()
+    await expect(pane.getByRole('heading', { name: question })).toBeVisible()
+  }
+  const situation = pane.getByRole('region', { name: 'Hoàn cảnh' })
+  const shows = async () => {
+    await expect(pane.locator('.chip').filter({ hasText: 'Từ tiền kiểm' })).toBeVisible()
+    await expect(situation.getByRole('term')).toHaveText([...rest.map((q) => q.question), precheck.questions.find((q) => q.id === FIRST_FACT).question])
+    await expect(situation.getByRole('definition').first()).toHaveText(rest[0].options[0].label)
+    await expect(situation.locator('.so-other dd')).toHaveText(`Trường hợp khác: ${other}`)
+    await expect(situation.getByText(`Giấy máy chưa biết loại: ${paper}`)).toBeVisible()
+    await expect(pane).not.toContainText(file.code)
+    await expect(pane).not.toContainText('Nguyễn Văn Mẫu')
+    await expect(pane.getByText('Dữ kiện đã ghi từ lựa chọn của người dân')).toHaveCount(0)
+  }
+
+  await test.step('a new question: the classify pane', async () => {
+    await open()
+    await expect(pane.getByRole('button', { name: 'Soạn trả lời mới' })).toBeVisible()
+    await shows()
+    await expect(pane.getByText('Chưa có tin nào giữa Sở và người dân.')).toHaveCount(0)
+    expect(await page.evaluate(lowContrast)).toEqual([])
+  })
+
+  await test.step('the clarification stage: the Clarify pane in the slip', async () => {
+    await pane.getByRole('button', { name: 'Cần làm rõ với người dân' }).click()
+    await expect(pane.getByRole('button', { name: 'Đã rõ, soạn trả lời' })).toBeVisible()
+    await shows()
+  })
+
+  await test.step('drafting: the slip of the draft, saved first so no model is asked', async () => {
+    await staffApi('cv', `/questions/${id}/clear`, { method: 'POST' })
+    await staffApi('cv', `/questions/${id}/draft`, { method: 'PUT', body: { title: `Hồ sơ kiểm trước (kiểm thử ${mark})`, text: 'Bản nháp đã lưu.', citations: [] } })
+    await open()
+    await expect(pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })).toBeVisible()
+    await shows()
+    await expect(pane.getByText('Chưa có tin nào giữa Sở và người dân.')).toHaveCount(0)
+  })
 })

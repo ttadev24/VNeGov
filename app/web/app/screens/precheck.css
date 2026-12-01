@@ -132,6 +132,32 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck-check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 600; }
   .precheck-check input { flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; accent-color: var(--ink); }
 
+  /* The sent line: a file asks the department once. */
+  .precheck-asked { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0; padding: 4px 16px; border: 1px solid var(--info); border-radius: var(--r-sm); background: var(--info-soft); }
+  .precheck-asked a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
+  /* "Cán bộ Sở sẽ thấy" (DESIGN.md section 5, Pre-check): the ask-officer frame (.officer-dialog) with the lines to be sent. */
+  .officer-dialog.ask-office[open] { grid-template-columns: minmax(0, 1fr); }
+  .ask-office p { margin: 0; }
+  .ask-office .precheck-issue { flex-wrap: nowrap; }
+  .ask-office-service { font-size: 15px; overflow-wrap: anywhere; }
+  .ask-office-answers { display: grid; gap: 8px; margin: 0; }
+  .ask-office-answers dt { color: var(--ink-3); font-size: 14px; font-weight: 600; }
+  .ask-office-answers dd { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .ask-office-kind { display: block; color: var(--ink-3); }
+  .ask-office-failed { display: grid; gap: 8px; justify-items: start; }
+  .ask-office-done { display: grid; gap: 8px; font-size: 17px; }
+  .ask-office-done code { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+  .ask-office a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+  /* A box whose hidden segments are marked: the words and the box lie in one cell with the same type, so each mark sits under its words. */
+  .mask-field { display: grid; min-width: 0; }
+  .officer-dialog.ask-office .mask-field :is(.mask-back, textarea) { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 8px 12px;
+    border-width: 1.5px; border-style: solid; border-radius: var(--r-sm); font-size: 17px; line-height: 1.55; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .officer-dialog.ask-office .mask-field .mask-back { border-color: transparent; background: var(--surface); color: transparent; }
+  .mask-back > *::before { content: attr(data-t); }
+  .mask-back mark { border-radius: var(--r-xs); background: var(--warn-soft); box-shadow: inset 0 -2px var(--warn); color: transparent; }
+  .officer-dialog.ask-office .mask-field textarea { height: 100%; overflow: hidden; resize: none; background: transparent; }
+
   /* Check stamp (DESIGN.md, Check stamp): a rectangle, double border, turned -4 degrees; never the round seal and never --accent. */
   .check-stamp { --stamp: var(--info); justify-self: start; display: inline-grid; justify-items: center; gap: 2px; padding: 10px 24px; border: 6px double var(--stamp); border-radius: var(--r-sm); background: var(--surface); color: var(--stamp); transform: rotate(-4deg); }
   .check-stamp[data-outcome='du'] { --stamp: var(--ok); }
@@ -163,6 +189,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck[data-large] .chip svg { width: 18px; height: 18px; }
   .precheck[data-large] .precheck-guess p { font-size: 20px; }
   .precheck[data-large] .precheck-view { min-height: 64px; }
+  .precheck[data-large] .precheck-asked a { min-height: 64px; }
+  /* The dialog is drawn in the page body, so it follows its own size flag, as the ask-officer dialog does. */
+  .officer-dialog.ask-office[data-size='lg'] .mask-field :is(.mask-back, textarea) { min-height: 64px; font-size: 20px; }
+  .ask-office[data-size='lg'] :is(.ask-office-service, .ask-office-answers dd, .ask-office-done, .precheck-issue) { font-size: 20px; }
+  .ask-office[data-size='lg'] :is(.ask-office-answers dt, .help-line) { font-size: 17px; }
+  .ask-office[data-size='lg'] .ask-office-done code { font-size: 24px; }
+  .ask-office[data-size='lg'] a { min-height: 64px; font-size: 20px; }
 
   /* Under 1024px the nav sits in the action bar above the phone bar (components.css), which keeps its two buttons in view. */
   @media (max-width: 640px) {

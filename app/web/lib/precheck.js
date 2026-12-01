@@ -32,6 +32,8 @@ const MAX_SAID_LENGTH = 500
 const MAX_PROCEDURES = 5
 const LAST_STEP = 4
 const PAPER_SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
+// What the server writes in the place of a name, a number or an address (server/redact.js).
+const HIDDEN = '[đã ẩn]'
 
 // A field or question id may be a name every object already has ("constructor"), so only own keys count.
 const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -111,6 +113,7 @@ function loaded(state, { precheck, checklist, code }) {
     ...initial(state.serviceCode, { facts }),
     step: LAST_STEP,
     code,
+    ...(precheck.questionCode && { questionCode: precheck.questionCode }),
     unknownPapers: precheck.unknownPapers,
     ticked: checklist.items.filter((i) => i.source === 'tu-danh-dau').map((i) => i.key),
     confirmed: storedPapers(checklist),
@@ -161,7 +164,9 @@ export function reduce(state, action) {
     case 'go':
       return { ...state, step: Math.min(LAST_STEP, Math.max(1, action.step)) }
     case 'saved':
-      return { ...state, code: action.code }
+      return { ...state, code: action.code, ...(action.questionCode && { questionCode: action.questionCode }) }
+    case 'sent':
+      return { ...state, questionCode: action.questionCode }
     case 'loaded':
       return loaded(state, action)
     default:
@@ -185,6 +190,36 @@ export function confirmedBody(state, session = sessionOf(state.serviceCode)) {
   const { wardCode, papers } = session
   return { ...(code && { code }), ...(wardCode && { wardCode }), facts, others, confirmed: mergePapers(state.confirmed, session.confirmed), papers, ticked, form, unknownPapers }
 }
+
+/** The situation of a body, which is all "Cán bộ Sở sẽ thấy" asks the server to show: no form value, paper value or file code. */
+export const previewBody = ({ facts, others, unknownPapers }) => ({ facts, others, unknownPapers })
+
+// The lines of the preview the citizen can edit: the other cases and the unknown papers, never the listed answers.
+const boxes = (lines) => lines.filter((l) => l.kind !== 'fact')
+
+/** The `lines` of POST /public/questions: the text of each box as the citizen reads it, an emptied one left out. */
+export function officeLines(lines) {
+  const filled = boxes(lines).map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text)
+  return {
+    others: Object.fromEntries(filled.filter((l) => l.kind === 'other').map((l) => [l.id, l.text])),
+    papers: filled.filter((l) => l.kind === 'paper').map((l) => l.text),
+  }
+}
+
+/**
+ * Why the lines cannot be sent; '' when they can. With every box empty the server would write the unknown papers in words the
+ * citizen did not see, and it cuts a line over the cap, so neither is sent.
+ */
+export function officeProblem(lines) {
+  const texts = boxes(lines).map((l) => l.text.trim()).filter(Boolean)
+  if (!texts.length) return 'Hãy mô tả điều bạn muốn hỏi cán bộ'
+  return texts.some((t) => t.length > MAX_TEXT) ? `Mỗi ô tối đa ${MAX_TEXT} ký tự. Hãy rút gọn ô dài hơn.` : ''
+}
+
+/** A line cut into its plain and hidden parts, in order, so a box can mark the hidden ones. */
+export const maskedParts = (text) => text.split(HIDDEN)
+  .flatMap((part, i) => [...(i ? [{ text: HIDDEN, hidden: true }] : []), { text: part, hidden: false }])
+  .filter((p) => p.text)
 
 // A choice the declaration does not offer would make the server refuse the whole file.
 const fits = (field, value) => !blank(value) && (field.type !== 'choice' || field.options.includes(value))

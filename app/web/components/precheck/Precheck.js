@@ -22,11 +22,13 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Files, X } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { conversationFor } from '../../lib/paperSession.js'
-import { answerRows, confirmedBody, initial, leftCount, recall, reduce, remember, saidInSession, sheetRows, statusLine } from '../../lib/precheck.js'
+import { answerRows, confirmedBody, initial, leftCount, previewBody, recall, reduce, remember, saidInSession, sheetRows, statusLine } from '../../lib/precheck.js'
+import { rememberCode } from '../../lib/recentCodes.js'
 import { useBusy } from '../../lib/useBusy.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import { useLargeText } from '../LargeTextContext.js'
 import ActionBar from '../ui/ActionBar.js'
+import AskOffice from './AskOffice.js'
 import FactStep from './FactStep.js'
 import FormStep from './FormStep.js'
 import PaperStep from './PaperStep.js'
@@ -51,7 +53,8 @@ function start(serviceCode, opened, first) {
 /**
  * The four steps of the pre-check file (design 2026-11-26-tien-kiem-design, section 5.2). `first` is the answer of the check made when
  * the page opened (it also decided that this procedure can be pre-checked); `opened` is the saved file when it is opened by its code.
- * The file lives in the tab: only what the citizen confirmed is sent to a check, and nothing is stored until "Lưu hồ sơ, lấy mã".
+ * The file lives in the tab: only what the citizen confirmed is sent to a check, and nothing is stored until "Lưu hồ sơ, lấy mã"
+ * or "Gửi Sở".
  */
 export default function Precheck({ serviceCode, name, first, opened }) {
   const large = useLargeText()
@@ -71,6 +74,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
   const [cards, setCards] = useState({})
   const [saved, setSaved] = useState(opened ? { expiresAt: opened.expiresAt, canEmail: Boolean(opened.canEmail) } : null)
   const [viewing, setViewing] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [said, setSaid] = useState('')
   const [, setPapers] = useState(0)
   const [again, setAgain] = useState(0)
@@ -191,22 +195,36 @@ export default function Precheck({ serviceCode, name, first, opened }) {
     drawer.current?.showModal()
   }
   // Saves the file the citizen confirmed (POST) or the changes since the last save (PATCH); the code is kept for the page's life.
+  async function store(email) {
+    const sent = { ...body, ...(email && { email }) }
+    const res = state.code
+      ? await publicApi(`/checklists/${enc(state.code)}`, { method: 'PATCH', body: sent })
+      : await publicApi('/checklists', { method: 'POST', body: { serviceCode, ...sent } })
+    const now = JSON.stringify(confirmedBody({ ...state, code: res.code }))
+    dispatch({ type: 'saved', code: res.code, questionCode: res.precheck?.questionCode })
+    saveKey.current = now
+    setSaved({ expiresAt: res.expiresAt, canEmail: Boolean(res.canEmail) })
+    setChecked({ res, key: now })
+    return res
+  }
   // Resolves true when it was saved, so a box that sends an address with it knows.
   async function save(email) {
     let ok = false
     await run('Đang lưu hồ sơ…', async () => {
-      const sent = { ...body, ...(email && { email }) }
-      const res = state.code
-        ? await publicApi(`/checklists/${enc(state.code)}`, { method: 'PATCH', body: sent })
-        : await publicApi('/checklists', { method: 'POST', body: { serviceCode, ...sent } })
-      const now = JSON.stringify(confirmedBody({ ...state, code: res.code }))
-      dispatch({ type: 'saved', code: res.code })
-      saveKey.current = now
-      setSaved({ expiresAt: res.expiresAt, canEmail: Boolean(res.canEmail) })
-      setChecked({ res, key: now })
+      await store(email)
       ok = true
     })
     return ok
+  }
+  // "Gửi Sở": the file is saved first, since the server makes the question from it and checks it again later. A file that already
+  // has a question (sent in another tab, or by a send whose answer was lost) sends nothing more.
+  async function askOffice(lines) {
+    const res = await store()
+    const before = res.precheck?.questionCode
+    const question = before ?? (await publicApi('/questions', { method: 'POST', body: { checklist: res.code, lines } })).code
+    rememberCode(question, new Date().toISOString())
+    dispatch({ type: 'sent', questionCode: question })
+    return { file: res.code, question, before: Boolean(before) }
   }
   const send = (email) => publicApi(`/checklists/${enc(state.code)}/email`, { method: 'POST', body: { email } })
 
@@ -248,7 +266,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}
           {state.step === 3 && <FormStep fields={fields} rows={rows} left={left} selected={selected} onSelect={setSelected} dispatch={dispatch} focusSelected />}
           {state.step === 4 && (
-            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} dirty={dirty} saved={saved} onSave={save} onSend={send} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
+            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
           )}
           <button type="button" className="btn precheck-view" onClick={view}><Files aria-hidden="true" />Xem tờ khai</button>
           <div className="precheck-nav">
@@ -260,6 +278,8 @@ export default function Precheck({ serviceCode, name, first, opened }) {
         </div>
         {state.step !== 3 && sideSheet}
       </div>
+
+      <AskOffice open={asking} serviceCode={serviceCode} name={name} situation={previewBody(body)} onSend={askOffice} onClose={() => setAsking(false)} />
 
       <dialog className="precheck-drawer" ref={drawer} aria-label="Tờ khai" onClose={() => setViewing(false)}>
         <div className="precheck-drawer-bar">

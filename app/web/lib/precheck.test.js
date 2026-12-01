@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, answerRows, issuesByCard, confirmedBody, fromPapers, initial, leftCount, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, answerRows, issuesByCard, confirmedBody, fromPapers, initial, leftCount, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -457,4 +457,56 @@ test('a warning that names a paper type lands on that card only, one that names 
   assert.deepEqual(of(items[2]), [loose])
   assert.deepEqual(of(items[1]), [typedIssue])
   assert.deepEqual(homeless, [alone])
+})
+
+const OFFICE = [
+  { kind: 'fact', id: 'muc-dich-truoc', label: 'Lần đầu?', text: 'Đúng' },
+  { kind: 'other', id: FACT, label: 'Đã kết hôn chưa?', text: '  ly hôn ở nước ngoài với [đã ẩn] ' },
+  { kind: 'paper', id: 'anh-1', label: 'Giấy chưa biết loại', text: 'Bản án nước ngoài' },
+]
+const typing = (...texts) => OFFICE.map((line, i) => (i === 0 ? line : { ...line, text: texts[i - 1] }))
+
+test('the preview is asked with the situation only', () => {
+  const s = play(initial(SERVICE), { type: 'answer', fact: 'muc-dich-truoc', value: 'dung' }, { type: 'other', fact: FACT, text: 'ly hôn' }, { type: 'editField', field: 'holderName', value: 'Nguyễn Văn Mẫu' })
+  const asked = previewBody(body(s))
+  assert.deepEqual(asked, { facts: { 'muc-dich-truoc': 'dung' }, others: { [FACT]: 'ly hôn' }, unknownPapers: [] })
+})
+
+test('only the boxes the citizen reads are sent to the department, as they read', () => {
+  assert.deepEqual(officeLines(OFFICE), { others: { [FACT]: 'ly hôn ở nước ngoài với [đã ẩn]' }, papers: ['Bản án nước ngoài'] })
+})
+
+test('an emptied box is left out', () => {
+  assert.deepEqual(officeLines(typing('  ', 'Bản án')), { others: {}, papers: ['Bản án'] })
+  assert.deepEqual(officeLines(typing('ly hôn', '')), { others: { [FACT]: 'ly hôn' }, papers: [] })
+})
+
+test('nothing is sent when every box is empty or one is over 200 characters', () => {
+  assert.equal(officeProblem(OFFICE), '')
+  assert.equal(officeProblem(typing('', 'Bản án')), '')
+  // The server would write the unknown papers in their own words if nothing was sent.
+  assert.equal(officeProblem(typing(' ', '')), 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  assert.equal(officeProblem([OFFICE[0]]), 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  assert.equal(officeProblem(typing('a'.repeat(200), '')), '')
+  assert.equal(officeProblem(typing('a'.repeat(201), '')), 'Mỗi ô tối đa 200 ký tự. Hãy rút gọn ô dài hơn.')
+})
+
+test('the hidden segments of a line are told apart', () => {
+  assert.deepEqual(maskedParts('Tôi tên [đã ẩn], gọi [đã ẩn]'), [{ text: 'Tôi tên ', hidden: false }, { text: '[đã ẩn]', hidden: true }, { text: ', gọi ', hidden: false }, { text: '[đã ẩn]', hidden: true }])
+  assert.deepEqual(maskedParts('không có gì'), [{ text: 'không có gì', hidden: false }])
+  assert.deepEqual(maskedParts(''), [])
+})
+
+test('a file keeps the code of its question once it is sent, saved or reopened', () => {
+  const saved = play(initial(SERVICE), { type: 'saved', code: 'PCB-ABCD-12' })
+  assert.equal('questionCode' in saved, false)
+  const sent = play(saved, { type: 'sent', questionCode: 'HD-AAAA-BBBB' })
+  assert.equal(sent.questionCode, 'HD-AAAA-BBBB')
+  // A later save that names no question keeps it, and the code never goes into a body.
+  const again = play(sent, { type: 'saved', code: 'PCB-ABCD-12' })
+  assert.equal(again.questionCode, 'HD-AAAA-BBBB')
+  assert.equal('questionCode' in body(again), false)
+  assert.equal(play(saved, { type: 'saved', code: 'PCB-ABCD-12', questionCode: 'HD-CCCC-DDDD' }).questionCode, 'HD-CCCC-DDDD')
+  const opened = play(initial(SERVICE), { type: 'loaded', precheck: { ...savedFile, questionCode: 'HD-EEEE-FFFF' }, checklist: { items: [], extraPapers: [] }, code: 'PCB-ABCD-12' })
+  assert.equal(opened.questionCode, 'HD-EEEE-FFFF')
 })
