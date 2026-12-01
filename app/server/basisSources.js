@@ -17,7 +17,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isDeepStrictEqual } from 'node:util'
 import { itemPath, originOf, ruleOfItem } from './basisPath.js'
+import { todayVN } from './lawTime.js'
 import { firedRules } from './rules.js'
 
 const enc = encodeURIComponent
@@ -87,11 +89,16 @@ export async function entriesOf({ gw, svc, origins = [] }) {
   }))
 }
 
-/** The instant the ledger last approved the rules of a procedure, or null: seeded rules have no approval. */
-export async function rulesApprovedAt({ gw, svc, code }) {
+/**
+ * The instant the rules being served were approved, or null. The newest version in force on the day of `now` must be those
+ * very rules and name its line in the ledger: seeded rules have none, and rules approved for a later day are not in force.
+ */
+export async function rulesApprovedAt({ gw, svc, code, ruleSet, now = new Date() }) {
   if (!is(SERVICE_CODE)(code)) return null
-  const [row] = await gw(svc, `/data/approval_events?kind=eq.quy-tac&ref=eq.${enc(code)}&select=at&order=seq.desc&limit=1`)
-  return row?.at ?? null
+  const [version] = await gw(svc, `/data/service_rule_versions?service_code=eq.${enc(code)}&effective_from=lte.${todayVN(now)}&select=body,approved_seq&order=effective_from.desc&limit=1`)
+  if (!Number.isSafeInteger(version?.approved_seq) || !isDeepStrictEqual(version.body, ruleSet)) return null
+  const [event] = await gw(svc, `/data/approval_events?seq=eq.${version.approved_seq}&select=at`)
+  return event?.at ?? null
 }
 
 /**
@@ -115,7 +122,7 @@ export async function withPaths({ gw, svc, loaded, checklist, precheck, now = ne
     if (!asked.length) return { ...precheck, paths: [] }
     const [knowledge, rulesAt] = await Promise.all([
       entriesOf({ gw, svc, origins: asked.map(({ rule }) => originOf(rule, facts, ruleSet)).filter(Boolean) }),
-      rulesApprovedAt({ gw, svc, code: service.identifier }),
+      rulesApprovedAt({ gw, svc, code: service.identifier, ruleSet, now }),
     ])
     const paths = asked.map(({ key }) => ({ key, steps: itemPath({ key, service, ruleSet, facts, knowledge, approvals: { rulesAt }, now }) }))
     return { ...precheck, paths }

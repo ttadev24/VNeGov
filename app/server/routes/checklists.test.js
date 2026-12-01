@@ -497,7 +497,7 @@ test('the saved file routes carry paths that name no question, account or filed 
     if (path.startsWith('/data/service_rules')) return [{ body: rules }]
     if (path.startsWith('/data/questions')) return [{ id: from, code: 'HD-0001-AAAA', merged_into: null, knowledge_id: 'KT-0007', question: 'LOI NGUOI KHAC' }]
     if (path.startsWith('/data/knowledge_items')) return [{ id: 'KT-0007', title: 'Cấp lại cần gì?', approved_at: '2027-03-01T01:00:00Z', replaced_by: null, approved_by: 'lanh.dao' }]
-    if (path.startsWith('/data/approval_events')) return []
+    if (path.startsWith('/data/approval_events') || path.startsWith('/data/service_rule_versions')) return []
     if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
     return base.gw(svc, path, options)
   }

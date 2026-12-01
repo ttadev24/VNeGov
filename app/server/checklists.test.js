@@ -48,7 +48,7 @@ function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0, service =
     if (path.startsWith('/data/areas')) return [{ name: 'Phường Test' }]
     if (path.startsWith('/data/questions')) return questions
     if (path.startsWith('/data/knowledge_items')) return items
-    if (path.startsWith('/data/approval_events')) return []
+    if (path.startsWith('/data/approval_events') || path.startsWith('/data/service_rule_versions')) return []
     if (path.startsWith('/data/checklists') && method === 'POST') {
       if (db.duplicates > 0) {
         db.duplicates--

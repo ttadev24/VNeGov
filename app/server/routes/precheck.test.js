@@ -265,6 +265,7 @@ function taughtGw({ broken = false } = {}) {
       return [{ id: FROM, code: 'HD-0001-AAAA', merged_into: null, knowledge_id: 'KT-0007', question: 'LOI NGUOI KHAC', drafted_by: 'chuyen.vien' }]
     }
     if (path.startsWith('/data/knowledge_items')) return [{ id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approved_at: '2027-03-01T01:00:00Z', replaced_by: null, approved_by: 'lanh.dao', answer: 'LOI NGUOI KHAC' }]
+    if (path.startsWith('/data/service_rule_versions')) return [{ body: ruleSet, approved_seq: 5, approved_by: 'lanh.dao' }]
     if (path.startsWith('/data/approval_events')) return [{ at: '2027-02-01T00:00:00Z', approved_by: 'lanh.dao' }]
     return base.gw(svc, path, options)
   }
@@ -293,6 +294,7 @@ test('the check answer holds no HD code and no uuid', async () => {
   const [{ key, steps }] = body.precheck.paths
   assert.equal(key, 'thong-tin-ly-hon')
   assert.deepEqual([steps.at(-1).kind, steps.at(-1).id, steps.at(-1).today], ['knowledge', 'KT-0007', true])
+  assert.equal(steps.find((s) => s.kind === 'rule').approvedOn, '2027-02-01')
   // A token is random base64: its words are read below, the rest of the body here.
   assert.doesNotMatch(JSON.stringify(body, (name, value) => (name === 'token' ? undefined : value)), INTERNAL)
   const places = (pieces) => pieces.map(({ start, end }) => ({ start, end }))

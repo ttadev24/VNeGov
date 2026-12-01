@@ -41,19 +41,24 @@ const learned = (from = uuid(1)) => {
 const question = (n, over = {}) => ({ id: uuid(n), code: `HD-000${n}-AAAA`, merged_into: null, knowledge_id: null, question: 'LOI NGUOI KHAC', drafted_by: 'chuyen.vien', ...over })
 const entry = (id, over = {}) => ({ id, title: `Mục ${id}`, approved_at: '2026-12-09T01:00:00Z', replaced_by: null, approved_by: 'lanh.dao', answer: 'LOI NGUOI KHAC', ...over })
 
-function platform({ questions = [], items = [], approvals = [], broken } = {}) {
+function platform({ questions = [], items = [], approvals = [], versions = [], broken } = {}) {
   const calls = []
-  const tables = { questions, knowledge_items: items, approval_events: approvals }
+  const tables = { questions, knowledge_items: items, approval_events: approvals, service_rule_versions: versions }
   const gw = async (_svc, path) => {
     calls.push(path)
     const [route, query] = path.split('?')
     const table = route.slice('/data/'.length)
     if (table === broken || !tables[table]) throw new Error(`read refused: ${path}`)
     const filters = [...new URLSearchParams(query)].filter(([column]) => !['select', 'order', 'limit'].includes(column))
-    return tables[table].filter((row) => filters.every(([column, filter]) => {
+    const found = tables[table].filter((row) => filters.every(([column, filter]) => {
       if (filter.startsWith('eq.')) return String(row[column]) === filter.slice(3)
+      if (filter.startsWith('lte.')) return row[column] <= filter.slice(4)
       return filter.slice('in.('.length, -1).split(',').includes(String(row[column]))
     }))
+    const params = new URLSearchParams(query)
+    const [by] = (params.get('order') ?? '').split('.')
+    if (by) found.sort((a, b) => (a[by] < b[by] ? 1 : -1))
+    return found.slice(0, Number(params.get('limit') ?? found.length))
   }
   return { gw, calls }
 }
@@ -134,15 +139,40 @@ test('a malformed origin is never put in a path', async () => {
   assert.equal(readsOf(replaced.calls, 'knowledge_items').length, 1)
 })
 
-test('the day the rules were approved is the latest approval of the procedure in the ledger', async () => {
-  const approvals = [{ kind: 'quy-tac', ref: '1.004873', at: '2026-12-08T18:00:00Z' }, { kind: 'quy-tac', ref: '1.004873', at: '2026-12-01T00:00:00Z' }]
-  const db = platform({ approvals })
-  assert.equal(await rulesApprovedAt({ gw: db.gw, svc: 't', code: '1.004873' }), '2026-12-08T18:00:00Z')
-  assert.deepEqual(db.calls, ['/data/approval_events?kind=eq.quy-tac&ref=eq.1.004873&select=at&order=seq.desc&limit=1'])
-  assert.equal(await rulesApprovedAt({ gw: db.gw, svc: 't', code: '1.001193' }), null)
-  const quiet = platform()
-  for (const code of ['1&x=1', '', undefined]) assert.equal(await rulesApprovedAt({ gw: quiet.gw, svc: 't', code }), null)
-  assert.deepEqual(quiet.calls, [])
+const version = (effective_from, approved_seq, body = rules) => ({ service_code: '1.004873', effective_from, approved_seq, body })
+const events = [{ seq: 2, at: '2026-11-01T00:00:00Z' }, { seq: 3, at: '2026-12-08T18:00:00Z' }]
+const approvedAt = async (versions, { ruleSet = rules, now = NOW, code = '1.004873' } = {}) => {
+  const db = platform({ versions, approvals: events })
+  return { at: await rulesApprovedAt({ gw: db.gw, svc: 't', code, ruleSet, now }), calls: db.calls }
+}
+
+test('the day the rules were approved is that of the version in force', async () => {
+  // Approved already, in force later: the earlier rules are still the ones served.
+  const later = [version('2026-11-01', 2), version('2026-12-20', 3, learned())]
+  const { at, calls } = await approvedAt(later)
+  assert.equal(at, '2026-11-01T00:00:00Z')
+  assert.deepEqual(calls, [
+    '/data/service_rule_versions?service_code=eq.1.004873&effective_from=lte.2026-12-09&select=body,approved_seq&order=effective_from.desc&limit=1',
+    '/data/approval_events?seq=eq.2&select=at',
+  ])
+  assert.equal((await approvedAt([version('2026-10-01', 2), version('2026-11-01', 3)])).at, '2026-12-08T18:00:00Z', 'the newest of those in force')
+  // The day is the day in Vietnam, which is already the 10th.
+  assert.equal((await approvedAt([version('2026-12-10', 3)], { now: new Date('2026-12-09T17:10:00Z') })).at, '2026-12-08T18:00:00Z')
+  // The same rules, whatever the order of their keys.
+  const reordered = Object.fromEntries(Object.entries(rules).reverse())
+  assert.equal((await approvedAt([version('2026-11-01', 2, reordered)])).at, '2026-11-01T00:00:00Z')
+})
+
+test('rules that cannot be traced to an approval have no approval day', async () => {
+  for (const [why, versions] of [
+    ['seeded rules', []],
+    ['no line in the ledger', [version('2026-11-01', null)]],
+    ['rules other than those served', [version('2026-11-01', 2, learned())]],
+    ['a line the ledger does not hold', [version('2026-11-01', 9)]],
+    ['only a version to come', [version('2026-12-20', 3)]],
+  ]) assert.equal((await approvedAt(versions)).at, null, why)
+  assert.equal((await approvedAt([version('2026-11-01', '2&x=1')])).calls.length, 1, 'only a number goes into the ledger filter')
+  for (const code of ['1&x=1', '', null]) assert.deepEqual((await approvedAt([], { code })).calls, [])
 })
 
 // The sheet and pre-check of a file, as the routes work them out.
@@ -154,7 +184,8 @@ async function filed({ ruleSet = learned(), facts = divorced, ticked = [], other
 const taught = () => platform({
   questions: [question(1, { knowledge_id: 'KT-0007' })],
   items: [entry('KT-0007')],
-  approvals: [{ kind: 'quy-tac', ref: '1.004873', at: '2026-12-08T18:00:00Z' }],
+  versions: [version('2026-12-01', 3, learned())],
+  approvals: events,
 })
 const explain = (db, sheet, extra = {}) => withPaths({ gw: db.gw, svc: 't', ...sheet, now: NOW, ...extra })
 
@@ -172,11 +203,11 @@ test('a paper a rule asks for carries its path, missing or already there', async
   }
 })
 
-test('seeded rules read the ledger only, and a sheet where no rule asks for a paper reads nothing', async () => {
-  const seeded = taught()
+test('seeded rules look for a version only, and a sheet where no rule asks for a paper reads nothing', async () => {
+  const seeded = platform()
   const explained = await explain(seeded, await filed({ ruleSet: rules }))
   assert.deepEqual(explained.paths[0].steps.map((s) => s.kind), ['answer', 'service', 'rule', 'article'])
-  assert.deepEqual(seeded.calls.map((path) => path.split('?')[0]), ['/data/approval_events'])
+  assert.deepEqual(seeded.calls.map((path) => path.split('?')[0]), ['/data/service_rule_versions'])
   const quiet = taught()
   for (const sheet of [await filed({ facts: {} }), await filed({ facts: {}, others: { 'tinh-trang-truoc': 'Ly hôn ở nơi khác' } })]) {
     assert.deepEqual((await explain(quiet, sheet)).paths, [])
@@ -196,9 +227,9 @@ test('a paper a later rule takes off the list has no path', async () => {
 
 test('a read that fails is logged and gives the pre-check back as it was', async () => {
   const sheet = await filed()
-  for (const broken of ['questions', 'knowledge_items', 'approval_events']) {
+  for (const broken of ['questions', 'knowledge_items', 'service_rule_versions', 'approval_events']) {
     const logged = []
-    const db = platform({ questions: [question(1, { knowledge_id: 'KT-0007' })], items: [entry('KT-0007')], broken })
+    const db = platform({ questions: [question(1, { knowledge_id: 'KT-0007' })], items: [entry('KT-0007')], versions: [version('2026-12-01', 3, learned())], broken })
     assert.equal(await explain(db, sheet, { log: { error: (...args) => logged.push(args) } }), sheet.precheck, broken)
     assert.equal(logged.length, 1, broken)
     assert.equal(await explain(db, sheet), sheet.precheck, 'with no log the check still goes out')

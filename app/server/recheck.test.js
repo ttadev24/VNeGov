@@ -313,5 +313,5 @@ test('a write that matches no row (the citizen edited meanwhile) mails nothing a
 test('a re-check does not read paths', async () => {
   const { gw, db } = fakeGw()
   assert.equal((await run(gw)).checked, 1)
-  assert.deepEqual(db.calls.filter((c) => /^\/data\/(knowledge_items|approval_events)/.test(c.path)), [])
+  assert.deepEqual(db.calls.filter((c) => /^\/data\/(knowledge_items|approval_events|service_rule_versions)/.test(c.path)), [])
 })
