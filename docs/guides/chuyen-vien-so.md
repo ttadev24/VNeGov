@@ -57,9 +57,10 @@ Mục không có câu hỏi gốc do chuyên viên soạn (ví dụ bản cập 
 Chỉ khi bấm **Gắn cho N câu** thì câu mới được gắn: người hỏi nhận ngay câu trả lời, không qua Lãnh đạo Sở duyệt lại, và màn không có nút gỡ. Chân phiếu ghi số câu để lại hàng việc; quá 20 câu thì phiếu tự gửi thành nhiều đợt. Trong lúc gửi, nút ghi «Đang gắn…» và phiếu chưa đóng được.
 
 - Câu không gắn được nằm lại trong phiếu kèm lý do «Chưa gắn được: …». Nếu không nhận được kết quả từ máy chủ, dòng ghi «Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.»
-- **Thử lại** chỉ gửi các câu lỗi còn được tích; bỏ tích để chừa một câu. Câu đã gắn từ lần trước không bị gắn lần hai: máy chủ trả lời «Câu hỏi đã được phân loại».
+- **Thử lại** chỉ gửi các câu lỗi còn được tích; bỏ tích để chừa một câu. Câu đã được trả lời bằng đúng mục này (lần gửi trước mất kết quả, hoặc cán bộ khác đã gắn) không bị gắn lần hai mà rời phiếu như gắn xong. Khi gửi lại cũng không gắn được (câu không còn là câu mới hay không còn tồn tại, mục đã bị thay hay trích luật đã hết hiệu lực), dòng chỉ còn câu hỏi và lý do, không còn ô chọn và không nằm trong **Thử lại**.
 - Sau một lần gửi, phiếu tự đóng nếu không còn câu nào được tích và không còn dòng lỗi. Ngoài lúc đang gửi, **Thôi** hoặc phím Esc đóng phiếu.
-- Danh sách không đọc lại khi phiếu đang mở. Không đọc được phiếu thì bấm **Thử lại**; nếu phiếu báo «Cụm câu hỏi này đã đổi» thì bấm **Thôi** rồi mở lại **Phân phát** từ thẻ vừa cập nhật.
+- Danh sách không đọc lại khi phiếu đang mở. Máy chủ gom lại cụm lúc đọc phiếu; nếu phiếu có ít câu hơn thẻ vừa bấm thì phiếu nói rõ, và câu không có trong phiếu lần này không được gắn.
+- Không đọc được phiếu thì bấm **Thử lại**. Nếu phiếu báo «Cụm câu hỏi này đã đổi» thì bấm **Thôi** rồi mở lại **Phân phát** từ thẻ vừa cập nhật. Nếu phiếu báo mục tri thức không còn hiệu lực hoặc trích luật đã hết hiệu lực thì không có **Thử lại**: bấm **Thôi**.
 
 ### Câu hỏi từ tiền kiểm
 
