@@ -24,6 +24,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Desk as DeskIcon, Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
+import { mayTakeFocus } from '../../../../lib/deskPane.js'
 import { byDue, LANES, lanesOf, matchesQuery, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
 import { useNow } from '../../../../lib/useNow.js'
 import { staffMe } from '../../../../lib/staffMe.js'
@@ -32,7 +33,7 @@ import QueueCard from '../../../../components/so/QueueCard.js'
 import QueueTable from '../../../../components/so/QueueTable.js'
 import UnsavedConfirm from '../../../../components/so/UnsavedConfirm.js'
 import ClassifyPane from './ClassifyPane.js'
-import Desk, { DeskSkeleton, QUEUE_HEADING } from './Desk.js'
+import Desk, { DeskSkeleton, focusQueueHeading, QUEUE_HEADING } from './Desk.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
@@ -153,7 +154,7 @@ export default function Board() {
   const hadRows = useRef(false)
   useEffect(() => {
     if (!rows) return
-    if (rows.length === 0 && hadRows.current && (!document.activeElement || document.activeElement === document.body)) document.getElementById(QUEUE_HEADING)?.focus()
+    if (rows.length === 0 && hadRows.current && mayTakeFocus(document.activeElement, document.body)) focusQueueHeading()
     hadRows.current = rows.length > 0
   }, [rows])
 
@@ -212,7 +213,7 @@ export default function Board() {
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onAttached={load} onDirty={setDeskDirty} />}
+              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onAttached={load} dirty={deskDirty} onDirty={setDeskDirty} />}
               {view === 'bang' && <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />}
               {view === 'cot' && <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>

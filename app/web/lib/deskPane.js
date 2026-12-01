@@ -54,7 +54,10 @@ export function cardKeys(clusters, before = new Map()) {
   return { keys, next }
 }
 
-/** Whether the pane title may take the focus after the slip changed: only from the slip itself or from nowhere (`body`). */
+/**
+ * Whether the focus may be moved, to the pane title after the slip changed or to the screen heading after what held it went:
+ * only from nowhere (`body`) or, when one is given, from the slip itself.
+ */
 export function mayTakeFocus(active, body, slip) {
   return !active || active === body || Boolean(slip?.contains(active))
 }

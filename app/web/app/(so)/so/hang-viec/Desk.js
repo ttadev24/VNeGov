@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { deskCards, dueGroups, rowCard } from '../../../../lib/deadlineDesk.js'
-import { cardKeys, settlePane } from '../../../../lib/deskPane.js'
+import { cardKeys, mayTakeFocus, settlePane } from '../../../../lib/deskPane.js'
 import { byDue, matchesQuery } from '../../../../lib/queue.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import ClusterCard from '../../../../components/so/ClusterCard.js'
@@ -33,6 +33,7 @@ import ClusterPane from './ClusterPane.js'
 
 /** The id of the screen heading "Hàng việc", which takes the focus when the open cluster is gone. */
 export const QUEUE_HEADING = 'hang-viec-title'
+export const focusQueueHeading = () => document.getElementById(QUEUE_HEADING)?.focus()
 
 /** The loading placeholder in the shape of the desk: the strip, then a few cards. */
 export function DeskSkeleton() {
@@ -49,16 +50,16 @@ export function DeskSkeleton() {
  * `rows` are the open questions the board read; the clusters are read again each time they change, so both refresh together.
  * When the clusters cannot be read, the rows are shown as the table with a line saying so; an open pane stays, and a row of the
  * table opens its question in the pane's slip, never on another page or in a second pane. onAttached asks the board to read the
- * queue again after a question moved on; onDirty tells it whether the slip holds text that is not saved, which no refresh and
- * no single click may take away.
+ * queue again after a question moved on. `dirty` says the slip holds text that is not saved, which no refresh and no single
+ * click may take away; the board keeps it, and onDirty sets it.
  */
-export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
+export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty }) {
   const [read, setRead] = useState(null)
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(null)
-  // The open pane: the picked question, the questions it held at the last read, its last card, and how many times it was opened.
+  // The open pane: the picked question, its last card (whose rows are the questions it held at the last read), and how many
+  // times it was opened.
   const [pane, setPane] = useState(null)
-  const [dirty, setDirty] = useState(false)
   // What waits for the officer's answer to "the text will be lost".
   const [asking, setAsking] = useState(null)
   const asked = useRef(0)
@@ -77,10 +78,6 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
       (e) => { if (!e.superseded && call > settled.current) { settled.current = call; setFailed(true) } },
     )
   }, [rows])
-  useEffect(() => {
-    onDirty?.(dirty)
-    return () => onDirty?.(false)
-  }, [dirty, onDirty])
 
   const groups = useMemo(() => dueGroups(rows, now), [rows, now])
   const group = groups.find((g) => g.key === active) ?? null
@@ -91,7 +88,7 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
   // Keyed over every cluster, not only the cards shown, so a card hidden by a filter comes back as the same card.
   const { keys, next: nextHeld } = useMemo(() => cardKeys(clusters, held.current), [clusters])
   useEffect(() => { held.current = nextHeld }, [nextHeld])
-  const place = pane && settlePane(pane, clusters, openIds, dirty)
+  const place = pane && settlePane({ picked: pane.picked, members: pane.card.rows }, clusters, openIds, dirty)
   const shown = place && !place.close ? place : null
   const paneCard = shown ? (shown.cluster ?? pane.card) : null
   const paneRows = shown ? shown.members.map((id) => rows.find((r) => r.id === id)).filter(Boolean) : []
@@ -105,13 +102,11 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
     if (!place) return
     if (place.close) {
       setPane(null)
-      if (!document.activeElement || document.activeElement === document.body) document.getElementById(QUEUE_HEADING)?.focus()
+      if (mayTakeFocus(document.activeElement, document.body)) focusQueueHeading()
       return
     }
     const card = place.cluster ?? pane.card
-    if (place.picked !== pane.picked || card !== pane.card || place.members.join() !== pane.members.join()) {
-      setPane((p) => p && { ...p, picked: place.picked, members: place.members, card })
-    }
+    if (place.picked !== pane.picked || card !== pane.card) setPane((p) => p && { ...p, picked: place.picked, card })
   })
 
   // Under the cards (a narrow screen) the pane is brought into view, or opening it would seem to do nothing.
@@ -125,7 +120,7 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
     const go = asking
     setAsking(null)
     if (discard) {
-      setDirty(false)
+      onDirty(false)
       go()
     } else document.querySelector('.cluster-pane h2')?.focus()
   }
@@ -134,12 +129,9 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
   const again = () => setPane((p) => ({ ...p, opened: p.opened + 1 }))
   const openCard = (card) => {
     if (shown && card.rows.includes(shown.picked)) again()
-    else guard(() => setPane((p) => ({ picked: card.representative.id, members: card.rows, card, opened: (p?.opened ?? 0) + 1 })))
+    else guard(() => setPane((p) => ({ picked: card.representative.id, card, opened: (p?.opened ?? 0) + 1 })))
   }
-  const openRow = (row) => {
-    if (row.id === shown?.picked) again()
-    else guard(() => setPane((p) => ({ picked: row.id, members: [row.id], card: rowCard(row), opened: (p?.opened ?? 0) + 1 })))
-  }
+  const openRow = (row) => openCard(rowCard(row))
   const pick = (id) => {
     if (id !== shown?.picked) guard(() => setPane((p) => ({ ...p, picked: id })))
   }
@@ -148,7 +140,7 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
     setPane(null)
     const button = id && document.querySelector(`[data-cluster="${CSS.escape(id)}"] .cluster-open`)
     if (button) button.focus()
-    else document.getElementById(QUEUE_HEADING)?.focus()
+    else focusQueueHeading()
   })
 
   if (!read && !failed) return <DeskSkeleton />
@@ -185,7 +177,7 @@ export default function Desk({ rows, query, now, me, onAttached, onDirty }) {
         {shown && (
           <div className="desk-pane" ref={paneRef}>
             <ClusterPane card={paneCard} rows={paneRows} me={me} picked={shown.picked} left={shown.left} opened={pane.opened}
-              asking={Boolean(asking)} onAnswer={answer} onPick={pick} onDirty={setDirty} onClose={close} onDone={onAttached} />
+              asking={Boolean(asking)} onAnswer={answer} onPick={pick} onDirty={onDirty} onClose={close} onDone={onAttached} />
           </div>
         )}
       </div>

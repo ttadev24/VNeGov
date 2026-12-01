@@ -116,8 +116,6 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const [confirmRedo, setConfirmRedo] = useState(false)
   // The last action by name, so "Thử lại" runs this render's version of it and never sends what an earlier one held.
   const [last, setLast] = useState(null)
-  // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
-  const [aiText, setAiText] = useState(null)
   // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
   const [touched, setTouched] = useState(false)
   const [clarifyTyped, setClarifyTyped] = useState(false)
@@ -137,7 +135,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
     try {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
-      setAiText(ai.text)
+      setRow((r) => ({ ...r, aiDraft: ai.text }))
       setTouched(base.title !== cleanTitle.current)
       setChecks(ai.checks)
       setFromAi(true)
@@ -157,7 +155,6 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
     try {
       const r = await api(`/questions/${id}`)
       setRow(r)
-      setAiText(r.aiDraft ?? null)
       setDirty(false)
       setTouched(false)
       if (r.draft) {
@@ -272,6 +269,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const Heading = embedded ? 'h3' : 'h2'
   // In the desk the buttons sit at the foot of the slip; the drafting screen keeps them in the bar at the bottom of the window.
   const Bar = embedded ? 'div' : ActionBar
+  // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
+  const aiText = row.aiDraft ?? null
   return (
     <div className={embedded ? 'so-slip' : 'so-page'}>
       {!embedded && <header className="so-head">
