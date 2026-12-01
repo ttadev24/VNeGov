@@ -225,7 +225,7 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty,
           </div>
         )}
       </div>
-      {sheet && <AttachSheet clusterId={sheet.clusterId} knowledgeId={sheet.knowledgeId} onDone={sheetDone} onClose={sheetClosed} />}
+      {sheet && <AttachSheet clusterId={sheet.clusterId} knowledgeId={sheet.knowledgeId} onCard={sheet.members.length} onDone={sheetDone} onClose={sheetClosed} />}
     </div>
   )
 }

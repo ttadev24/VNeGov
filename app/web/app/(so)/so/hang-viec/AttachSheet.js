@@ -22,7 +22,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ShareNetwork, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { attachInBatches, deadRead, failureLine, keepTicks, rowsAfterAttach, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
+import { attachInBatches, deadRead, failureLine, fewerRowsLine, keepTicks, rowsAfterAttach, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 
@@ -43,7 +43,7 @@ function Row({ row, ticked, locked, failure, onTick }) {
   )
 }
 
-function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
+function Sheet({ clusterId, knowledgeId, onCard, onClose, onDone }) {
   const titleId = useId()
   const box = useRef(null)
   const cancel = useRef(null)
@@ -75,7 +75,7 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
         if (stale) return
         setRows(res.rows)
         setTicks(startTicks(res.rows))
-        setRead({ phase: 'ready', knowledge: res.knowledge })
+        setRead({ phase: 'ready', knowledge: res.knowledge, fewer: fewerRowsLine(res.rows.length, onCard) })
       },
       (e) => {
         if (stale) return
@@ -152,6 +152,7 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
             <h3>{read.knowledge.title}</h3>
             <p>{read.knowledge.answer}</p>
           </section>
+          {read.fewer && <p className="so-note" role="status">{read.fewer}</p>}
           <ul className="attach-rows" aria-label="Câu hỏi trong cụm">
             {rows.map((row) => (
               <Row key={row.id} row={row} ticked={ticks.has(row.id)} locked={sending} failure={pending?.includes(row.id) ? undefined : failures.get(row.id)} onTick={toggle} />
@@ -180,7 +181,8 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
 /**
  * The attach sheet (DESIGN.md section 5, Deadline desk): the approved entry `knowledgeId` on top, and one row for each question
  * of the cluster `clusterId`, as the server compares its case with the one the entry was approved for. Only the same case is
- * ticked at the start, and nothing is attached without the press on "Gắn cho N câu". onDone(ids) runs when the desk should be
+ * ticked at the start, and nothing is attached without the press on "Gắn cho N câu". `onCard` is how many questions the card
+ * held at the click; a shorter list says so. onDone(ids) runs when the desk should be
  * read again, after each send and after a list that can never be read, with the ids reported attached (maybe none);
  * onClose() runs after the dialog has closed. It is drawn in the page body, so nothing the desk redraws behind it moves it.
  */

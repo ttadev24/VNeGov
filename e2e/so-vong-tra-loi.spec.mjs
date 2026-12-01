@@ -934,7 +934,7 @@ test('one approved answer is handed to the same case in one confirmation and the
 // oldest question left. `answer(ids)` makes the results of each attach call; `sent` and `reads` record the calls.
 const SHEET_ENTRY = { id: 'KT-9999', title: 'Mục mẫu', answer: 'Câu trả lời đã duyệt của Sở (bản mẫu của bàn thư).' }
 const succeed = (ids) => ids.map((id) => ({ id, ok: true }))
-async function sheetDesk(page, { answer = succeed } = {}) {
+async function sheetDesk(page, { answer = succeed, listed } = {}) {
   const rows = [1, 2, 3, 4, 5].map((n) => fakeRow(n, n === 5 ? 'dang-soan' : 'moi', VN(2, '12:00:00')))
   const desk = { rows, gone: new Set(), sent: [], reads: 0 }
   const open = () => rows.filter((r) => !desk.gone.has(r.id))
@@ -953,7 +953,7 @@ async function sheetDesk(page, { answer = succeed } = {}) {
   })
   await page.route('**/api/questions/clusters/*/attach?*', (route) => {
     desk.reads += 1
-    return route.fulfill({ json: { knowledge: SHEET_ENTRY, rows: sheetRows } })
+    return route.fulfill({ json: { knowledge: SHEET_ENTRY, rows: sheetRows.slice(0, listed) } })
   })
   await page.route('**/api/questions/attach', (route) => {
     const body = route.request().postDataJSON()
@@ -981,6 +981,7 @@ test('a row that fails stays with its reason and can be retried', async ({ brows
   await expect(sheetRowOf(page, five.question)).toContainText('Đang soạn, không gắn được')
   await expect(sheetRowOf(page, five.question).getByRole('checkbox')).toHaveCount(0)
   await expect(sheet).toContainText('3 câu để lại hàng việc')
+  await expect(sheet).not.toContainText('ít hơn')
 
   await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
   await expect(sheetRowOf(page, two.question).getByRole('alert')).toContainText(NO_STEP)
@@ -1138,6 +1139,16 @@ test('a sheet whose entry can no longer be used says why and offers no retry', a
   await reread
   await sheet.getByRole('button', { name: 'Thôi' }).click()
   await expect(opener).toBeFocused()
+})
+
+test('a sheet with fewer rows than its card says so', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page, { listed: 2 })
+  await page.goto('/so/hang-viec')
+  await card(page, desk.rows[0].question).getByRole('button', { name: `Phân phát ${SHEET_ENTRY.id}` }).click()
+  const sheet = attachSheet(page)
+  await expect(sheet.getByRole('checkbox')).toHaveCount(2)
+  await expect(sheet).toContainText('Phiếu có 2 câu, ít hơn 5 câu trên thẻ vừa bấm, vì cụm đã đổi từ lần đọc trước. Câu không có trong phiếu thì lần này không được gắn.')
 })
 
 test('a send with no answer says the outcome is unknown and reads the desk again', async ({ browser }) => {

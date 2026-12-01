@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachInBatches, cardAfterAttach, deadRead, deskCards, dueGroups, failureLine, keepTicks, rowCard, rowsAfterAttach, sheetWords, startTicks } from './deadlineDesk.js'
+import { attachInBatches, cardAfterAttach, deadRead, deskCards, dueGroups, failureLine, fewerRowsLine, keepTicks, rowCard, rowsAfterAttach, sheetWords, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -168,6 +168,12 @@ test('a list that can never be read says why, and one that can be tried again do
   assert.deepEqual(deadRead({ status: 400, message: 'Không tìm thấy mục tri thức còn hiệu lực' }),
     ['Không tìm thấy mục tri thức còn hiệu lực.', 'Chưa câu nào được gắn. Hãy bấm Thôi để về hàng việc.'])
   for (const status of [undefined, 401, 429, 500, 502]) assert.equal(deadRead({ status, message: 'x' }), null, String(status))
+})
+
+test('a sheet says when it lists fewer questions than its card held', () => {
+  assert.equal(fewerRowsLine(2, 5), 'Phiếu có 2 câu, ít hơn 5 câu trên thẻ vừa bấm, vì cụm đã đổi từ lần đọc trước. Câu không có trong phiếu thì lần này không được gắn.')
+  assert.equal(fewerRowsLine(5, 5), null)
+  assert.equal(fewerRowsLine(6, 5), null)
 })
 
 const many = (n) => Array.from({ length: n }, (_, i) => `q${i}`)

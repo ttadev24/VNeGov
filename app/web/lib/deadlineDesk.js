@@ -135,6 +135,14 @@ export function deadRead({ status, message }) {
   return null
 }
 
+/**
+ * The line for a sheet that lists fewer questions than its card held at the click, or null: the server groups the open questions
+ * again when it reads the list, so one may have been answered, or left the cluster, since the desk was read.
+ */
+export const fewerRowsLine = (listed, onCard) => (listed < onCard
+  ? `Phiếu có ${listed} câu, ít hơn ${onCard} câu trên thẻ vừa bấm, vì cụm đã đổi từ lần đọc trước. Câu không có trong phiếu thì lần này không được gắn.`
+  : null)
+
 /** What the row of a question that was not reported attached says. Only a reason the server gave has words for the officer. */
 export const failureLine = ({ unknown, error }) => (unknown ? OUTCOME_UNKNOWN : `Chưa gắn được: ${error}`)
 
