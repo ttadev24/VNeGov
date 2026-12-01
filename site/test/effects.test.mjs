@@ -66,6 +66,34 @@ test('every looping effect rests under reduced motion', () => {
   for (const selector of looping) assert.ok(resting.has(selector), `${selector} keeps moving`);
 });
 
+// The declarations of the first rule whose selector list is exactly the one given.
+function declarations(selector) {
+  const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, list]) => selectors(list).join(', ') === selector);
+  assert.ok(rule, `no rule for ${selector}`);
+  return rule[2];
+}
+
+// The architecture diagram measures its tiles while a block may still be waiting to arrive. A move keeps
+// the distances between them, a scale does not.
+test('a block waiting to arrive is moved, never scaled', () => {
+  assert.doesNotMatch(declarations('.vg-home .fx-armed'), /scale/);
+});
+
+// The diagram is static on a phone and under reduced motion; the halo still needs it as its frame.
+test('the loop halo stays on its diagram when the diagram is not sticky', () => {
+  const frame = block('@media (max-width: 767px), (prefers-reduced-motion: reduce)');
+  assert.match(frame, /\.vg-home \.sticky\s*\{[^}]*position:\s*relative;[^}]*top:\s*auto/);
+});
+
+// The tooltip of a ward lives inside the merger panel and may reach past its edge.
+test('the merger panel does not clip its tooltip', () => {
+  assert.doesNotMatch(declarations('.vg-home .merge .viz'), /overflow/);
+});
+
+test('blocks still waiting to arrive are printed', () => {
+  assert.match(block('@media (forced-colors: active), print'), /\.vg-home \.fx-armed\s*\{[^}]*opacity:\s*1/);
+});
+
 test('text painted by a gradient keeps a plain colour in forced colours and in print', () => {
   const plain = block('@media (forced-colors: active), print');
   for (const selector of ['.fx-shine', '.sh h2 em', '.bento .num2', '.giant']) {

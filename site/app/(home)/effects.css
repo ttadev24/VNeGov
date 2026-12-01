@@ -170,8 +170,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 }
 .vg-home .fx-shine,
 .vg-home .sh h2 em {
-  /* The light band keeps 3:1 on paper, the contrast large text needs. */
-  background: linear-gradient(105deg, var(--red) 40%, #f05a5a 50%, var(--red) 60%) 0 0 / 260% 100%;
+  /* The light band keeps 3:1 on paper and canvas, the contrast large text needs. */
+  background: linear-gradient(105deg, var(--red) 40%, #e84545 50%, var(--red) 60%) 0 0 / 260% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -196,7 +196,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   bottom: -40%;
   left: -60%;
   width: 34%;
-  background: rgb(255 255 255 / 0.45);
+  /* Faint enough for the white label to keep 4.5:1 while the band passes. */
+  background: rgb(255 255 255 / 0.16);
   transform: skewX(-22deg);
   animation: fx-sweep 3.2s ease-in-out infinite;
 }
@@ -212,6 +213,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 .vg-home .stack {
   height: auto;
   min-height: 116px;
+}
+.vg-home .stack .lbl {
+  height: auto;
+  align-self: stretch;
 }
 .vg-home .stack .fx-rows {
   flex: 1;
@@ -267,12 +272,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   box-shadow: 0 40px 90px -40px rgb(200 30 30 / 0.55);
 }
 .vg-home .term {
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(200 30 30 / 0.26), transparent 70%) #0f1219;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.06),
     0 40px 90px -30px rgb(200 30 30 / 0.55);
-}
-.vg-home .term pre {
-  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(200 30 30 / 0.26), transparent 70%);
 }
 .vg-home .feed > * {
   animation: fx-answer 0.7s var(--ease) both;
@@ -306,27 +309,31 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 .vg-home .sticky svg {
   filter: drop-shadow(0 0 9px rgb(200 30 30 / 0.38));
 }
+/* home.css makes the diagram static here; it stays the frame of its halo. */
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .vg-home .sticky {
+    position: relative;
+    top: auto;
+  }
+}
 
 /* Merger grid: a light sweeping across and the split wards pulsing */
+/* The panel is not clipped (a tooltip may reach past it), so the light is a moving background. */
 .vg-home .merge .viz {
   position: relative;
-  overflow: hidden;
 }
 .vg-home .merge .viz::after {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -30%;
-  width: 26%;
-  background: linear-gradient(90deg, transparent, rgb(200 30 30 / 0.14), transparent);
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(200 30 30 / 0.14), transparent) -40% 0 / 26% 100% no-repeat;
   pointer-events: none;
   animation: fx-sweep-wide 4.6s ease-in-out infinite;
 }
 @keyframes fx-sweep-wide {
   60%,
   100% {
-    transform: translateX(540%);
+    background-position: 150% 0;
   }
 }
 .vg-home .merge .cell.sp {
@@ -418,9 +425,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 }
 
 /* Blocks arriving as the reader reaches them */
+/* Moved, never scaled: a diagram inside may measure itself while it waits. */
 .vg-home .fx-armed {
   opacity: 0;
-  transform: translateY(56px) scale(0.965);
+  transform: translateY(56px);
   filter: blur(10px);
 }
 .vg-home .fx-armed.fx-in {
@@ -441,6 +449,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .vg-home .giant {
     background: none;
     color: CanvasText;
+  }
+  .vg-home .fx-armed {
+    opacity: 1;
+    transform: none;
+    filter: none;
   }
 }
 
