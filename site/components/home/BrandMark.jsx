@@ -16,7 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-// Drawn from the simple-icons path as it is. A black brand colour would vanish on the dark theme, so it takes the ink.
+// ============================================================================
 export function BrandMark({ icon, fallback: Fallback, label, size = 20 }) {
   if (!icon) return <Fallback size={size} aria-hidden="true" />;
   const mono = icon.hex === '000000';

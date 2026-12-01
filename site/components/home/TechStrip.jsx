@@ -59,7 +59,7 @@ const STACK = [
   ['Docker Compose', Stack, siDocker],
 ];
 
-// A third entry is the simple-icons logo; a technology without one keeps its Phosphor icon (Apache APISIX has no logo of its own, only the foundation's).
+// A third entry is the simple-icons logo; a technology without one keeps its Phosphor icon (simple-icons has no icon for Apache APISIX).
 // The marquee scrolls two copies of the list; the second only closes the loop, so readers skip it.
 function Names({ copy = false }) {
   return (
