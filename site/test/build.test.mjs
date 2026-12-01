@@ -88,6 +88,59 @@ test('the home page shows the open-source logos in their brand colours', (t) => 
   assert.ok(!html.includes('fill="#000000"'));
 });
 
+// Every command and variable the install block shows is the README's own, so a README change that drops one fails here.
+const README_STRINGS = [
+  './scripts/init-env.sh',
+  'docker compose up -d',
+  './scripts/smoke.sh',
+  'ANTHROPIC_API_KEY',
+  'PAPER_PROVIDER=anthropic',
+  'LLM_PROVIDER=ollama',
+  'PAPER_PROVIDER=local',
+  'Khoảng 12 GB RAM',
+  'pipx run reuse lint',
+];
+
+test('the home page shows the install block, the contribute cards and the footer in its HTML', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const homeJson = join(out, '..', '.generated', 'home.json');
+  if (!existsSync(homeJson)) return t.skip('no .generated/home.json yet: run npm run sync first');
+  const home = JSON.parse(readFileSync(homeJson, 'utf8'));
+  const readme = readFileSync(join(out, '..', '..', 'README.md'), 'utf8');
+  const html = read('index.html').replace(/<script\b[\s\S]*?<\/script>/g, '');
+  const text = visibleText(html);
+  // A variable's name is coloured apart from its value, so these are matched with the tags simply dropped.
+  const flat = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+  for (const s of README_STRINGS) {
+    assert.ok(readme.includes(s), `README no longer has "${s}"`);
+    assert.ok(flat.includes(s), s);
+  }
+  assert.ok(text.includes('bug_report.yml'));
+  assert.ok(text.includes('reuse lint'));
+  for (const name of [...home.issueTemplates, ...home.workflows]) assert.ok(text.includes(name), name);
+  assert.ok(text.includes(`${home.adrs.length} quyết định kiến trúc`));
+  for (const num of ['0041', '0029', '0027', '0001']) {
+    const adr = home.adrs.find((a) => a.num === num);
+    assert.ok(text.includes(`ADR ${num} ${adr.title}`), num);
+  }
+});
+
+// Links in the contribute cards and the footer go to exported pages, under the base path.
+test('the contribute and footer links resolve to exported pages', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const html = read('index.html');
+  const start = html.indexOf('id="dong-gop"');
+  assert.ok(start > 0, 'section #dong-gop is missing');
+  const hrefs = [...html.slice(start).matchAll(/href="([^"#]+)"/g)].map((m) => m[1]);
+  const internal = hrefs.filter((href) => href.startsWith('/') && !href.startsWith('/_next/'));
+  assert.ok(internal.length >= 5, 'expected the CONTRIBUTING link and the footer doc links');
+  for (const href of internal) {
+    assert.ok(href.startsWith(`${basePath}/`), href);
+    const path = href.slice(basePath.length);
+    assert.ok(existsSync(join(out, path, 'index.html')), `${href} has no exported page`);
+  }
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));

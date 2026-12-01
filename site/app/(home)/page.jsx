@@ -21,10 +21,13 @@ import home from '@/.generated/home.json';
 import { Ambient } from '@/components/home/Ambient';
 import { ArchDiagram } from '@/components/home/ArchDiagram';
 import { AskDemo } from '@/components/home/AskDemo';
+import { ContributeBento } from '@/components/home/ContributeBento';
 import { Dock } from '@/components/home/Dock';
 import { Hero } from '@/components/home/Hero';
 import { HomeNav } from '@/components/home/HomeNav';
+import { InstallTerminal } from '@/components/home/InstallTerminal';
 import { LoopStory } from '@/components/home/LoopStory';
+import { SiteFooter } from '@/components/home/SiteFooter';
 import { TechStrip } from '@/components/home/TechStrip';
 import { WardMerge } from '@/components/home/WardMerge';
 
@@ -111,6 +114,17 @@ function askProps(ask, ward) {
   };
 }
 
+// The contribute card fans out these decisions, newest first.
+const FAN_ADRS = ['0041', '0029', '0027', '0001'];
+
+function fanAdrs(adrs) {
+  return FAN_ADRS.map((num) => {
+    const adr = adrs.find((entry) => entry.num === num);
+    if (!adr) throw new Error(`home.json: ADR ${num} is missing from adrs`);
+    return { num, title: adr.title };
+  });
+}
+
 export default function HomePage() {
   const ward = hiepThanh(home.wards);
   return (
@@ -128,6 +142,15 @@ export default function HomePage() {
         <LoopStory quoteId={home.ask.quoteId} />
         <WardMerge {...mergeProps(home.wards)} />
         <ArchDiagram adrs={home.adrs.map(({ num, title }) => ({ num, title }))} />
+        <InstallTerminal />
+        <ContributeBento
+          adrs={fanAdrs(home.adrs)}
+          adrCount={home.adrs.length}
+          issueTemplates={home.issueTemplates}
+          workflows={home.workflows}
+        >
+          <SiteFooter />
+        </ContributeBento>
       </div>
       <Dock />
     </>
