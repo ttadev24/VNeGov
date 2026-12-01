@@ -293,4 +293,7 @@ test('/internal/mcp/ask carries the path of the answer, with nothing internal', 
   assert.doesNotMatch(res.body, /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao/)
   const citizen = await app.inject({ method: 'POST', url: '/public/ask', payload })
   assert.deepEqual(citizen.json().path, body.path)
+  // Only the web page reads aloud.
+  assert.ok(!('pathSpeech' in body) && !('speech' in body))
+  assert.ok(citizen.json().pathSpeech.length > 0)
 })

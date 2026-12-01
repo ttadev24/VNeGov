@@ -373,14 +373,18 @@ export default function AskPage() {
 
   const patchReading = (id, patch) => setReading((r) => (r?.id === id ? { ...r, ...patch } : r))
 
-  function startReading(m) {
+  // The answer and its basis path are read apart, each with its own sentences, so each reading has its own id.
+  const readId = (m, path) => (path ? `path-${m.id}` : m.id)
+
+  function startReading(m, path = false) {
+    const id = readId(m, path)
     const p = getPlayer()
     p.unlock()
-    setReading({ id: m.id, state: 'preparing', index: null, notes: {} })
-    p.play(m.result.speech, {
-      sentence: (i) => patchReading(m.id, { index: i }),
-      skip: (i, note) => setReading((r) => (r?.id === m.id ? { ...r, notes: { ...r.notes, [i]: note } } : r)),
-      state: (s) => patchReading(m.id, { state: s }),
+    setReading({ id, state: 'preparing', index: null, notes: {} })
+    p.play(path ? m.result.pathSpeech : m.result.speech, {
+      sentence: (i) => patchReading(id, { index: i }),
+      skip: (i, note) => setReading((r) => (r?.id === id ? { ...r, notes: { ...r.notes, [i]: note } } : r)),
+      state: (s) => patchReading(id, { state: s }),
     })
   }
 
@@ -822,8 +826,8 @@ export default function AskPage() {
   }
   // r.asOf comes from the stored chat as well as the server, so it is checked before it is formatted.
   const asOfNote = (r) => (isValidDay(r.asOf) && r.asOf !== (viewing ?? todayVN()) ? `Câu trả lời này theo ngày ${formatDay(r.asOf)}.` : null)
-  const readingOf = (m) => (reading?.id === m.id ? reading : null)
-  const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
+  const readingOf = (m, path) => (reading?.id === readId(m, path) ? reading : null)
+  const handlers = (m, path) => ({ onRead: () => startReading(m, path), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
   // The row under the newest answer only, and never in Chữ lớn: its screens have their own buttons. A paper reply has no
   // "Hỏi lại" (its photos are gone after a reload); `officer` is the "Hỏi cán bộ" for a turn whose card has none.
@@ -905,9 +909,10 @@ export default function AskPage() {
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
+      const readPath = speak && r.pathSpeech?.length ? { speech: r.pathSpeech, reading: readingOf(m, true), ...handlers(m, true) } : null
       return (
         <>
-          <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
+          <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} readPath={readPath} asOfNote={asOfNote(r)} latest={m.id === primaryId} officer={m.id === lastId} />
           {tools(m, copyText(r), true)}
         </>
       )

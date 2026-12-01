@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
+import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, speakOn, taught } from './lib/basis.mjs'
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
 import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
 
@@ -765,4 +766,150 @@ test('in Chữ lớn "Cán bộ Sở sẽ thấy" covers the screen with 64px co
   for (const control of await dialog.getByRole('button').all()) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(64)
   expect((await otherBox(page).boundingBox()).height).toBeGreaterThanOrEqual(64)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+// The basis path (design 2026-11-30-duong-can-cu-design, section 6). The check reaches the stack; only the path is fixed here.
+const PAPER = 'Căn cước của người yêu cầu'
+const todo = (page) => page.getByRole('region', { name: 'Còn thiếu' }).locator('.precheck-todo > li').filter({ hasText: PAPER })
+const resultStamp = (page) => stamp(page, /Còn thiếu \d+ việc/)
+// The result is drawn once its check has answered, which waits for the limit of the check when earlier tests used it up.
+const checked = (page) => expect(resultStamp(page)).toBeVisible({ timeout: 90_000 })
+
+/** Notes each link of a path as its animation starts, with its delay. */
+const watchReveal = (page) => page.addInitScript(() => {
+  window.revealed = []
+  document.addEventListener('animationstart', (e) => { if (e.target.matches?.('.basis-path > li')) window.revealed.push(getComputedStyle(e.target).animationDelay) }, true)
+})
+const revealed = (page) => page.evaluate(() => window.revealed)
+
+test('the paper taught today opens with its approved entry', async ({ page }) => {
+  await watchReveal(page)
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const tokens = await heard(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why.locator('summary')).toContainText('Vì sao?')
+  const links = why.locator('ol.basis-path > li')
+  await expect(links).toHaveText([
+    /Bạn chọn «Chưa từng»/,
+    new RegExp(`Thủ tục Cấp Giấy xác nhận tình trạng hôn nhân.*${SERVICE}`),
+    new RegExp(`Quy tắc: Khi Chưa từng thì .*Sở duyệt ${dmy(TODAY)}`),
+    /Điều 22/,
+    new RegExp(`${ENTRY} .*Lãnh đạo Sở.*${FRESH}`),
+  ])
+  await expect(why.getByRole('link', { name: /^Thủ tục/ })).toHaveAttribute('href', `/thu-tuc?ma=${SERVICE}`)
+  await expect(why.getByRole('link', { name: new RegExp(ENTRY) })).toHaveAttribute('href', `/id/hoi-dap/${ENTRY}`)
+  // The links appear one after another, once.
+  await expect.poll(() => revealed(page)).toEqual(['0s', '0.06s', '0.12s', '0.18s', '0.24s'])
+  const article = why.getByRole('button', { name: /Điều 22/ })
+  await article.click()
+  await expect(article).toHaveAttribute('aria-expanded', 'true')
+  await expect(why.locator('.cite-quote q')).toHaveText(QUOTE)
+  await why.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect.poll(() => tokens).toEqual([SPOKEN])
+  await expect(why.locator('ol.basis-path')).not.toHaveAttribute('data-reveal')
+  // Neither the fold nor a walk to another step plays it again.
+  await why.locator('summary').click()
+  await expect(why).not.toHaveAttribute('open')
+  await why.locator('summary').click()
+  await expect(links.last()).toBeVisible()
+  await back(page).click()
+  await next(page).click()
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why.locator('ol.basis-path')).not.toHaveAttribute('data-reveal')
+  expect((await revealed(page)).length).toBe(5)
+})
+
+test('a paper from a seeded rule stays closed and names no entry', async ({ page }) => {
+  await fakeCheck(page, SEEDED)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  await expect(why.locator('summary')).toContainText('Vì sao?')
+  await expect(why).not.toHaveAttribute('open')
+  await why.locator('summary').click()
+  await expect(why.locator('ol.basis-path > li')).toHaveCount(SEEDED.length)
+  await expect(why).not.toContainText(/KT-|Lãnh đạo Sở|Sở duyệt|Sở vừa duyệt/)
+  // The paper the citizen has moves to «Giấy mang theo» and keeps its «Vì sao?».
+  await steps(page).getByRole('button', { name: /Giấy tờ/ }).click()
+  await page.locator('.precheck-papers li').filter({ hasText: PAPER }).getByRole('button', { name: /^Tôi có sẵn/ }).click()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(stamp(page, 'Đủ điều kiện theo căn cứ hiện có')).toBeVisible()
+  const brought = page.getByRole('region', { name: 'Giấy mang theo' }).locator('ul > li').filter({ hasText: PAPER }).locator('details')
+  await expect(brought.locator('summary')).toContainText('Vì sao?')
+  await expect(brought).not.toHaveAttribute('open')
+})
+
+test('the path is read with the keyboard alone', async ({ page }) => {
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const tokens = await heard(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  const summary = why.locator('summary')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(heading(page, 'Kết quả')).toBeFocused()
+  const tabTo = async (target) => {
+    for (let i = 0; i < 30 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+  }
+  const tab = async (target) => {
+    await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+  }
+  await tabTo(summary)
+  await page.keyboard.press('Enter')
+  await expect(why).not.toHaveAttribute('open')
+  await page.keyboard.press('Enter')
+  await expect(why).toHaveAttribute('open', '')
+  await tab(why.getByRole('link', { name: /^Thủ tục/ }))
+  const article = why.getByRole('button', { name: /Điều 22/ })
+  await tab(article)
+  await page.keyboard.press('Enter')
+  await expect(why.locator('.cite-quote q')).toHaveText(QUOTE)
+  await tab(why.locator('.cite-quote').getByRole('link'))
+  await tab(why.getByRole('link', { name: new RegExp(ENTRY) }))
+  await tab(why.getByRole('button', { name: 'Nghe', exact: true }))
+  await page.keyboard.press('Enter')
+  await expect.poll(() => tokens).toEqual([SPOKEN])
+})
+
+test('with reduced motion every step is there at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await watchReveal(page)
+  await fakeCheck(page, taught())
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const links = todo(page).locator('ol.basis-path > li')
+  await expect(links).toHaveCount(5)
+  const drawn = await links.evaluateAll((all) => all.map((li) => [getComputedStyle(li).animationName, getComputedStyle(li).opacity]))
+  expect(drawn).toEqual(Array(5).fill(['none', '1']))
+  expect(await revealed(page)).toEqual([])
+})
+
+test('an edited answer takes the old «Vì sao?» away', async ({ page }) => {
+  await fakeCheck(page, taught())
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  await expect(todo(page).locator('details')).toHaveCount(1)
+  await page.route('**/public/precheck/*/check', (route) => route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }))
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  // Step 1 stands on its last question; the first is two steps back.
+  await back(page).click()
+  await back(page).click()
+  await page.getByRole('radio', { name: 'Đã ly hôn', exact: true }).check()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(page.getByText('Dấu và danh sách dưới đây là của lần kiểm trước')).toBeVisible({ timeout: 40_000 })
+  await expect(resultStamp(page)).toBeVisible()
+  await expect(todo(page)).toBeVisible()
+  await expect(page.locator('.precheck-result').getByText('Vì sao?')).toHaveCount(0)
 })

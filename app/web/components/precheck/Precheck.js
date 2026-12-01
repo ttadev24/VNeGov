@@ -266,7 +266,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}
           {state.step === 3 && <FormStep fields={fields} rows={rows} left={left} selected={selected} onSelect={setSelected} dispatch={dispatch} focusSelected />}
           {state.step === 4 && (
-            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech?.result} />
+            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech} />
           )}
           <button type="button" className="btn precheck-view" onClick={view}><Files aria-hidden="true" />Xem tờ khai</button>
           <div className="precheck-nav">

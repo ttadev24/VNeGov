@@ -28,7 +28,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, linked = [], linkedDown = false, now } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, linked = [], linkedDown = false, now, signer } = {}) {
   const usage = []
   const entryReads = []
   const app = await buildApp({
@@ -64,6 +64,7 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
     chat,
     ...(now && { now }),
     ...(turnSigner && { turnSigner }),
+    ...(signer && { signer }),
   })
   t.after(() => app.close())
   return { app, usage, entryReads, ask: (payload) => app.inject({ method: 'POST', url: '/public/ask', payload }) }
@@ -368,6 +369,29 @@ test('an answer that cites an approved entry carries its path', async (t) => {
   assert.equal(entryReads[0], '/data/knowledge_items?id=in.(KT-0007)&replaced_by=is.null&select=id,title,approved_at,citations')
 })
 
+test('an answer that carries a path signs the words that read it', async (t) => {
+  const signer = createSigner()
+  const { ask } = await start(t, taught({ signer }))
+  const body = (await ask(QUESTION)).json()
+  const said = body.pathSpeech.map((piece) => signer.verify(piece.token))
+  assert.ok(said.every((words) => typeof words === 'string'))
+  assert.match(said.join(' '), /Thủ tục .*Sở vừa duyệt hôm nay/)
+  assert.doesNotMatch(said.join(' '), /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|chuyen\.vien|LOI NGUOI KHAC/)
+  // The pieces of the answer text are apart from those of the path: the page marks the sentence it reads by their places.
+  assert.ok(body.speech.every((piece) => piece.end <= body.text.length))
+})
+
+test('a path that cannot be made ready for reading leaves the answer whole', async (t) => {
+  const real = createSigner()
+  const signer = { ...real, sign: (words) => { if (words.startsWith('Thủ tục')) throw new Error('cannot sign'); return real.sign(words) } }
+  const { ask } = await start(t, taught({ signer }))
+  const res = await ask(QUESTION)
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.ok(body.speech.length && body.path.length)
+  assert.ok(!('pathSpeech' in body))
+})
+
 test('an answer with no entry carries no viaOffice', async (t) => {
   const { ask, entryReads } = await start(t, taught({ chat: citing(...SOURCES) }))
   const body = (await ask(QUESTION)).json()
@@ -384,7 +408,7 @@ test('an unreadable entry leaves the answer without a path', async (t) => {
   assert.equal(body.kind, 'answer')
   assert.equal(entryReads.length, 1)
   assert.ok(body.text && body.speech.length)
-  assert.ok(!('path' in body) && !('viaOffice' in body))
+  assert.ok(!('path' in body) && !('viaOffice' in body) && !('pathSpeech' in body))
 })
 
 test('a clarify or a no-basis reply has no path', async (t) => {

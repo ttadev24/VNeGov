@@ -28,7 +28,7 @@ import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
-import { answerPath } from '../basisPath.js'
+import { answerPath, pathText } from '../basisPath.js'
 import { withShownTitles } from '../basisSources.js'
 import { versionAt } from '../versions.js'
 import { mailOn } from '../mail.js'
@@ -243,6 +243,17 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
+  // The path is read aloud from its own signed sentences; one that cannot be made ready stays silent.
+  function spokenPath(path) {
+    if (!path) return {}
+    try {
+      return { pathSpeech: speechFor(pathText(path), signer) }
+    } catch (err) {
+      log.warn({ err }, 'basis path not made ready for reading aloud')
+      return {}
+    }
+  }
+
   async function answerQuestion(req, { speech = true } = {}) {
     const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
@@ -310,7 +321,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       if (!speech || !result.text) return answer
       // The signed turn, like the signed sentences, is for the web page only; the MCP takes no history.
       const turn = TURN_KINDS.has(result.kind) ? { turn: turnSigner.sign(result.text.slice(0, MAX_TURN)) } : {}
-      return { ...answer, ...turn, speech: speechFor(result.text, signer) }
+      return { ...answer, ...turn, speech: speechFor(result.text, signer), ...spokenPath(explained.path) }
     } catch (err) {
       if (speech && err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err
