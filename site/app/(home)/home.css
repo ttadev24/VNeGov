@@ -380,6 +380,13 @@ html:has(.vg-home) {
   display: grid;
   place-items: center;
 }
+.vg-home .copy-note {
+  font-size: 13px;
+  color: var(--red-ink);
+}
+.vg-home .copy-note:not(:empty) {
+  margin-top: 10px;
+}
 
 /* Seal stage */
 .vg-home .stage {

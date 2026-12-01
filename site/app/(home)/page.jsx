@@ -32,9 +32,12 @@ function lawLabel(quoteId) {
 }
 
 // The hero shows the ward that the "Hỏi thử" example settles on: the first new ward of Hiệp Thành.
+// Matched by code, because Quận 12 also had a Phường Hiệp Thành.
+const HIEP_THANH_THU_DAU_MOT = '25741';
+
 function answeredWard({ olds, news }) {
-  const old = olds.find(([name]) => name === 'Phường Hiệp Thành');
-  if (!old) throw new Error('home.json: Phường Hiệp Thành is missing from wards.olds');
+  const old = olds.find((entry) => entry[4] === HIEP_THANH_THU_DAU_MOT);
+  if (!old) throw new Error(`home.json: ward code ${HIEP_THANH_THU_DAU_MOT} is missing from wards.olds`);
   return news[old[3][0]];
 }
 

@@ -27,18 +27,24 @@ const SETUP_COMMAND = './scripts/init-env.sh';
 const COPY_STATES = {
   idle: { label: 'Chép lệnh', Icon: Copy },
   done: { label: 'Đã chép lệnh', Icon: Check },
-  failed: { label: 'Không chép được, hãy chọn lệnh và chép tay', Icon: Warning },
+  failed: { label: 'Không chép được', Icon: Warning },
 };
 
 export function Hero({ law, ward, serviceCode }) {
   const [copy, setCopy] = useState('idle');
   const { label, Icon } = COPY_STATES[copy];
 
-  const copyCommand = () =>
+  // navigator.clipboard is missing outside a secure context, so that case fails like a refused write.
+  const copyCommand = () => {
+    if (!navigator.clipboard) {
+      setCopy('failed');
+      return;
+    }
     navigator.clipboard.writeText(SETUP_COMMAND).then(
       () => setCopy('done'),
       () => setCopy('failed'),
     );
+  };
 
   return (
     <section className="hero" id="top">
@@ -74,6 +80,9 @@ export function Hero({ law, ward, serviceCode }) {
             </button>
           </div>
         </div>
+        <p className="copy-note" role="status">
+          {copy === 'failed' ? 'Không chép được. Hãy chọn lệnh và chép tay.' : ''}
+        </p>
       </div>
       <SealCanvas>
         <div className="tag">
@@ -86,7 +95,7 @@ export function Hero({ law, ward, serviceCode }) {
         </div>
         <div className="tag">
           <SealCheck size={14} aria-hidden="true" />
-          KT-0042 đã duyệt
+          Tri thức đã duyệt
         </div>
         <div className="tag">
           <Files size={14} aria-hidden="true" />
