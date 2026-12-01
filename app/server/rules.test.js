@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { evaluateChecklist, isNote, nextQuestion, validateRuleSet } from './rules.js'
+import { evaluateChecklist, firedRules, isNote, nextQuestion, validateRuleSet } from './rules.js'
 
 const data = new URL('../data/', import.meta.url)
 const read = (path) => JSON.parse(readFileSync(new URL(path, data), 'utf8'))
@@ -45,6 +45,14 @@ test('divorced citizen needs the divorce decision', () => {
   assert.ok(c.items.some((i) => i.key === 'thong-tin-ly-hon' && i.required === 'yes' && i.status === 'missing'))
   assert.deepEqual(c.missingFacts, [])
   assert.equal(c.fee.amount, 4000)
+})
+
+test('fired rules are those whose condition holds, in the order of the set', () => {
+  const ids = (facts) => firedRules(ruleSet, facts).map((r) => r.id)
+  assert.deepEqual(ids({ 'uy-quyen': 'uy-quyen', 'cap-lai': 'co', 'tinh-trang-truoc': 'ly-hon' }), ['ly-hon', 'cap-lai', 'uy-quyen'])
+  assert.deepEqual(ids({ 'tinh-trang-truoc': 'chua', 'cap-lai': null }), [], 'false and unknown both stay out')
+  assert.deepEqual(ids(undefined), [])
+  assert.deepEqual(firedRules(null, divorced), [])
 })
 
 test('unknown fact is reported, rule not applied', () => {

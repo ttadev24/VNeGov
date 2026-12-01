@@ -364,7 +364,7 @@ function readyGw() {
     if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
     return base.gw(svc, path, options)
   }
-  return { ...base, gw }
+  return { ...base, gw, rules }
 }
 
 test('the form and the other case travel through POST and PATCH', async () => {
@@ -484,4 +484,55 @@ test('a render that throws still sends the mail, without an attachment', async (
   assert.equal(res.statusCode, 200)
   assert.equal(mailer.sent.length, 1)
   assert.equal('attachments' in mailer.sent[0], false)
+})
+
+test('the saved file routes carry paths that name no question, account or filed value', async () => {
+  const from = '3f2c1b8e-0000-4000-8000-000000000001'
+  const base = sheetGw()
+  Object.assign(base.row, { service_code: '1.004873' })
+  const service = { identifier: '1.004873', name: 'Cấp Giấy xác nhận', provider: 'UBND', documentsRequired: [], 'x:fields': [{ id: 'holderName', label: 'Họ tên', type: 'text', required: true }] }
+  const rules = { facts: [{ id: 'cap-lai', question: 'Cấp lại?', options: [{ value: 'co', label: 'Có', from }] }], rules: [{ id: 'r1', when: { any: [{ fact: 'cap-lai', in: ['co'] }] }, then: [{ op: 'add-doc', doc: { key: 'giay-cu', name: 'Giấy cũ', required: true } }], basis: { article: 'nd-123-2015/dieu-22', quote: 'nộp lại' } }] }
+  const gw = async (svc, path, options = {}) => {
+    if (path.startsWith('/data/services')) return [{ jsonld: service }]
+    if (path.startsWith('/data/service_rules')) return [{ body: rules }]
+    if (path.startsWith('/data/questions')) return [{ id: from, code: 'HD-0001-AAAA', merged_into: null, knowledge_id: 'KT-0007', question: 'LOI NGUOI KHAC' }]
+    if (path.startsWith('/data/knowledge_items')) return [{ id: 'KT-0007', title: 'Cấp lại cần gì?', approved_at: '2027-03-01T01:00:00Z', replaced_by: null, approved_by: 'lanh.dao' }]
+    if (path.startsWith('/data/approval_events') || path.startsWith('/data/service_rule_versions')) return []
+    if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
+    return base.gw(svc, path, options)
+  }
+  const app = await build(gw, { now: () => new Date('2027-03-01T05:00:00Z') })
+  const made = await app.inject({ method: 'POST', url: '/public/checklists', payload: { serviceCode: '1.004873', facts: { 'cap-lai': 'co' }, form: { holderName: NAME } } })
+  const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  const updated = await patch(app, {})
+  for (const res of [made, opened, updated]) {
+    assert.equal(res.statusCode, 200)
+    // The file's own code and the citizen's own values are on the sheet as before; none of them is in a path.
+    const { paths } = res.json().precheck
+    assert.deepEqual([paths[0].key, paths[0].steps.at(-1).id, paths[0].steps.at(-1).today], ['giay-cu', 'KT-0007', true])
+    assert.doesNotMatch(JSON.stringify(paths), /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|LOI NGUOI KHAC|Nguyễn Văn An/)
+  }
+})
+
+test('the PDF and the e-mail of a file read no basis path', async () => {
+  const base = readyGw()
+  const reads = []
+  const gw = (svc, path, options) => {
+    reads.push(path)
+    return base.gw(svc, path, options)
+  }
+  Object.assign(base.row, { facts: { 'cap-lai': 'co' } })
+  const app = await build(gw, { env: ON, mailer: fakeMailer(), budget: open(), renderPdf: async () => new Uint8Array([37]) })
+  const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.deepEqual(opened.json().precheck.paths, [])
+  // A rule that asks for a paper would make the page read the ledger; the two other routes show no path and read none.
+  base.rules.rules[0].then = [{ op: 'require-doc', key: 'cc' }]
+  const PATHS = /^\/data\/(questions|knowledge_items|service_rule_versions|approval_events)/
+  reads.length = 0
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).statusCode, 200)
+  assert.ok(reads.some((path) => PATHS.test(path)), 'the page route reads them')
+  reads.length = 0
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' })).statusCode, 200)
+  assert.equal((await email(app, { email: ADDRESS })).statusCode, 200)
+  assert.deepEqual(reads.filter((path) => PATHS.test(path)), [])
 })

@@ -29,6 +29,9 @@ export function pcmToFloat(buf) {
   return out
 }
 
+/** Whether a reading is under way: it has a «Dừng», which must stay within reach. */
+export const underWay = (reading) => ['preparing', 'playing', 'paused'].includes(reading?.state)
+
 /**
  * Plays checked sentences one after another: asks the server for sentence i + 1 while i is playing. Calls
  * on.sentence(i) when sentence i starts (null when reading ends), on.skip(i, message) for one that could not be read, and

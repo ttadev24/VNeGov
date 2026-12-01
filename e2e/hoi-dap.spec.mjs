@@ -19,6 +19,7 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { ENTRY, FRESH, QUOTE, SPOKEN, YESTERDAY, answerPath, dmy, fakeAsk, fits, heard, holdSpeech, speakOn } from './lib/basis.mjs'
 import { DRAFT_MS, LLM_MS, MARRIED_BEFORE, OFFICER_BOX, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, officerDialog, openFold, sendToOfficer, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi, staffApi } from './lib/stack.mjs'
 
@@ -985,4 +986,53 @@ test.describe('the frame', () => {
     await expect(askBox(page)).toBeVisible()
     expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, overflow: 'hidden' })
   })
+})
+
+// Design 2026-11-30-duong-can-cu-design, section 6: the answer names the approved entry it rests on.
+test('an answer from an approved entry shows its chip and path', async ({ page }) => {
+  await speakOn(page)
+  const tokens = await heard(page)
+  await fakeAsk(page, answerPath())
+  await page.goto('/hoi-dap')
+  const card = (await ask(page, `Giấy tờ tùy thân nào (kiểm thử ${Date.now()})`)).locator('.answer-card')
+  const chip = card.locator('.chip').filter({ hasText: 'Theo câu trả lời Sở đã duyệt' })
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveAttribute('data-tone', 'ok')
+  await expect(fold(card, 'Căn cứ pháp lý')).toHaveCount(1)
+  const path = fold(card, 'Đường căn cứ')
+  await expect(path).not.toHaveAttribute('open')
+  await path.locator('summary').click()
+  const links = path.locator('ol.basis-path > li')
+  await expect(links).toHaveText([/Thủ tục/, /Điều 22/, new RegExp(`${ENTRY} .*Lãnh đạo Sở`)])
+  await expect(links.last()).toContainText(FRESH)
+  await expect(path.getByRole('link', { name: new RegExp(ENTRY) })).toHaveAttribute('href', `/id/hoi-dap/${ENTRY}`)
+  await path.getByRole('button', { name: /Điều 22/ }).click()
+  await expect(path.locator('.cite-quote q')).toHaveText(QUOTE)
+  await fits(path, 44)
+  await path.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect.poll(() => tokens).toEqual([SPOKEN])
+
+  // A turn saved yesterday still says "today" in its data and in its signed words: the day shows, and nothing reads them.
+  await fakeAsk(page, answerPath(YESTERDAY))
+  const old = (await ask(page, `Vẫn câu đó, đường của hôm qua (kiểm thử ${Date.now()})`)).locator('.answer-card')
+  await page.reload()
+  await expect(old.locator('.chip').filter({ hasText: 'Theo câu trả lời Sở đã duyệt' })).toBeVisible()
+  const before = await openFold(old, 'Đường căn cứ')
+  await expect(before.locator('ol.basis-path > li').last()).toContainText(`Sở duyệt ${dmy(YESTERDAY)}`)
+  await expect(before).not.toContainText(FRESH)
+  await expect(before.getByRole('button', { name: 'Nghe', exact: true })).toHaveCount(0)
+})
+
+test('closing «Đường căn cứ» stops the reading of the path', async ({ page }) => {
+  await speakOn(page)
+  const asked = await holdSpeech(page)
+  await fakeAsk(page, answerPath())
+  await page.goto('/hoi-dap')
+  const card = (await ask(page, `Đường đang đọc thì gấp lại (kiểm thử ${Date.now()})`)).locator('.answer-card')
+  const path = await openFold(card, 'Đường căn cứ')
+  await path.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect(path.getByRole('button', { name: 'Dừng', exact: true })).toBeVisible()
+  expect(await asked()).toEqual(['reading'])
+  await path.locator('summary').click()
+  await expect.poll(asked).toEqual(['stopped'])
 })

@@ -44,15 +44,15 @@ import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import { MarkAi } from '../../../../components/paper/Marks.js'
 import { reasonText } from '../../../../lib/queue.js'
+import { draftTitle } from '../../../../lib/draftTitle.js'
 
-const MAX_TITLE = 200
 const SERVICE_CODE = /^\d\.\d{6}$/
 // The clarification stage has its own pane in place of the draft (DESIGN.md section 5, Clarify pane).
 const CLARIFY = ['lam-ro', 'cho-dan']
 const WAIT_REFRESH_MS = 5_000
 
 const blankDraft = (row) => ({
-  title: row.question.slice(0, MAX_TITLE),
+  title: draftTitle(row),
   text: '',
   citations: [],
   ...(SERVICE_CODE.test(row.context?.serviceCode ?? '') ? { serviceCode: row.context.serviceCode } : {}),

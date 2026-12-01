@@ -38,6 +38,7 @@ import './screens/portal.css'
 import './screens/paper.css'
 import './screens/checklist.css'
 import './screens/precheck.css'
+import './screens/basis.css'
 import './screens/large.css'
 
 export const metadata = { title: 'Trợ lý thủ tục số · VNeGov', icons: { icon: 'data:,' } }
