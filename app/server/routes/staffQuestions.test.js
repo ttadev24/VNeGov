@@ -1011,3 +1011,23 @@ test('a question whose process is not at the step yet can be tried again', async
   assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: false, error: 'Quy trình của câu hỏi chưa ở bước này' }])
   assert.equal(state.rows[0].status, 'moi')
 })
+
+const drafted = (text) => ({ ...DRAFT, text })
+
+test('an attached answer is copied from the question the sheet compares with: the earliest one a person drafted', async (t) => {
+  const done = [
+    answered(1, { drafted_by: null, draft: drafted('Bản của câu được gắn'), answered_at: '2026-11-10T02:00:00.000Z' }),
+    answered(2, { draft: drafted('Bản soạn sau'), answered_at: '2026-11-13T02:00:00.000Z' }),
+    answered(3, { draft: drafted('Bản soạn đầu tiên'), answered_at: '2026-11-11T02:00:00.000Z' }),
+  ]
+  const { state, call } = await start(t, { rows: [row(), ...done], items: ITEMS })
+  assert.deepEqual((await handOver(call, [ID])).json().results, [{ id: ID, ok: true }])
+  assert.equal(state.rows[0].draft.text, 'Bản soạn đầu tiên')
+})
+
+test('with no drafted question an attached answer is copied from one answered with the entry', async (t) => {
+  const done = answered(1, { drafted_by: null, draft: drafted('Bản của câu được gắn') })
+  const { state, call } = await start(t, { rows: [row(), done], items: ITEMS })
+  await handOver(call, [ID])
+  assert.equal(state.rows[0].draft.text, 'Bản của câu được gắn')
+})

@@ -327,11 +327,17 @@ export default async function questionRoutes(app, {
     await Promise.all([...procedures].map(async (serviceCode) => recheck?.(serviceCode, row.code)))
   }
 
+  // The question an entry came from: the earliest one answered with it that has a drafter, which an attached question never has.
+  // The sheet compares cases with it and an attach copies its draft, so both ask here.
+  const originOf = async (svc, itemId) => (await gw(svc, `/data/questions?knowledge_id=eq.${enc(itemId)}&drafted_by=not.is.null&draft=not.is.null&order=answered_at.asc&limit=1&select=draft,context`))[0]
+
   // Answers a new question with an approved entry. The move is made only from 'moi', so two officers cannot both attach one.
   async function attachOne({ svc, row, knowledgeId, log }) {
     if (row.status !== 'moi') throw forGood(409, SORTED)
     const { item, laws } = await attachableItem(svc, knowledgeId)
-    const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
+    // With no drafted question, any other answered with this entry still holds its draft.
+    const source = await originOf(svc, item.id)
+      ?? (await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`))[0]
     // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
     const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
     const patch = { status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() }
@@ -341,14 +347,14 @@ export default async function questionRoutes(app, {
   }
 
   // What the officer reviews before handing an entry to a cluster. A row is the same case only when it matches the question the
-  // entry came from: the earliest one answered with it that has a drafter, which an attached question never has.
+  // entry came from (originOf).
   app.get('/api/questions/clusters/:id/attach', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
     const { clusters, singles } = await similar.clusters(await openRows(svc))
     const cluster = [...clusters, ...singles].find((c) => c.id === req.params.id)
     if (!cluster) throw new HttpError(404, 'Không tìm thấy câu hỏi')
     const { item } = await attachableItem(svc, req.query?.knowledge)
-    const [origin] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&drafted_by=not.is.null&draft=not.is.null&order=answered_at.asc&limit=1&select=context`)
+    const origin = await originOf(svc, item.id)
     const ruleSet = await ruleSetFor(gw, svc, origin?.context?.serviceCode, req.log)
     return {
       knowledge: { id: item.id, title: item.title, answer: item.answer },
