@@ -246,6 +246,8 @@ test('the loop closes: a second citizen with the same case is told what is missi
       const path = missing.locator('.basis-path')
       await expect(path).toContainText(`Bạn chọn «${taught.option.label}»`)
       await expect(path).toContainText('Quy tắc: ')
+      // The rules the Sở has just approved carry their approval day.
+      await expect(path.getByRole('listitem').filter({ hasText: 'Quy tắc: ' })).toContainText('Sở duyệt ')
       await expect(path.getByText(FRESH, { exact: true })).toBeVisible()
       await expect(path.getByRole('link', { name: `${entry} ${title}` })).toHaveAttribute('href', `/id/hoi-dap/${entry}`)
       // No officer had a part in this answer.
