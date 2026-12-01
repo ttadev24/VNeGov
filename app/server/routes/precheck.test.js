@@ -304,3 +304,15 @@ test('the check answer holds no HD code and no uuid', async () => {
   assert.doesNotMatch(said, INTERNAL)
   assert.ok(!said.includes(NAME) && !JSON.stringify(body.precheck.paths).includes(NAME))
 })
+
+test('a path that cannot be read aloud leaves the check as it is', async () => {
+  const real = createSigner()
+  const signer = { ...real, sign: (spoken) => { if (spoken.startsWith('Bạn chọn')) throw new Error('not signed'); return real.sign(spoken) } }
+  const app = await build(taughtGw().gw, { signer, now: CLOCK })
+  const res = await check(app, { facts: DIVORCED })
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.equal(body.precheck.paths.length, 1)
+  assert.deepEqual(body.speech.paths, {})
+  assert.ok(body.speech.result.length)
+})

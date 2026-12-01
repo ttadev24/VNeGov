@@ -48,8 +48,10 @@ async function entryIdsOf({ gw, svc, origins }) {
   const ids = origins.filter(isUuid)
   const codes = origins.filter(is(QUESTION_CODE))
   const questions = (column, values) => rowsOf({ gw, svc, table: 'questions', column, values, select: 'id,code,merged_into,knowledge_id' })
-  // An option saved before options named their question by id holds its code, which the id column would refuse.
-  const [byId, byCode] = await Promise.all([questions('id', ids), questions('code', codes)])
+  // An option saved before options named their question by id holds its code, which the id column would refuse. A refusal
+  // of that read quotes the codes in its detail, and a code opens that person's question: only the status goes on.
+  const coded = questions('code', codes).catch((err) => { throw new Error(`question lookup by code refused (${err?.status ?? 'no status'})`) })
+  const [byId, byCode] = await Promise.all([questions('id', ids), coded])
   const asked = new Map([...byId.map((q) => [q.id, q]), ...byCode.map((q) => [q.code, q])])
   const mains = await questions('id', [...asked.values()].map((q) => q.merged_into).filter(isUuid))
   const mainOf = new Map(mains.map((q) => [q.id, q]))

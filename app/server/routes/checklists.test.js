@@ -364,7 +364,7 @@ function readyGw() {
     if (path === '/data/checklists' && options.method === 'POST') Object.assign(base.row, options.body)
     return base.gw(svc, path, options)
   }
-  return { ...base, gw }
+  return { ...base, gw, rules }
 }
 
 test('the form and the other case travel through POST and PATCH', async () => {
@@ -512,4 +512,27 @@ test('the saved file routes carry paths that name no question, account or filed 
     assert.deepEqual([paths[0].key, paths[0].steps.at(-1).id, paths[0].steps.at(-1).today], ['giay-cu', 'KT-0007', true])
     assert.doesNotMatch(JSON.stringify(paths), /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|LOI NGUOI KHAC|Nguyễn Văn An/)
   }
+})
+
+test('the PDF and the e-mail of a file read no basis path', async () => {
+  const base = readyGw()
+  const reads = []
+  const gw = (svc, path, options) => {
+    reads.push(path)
+    return base.gw(svc, path, options)
+  }
+  Object.assign(base.row, { facts: { 'cap-lai': 'co' } })
+  const app = await build(gw, { env: ON, mailer: fakeMailer(), budget: open(), renderPdf: async () => new Uint8Array([37]) })
+  const opened = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.deepEqual(opened.json().precheck.paths, [])
+  // A rule that asks for a paper would make the page read the ledger; the two other routes show no path and read none.
+  base.rules.rules[0].then = [{ op: 'require-doc', key: 'cc' }]
+  const PATHS = /^\/data\/(questions|knowledge_items|service_rule_versions|approval_events)/
+  reads.length = 0
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })).statusCode, 200)
+  assert.ok(reads.some((path) => PATHS.test(path)), 'the page route reads them')
+  reads.length = 0
+  assert.equal((await app.inject({ url: '/public/checklists/PCB-7K2Q-9M/pdf' })).statusCode, 200)
+  assert.equal((await email(app, { email: ADDRESS })).statusCode, 200)
+  assert.deepEqual(reads.filter((path) => PATHS.test(path)), [])
 })

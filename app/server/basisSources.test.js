@@ -311,3 +311,16 @@ test('a title that cannot be checked is left out', async () => {
     assert.equal(logged.length, 1, refused)
   }
 })
+
+test('a refused lookup by question code is logged without the codes', async () => {
+  const gw = async (_svc, path) => {
+    if (path.startsWith('/data/questions?code=')) throw Object.assign(new Error('refused'), { status: 502, detail: `GET ${path} -> 500` })
+    return []
+  }
+  const sheet = await filed({ ruleSet: learned('HD-0001-AAAA') })
+  const logged = []
+  assert.equal(await withPaths({ gw, svc: 't', ...sheet, now: NOW, log: { error: (...args) => logged.push(args) } }), sheet.precheck)
+  const [[{ err, ...fields }, message]] = logged
+  assert.doesNotMatch(JSON.stringify([fields, message, { ...err, message: err.message, stack: err.stack, cause: String(err.cause) }]), /HD-/)
+  assert.match(err.message, /502/)
+})

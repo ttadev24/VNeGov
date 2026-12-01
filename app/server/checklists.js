@@ -304,14 +304,16 @@ async function loadOrNull(args) {
 export const checklistRow = async ({ gw, svc, code }) => (await gw(svc, `/data/checklists?code=eq.${enc(code)}&select=${SHEET_COLUMNS}`))[0]
 
 // Recomputed from the procedure and rules in force now, so a stored sheet never shows an out-of-date list.
-export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
+export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), withBasis = true, layoutOf, log }) {
   const row = await checklistRow({ gw, svc, code })
   if (!row) return null
   const loaded = await loadOrNull({ gw, svc, serviceCode: row.service_code })
   if (!loaded) return null
   const gathered = await gather({ gw, svc, serviceCode: row.service_code, wardCode: row.ward_code, loaded, layoutOf, log })
   const { checklist, precheck } = evaluate({ gathered, row, catalog })
-  return { code, checklist, precheck: await withPaths({ gw, svc, loaded, checklist, precheck, now: now(), log }), expiresAt: expiryOf(row, ttlDays) }
+  // Only a page shows the basis paths: a caller that prints or mails the sheet does without reading them.
+  const explained = withBasis ? await withPaths({ gw, svc, loaded, checklist, precheck, now: now(), log }) : precheck
+  return { code, checklist, precheck: explained, expiresAt: expiryOf(row, ttlDays) }
 }
 
 // A paper of a catalogue type is one per type (the new photo replaces the old); generic papers are one per photo, since each is its own paper.

@@ -37,14 +37,22 @@ function saidOf(said) {
   return said
 }
 
+// A path is an extra: one that cannot be made ready for reading stays silent, and the check goes out all the same.
+function spokenPaths(paths, signer, log) {
+  return Object.fromEntries(paths.flatMap(({ key, steps }) => {
+    try {
+      return [[key, speechFor(pathText(steps), signer)]]
+    } catch (err) {
+      log.error({ err, key }, 'basis path not made ready for reading aloud')
+      return []
+    }
+  }))
+}
+
 // The large-text screen reads the next question, the result and the path of a paper aloud: the server signs the sentences.
-function speechOf({ questions, result, paths = [] }, signer) {
+function speechOf({ questions, result, paths = [] }, signer, log) {
   const next = questions.find((q) => q.answer === null)
-  return {
-    ...(next && { question: speechFor(next.question, signer) }),
-    result: speechFor(resultText(result), signer),
-    paths: Object.fromEntries(paths.map(({ key, steps }) => [key, speechFor(pathText(steps), signer)])),
-  }
+  return { ...(next && { question: speechFor(next.question, signer) }), result: speechFor(resultText(result), signer), paths: spokenPaths(paths, signer, log) }
 }
 
 export default async function precheckRoutes(app, { gw, bffToken, chat, signer, catalog = createCatalog(gw), now }) {
@@ -61,7 +69,7 @@ export default async function precheckRoutes(app, { gw, bffToken, chat, signer, 
     const { readings, types } = await readPapers(papers, svc, req.log)
     const checked = await checkPrecheck({ gw, svc, serviceCode, code, wardCode, facts, others, confirmed, papers: readings, ticked: ticks, form, unknownPapers, catalog: types, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer) } : checked
+    return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer, req.log) } : checked
   })
 
   // A guess or a filled cell is only a suggestion the citizen confirms: nothing is stored, and a model that is down is no error.
