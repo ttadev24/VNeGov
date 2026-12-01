@@ -132,25 +132,26 @@ export default function HomePage() {
       <Ambient />
       <div className="wrap">
         <HomeNav />
-        <Hero
-          law={lawLabel(home.ask.quoteId)}
-          ward={ward.newWards[0]}
-          serviceCode={home.ask.serviceCode}
-        />
-        <TechStrip />
-        <AskDemo ask={askProps(home.ask, ward)} />
-        <LoopStory quoteId={home.ask.quoteId} />
-        <WardMerge {...mergeProps(home.wards)} />
-        <ArchDiagram adrs={home.adrs.map(({ num, title }) => ({ num, title }))} />
-        <InstallTerminal />
-        <ContributeBento
-          adrs={fanAdrs(home.adrs)}
-          adrCount={home.adrs.length}
-          issueTemplates={home.issueTemplates}
-          workflows={home.workflows}
-        >
-          <SiteFooter />
-        </ContributeBento>
+        <main>
+          <Hero
+            law={lawLabel(home.ask.quoteId)}
+            ward={ward.newWards[0]}
+            serviceCode={home.ask.serviceCode}
+          />
+          <TechStrip />
+          <AskDemo ask={askProps(home.ask, ward)} />
+          <LoopStory quoteId={home.ask.quoteId} />
+          <WardMerge {...mergeProps(home.wards)} />
+          <ArchDiagram adrs={home.adrs.map(({ num, title }) => ({ num, title }))} />
+          <InstallTerminal />
+          <ContributeBento
+            adrs={fanAdrs(home.adrs)}
+            adrCount={home.adrs.length}
+            issueTemplates={home.issueTemplates}
+            workflows={home.workflows}
+          />
+        </main>
+        <SiteFooter />
       </div>
       <Dock />
     </>

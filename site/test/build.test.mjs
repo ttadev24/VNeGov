@@ -125,6 +125,17 @@ test('the home page shows the install block, the contribute cards and the footer
   }
 });
 
+// The sections are the page's main content; the footer is a landmark of its own after them.
+test('the home page holds its sections in a main landmark and its footer after it', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const html = read('index.html').replace(/<script\b[\s\S]*?<\/script>/g, '');
+  const main = html.indexOf('<main');
+  const mainEnd = html.indexOf('</main>');
+  assert.ok(main > 0 && main < html.indexOf('id="top"'), 'the hero is not inside <main>');
+  assert.ok(html.indexOf('id="dong-gop"') < mainEnd, 'the contribute section is not inside <main>');
+  assert.ok(html.indexOf('<footer') > mainEnd, 'the footer is not after </main>');
+});
+
 // Links in the contribute cards and the footer go to exported pages, under the base path.
 test('the contribute and footer links resolve to exported pages', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');

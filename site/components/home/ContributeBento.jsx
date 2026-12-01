@@ -51,8 +51,7 @@ function Chips({ names, icons }) {
   );
 }
 
-// The footer sits inside this section, as in the design, so the section's corner marks close the page.
-export function ContributeBento({ adrs, adrCount, issueTemplates, workflows, children }) {
+export function ContributeBento({ adrs, adrCount, issueTemplates, workflows }) {
   return (
     <section id="dong-gop">
       <div className="bento">
@@ -108,7 +107,6 @@ export function ContributeBento({ adrs, adrCount, issueTemplates, workflows, chi
           <Chips names={workflows} icons={WORKFLOW_ICONS} />
         </div>
       </div>
-      {children}
     </section>
   );
 }

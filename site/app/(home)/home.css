@@ -125,7 +125,9 @@ html:has(.vg-home) {
   border-bottom: 1px solid var(--line);
 }
 .vg-home section::before,
-.vg-home section::after {
+.vg-home section::after,
+.vg-home .wrap::before,
+.vg-home .wrap::after {
   content: '+';
   position: absolute;
   bottom: -11px;
@@ -133,11 +135,22 @@ html:has(.vg-home) {
   color: var(--ink3);
   z-index: 3;
 }
-.vg-home section::before {
+.vg-home section::before,
+.vg-home .wrap::before {
   left: -6px;
 }
-.vg-home section::after {
+.vg-home section::after,
+.vg-home .wrap::after {
   right: -6px;
+}
+/* The footer follows the last section and clips its giant word, so it draws the closing line and the
+   page wrap carries the closing corner marks that the last section would otherwise draw above it. */
+.vg-home #dong-gop {
+  border-bottom: 0;
+}
+.vg-home #dong-gop::before,
+.vg-home #dong-gop::after {
+  content: none;
 }
 
 /* Top navigation */
@@ -2454,6 +2467,7 @@ html:has(.vg-home) {
   padding: 48px 48px 0;
   position: relative;
   overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
 .vg-home .fcols {
   display: grid;

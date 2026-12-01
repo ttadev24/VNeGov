@@ -43,9 +43,12 @@ export function Dock() {
   const [current, setCurrent] = useState(null);
 
   useEffect(() => {
+    // The footer follows the last section, so while it fills the screen the last tab stays lit.
+    const footer = document.querySelector('.vg-home .site-foot');
+    const lastTab = TABS[TABS.length - 1][0];
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) setCurrent(entry.target.id);
+        for (const entry of entries) if (entry.isIntersecting) setCurrent(entry.target === footer ? lastTab : entry.target.id);
       },
       { rootMargin: '-40% 0px -55% 0px' },
     );
@@ -53,6 +56,7 @@ export function Dock() {
       const section = document.getElementById(id);
       if (section) observer.observe(section);
     }
+    if (footer) observer.observe(footer);
     return () => observer.disconnect();
   }, []);
 
