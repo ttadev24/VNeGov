@@ -45,6 +45,9 @@ function whenFacts(when) {
   return [...(when.any ?? []), ...(when.all ?? [])].map((c) => c.fact)
 }
 
+/** The rules whose condition holds for these facts, in the order of the set; one still waiting for a fact has not fired. */
+export const firedRules = (ruleSet, facts = {}) => (ruleSet?.rules ?? []).filter((r) => whenTruth(r.when, facts) === true)
+
 function conditionOf(name) {
   const tail = name.match(/,\s*((?:chỉ khi|nếu)[^]*)$/i)
   if (tail) return tail[1].trim()
