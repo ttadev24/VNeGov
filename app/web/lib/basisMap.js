@@ -32,14 +32,15 @@ const LARGE_HEIGHTS = [96, 120, 144]
 const WORST = ['het-hieu-luc', 'chua-hieu-luc', 'sap-het', 'dang-dung']
 const UNSURE = 'can-xac-minh'
 
-const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+// The day on view and the last day both count, as on the dashboard: days until the law that follows starts.
+const daysLeft = (day, until) => Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000) + 1
 const middle = (n) => n.y + n.h / 2
 const spoken = (...parts) => parts.filter(Boolean).join(', ')
 
 // The words of a state on the day on view; nothing is written on what is simply in use.
 function chipOf({ state, until, from, replacedBy }, asOf) {
   if (state === 'het-hieu-luc') return 'Cần rà lại'
-  if (state === 'sap-het') return `Còn ${daysBetween(asOf, until)} ngày`
+  if (state === 'sap-het') return `Còn ${daysLeft(asOf, until)} ngày`
   if (state === 'chua-hieu-luc') return `Từ ${formatDay(from)}`
   if (state === 'da-thay') return replacedBy ? `thay bằng ${replacedBy}` : 'Đã thay'
   return ''

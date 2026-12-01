@@ -202,10 +202,15 @@ test('each state is said in words, with the days left and the first day', () => 
     item(5, { serviceCode: '2.000815', status: 'da-thay', replacedBy: kt(1) }),
   ]
   const map = basisMap(graph({ items, links: [[kt(1), OLD], [kt(2), NEW], [kt(2), OLD]], articles: [article(OLD, 'sap-het', END), article(NEW, 'chua-hieu-luc', { from: '2027-03-01' })] }))
-  assert.deepEqual([1, 2, 3, 4].map((n) => node(map, `k:${kt(n)}`).chip), ['Còn 89 ngày', 'Từ 01/03/2027', `thay bằng ${kt(1)}`, ''])
-  assert.deepEqual([OLD, NEW].map((id) => node(map, `a:${id}`).chip), ['Còn 89 ngày', 'Từ 01/03/2027'])
+  assert.deepEqual([1, 2, 3, 4].map((n) => node(map, `k:${kt(n)}`).chip), ['Còn 90 ngày', 'Từ 01/03/2027', `thay bằng ${kt(1)}`, ''])
+  assert.deepEqual([OLD, NEW].map((id) => node(map, `a:${id}`).chip), ['Còn 90 ngày', 'Từ 01/03/2027'])
   assert.match(node(map, `k:${kt(4)}`).aria, /Đang dùng, 0 căn cứ$/)
   assert.deepEqual(['s:1.004873', 's:2.000815'].map((k) => [node(map, k).state, node(map, k).chip]), [['chua-hieu-luc', 'Từ 01/03/2027'], ['da-thay', 'Đã thay']])
+})
+
+test('the last day of a law still counts as one day left', () => {
+  const map = basisMap(graph({ asOf: '2027-02-28', items: [item(1, { status: 'sap-het', ...END })], links: [[kt(1), OLD]], articles: [article(OLD, 'sap-het', END)] }))
+  assert.deepEqual([`k:${kt(1)}`, `a:${OLD}`].map((k) => node(map, k).chip), ['Còn 1 ngày', 'Còn 1 ngày'])
 })
 
 test('an empty graph has no nodes', () => {
