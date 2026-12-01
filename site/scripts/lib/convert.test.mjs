@@ -138,6 +138,14 @@ test('rewriteLinks accepts a blobBase with a trailing slash', () => {
   assert.equal(out, '[x](https://github.com/ttadev24/VNeGov/blob/main/docs/design/a.md)');
 });
 
+test('rewriteLinks rewrites a target in angle brackets, which may hold parentheses', () => {
+  assert.equal(
+    rewriteLinks('[x](<../../app/web/app/(main)/id/page.js>)', links),
+    '[x](<https://github.com/ttadev24/VNeGov/blob/main/app/web/app/(main)/id/page.js>)',
+  );
+  assert.equal(rewriteLinks('[x](<0025-luong-moi.md#phan-2>)', links), '[x](</docs/adr/0025-luong-moi#phan-2>)');
+});
+
 test('rewriteLinks leaves absolute URLs, anchors and mailto alone', () => {
   const md = '[a](https://example.org/x) [b](#neo) [c](mailto:a@b.vn) [d](http://x.y/z.md)';
   assert.equal(rewriteLinks(md, links), md);

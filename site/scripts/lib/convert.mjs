@@ -90,7 +90,8 @@ export function adrStatus(md) {
 }
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
-const LINK = /\]\(([^()\s]+)((?:\s+"[^"]*")?)\)/g;
+// A destination is bare (no spaces or parentheses) or wrapped in <>, which may hold parentheses.
+const LINK = /\]\((<[^<>\n]+>|[^()\s<]+)((?:\s+"[^"]*")?)\)/g;
 
 function rewriteTarget(target, { from, published, blobBase }) {
   if (EXTERNAL.test(target) || target.startsWith('/')) return target;
@@ -105,13 +106,18 @@ function rewriteTarget(target, { from, published, blobBase }) {
   return `${blobBase.replace(/\/$/, '')}/${resolved}${tail}`;
 }
 
+function rewriteDestination(target, opts) {
+  if (!target.startsWith('<')) return rewriteTarget(target, opts);
+  return `<${rewriteTarget(target.slice(1, -1), opts)}>`;
+}
+
 export function rewriteLinks(md, opts) {
   return mapOutsideFences(md, (line) =>
     // Odd parts of the split are inline code spans.
     line
       .split(/(`+[^`]*`+)/)
       .map((part, i) =>
-        i % 2 === 1 ? part : part.replace(LINK, (_, target, title) => `](${rewriteTarget(target, opts)}${title})`),
+        i % 2 === 1 ? part : part.replace(LINK, (_, target, title) => `](${rewriteDestination(target, opts)}${title})`),
       )
       .join(''),
   );
