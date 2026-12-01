@@ -27,6 +27,12 @@ import '@fontsource/jetbrains-mono/500.css';
 import { Provider } from '@/components/provider';
 import './global.css';
 
+export const metadata = {
+  title: { default: 'VNeGov: tài liệu', template: '%s | VNeGov' },
+  description:
+    'Bài dự thi OLP Phần mềm Nguồn mở 2026: Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở.',
+};
+
 export default function Layout({ children }) {
   return (
     <html lang="vi" suppressHydrationWarning>

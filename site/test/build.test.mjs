@@ -185,6 +185,20 @@ test('the 404 page is Vietnamese and links back to the home page and the docs', 
   assert.ok(html.includes(`href="${basePath}/docs/"`));
 });
 
+// The description is README's one-line summary, so a README change that rewords it fails here.
+const SITE_DESCRIPTION =
+  'Bài dự thi OLP Phần mềm Nguồn mở 2026: Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở.';
+
+test('the home page has a title and a description, and docs pages keep their own titles', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const readme = readFileSync(join(out, '..', '..', 'README.md'), 'utf8');
+  assert.ok(readme.replaceAll('*', '').includes(SITE_DESCRIPTION), 'README no longer has the summary line');
+  const home = read('index.html');
+  assert.ok(home.includes('<title>VNeGov: tài liệu</title>'));
+  assert.ok(home.includes(`<meta name="description" content="${SITE_DESCRIPTION}"/>`));
+  assert.ok(read(ADR_PAGE).includes('<title>ADR 0001: Keycloak cho định danh và SSO | VNeGov</title>'));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));
