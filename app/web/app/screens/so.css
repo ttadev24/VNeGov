@@ -110,6 +110,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
   .so-view { display: inline-flex; margin-left: auto; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
   .so-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; background: var(--surface); color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
+  .large-text .so-view button { min-height: 64px; font-size: 17px; }
   .so-view button + button { border-left: 1px solid var(--line-2); }
   .so-view button svg { width: 18px; height: 18px; }
   .so-view button:hover { background: var(--surface-2); color: var(--ink); }
@@ -242,6 +243,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-pane h3, .so-effects-box h3, .so-asked h3 { margin: 0; font-size: 15px; font-weight: 700; }
   .so-suggest { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .so-suggest-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+  /* "Điều đối chiếu" of a revision: one row for each article the old basis became. */
+  .so-mapped { display: grid; gap: 8px; }
+  .so-mapped h2 { margin: 0; font-size: 15px; font-weight: 700; }
+  .so-mapped ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .so-mapped li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+  .so-mapped li > div { display: grid; gap: 4px; justify-items: start; min-width: 0; }
   .so-field { display: grid; gap: 4px; }
   .so-field label { color: var(--ink-2); font-size: 13px; font-weight: 600; }
   .so-field small { color: var(--ink-3); font-size: 12px; }

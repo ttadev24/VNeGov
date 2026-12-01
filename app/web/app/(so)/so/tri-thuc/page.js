@@ -20,15 +20,16 @@
 'use client'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { parseArticles } from '../../../../lib/mappedArticles.js'
 import Knowledge from './Knowledge.js'
 import Revision from './Revision.js'
 
-// ?soan= opens the editor of a revision draft; without it the list, filtered by ?status= and opened on ?ma= when given (the
+// ?soan= opens the editor of a revision draft, ?dieu= naming the articles to set beside it; without ?soan= the list, filtered by ?status= and opened on ?ma= when given (the
 // dashboard links to the flagged items). A new link starts the list afresh.
 function TriThuc() {
   const params = useSearchParams()
   const draftId = params.get('soan')
-  if (draftId) return <Revision key={draftId} id={draftId} />
+  if (draftId) return <Revision key={draftId} id={draftId} articles={parseArticles(params.get('dieu'))} />
   const status = params.get('status')
   const ma = params.get('ma')
   return <Knowledge key={`${status}|${ma}`} status={status} itemId={ma} />

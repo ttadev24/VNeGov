@@ -438,6 +438,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* DESIGN.md Case cover: the head, the one-line job strip under it, the four paper tabs. */
   .cover-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+  /* «Fold and tray»: the copy of the cover head on its way (desk/Cover.js moves it); it takes no pointer and cuts what overflows. */
+  .cover-fly { position: fixed; z-index: 40; margin: 0; overflow: hidden; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-2); pointer-events: none; }
+  .cover-fly h2 { margin: 0; overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: reduce) { .cover-fly { display: none; } }
   .cover-id { display: grid; flex: 1 1 24rem; justify-items: start; gap: 8px; min-width: 0; }
   .cover-facts { margin: 0; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
   .cover-basis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }

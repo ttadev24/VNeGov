@@ -21,9 +21,9 @@ import { HttpError, isCalendarDate, isRecord } from './forms.js'
 import { startProcess, findTask, completeTask, deleteProcess } from './workflow.js'
 import { validateRuleSet } from './rules.js'
 import { validateService, publish, CODE } from './designer.js'
-import { buildDraft, approvedContent, claim, moveAndComplete } from './questions.js'
+import { buildDraft, approvedContent, claim, moveAndComplete, loadLawMaps } from './questions.js'
 import { contentHash } from './knowledge.js'
-import { todayVN } from './lawTime.js'
+import { lawStatus, todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
 import { AI_TASKS, sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
@@ -43,12 +43,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_ID = /^KT-\d{4,6}$/
 export const ARTICLE_ID = /^[\w./-]+$/
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
+const TAKEN = 'Mục này đang có bản cập nhật của người khác'
+// A revision in one of these states is still on its way: its entry takes no second one.
+const OPEN_REVISION = ['nhap', 'tra-ve', 'cho-duyet']
 const NOT_FOUND = 'Không tìm thấy bản thảo'
 const CHECK_TEXT = {
   citations: 'Căn cứ chưa đủ hoặc có căn cứ không có trong kho',
   numbers: 'Có số liệu không nằm trong căn cứ đã trích',
   inForce: 'Có căn cứ trích luật đã hết hiệu lực',
 }
+const NOT_YET = 'Có căn cứ trích luật chưa có hiệu lực'
 
 /** What the page sees of a draft row; the workflow instance id stays on the server. */
 export const draftView = (row) => ({
@@ -147,9 +151,16 @@ export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, u
   return insertDraft(gw, token, { kind, ref, body: stored, effective_from: DATED.includes(kind) ? effectiveFrom ?? null : null, drafted_by: user.username })
 }
 
-/** A new tri-thuc draft that starts from the item as it is stored; the officer edits it, the checks run at submit. */
+/**
+ * The tri-thuc draft that revises an item. An entry has one open revision: its own drafter gets it back, anyone else is refused
+ * (409). With none open, a new draft starts from the item as it is stored; the officer edits it, the checks run at submit.
+ */
 export async function reviseItem({ gw, token, id, user }) {
   const item = await revisableItem(gw, token, id)
+  const open = await gw(token, `/data/drafts?kind=eq.tri-thuc&ref=eq.${enc(item.id)}&status=in.(${OPEN_REVISION.join(',')})&select=${COLUMNS}&order=updated_at.desc`)
+  const own = open.find((row) => row.drafted_by === user.username)
+  if (own) return draftView(own)
+  if (open.length) throw new HttpError(409, TAKEN)
   const citations = (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id }))
   const body = { title: item.title, text: item.answer, citations, ...(item.service_code ? { serviceCode: item.service_code } : {}) }
   return insertDraft(gw, token, { kind: 'tri-thuc', ref: item.id, body, drafted_by: user.username })
@@ -211,7 +222,20 @@ async function knowledgeErrors({ gw, token, row, now }) {
     if (err instanceof HttpError && err.status === 400) return [err.message]
     throw err
   }
-  return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
+  const failed = Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => name)
+  const lapsed = failed.includes('inForce') ? await lapsedErrors({ gw, token, citations: built.draft.citations, now }) : []
+  return failed.flatMap((name) => (name === 'inForce' ? lapsed : [CHECK_TEXT[name] ?? name]))
+}
+
+// Why the cited laws fail the inForce check: one still waiting for its day has not expired. A law that is not loaded reads as expired.
+async function lapsedErrors({ gw, token, citations, now }) {
+  const { laws } = await loadLawMaps(gw, token)
+  const today = todayVN(now)
+  const states = new Set(citations.filter((c) => c.id.startsWith('article:')).map((c) => {
+    const law = laws.get(c.id.slice('article:'.length).split('/')[0])
+    return law ? lawStatus(law, today) : 'expired'
+  }))
+  return [states.has('expired') && CHECK_TEXT.inForce, states.has('pending') && NOT_YET].filter(Boolean)
 }
 
 async function workflowErrors({ gw, token, row }) {

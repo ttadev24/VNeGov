@@ -115,6 +115,12 @@ test('dateRequest puts the day in the body of a question, replacing any asOf in 
   assert.equal(dateRequest('/ask', { method: 'GET' }, '2027-03-01').dated, false)
 })
 
+test('dateRequest dates the basis map, and not the list or one entry of the knowledge store', () => {
+  assert.deepEqual(dateRequest('/knowledge/graph', {}, '2027-03-01'), { path: '/knowledge/graph?asOf=2027-03-01', options: {}, dated: true })
+  assert.deepEqual(dateRequest('/knowledge/graph', {}, null), { path: '/knowledge/graph', options: {}, dated: true })
+  for (const path of ['/knowledge', '/knowledge/KT-0001']) assert.equal(dateRequest(path, {}, '2027-03-01').dated, false, path)
+})
+
 test('dateRequest leaves a call that asks to be undated alone, and does not pass the flag on to fetch', () => {
   assert.deepEqual(dateRequest('/designer/articles', { undated: true, headers: { A: '1' } }, '2027-03-01'), { path: '/designer/articles', options: { headers: { A: '1' } }, dated: false })
 })

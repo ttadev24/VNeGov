@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { isRecord } from './forms.js'
+import { addDays } from './lawTime.js'
 
 const ARTICLE = /^([a-z0-9-]{1,80})\/dieu-(\d{1,4})$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -27,7 +28,6 @@ const list = (name, value) => {
   return value
 }
 const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / 86_400_000
-const addDays = (day, n) => new Date((dayNumber(day) + n) * 86_400_000).toISOString().slice(0, 10)
 // A citation is a bare article id or an object carrying one; anything else cites nothing.
 const idOf = (entry) => (typeof entry === 'string' ? entry : isRecord(entry) && typeof entry.id === 'string' ? entry.id : null)
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)

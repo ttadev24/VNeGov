@@ -20,6 +20,7 @@
 import Shell from '../../components/Shell.js'
 // One stylesheet for every Department page, loaded with the area, not with whichever page is opened first.
 import '../screens/so.css'
+import '../screens/tri-thuc.css'
 
 export default function SoLayout({ children }) {
   return (
