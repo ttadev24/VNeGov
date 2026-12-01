@@ -1351,8 +1351,11 @@ test.describe('reduced motion', () => {
   test('with reduced motion the notice is there at once', async ({ page }) => {
     await noteFlights(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    const sent = page.waitForResponse((r) => r.url().endsWith(`/api/designer/services/${OTHER}/submit`), { timeout: 60_000 })
     await sendFromCover(page)
-    await expect(sentNotice(page)).toBeFocused()
+    await sent
+    // Counted from the server's answer: only the page's two re-reads stand between it and the notice.
+    await expect(sentNotice(page)).toBeFocused({ timeout: 2_000 })
     await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
     expect(await flightsOf(page)).toEqual([])
     await clearWaiting()

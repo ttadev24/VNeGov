@@ -38,6 +38,8 @@ const middle = (n) => n.y + n.h / 2
 const spoken = (...parts) => parts.filter(Boolean).join(', ')
 // The group the entries of a procedure fold into; `g:-` holds those of none.
 const groupKey = (code) => `g:${code ?? '-'}`
+/** The key of the node of a knowledge entry, which is also how the screen names the chosen one. */
+export const itemKey = (id) => `k:${id}`
 
 // The words of a state on the day on view; nothing is written on what is simply in use.
 function chipOf({ state, until, from, replacedBy }, asOf) {
@@ -89,6 +91,8 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
   const replaced = new Set(graph.items.filter((i) => i.replacedBy).map((i) => i.id))
   const usesOf = (id) => (restingOn.get(id) ?? []).filter((item) => !replaced.has(item)).length
 
+  const articleChip = (a) => chipOf({ state: a.status, until: a.until, from: a.from }, graph.asOf)
+
   const entryOf = (item) => {
     const later = basesOf.get(item.id).map((id) => articles.get(id)).filter((a) => a.status === 'chua-hieu-luc').map((a) => a.from).sort()
     const chip = chipOf({ state: item.status, until: item.until, from: later.at(-1), replacedBy: item.replacedBy }, graph.asOf)
@@ -110,12 +114,11 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
     const rows = shown.length + (folding ? 1 : 0)
     const block = rows * (m.node + m.row) - m.row
     const from = code ? `s:${code}` : null
+    const { state, chip } = summaryOf(members)
     if (code) {
-      const { state, chip } = summaryOf(members)
       place(0, y + (block - m.node) / 2, { key: from, kind: 'service', title: name, note: code, state, chip, uses: members.length, aria: spoken(`Thủ tục ${code}`, name, wordsOf(chip), `${members.length} mục tri thức`) })
     }
     if (folding) {
-      const { state, chip } = summaryOf(members)
       const title = `${members.length} mục tri thức`
       place(1, y, { key, kind: 'group', title, note: code ? `Thủ tục ${code}` : 'Không gắn thủ tục', state, chip, uses: members.length, open: unfolded, aria: spoken(code ? `Nhóm thủ tục ${code}` : 'Nhóm không gắn thủ tục', title, wordsOf(chip)) })
       if (from) links.push([from, key])
@@ -123,10 +126,10 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
     }
     shown.forEach((e, i) => {
       const bases = basesOf.get(e.id)
-      const itemKey = `k:${e.id}`
-      place(1, y + (i + (folding ? 1 : 0)) * (m.node + m.row), { key: itemKey, kind: 'item', title: e.title, note: e.id, state: e.state, chip: e.chip, uses: bases.length, aria: spoken(e.id, e.title, wordsOf(e.chip), `${bases.length} căn cứ`) })
-      if (from) links.push([from, itemKey])
-      for (const id of bases) links.push([itemKey, `a:${id}`])
+      const own = itemKey(e.id)
+      place(1, y + (i + (folding ? 1 : 0)) * (m.node + m.row), { key: own, kind: 'item', title: e.title, note: e.id, state: e.state, chip: e.chip, uses: bases.length, aria: spoken(e.id, e.title, wordsOf(e.chip), `${bases.length} căn cứ`) })
+      if (from) links.push([from, own])
+      for (const id of bases) links.push([own, `a:${id}`])
     })
     y += block + m.block
   }
@@ -137,7 +140,7 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
   // Only cited articles stand here: what the table adds to the graph has its own column, so it never pushes one of these down.
   for (const a of graph.articles.filter((x) => restingOn.has(x.id))) {
     const uses = usesOf(a.id)
-    const chip = chipOf({ state: a.status, until: a.until, from: a.from }, graph.asOf)
+    const chip = articleChip(a)
     const line = lines.get(a.id)
     const missing = !line && a.status === 'het-hieu-luc' && !graph.crosswalkFailed
     const unsure = line?.confidence === UNSURE
@@ -160,7 +163,7 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
   let ny = m.head
   for (const [key, from] of sources) {
     const a = articles.get(key.slice(2))
-    const chip = chipOf({ state: a.status, until: a.until, from: a.from }, graph.asOf)
+    const chip = articleChip(a)
     const unsure = from.some((n) => n.unsure)
     const node = place(3, Math.max(ny, from[0].y), { key, kind: 'next', title: a.label, state: a.status, chip, uses: usesOf(a.id), unsure, aria: spoken(`Nay là ${a.label}`, wordsOf(chip), `thay cho ${from.map((n) => n.title).join(' và ')}`, unsure && 'Cần xác minh') })
     ny = node.y + node.h + m.row
@@ -196,7 +199,7 @@ export function nextKey(map, key, arrow) {
 export function standIn(graph, map, key) {
   const drawn = (k) => map.nodes.some((n) => n.key === k)
   if (drawn(key)) return key
-  const entry = graph.items.find((i) => `k:${i.id}` === key)
+  const entry = graph.items.find((i) => itemKey(i.id) === key)
   const group = entry && groupKey(entry.serviceCode)
   return group && drawn(group) ? group : null
 }

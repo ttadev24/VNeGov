@@ -21,6 +21,12 @@
 /** An ISO day as people in Vietnam write it, dd/mm/yyyy. */
 export const dmy = (day) => day.split('-').reverse().join('/')
 
+/** The ISO day `n` days after `day`. */
+export const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** How many days ahead the end of a law counts as near. */
+export const SOON_DAYS = 120
+
 // A law applies from its effective day itself; the day is Vietnam's, so a law due on 01/3 binds from 00:00 ICT, not 07:00.
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 

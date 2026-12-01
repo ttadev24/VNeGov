@@ -50,7 +50,7 @@ export default function DayScrubber({ day, today, stops, changes, onDay }) {
         {changes.length > 0 && <p id={`${id}-changes`} className="bm-changes">{`Ngày luật đổi: ${changes.map(formatDay).join(', ')}`}</p>}
       </div>
       <button type="button" className="btn" onClick={() => onDay(null)}>Về hôm nay</button>
-      <button type="button" className="btn" onClick={() => onDay(NEXT_LAW_DAY)}>Tới 01/03/2027</button>
+      <button type="button" className="btn" onClick={() => onDay(NEXT_LAW_DAY)}>{`Tới ${formatDay(NEXT_LAW_DAY)}`}</button>
     </div>
   )
 }

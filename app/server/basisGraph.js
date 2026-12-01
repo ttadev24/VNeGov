@@ -18,18 +18,17 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { lawLabel } from './assistant.js'
+import { addDays, SOON_DAYS } from './lawTime.js'
 
-const HORIZON = 120
 // Worst first: an entry takes the first of these that one of its articles is in.
 const WORST = ['het-hieu-luc', 'chua-hieu-luc', 'sap-het', 'dang-dung']
 const CONFIDENCE = ['can-xac-minh', 'trung-binh', 'cao']
 
-const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const byCode = (a, b) => a.localeCompare(b, 'en', { numeric: true })
 const unique = (values) => [...new Set(values)]
 
 /** The state on `day` of what is in force from `from` to `to`, its last day included; either end may be missing. */
-export function stateOn({ from, to }, day, horizon = HORIZON) {
+export function stateOn({ from, to }, day, horizon = SOON_DAYS) {
   if (to && to < day) return 'het-hieu-luc'
   if (from && from > day) return 'chua-hieu-luc'
   if (to && to <= addDays(day, horizon)) return 'sap-het'

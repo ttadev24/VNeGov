@@ -20,7 +20,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { todayVN, inForce, lawInForce, lawStatus } from './lawTime.js'
+import { addDays, todayVN, inForce, lawInForce, lawStatus } from './lawTime.js'
 
 test('todayVN gives the calendar day in Vietnam, which starts at 17:00 UTC', () => {
   assert.equal(todayVN(new Date('2027-02-28T17:00:00Z')), '2027-03-01')
@@ -57,4 +57,11 @@ test('lawStatus tells a law not yet in force, one that ended and one in force', 
   assert.equal(lawStatus(law, '2027-02-28'), 'ok')
   assert.equal(lawStatus({}, '2027-02-28'), 'ok')
   assert.equal(lawStatus({ effective_from: '2028-01-01', effective_to: '2027-02-28' }, '2027-06-01'), 'expired', 'an inverted interval reads as expired, never pending')
+})
+
+test('addDays counts calendar days across months, years and a leap day', () => {
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01')
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29')
+  assert.equal(addDays('2027-03-01', -1), '2027-02-28')
+  assert.equal(addDays('2026-12-01', 120), '2027-03-31')
 })

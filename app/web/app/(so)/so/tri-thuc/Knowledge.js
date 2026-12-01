@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { Flag, ListBullets, MagnifyingGlass, PencilSimpleLine, TreeStructure, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { todayVN } from '../../../../lib/asOf.js'
-import { changeDays, monthStops } from '../../../../lib/basisMap.js'
+import { changeDays, itemKey, monthStops } from '../../../../lib/basisMap.js'
 import { deviceStorage, readView, startView, writeView } from '../../../../lib/knowledgeView.js'
 import { mappedArticles, revisionPath } from '../../../../lib/mappedArticles.js'
 import { chooseDay } from '../../../../lib/viewDay.js'
@@ -257,7 +257,7 @@ function MapView({ items, selected, onSelect, canRevise, reveal }) {
   const today = graph?.today ?? todayVN()
   const stops = monthStops(today)
   // As in the list, a code that names no entry (a stale ?ma=) opens nothing.
-  const entry = [...items, ...(graph?.items ?? [])].find((i) => `k:${i.id}` === selected)
+  const entry = [...items, ...(graph?.items ?? [])].find((i) => itemKey(i.id) === selected)
   return (
     <div className="bm-kb" onKeyDown={(e) => e.key === 'Escape' && onSelect(null)}>
       <div className="bm-main" ref={mainRef}>
@@ -303,8 +303,8 @@ export default function Knowledge({ status, itemId }) {
   const [error, setError] = useState('')
   const [filter, setFilter] = useState(() => (FILTERS.some((f) => f.key === status) ? status : 'all'))
   const [query, setQuery] = useState('')
-  // The key of what is chosen: an entry (`k:<id>`) in either view, or another node of the map.
-  const [chosen, setChosen] = useState(itemId ? `k:${itemId}` : null)
+  // The key of what is chosen: an entry (itemKey) in either view, or another node of the map.
+  const [chosen, setChosen] = useState(itemId ? itemKey(itemId) : null)
   // Only an item picked on the screen scrolls into view; one named by the link opens where it is.
   const [picked, setPicked] = useState(false)
   const listRef = useRef(null)
@@ -333,7 +333,7 @@ export default function Knowledge({ status, itemId }) {
     const q = query.trim().toLocaleLowerCase('vi')
     return (items ?? []).filter((i) => (filter === 'all' || i.status === filter) && (!q || `${i.id} ${i.title}`.toLocaleLowerCase('vi').includes(q))).sort(byAttention)
   }, [items, filter, query])
-  const selected = shown.find((i) => `k:${i.id}` === chosen)
+  const selected = shown.find((i) => itemKey(i.id) === chosen)
   const choose = (key) => {
     setChosen(key)
     setPicked(true)
@@ -375,7 +375,7 @@ export default function Knowledge({ status, itemId }) {
             // Until an item is opened the table takes the whole width; the pane then takes the right column (so.css, .so-kb).
             <div className="so-kb">
               <div className="so-approve-list" ref={listRef}>
-                <KnowledgeTable rows={shown} selectedId={selected?.id} labels={labels} onOpen={(id) => choose(`k:${id}`)} />
+                <KnowledgeTable rows={shown} selectedId={selected?.id} labels={labels} onOpen={(id) => choose(itemKey(id))} />
               </div>
               {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} reveal={picked} listRef={listRef} onClose={() => setChosen(null)} />}
             </div>
