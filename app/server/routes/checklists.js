@@ -146,7 +146,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   app.get('/public/checklists/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
-    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), now, log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(await withQuestion(found, svc))

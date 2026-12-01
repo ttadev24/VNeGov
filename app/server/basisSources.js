@@ -1,0 +1,126 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { itemPath, originOf, ruleOfItem } from './basisPath.js'
+import { firedRules } from './rules.js'
+
+const enc = encodeURIComponent
+// What may go into a filter. None of the shapes allows a comma, a bracket or "&".
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const QUESTION_CODE = /^HD-[\w-]{1,20}$/
+const ENTRY_ID = /^KT-\d{4,6}$/
+const SERVICE_CODE = /^[\w.-]{1,40}$/
+const MAX_REPLACEMENTS = 3
+
+const is = (shape) => (value) => typeof value === 'string' && shape.test(value)
+const isUuid = is(UUID)
+const isEntryId = is(ENTRY_ID)
+
+// The rows whose column holds one of the values, which have all passed their shape; nothing is asked for no value.
+async function rowsOf({ gw, svc, table, column, values, select }) {
+  if (!values.length) return []
+  return gw(svc, `/data/${table}?${column}=in.${enc(`(${[...new Set(values)].join(',')})`)}&select=${select}`)
+}
+
+// The entry number each origin leads to: that of the question it names, or of the one it was merged into (followed once).
+async function entryIdsOf({ gw, svc, origins }) {
+  const ids = origins.filter(isUuid)
+  const codes = origins.filter(is(QUESTION_CODE))
+  const questions = (column, values) => rowsOf({ gw, svc, table: 'questions', column, values, select: 'id,code,merged_into,knowledge_id' })
+  // An option saved before options named their question by id holds its code, which the id column would refuse.
+  const [byId, byCode] = await Promise.all([questions('id', ids), questions('code', codes)])
+  const asked = new Map([...byId.map((q) => [q.id, q]), ...byCode.map((q) => [q.code, q])])
+  const mains = await questions('id', [...asked.values()].map((q) => q.merged_into).filter(isUuid))
+  const mainOf = new Map(mains.map((q) => [q.id, q]))
+  return new Map([...ids, ...codes].flatMap((from) => {
+    const question = asked.get(from)
+    const entryId = mainOf.get(question?.merged_into)?.knowledge_id ?? question?.knowledge_id
+    return isEntryId(entryId) ? [[from, entryId]] : []
+  }))
+}
+
+// The entries with these numbers and the ones that replaced them, one read for each replacement followed.
+async function entriesWithReplacements({ gw, svc, ids }) {
+  const rows = new Map()
+  let wanted = ids
+  for (let hop = 0; wanted.length && hop <= MAX_REPLACEMENTS; hop++) {
+    const found = await rowsOf({ gw, svc, table: 'knowledge_items', column: 'id', values: wanted, select: 'id,title,approved_at,replaced_by' })
+    for (const row of found) rows.set(row.id, row)
+    wanted = found.map((row) => row.replaced_by).filter((id) => isEntryId(id) && !rows.has(id))
+  }
+  return rows
+}
+
+// The entry in force after at most three replacements; null for a loop, a missing row or a longer chain.
+function inForce(rows, id) {
+  let row = rows.get(id)
+  for (let hop = 0; row?.replaced_by && hop < MAX_REPLACEMENTS; hop++) row = rows.get(row.replaced_by)
+  return row && !row.replaced_by ? row : null
+}
+
+/**
+ * The approved entry in force behind each origin (an option's `from`: a question id, or a question code saved earlier), as
+ * Map<from, {id, title, approvedAt}>. An origin of another shape is never asked for, and one that leads nowhere is left out.
+ */
+export async function entriesOf({ gw, svc, origins = [] }) {
+  const entryIds = await entryIdsOf({ gw, svc, origins: [...new Set(origins)] })
+  const rows = await entriesWithReplacements({ gw, svc, ids: [...entryIds.values()] })
+  return new Map([...entryIds].flatMap(([from, id]) => {
+    const row = inForce(rows, id)
+    return row ? [[from, { id: row.id, title: row.title, approvedAt: row.approved_at }]] : []
+  }))
+}
+
+/** The instant the ledger last approved the rules of a procedure, or null: seeded rules have no approval. */
+export async function rulesApprovedAt({ gw, svc, code }) {
+  if (!is(SERVICE_CODE)(code)) return null
+  const [row] = await gw(svc, `/data/approval_events?kind=eq.quy-tac&ref=eq.${enc(code)}&select=at&order=seq.desc&limit=1`)
+  return row?.at ?? null
+}
+
+/**
+ * The pre-check with `paths: [{key, steps}]`, one for each missing or ready required paper a fired rule asks for.
+ * `loaded` is the { service, ruleSet } the sheet was worked out with and `now` is a Date. null stays null. Never throws:
+ * when a path cannot be built the failure is logged and the pre-check goes out as it came.
+ */
+export async function withPaths({ gw, svc, loaded, checklist, precheck, now = new Date(), log }) {
+  if (!precheck) return null
+  try {
+    const { service, ruleSet } = loaded
+    // The answers the sheet was worked out with, an other case included.
+    const facts = Object.fromEntries(precheck.questions.filter((q) => q.answer !== null).map((q) => [q.id, q.answer]))
+    const fired = firedRules(ruleSet, facts)
+    // Only papers on this sheet: a rule that asked for a paper says nothing of a later rule that took it off.
+    const keys = [
+      ...precheck.result.missing.filter((m) => m.kind === 'paper').map((m) => m.key),
+      ...checklist.items.filter((i) => i.required === 'yes' && i.status === 'have').map((i) => i.key),
+    ]
+    const asked = keys.map((key) => ({ key, rule: ruleOfItem(fired, key) })).filter((paper) => paper.rule)
+    if (!asked.length) return { ...precheck, paths: [] }
+    const [knowledge, rulesAt] = await Promise.all([
+      entriesOf({ gw, svc, origins: asked.map(({ rule }) => originOf(rule, facts, ruleSet)).filter(Boolean) }),
+      rulesApprovedAt({ gw, svc, code: service.identifier }),
+    ])
+    const paths = asked.map(({ key }) => ({ key, steps: itemPath({ key, service, ruleSet, facts, knowledge, approvals: { rulesAt }, now }) }))
+    return { ...precheck, paths }
+  } catch (err) {
+    log?.error({ err, code: loaded?.service?.identifier }, 'basis paths not built; the pre-check goes out without them')
+    return precheck
+  }
+}

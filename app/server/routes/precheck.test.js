@@ -26,6 +26,7 @@ import { HttpError } from '../forms.js'
 import precheckRoutes from './precheck.js'
 import { createSigner } from '../speechToken.js'
 import { speechFor } from '../speech.js'
+import { pathText } from '../basisPath.js'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../../data/${path}`, import.meta.url), 'utf8'))
 const jsonld = read('services/1.004873.jsonld')
@@ -247,4 +248,57 @@ test('the preview allows ten requests a minute', async () => {
   const codes = []
   for (let i = 0; i < 11; i += 1) codes.push((await preview(app, {})).statusCode)
   assert.deepEqual([codes[9], codes[10]], [200, 429])
+})
+
+const FROM = '3f2c1b8e-0000-4000-8000-000000000001'
+const CLOCK = () => new Date('2027-03-01T05:00:00Z')
+
+// A platform where the divorce option was learned from an answered question. The rows hold more than the reads ask for.
+function taughtGw({ broken = false } = {}) {
+  const base = fakeGw()
+  const ruleSet = structuredClone(rules)
+  ruleSet.facts[0].options.find((o) => o.value === 'ly-hon').from = FROM
+  const gw = async (svc, path, options) => {
+    if (path.startsWith('/data/service_rules')) return [{ body: ruleSet }]
+    if (path.startsWith('/data/questions')) {
+      if (broken) throw new Error('read refused')
+      return [{ id: FROM, code: 'HD-0001-AAAA', merged_into: null, knowledge_id: 'KT-0007', question: 'LOI NGUOI KHAC', drafted_by: 'chuyen.vien' }]
+    }
+    if (path.startsWith('/data/knowledge_items')) return [{ id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approved_at: '2027-03-01T01:00:00Z', replaced_by: null, approved_by: 'lanh.dao', answer: 'LOI NGUOI KHAC' }]
+    if (path.startsWith('/data/approval_events')) return [{ at: '2027-02-01T00:00:00Z', approved_by: 'lanh.dao' }]
+    return base.gw(svc, path, options)
+  }
+  return { gw }
+}
+const DIVORCED = { 'tinh-trang-truoc': 'ly-hon', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' }
+const INTERNAL = /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|chuyen\.vien|LOI NGUOI KHAC/
+
+test('an unreadable questions table leaves the check without paths and still 200', async () => {
+  const app = await build(taughtGw({ broken: true }).gw, { signer: createSigner(), now: CLOCK })
+  const res = await check(app, { facts: DIVORCED })
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.equal(body.precheck.result.outcome, 'thieu')
+  assert.equal(body.precheck.paths, undefined)
+  assert.deepEqual(body.speech.paths, {})
+  assert.ok(body.speech.result.length)
+})
+
+test('the check answer holds no HD code and no uuid', async () => {
+  const signer = createSigner()
+  const app = await build(taughtGw().gw, { signer, now: CLOCK })
+  const res = await check(app, { facts: DIVORCED, form: { holderName: NAME }, wardCode: '26740' })
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  const [{ key, steps }] = body.precheck.paths
+  assert.equal(key, 'thong-tin-ly-hon')
+  assert.deepEqual([steps.at(-1).kind, steps.at(-1).id, steps.at(-1).today], ['knowledge', 'KT-0007', true])
+  // A token is random base64: its words are read below, the rest of the body here.
+  assert.doesNotMatch(JSON.stringify(body, (name, value) => (name === 'token' ? undefined : value)), INTERNAL)
+  const places = (pieces) => pieces.map(({ start, end }) => ({ start, end }))
+  assert.deepEqual(places(body.speech.paths[key]), places(speechFor(pathText(steps), signer)))
+  const said = body.speech.paths[key].map((piece) => signer.verify(piece.token)).join(' ')
+  assert.match(said, /Bạn chọn/)
+  assert.doesNotMatch(said, INTERNAL)
+  assert.ok(!said.includes(NAME) && !JSON.stringify(body.precheck.paths).includes(NAME))
 })

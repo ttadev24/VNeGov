@@ -23,6 +23,7 @@ import { HttpError } from '../forms.js'
 import { cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
 import { fillForm, guessFacts, officePreview } from '../precheckAi.js'
 import { speechFor } from '../speech.js'
+import { pathText } from '../basisPath.js'
 import { BODY_LIMIT, keysOf, paperInput, serviceCodeOf, wardOf } from './checklists.js'
 
 // As many sentences, as long, as the page keeps of a session.
@@ -36,10 +37,14 @@ function saidOf(said) {
   return said
 }
 
-// The large-text screen reads the next question and the result aloud: the server signs the sentences.
-function speechOf({ questions, result }, signer) {
+// The large-text screen reads the next question, the result and the path of a paper aloud: the server signs the sentences.
+function speechOf({ questions, result, paths = [] }, signer) {
   const next = questions.find((q) => q.answer === null)
-  return { ...(next && { question: speechFor(next.question, signer) }), result: speechFor(resultText(result), signer) }
+  return {
+    ...(next && { question: speechFor(next.question, signer) }),
+    result: speechFor(resultText(result), signer),
+    paths: Object.fromEntries(paths.map(({ key, steps }) => [key, speechFor(pathText(steps), signer)])),
+  }
 }
 
 export default async function precheckRoutes(app, { gw, bffToken, chat, signer, catalog = createCatalog(gw), now }) {

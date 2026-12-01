@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { answerPath, itemPath, originOf, pathText, ruleOfItem } from './basisPath.js'
+import { ruleSentence } from './publicRules.js'
 import { evaluateChecklist, firedRules } from './rules.js'
 
 const data = new URL('../data/', import.meta.url)
@@ -268,4 +269,9 @@ test('a path reads as one sentence for each link', () => {
     { kind: 'knowledge', id: 'KT-0007', title: 'Nộp ở đâu?', approvedOn: '2026-12-01', today: false },
   ]), 'Căn cứ Phụ lục. Quy tắc: Khi mọi trường hợp thì lưu ý: Mang bản chính. KT-0007: Nộp ở đâu, Lãnh đạo Sở. Sở duyệt 01/12/2026.')
   assert.equal(pathText(null), '')
+})
+
+test('a rule sentence joins its consequences without the end mark of each', () => {
+  const rule = { when: {}, then: [{ op: 'note', text: 'Mang theo Giấy.' }, { op: 'remove-doc', key: 'to-khai' }, { op: 'note', text: 'Hỏi lại?! ' }] }
+  assert.equal(ruleSentence(rule, { documentsRequired: [{ key: 'to-khai', name: 'Tờ khai.' }] }, { facts: [] }), 'Khi mọi trường hợp thì lưu ý: Mang theo Giấy; bỏ giấy tờ: Tờ khai; lưu ý: Hỏi lại')
 })

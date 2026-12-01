@@ -43,9 +43,12 @@ const thenTexts = (rule, names) => rule.then.map((op) => OP_TEXT[op.op]?.(op, na
 
 const lowerFirst = (text) => text.charAt(0).toLocaleLowerCase('vi') + text.slice(1)
 
+// A name or a note ends with its own mark, which would break up a sentence that goes on after it.
+const unended = (text) => text.replace(/[\s.;?!]+$/, '')
+
 /** One rule as the sentence «Khi … thì …», in the words publicRules uses. */
 export function ruleSentence(rule, service, ruleSet) {
-  const then = thenTexts(rule, namesOf(service)).map(lowerFirst).join('; ')
+  const then = thenTexts(rule, namesOf(service)).map((text) => lowerFirst(unended(text))).join('; ')
   return `Khi ${whenText(rule, factsOf(ruleSet))} thì ${then}`
 }
 
