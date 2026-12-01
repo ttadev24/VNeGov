@@ -305,6 +305,7 @@ async function sendFromCover(page) {
   await expect(fee).not.toHaveValue('')
   await fee.fill(String(Number(await fee.inputValue()) + 1))
   await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
+  await expect(page.locator('#xb-todo')).toHaveText('Không còn việc nào trước khi trình')
   await page.getByRole('button', { name: 'Trình duyệt' }).click()
   await page.getByRole('alertdialog', { name: 'Trình gói thủ tục cho Lãnh đạo Sở?' }).getByRole('button', { name: 'Trình duyệt' }).click()
 }

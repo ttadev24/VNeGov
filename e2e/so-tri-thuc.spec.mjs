@@ -350,7 +350,8 @@ test.describe('the basis map', () => {
     // Drafting follows the real day, whatever day the map showed.
     await expect(page.getByText('Chưa trình được trước 01/03/2027', { exact: true })).toHaveCount(vnToday() < ASKED_DAY ? BECAME.length : 0)
     await expect(citedOn(page)).toHaveCount(1)
-    await expect(citedOn(page)).toContainText('Điều 18')
+    // A draft nobody saved yet names its basis by id; the first save writes the reader's name.
+    await expect(citedOn(page)).toContainText(/dieu-18|Điều 18/)
     await expect(page.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
 
     await offered.first().getByRole('button', { name: 'Thêm vào căn cứ', exact: true }).click()
