@@ -206,15 +206,30 @@ test('a message while the department holds the question is kept and marked, the 
 
 test('clear from the clarify step goes to drafting', async () => {
   const { gw, state } = platform()
-  assert.deepEqual(await markClear({ gw, token: 't', row: question(), now: () => NOW }), { status: 'dang-soan' })
+  assert.deepEqual(await markClear({ gw, token: 't', row: question(), username: 'chuyenvien.an', now: () => NOW }), { status: 'dang-soan' })
   assert.equal(state.rows[0].status, 'dang-soan')
   assert.deepEqual(state.completed, [{ key: 'lam-ro', variables: { outcome: 'clear' } }])
   assert.equal(state.tasks['pi-1'], 'soan')
 })
 
+test('the officer who presses "Đã rõ" takes the question, whoever clarified it', async () => {
+  for (const row of [question(), waiting()]) {
+    const { gw, state } = platform({ rows: [structuredClone(row)], tasks: { 'pi-1': row.status === 'cho-dan' ? 'cho-nguoi-dan' : 'lam-ro' } })
+    await markClear({ gw, token: 't', row, username: 'chuyenvien.binh', now: () => NOW })
+    assert.equal(state.rows[0].drafted_by, 'chuyenvien.binh', row.status)
+  }
+})
+
+test('a clear whose step fails gives the question back to the officer who held it', async () => {
+  const { gw, state } = platform({ tasks: { 'pi-1': 'soan' } })
+  await assert.rejects(markClear({ gw, token: 't', row: question(), username: 'chuyenvien.binh', now: () => NOW }), rejectsWith(409))
+  assert.equal(state.rows[0].status, 'lam-ro')
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.an')
+})
+
 test('clear during a wait ends the wait, then goes to drafting', async () => {
   const { gw, state } = platform({ rows: [waiting()], tasks: { 'pi-1': 'cho-nguoi-dan' } })
-  await markClear({ gw, token: 't', row: waiting(), now: () => NOW })
+  await markClear({ gw, token: 't', row: waiting(), username: 'chuyenvien.an', now: () => NOW })
   assert.equal(state.rows[0].status, 'dang-soan')
   assert.equal(state.rows[0].waiting_since, null)
   assert.deepEqual(state.completed, [{ key: 'cho-nguoi-dan', variables: {} }, { key: 'lam-ro', variables: { outcome: 'clear' } }])
@@ -253,7 +268,7 @@ test('the department cannot ask the citizen outside the clarify stage', async ()
 
 test('clear is refused outside the clarify stage, and clarify only from its two entries', async () => {
   const { gw, state } = platform({ rows: [question({ status: 'moi' })], tasks: { 'pi-1': 'phan-loai' } })
-  await assert.rejects(markClear({ gw, token: 't', row: question({ status: 'moi' }), now: () => NOW }), rejectsWith(409))
+  await assert.rejects(markClear({ gw, token: 't', row: question({ status: 'moi' }), username: 'chuyenvien.an', now: () => NOW }), rejectsWith(409))
   await assert.rejects(enterClarify({ gw, token: 't', row: question({ status: 'moi' }), username: 'a', from: 'dang-soan' }), rejectsWith(409))
   await assert.rejects(enterClarify({ gw, token: 't', row: question({ status: 'cho-duyet' }), username: 'a', from: 'moi' }), rejectsWith(409))
   assert.equal(state.rows[0].status, 'moi')
@@ -336,7 +351,7 @@ test('the due time moves by the whole wait however the wait ends: the citizen an
 
 test('the due time moves by the whole wait however the wait ends: the officer marks it clear', async () => {
   const { gw, state } = platform({ rows: [waiting()], tasks: { 'pi-1': 'cho-nguoi-dan' } })
-  await markClear({ gw, token: 't', row: waiting(), now: () => NOW })
+  await markClear({ gw, token: 't', row: waiting(), username: 'chuyenvien.an', now: () => NOW })
   assert.equal(state.rows[0].due_at, DUE_AFTER_WAIT)
 })
 
@@ -578,7 +593,7 @@ test('a clear during a wait whose second step fails leaves row and process toget
   const { gw, state } = platform({ rows: [waiting()], tasks: { 'pi-1': 'cho-nguoi-dan' }, on: ({ path, state: s }) => {
     if (!failed && path.startsWith('/workflow/runtime/tasks/') && path.endsWith('lam-ro') && s.tasks['pi-1'] === 'lam-ro') { failed = true; throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' }) }
   } })
-  await assert.rejects(markClear({ gw, token: 't', row: waiting(), now: () => NOW }), rejectsWith(502))
+  await assert.rejects(markClear({ gw, token: 't', row: waiting(), username: 'chuyenvien.an', now: () => NOW }), rejectsWith(502))
   assert.equal(state.rows[0].status, 'lam-ro')
   assert.equal(state.tasks['pi-1'], 'lam-ro')
   assert.equal(state.rows[0].due_at, DUE_AFTER_WAIT)

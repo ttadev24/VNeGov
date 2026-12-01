@@ -139,6 +139,12 @@ test('classify with clarify moves the question to lam-ro', async (t) => {
   assert.deepEqual(state.completed, [{ id: 'task-phan-loai', variables: { action: 'clarify' } }])
 })
 
+test('"Đã rõ" pressed by another officer gives them the question and the AI draft', async (t) => {
+  const { state, call } = await start(t, { user: staff('chuyenvien.binh', 'chuyen-vien-so') })
+  assert.deepEqual((await call('POST', `/api/questions/${ID}/clear`, {})).json(), { status: 'dang-soan' })
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.binh')
+})
+
 test('submit sends next submit to Flowable', async (t) => {
   const draft = { title: 'T', text: 'Văn bản', citations: [{ id: 'article:luat/dieu-1', uri: 'u', label: 'l' }] }
   const { state, call } = await start(t, { rows: [row({ status: 'dang-soan', draft, checks: GOOD })], task: 'soan' })
