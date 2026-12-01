@@ -121,6 +121,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
   const [touched, setTouched] = useState(false)
   const [clarifyTyped, setClarifyTyped] = useState(false)
+  // The title as last read or saved: one that differs was typed, and stays unsaved text after an AI draft, which keeps it.
+  const cleanTitle = useRef('')
   useEffect(() => {
     onDirty?.(touched || clarifyTyped)
     return () => onDirty?.(false)
@@ -136,7 +138,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
       setAiText(ai.text)
-      setTouched(false)
+      setTouched(base.title !== cleanTitle.current)
       setChecks(ai.checks)
       setFromAi(true)
       setDirty(true)
@@ -159,12 +161,14 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
       setDirty(false)
       setTouched(false)
       if (r.draft) {
+        cleanTitle.current = r.draft.title
         setDraft({ title: r.draft.title, text: r.draft.text, citations: r.draft.citations ?? [], ...(r.draft.serviceCode ? { serviceCode: r.draft.serviceCode } : {}) })
         setChecks(r.checks)
         setSaved(true)
         return
       }
       const base = blankDraft(r)
+      cleanTitle.current = base.title
       setDraft(base)
       setChecks(null)
       setSaved(false)
@@ -197,6 +201,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
 
   async function persist() {
     const res = await api(`/questions/${id}/draft`, { method: 'PUT', body: draftBody(draft) })
+    cleanTitle.current = res.draft.title
     setDraft(res.draft)
     setChecks(res.checks)
     setDirty(false)

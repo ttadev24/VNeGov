@@ -205,6 +205,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Bàn thư: tiêu đề đang gõ dở được giữ qua «Soạn lại» vẫn tính là chưa lưu, nên bấm sang việc khác vẫn được hỏi trước.
 - Soạn trả lời: sau khi bị từ chối nháp AI, «Thử lại» xin lại nháp thay vì chạy lại thao tác trước đó (một lần lưu cũ có thể ghi đè bản nháp của cán bộ khác); «Thử lại» của mọi thao tác dùng chữ đang có trên màn hình.
 - Hàng việc: bấm «Bỏ lọc» đóng ngăn của câu hỏi đang chọn nên nó không đứng cạnh «Bàn thư» nữa; bộ lọc quay lại bằng nút Quay lại của trình duyệt không bỏ phần đang gõ dở trên bàn thư.
 - Hàng việc: bấm «Đã rõ, soạn trả lời» thì cán bộ bấm nút trở thành người soạn câu hỏi, kể cả khi người khác đã làm rõ trước đó, nên họ nhận được nháp AI thay vì bản trống kèm lời từ chối.
