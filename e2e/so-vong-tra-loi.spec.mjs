@@ -509,6 +509,8 @@ async function draftingPair() {
   return { asked, ids }
 }
 const asCluster = (ids, question) => ({ id: ids[0], representative: { id: ids[0], code: 'HD-XXXX-XXXX', question }, serviceCode: null, people: ids.length, dueAt: null, rows: ids, knowledge: null })
+/** The clusters of a read, with those holding any of `ids` replaced by `own`. */
+const replacing = (read, ids, own = []) => [...own, ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))]
 /** Serves the clusters read as `shape()` says at the time of the request. */
 async function clustersAs(page, shape) {
   await page.route('**/api/questions/clusters', async (route) => {
@@ -521,7 +523,7 @@ const nextClustersRead = (page) => page.waitForResponse((r) => r.url().endsWith(
 test('text typed in the slip survives a refresh that regroups the cluster', async ({ browser }) => {
   test.setTimeout(3 * 60_000)
   const { asked, ids } = await draftingPair()
-  let shape = (read) => ({ json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  let shape = (read) => ({ json: { ...read, clusters: replacing(read, ids, [asCluster(ids, asked[0])]) } })
   const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   await clustersAs(page, (read) => shape(read))
   await page.goto('/so/hang-viec')
@@ -533,12 +535,12 @@ test('text typed in the slip survives a refresh that regroups the cluster', asyn
   await text.fill('Bản nháp đã lưu. Phần đang gõ dở.')
 
   // The oldest question leaves the cluster: the cluster now goes by the id of the second one.
-  shape = (read) => ({ json: { ...read, clusters: [asCluster([ids[1]], asked[1]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  shape = (read) => ({ json: { ...read, clusters: replacing(read, ids, [asCluster([ids[1]], asked[1])]) } })
   await nextClustersRead(page)
   await expect(pane).toBeVisible()
   await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
   // Grouping fails on the next read: every question alone.
-  shape = (read) => ({ json: { ...read, grouped: false, clusters: [asCluster([ids[0]], asked[0]), asCluster([ids[1]], asked[1]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } })
+  shape = (read) => ({ json: { ...read, grouped: false, clusters: replacing(read, ids, [asCluster([ids[0]], asked[0]), asCluster([ids[1]], asked[1])]) } })
   await nextClustersRead(page)
   await expect(page.getByText('Chưa gom được câu giống nhau')).toBeVisible()
   await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
@@ -548,7 +550,7 @@ test('text typed in the slip survives a refresh that regroups the cluster', asyn
     const rows = await (await route.fetch()).json()
     return route.fulfill({ json: rows.filter((r) => r.id !== ids[1]) })
   })
-  shape = (read) => ({ json: { ...read, clusters: read.clusters.filter((c) => !c.rows.includes(ids[1])) } })
+  shape = (read) => ({ json: { ...read, clusters: replacing(read, [ids[1]]) } })
   await nextClustersRead(page)
   await expect(pane.getByText(/đã rời hàng việc/)).toBeVisible()
   await expect(text).toHaveValue('Bản nháp đã lưu. Phần đang gõ dở.')
@@ -558,7 +560,7 @@ test('a click away from unsaved text asks first', async ({ browser }) => {
   test.setTimeout(3 * 60_000)
   const { asked, ids } = await draftingPair()
   const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
-  await clustersAs(page, (read) => ({ json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } }))
+  await clustersAs(page, (read) => ({ json: { ...read, clusters: replacing(read, ids, [asCluster(ids, asked[0])]) } }))
   await page.goto('/so/hang-viec')
   await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
   const pane = clusterPane(page)
@@ -610,7 +612,7 @@ test('a row of the fallback table opens in the slip and asks before unsaved text
   const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   await clustersAs(page, (read) => (fail
     ? { status: 500, json: { error: 'Lỗi thử' } }
-    : { json: { ...read, clusters: [asCluster(ids, asked[0]), ...read.clusters.filter((c) => !c.rows.some((id) => ids.includes(id)))] } }))
+    : { json: { ...read, clusters: replacing(read, ids, [asCluster(ids, asked[0])]) } }))
   await page.goto('/so/hang-viec')
   await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
   const pane = clusterPane(page)
