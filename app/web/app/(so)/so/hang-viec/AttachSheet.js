@@ -115,7 +115,11 @@ function Sheet({ clusterId, knowledgeId, onCard, onClose, onDone }) {
     const done = results.filter((r) => r.ok).map((r) => r.id)
     const left = rowsAfterAttach(rows, results)
     const stillTicked = keepTicks(ticks, left)
-    const stillFailed = new Map([...[...failures].filter(([id]) => !ids.includes(id)), ...results.filter((r) => !r.ok).map((r) => [r.id, r])])
+    const stillFailed = new Map(failures)
+    for (const result of results) {
+      if (result.ok) stillFailed.delete(result.id)
+      else stillFailed.set(result.id, result)
+    }
     setRows(left)
     setTicks(stillTicked)
     setFailures(stillFailed)

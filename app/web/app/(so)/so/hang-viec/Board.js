@@ -110,13 +110,14 @@ export default function Board() {
   // An attach sheet is open over the desk. The desk stays under it even when the queue empties: the sheet and the reasons it
   // shows would go with it, and the attach would look done.
   const [sheetOpen, setSheetOpen] = useState(false)
+  const deskHeld = deskDirty || sheetOpen
   // The saved view is read after the first paint, so the prerendered page and the browser agree. A status filter is a list of
   // one status, so it opens the table without changing what is saved. A filter that comes or goes drops the picked question,
   // whose pane would otherwise stand beside the desk, and leaves a desk with unsaved text or an open attach sheet where it is.
   const [view, setView] = useState(null)
   useEffect(() => {
     setSelected(null)
-    setView((current) => (current === 'ban' && (deskDirty || sheetOpen) ? current : status ? 'bang' : queueView()))
+    setView((current) => (current === 'ban' && deskHeld ? current : status ? 'bang' : queueView()))
   }, [status])
   const [askView, setAskView] = useState(null)
   const showView = (next) => {
@@ -203,10 +204,10 @@ export default function Board() {
           {LANES.map((l) => <div key={l.key} className="so-lane" data-shown={l.key === shown ? '' : undefined}><Skeleton lines={2} height={84} /></div>)}
         </div>
       )}
-      {rows && rows.length === 0 && !deskDirty && !sheetOpen && (
+      {rows && rows.length === 0 && !deskHeld && (
         <EmptyBlock text="Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây." action={{ label: 'Tải lại', onClick: () => { load(); refreshSoCounts() } }} />
       )}
-      {rows && (rows.length > 0 || deskDirty || sheetOpen) && view && (
+      {rows && (rows.length > 0 || deskHeld) && view && (
         <div className="so-cq">
           <div className="so-toolbar">
             {view === 'bang' && <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />}
