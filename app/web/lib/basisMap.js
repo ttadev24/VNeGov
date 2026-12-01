@@ -67,7 +67,8 @@ function summaryOf(entries) {
  * drawn curves (`next` on those to "Nay là"); `nowIs` tells, for each ended article, what the table says it became.
  */
 export function basisMap(graph, { open = new Set(), closed = new Set(), large = false } = {}) {
-  const m = large ? LARGE_METRICS : METRICS
+  // Columns stand closer than on /do-thi, so that "Nay là" is inside the box on a 1440px window.
+  const m = { ...(large ? LARGE_METRICS : METRICS), gap: 48 }
   const heights = large ? LARGE_HEIGHTS : HEIGHTS
   const xs = [0, 1, 2, 3].map((c) => c * (m.col + m.gap))
   const nodes = []
