@@ -1,0 +1,32 @@
+{
+  "title": "Tài liệu",
+  "pages": [
+    "---Bắt đầu---",
+    "index",
+    "...bat-dau",
+    "---Người dân---",
+    "...nguoi-dan",
+    "---Sở Tư pháp---",
+    "huong-dan/chuyen-vien-so",
+    "huong-dan/lanh-dao-so",
+    "...so",
+    "---Kiến trúc---",
+    "...kien-truc",
+    "---Dữ liệu---",
+    "...du-lieu",
+    "---Tích hợp---",
+    "...tich-hop",
+    "huong-dan/mcp-ket-noi",
+    "huong-dan/sso-google",
+    "---Demo---",
+    "...demo",
+    "---Đánh giá---",
+    "...danh-gia",
+    "---ADR---",
+    "adr",
+    "---Tham khảo---",
+    "...tham-khao",
+    "---Đóng góp---",
+    "...dong-gop"
+  ]
+}

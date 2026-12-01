@@ -1,0 +1,78 @@
+---
+title: Hỏi đáp
+description: Trợ lý trả lời bằng khối, có căn cứ, hoặc nhận là chưa có căn cứ
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+Người dân hỏi bằng tiếng Việt ở trang `/hoi-dap`, không cần đăng nhập (tuyến `POST /public/ask`, giới hạn 10 câu mỗi phút mỗi IP). Câu trả lời là các khối: lệ phí, thời hạn, giấy tờ, các bước, căn cứ. Mỗi trích dẫn hiện thành liên kết tới URI của điều luật, thủ tục hoặc mục tri thức.
+
+## Một câu hỏi đi qua những bước nào
+
+<Steps>
+<Step>
+
+### Địa danh trước, LLM sau
+
+Máy chủ nhận diện tên phường, xã, quận cũ hoặc mới bằng dữ liệu địa giới. Phường cũ bị chia thì trả danh sách phường mới để người dân tự chọn, không gọi LLM. Tên trùng thì hỏi lại quận, huyện.
+
+</Step>
+<Step>
+
+### Hỏi lại từ quy tắc
+
+Khi quy tắc của thủ tục cần một sự kiện chưa biết (ví dụ "đã từng kết hôn chưa"), máy chủ hỏi bằng câu hỏi và các lựa chọn của quy tắc; AI không viết chúng. Tối đa 2 vòng hỏi lại cho một câu.
+
+</Step>
+<Step>
+
+### Truy xuất
+
+Embedding `bge-m3` của câu hỏi so với các đoạn trong pgvector (mỗi khoản điều luật, mỗi thủ tục, mục tri thức đang dùng), rồi đi theo liên kết JSON-LD một bước và lọc theo hiệu lực tại ngày đang hỏi.
+
+</Step>
+<Step>
+
+### Trả lời và kiểm tra
+
+AI chọn loại khối và mã trích dẫn. Mọi trích dẫn phải nằm trong tập vừa truy xuất; mọi con số kèm đơn vị phải có trong một đoạn được trích. Máy chủ đổ số liệu vào khối từ dữ liệu thủ tục và quy tắc đã duyệt.
+
+</Step>
+</Steps>
+
+<Callout title="Chưa có căn cứ">
+
+Không qua máy kiểm thì trợ lý không đoán. Người dân nhận câu "Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời." và bấm «Hỏi cán bộ» ([Hỏi cán bộ và theo dõi](/docs/nguoi-dan/hoi-can-bo)).
+
+</Callout>
+
+## Trợ lý nhớ ngữ cảnh
+
+Câu hỏi tiếp trên `/hoi-dap` mang theo phường và hoàn cảnh của lượt trước. Lịch sử hội thoại chỉ là ngữ cảnh: câu trả lời cũ của trợ lý chỉ được gửi lại nếu kèm mã do máy chủ ký, nên trình duyệt không đặt được lời vào miệng trợ lý.
+
+## Khi hệ thống bận
+
+Mỗi lượt gọi LLM xếp hàng trong BFF. Lượt chờ quá `LLM_MAX_WAIT_SECONDS` (mặc định 30 giây) hoặc xếp sau 50 lượt nhận "Hệ thống đang bận".
+
+Chi tiết kỹ thuật: [RAG và kiểm trích dẫn](/docs/kien-truc/rag-kiem-trich-dan), mục "Luồng một câu hỏi" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du), [ADR 0026](/docs/adr/0026-tra-loi-dang-khoi), [ADR 0009](/docs/adr/0009-rag-trich-dan), [ADR 0029](/docs/adr/0029-rag-theo-lien-ket). Kết quả đo: [Đánh giá trợ lý](/docs/danh-gia/danh-gia-tro-ly).

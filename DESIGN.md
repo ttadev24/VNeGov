@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 # DESIGN.md: VNeGov interface
 
-This document is the single source of truth for the interface. Every interface change edits this document first, then the code. Never copy code, logos, mascots, illustrations or content from other products. The document is written in English; UI strings stay in Vietnamese (in quotes) because they are the product's actual text.
+This document is the single source of truth for the interface. Every interface change edits this document first, then the code. Never copy code, logos, mascots, illustrations or content from other products. One exception, for the docs site (`site/`, section 9) only: the logos of open-source projects the system is built on, taken unmodified from `simple-icons` (CC0-1.0). The document is written in English; UI strings stay in Vietnamese (in quotes) because they are the product's actual text.
 
 The document has two parts. **Part I (sections A to E)** covers who the interface serves, what situation they are in, which steps they go through, and which cycle the team designs in. **Part II (sections 1 to 8)** is the interface system: type, tokens, layout, components, states, accessibility and the checklist. Every rule in Part II must trace back to a need in Part I; a rule that cannot be traced should be reviewed.
 
@@ -133,7 +133,7 @@ Five principles drawn from A to D. When two rules in Part II conflict, the earli
 ## 1. Direction
 
 - **Trust first.** Citizens ask about papers, fees and deadlines. The interface must look solid and clear, not showy. Every number and legal excerpt comes with its source.
-- **Modern, little text.** A single action colour (red `--accent`), neutral backgrounds, moderate corner radius, light shadows. No gradients, no emoji; icons come only from `@phosphor-icons/react`.
+- **Modern, little text.** A single action colour (red `--accent`), neutral backgrounds, moderate corner radius, light shadows. No gradients, no emoji; icons come only from `@phosphor-icons/react`. The docs site `site/` is the one exception (section 9).
 - **Phone first for citizens.** The public portal is designed at 360px: one column, large buttons, a bottom bar with 4 items. Desktop only adds space, not functions.
 - **Desktop first for the Department.** The officer area uses a left sidebar, tables, two columns. A phone can still read and approve, but is not the place to draft.
 - **Colour carries meaning.** Red `--accent` is for actions and errors only. Chart data in the Department dashboard uses the neutral `--ink-2` and `--ink-3`, never `--accent`. The state "đang xử lý" ("in progress") on `/theo-doi` uses `--info`.
@@ -246,7 +246,7 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
 }
 ```
 
-The interface has one light theme, at every width and whatever the device's `prefers-color-scheme`: no stylesheet defines a dark set and there is no toggle.
+The interface has one light theme, at every width and whatever the device's `prefers-color-scheme`: no stylesheet defines a dark set and there is no toggle. The docs site `site/` has its own palette (section 9), also light only, and does not use this block.
 
 The `--lane-N` pairs are the one exception to "new screens use only the first group": they belong to the workflow chart alone (section 5, Workflow chart).
 
@@ -616,3 +616,37 @@ Every interface change runs this checklist before it is reported done:
 17. Every motion belongs to the Motion list of section 5; nothing else moves, and `prefers-reduced-motion: reduce` shows each end state.
 18. The Check stamp of Pre-check differs from the round seal "ĐÃ DUYỆT": a rectangle, rotated -4 degrees, "KIỂM TRƯỚC" on its top line, never `--accent` and never the word approved.
 19. On Pre-check the step bar marks the current step with `aria-current="step"`, and each cell the AI filled carries `.mark-ai` with its source in words.
+
+## 9. Docs site (`site/`, "Trang tài liệu")
+
+`site/` (ADR 0042) is a surface of its own: a static Fumadocs site for the jury and for contributors, not a screen of the product. Sections 1 to 8 describe `app/web`; where this section differs, it wins for `site/` only, and `app/web` is never changed by it. The site imports nothing from `app/` and has no tokens file shared with it; the values below are written once in `site/app/global.css` and `site/app/(home)/home.css`.
+
+- **What stays the same.** Be Vietnam Pro and JetBrains Mono from `@fontsource` (no font or script from a CDN at run time), the type scale of section 2, icons only from `@phosphor-icons/react` (with one exception: the logos of open-source projects the system is built on come from `simple-icons` (CC0-1.0, pinned), kept in their own brand colour and unmodified, and only in the homepage tech strip and architecture tiles (a logo whose colour is `#000000` takes the ink instead); a technology is always also named in text, in the mono font, next to its logo, and one that `simple-icons` lacks keeps a Phosphor icon), Vietnamese interface strings with no em-dash, no en-dash and no emoji, red `#c81e1e` as the one accent, and the rule that nothing is typed by hand that `site/scripts/sync.mjs` can read from `app/data` or `docs/adr` (figures, fees, deadlines, ward names, quoted articles, ADR titles). The trademarks belong to their owners (ADR 0042). The docs pages also show icons from `lucide-react` (ISC): Fumadocs' own chrome (sidebar, search dialog, table of contents, code blocks) ships them inside `fumadocs-ui`; the site's own code never imports it.
+- **Mark.** The site uses the same "Búp Sen Số" mark as `app/web` (section 1), copied as two paths into `site/components/VnegovMark.jsx` and `site/app/icon.svg`; the gold bud `#d9a521` appears in the logo only, never as an accent, and red stays the one accent.
+- **Light palette.** The tokens of section 3 for the same roles: ink `#121826` and `#364152`, hint `#5f6b7c`, canvas `#eef0f4`, paper `#fbfbfc`, accent `#c81e1e`, accent as text `--red-ink #9b1111`, accent tint `--red-soft #fdecec`, pass `#0f7a55`. Red marks actions, the seal and errors only; it never fills a body of text.
+- **Light only.** The site has one theme, the light palette above, whatever the device's `prefers-color-scheme`: no dark palette, no theme toggle. The Fumadocs pages take it through the `--color-fd-*` variables in `site/app/global.css`: background the paper `#fbfbfc` (not the canvas, so the hint and the active item keep 4.5:1), text `#121826`, hint `#5f6b7c`, line `#dfe3e9`, primary `#c81e1e`, white cards and popovers. Checked pairs, contrast ratio against paper / canvas: `#121826` 17.15 / 15.54, `#364152` 9.98 / 9.05, `#5f6b7c` 5.23 / 4.74, `#9b1111` 8.18 / 7.42, `#c81e1e` 5.55 / 5.03, `#0f7a55` 5.16 / 4.68; the active item of the docs sidebar, `#c81e1e` on its 10% tint, measured on screen 4.85 on the white sidebar (1440px) and 4.67 in the paper drawer (390px); white on `#c81e1e` 5.74.
+- **Background.** On the home page only: red glows that drift slowly (three soft radial shapes moved with `transform`), and a fixed grain layer over the page (a small tiled image or an SVG noise filter, `pointer-events: none`, low opacity). They are the one place where gradients are allowed; they carry no information and the text on them keeps the contrast above. The docs pages (reading pages) have no glow and no grain.
+- **Home page motion.** Motion appears only in the places below. It changes `transform`, `opacity`, `clip-path` and `stroke-dashoffset`, and, as in the approved mockup, these too: the custom property `--ang` (registered with `@property`) that turns the conic border of the running step; `grid-template-rows`, which opens and closes a folded group; and `background`, `border-color`, `color`, `fill`, `stroke`, `stroke-width`, `box-shadow` and `filter`, which change when a step, a node of the loop diagram, a grid cell or a control changes state. No other layout property is animated.
+
+  | Motion | Where | What it shows |
+  |---|---|---|
+  | Seal turning with the pointer | the hero seal, drawn as dots on a canvas | the seal is a real object, the mark of "đã duyệt" |
+  | Orbiting cards | around the hero seal | what the system holds: papers, law, ward, deadline |
+  | Spreading wave | behind the hero seal | the answer going out |
+  | Self-drawing underline | under the key words of a heading | where to look first |
+  | Marquee | the strip of technology names | the open-source stack, in text |
+  | Chat that types itself | the "Hỏi thử" frame | a scripted example, labelled as one; never a replay of a real answer |
+  | Turning border on the running step | the step of the closed loop that is current | where the loop is now |
+  | Sticky diagram | the closed loop, while its four steps scroll past | the loop is one picture and the steps are its parts |
+  | Grid that merges cells | the 441 old wards folding into 168 | what the merger did |
+  | Dots along the token flow | the architecture diagram | the way a token travels between the two tiers |
+  | Terminal that types itself | the install block | the exact command, as the README holds it |
+  | Git diagram | the contribution card | branch, PR, CI, merge |
+  | Glow drifting in the chat frame | behind the "Hỏi thử" chat | the page's red glow, kept inside the frame |
+  | Card entering | the answer of the ward lookup | a new answer has replaced the old one |
+  | Tile lifting on hover | the architecture tiles | the part under the pointer, with its ADR |
+
+  Nothing else moves, but the hover and press feedback of buttons and controls (`--fast`, `--ease`: a lift of a pixel or two, a change of colour, border or shadow) and the open and close of a folded group. Scroll-driven motion starts from an `IntersectionObserver`, never from a `scroll` listener. A `requestAnimationFrame` loop (the seal canvas, the grid, the token dots) does not touch React state, runs only while its block is on screen, and is cancelled when the component unmounts.
+- **Reduced motion.** `prefers-reduced-motion: reduce` turns off every motion in the table, and each shows its end state: the seal is still and faces front, the orbiting cards and the wave are still, the underline is drawn, the marquee is a static wrapped list, the chat shows the whole exchange, the running step has a still ring, the diagram is an ordinary column, the grid shows 168 cells and the figures 441 and 168, the token flow shows its dots in place, the terminal shows the whole command, the git diagram is still, the glow in the chat frame is still, a lookup answer appears in place and a tile under the pointer is raised at once. The drift and the grain stay as still shapes. The page is also complete before JavaScript runs: headline, figures and the "Hỏi thử" text are in the HTML. No information lives only in motion.
+- **Text equivalents.** Each visual object has one a screen reader can walk: the closed loop has its four steps as a list, the grid has the two figures and the Côn Đảo note in words, the architecture diagram has a list of its parts and the token's path in words, the git diagram has its four steps in words.
+- **Narrow window.** At 390px the home page is one column, the fixed bottom tab bar keeps its targets at least 44px high, and nothing scrolls sideways except the marquee and the tab row of the install block.

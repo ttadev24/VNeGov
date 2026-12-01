@@ -92,7 +92,7 @@ This file is context for the agent, not enforcement. The checks that fail a buil
 
 ## User interface
 
-Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy code, logos, mascots, illustrations or content from other products.
+Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy code, logos, mascots, illustrations or content from other products. One exception: on the docs site (`site/`) only, the logos of open-source projects the system is built on may be shown, taken unmodified from `simple-icons` (CC0-1.0), in the tech strip and the architecture tiles of the homepage (ADR 0042).
 
 ## Git
 

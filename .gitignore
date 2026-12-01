@@ -7,6 +7,16 @@
 node_modules/
 app/web/.next/
 app/web/out/
+site/node_modules/
+site/.next/
+site/out/
+site/.generated/
+site/.source/
+site/content/docs/adr/
+site/content/docs/huong-dan/
+site/content/docs/demo/
+site/content/docs/danh-gia/
+site/content/docs/tham-khao/
 .playwright-mcp/
 docs/notes/
 .superpowers/

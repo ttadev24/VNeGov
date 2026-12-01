@@ -1,0 +1,55 @@
+---
+title: Trợ lý RAG và kiểm trích dẫn
+description: Truy xuất có trích dẫn bắt buộc, máy chủ kiểm và đổ số liệu
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+Trợ lý chỉ trả lời có trích dẫn hoặc nhận là chưa có căn cứ. AI không viết số: con số trong khối trả lời do máy chủ lấy từ dữ liệu thủ tục và quy tắc đã duyệt.
+
+## Truy xuất
+
+- Mỗi khoản điều luật, mỗi thủ tục đang dùng (kèm quy tắc đã duyệt dạng chữ), mỗi mục tri thức đang dùng và đoạn mô tả địa giới là một đoạn trong `api.chunks` (pgvector, embedding `bge-m3`) ([ADR 0009](/docs/adr/0009-rag-trich-dan)).
+- Tên địa danh được bỏ khỏi câu hỏi trước khi tạo embedding; bước địa danh chạy riêng, trước LLM.
+- Sau khi lấy các đoạn gần nhất, truy xuất đi theo liên kết JSON-LD một bước và lọc theo hiệu lực tại ngày đang hỏi ([ADR 0029](/docs/adr/0029-rag-theo-lien-ket)). Điều của luật chưa hoặc hết hiệu lực bị bỏ trước khi cắt lấy k đoạn.
+
+## Kiểm tra
+
+1. Mọi trích dẫn phải nằm trong tập vừa truy xuất.
+2. Mọi con số kèm đơn vị (đồng, ngày, giờ, tháng...) phải có trong một đoạn được trích; số viết bằng chữ không được nhận.
+3. Không đạt thì trả `no-basis` và mời người dân hỏi cán bộ; không có hàng đợi ngầm. Riêng khi câu trả lời không qua máy kiểm, LLM có thể được gọi lần hai, lần này chỉ để hỏi lại người dân (2 đến 4 lựa chọn, tối đa 2 vòng).
+
+## Khối trả lời
+
+Máy chủ đổ số liệu vào các khối từ JSON-LD của thủ tục và quy tắc đã duyệt, mỗi giá trị kèm trích dẫn của chính điều khoản nêu nó. Mã thủ tục do máy chủ suy ra từ thủ tục được trích, không lấy từ LLM ([ADR 0026](/docs/adr/0026-tra-loi-dang-khoi)).
+
+## Mô hình
+
+Mặc định trên máy là `qwen3:4b-instruct` qua Ollama ([ADR 0006](/docs/adr/0006-ollama-qwen3), [ADR 0011](/docs/adr/0011-arm64-va-mo-hinh)). Khi có `ANTHROPIC_API_KEY`, trợ lý dùng Claude; lỗi phía Anthropic hoặc quá `ANTHROPIC_DAILY_CALLS` thì lượt đó dùng Ollama ([ADR 0030](/docs/adr/0030-claude-tuy-chon), [ADR 0034](/docs/adr/0034-claude-mac-dinh)).
+
+<Callout type="warn">
+
+Mô hình 4B thường chỉ trích một nguồn; khi không trích thủ tục thì câu trả lời không có khối số liệu, giấy tờ và nút «Chuẩn bị hồ sơ». Kết quả đo và các ca còn sai: [Đánh giá trợ lý](/docs/danh-gia/danh-gia-tro-ly).
+
+</Callout>
+
+Chi tiết từng bước: mục "Luồng một câu hỏi" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du). Câu hỏi thường gặp về JSON-LD và RAG: [QA JSON-LD và RAG](/docs/danh-gia/qa-jsonld-va-rag).
