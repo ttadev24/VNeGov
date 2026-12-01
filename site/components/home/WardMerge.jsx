@@ -297,7 +297,7 @@ export function WardMerge({ olds, news, provinces, counts, presets, note }) {
                 >
                   {olds[i][0]}
                   {olds[i][3].length > 1 && <span className="sp">bị chia</span>}
-                  <small>{olds[i][1]}</small>
+                  {olds[i][1] && <small>{olds[i][1]}</small>}
                 </li>
               ))}
             </ul>

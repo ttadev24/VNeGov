@@ -17,11 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Search folds case and tone marks, so "hiep thanh" finds "Hiệp Thành". NFD leaves "đ" whole, hence the extra step.
 export function normalizeVi(s) {
-  return s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase();
+  return (
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      // NFD does not split "đ" into "d" and a mark, so it is folded by hand.
+      .replace(/[đĐ]/g, 'd')
+      .toLowerCase()
+  );
 }

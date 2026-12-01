@@ -1953,6 +1953,11 @@ html:has(.vg-home) {
   .vg-home .arch .row7 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  /* Web and BFF close the wrapped tier, so the BFF wires drop straight to the gateway. */
+  .vg-home .arch .t-web,
+  .vg-home .arch .t-bff {
+    order: 1;
+  }
 }
 
 @media (max-width: 767px) {

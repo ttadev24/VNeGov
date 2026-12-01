@@ -92,7 +92,7 @@ function followPointer(e) {
 }
 
 function Tile({ tile, adrs, label, refs, className }) {
-  const classes = ['tile', tile.hot && 'hot', className].filter(Boolean).join(' ');
+  const classes = ['tile', tile.ref && `t-${tile.ref}`, tile.hot && 'hot', className].filter(Boolean).join(' ');
   const mark = tile.tag ?? label(tile.adr);
   return (
     <li
