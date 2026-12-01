@@ -1060,6 +1060,106 @@ test('the screen heading takes the focus when the attach leaves no card', async 
   await expect(page.getByRole('heading', { name: 'Hàng việc', level: 1 })).toBeFocused()
 })
 
+const MOVED = 'Câu hỏi đã được phân loại'
+const OUTCOME_UNKNOWN = 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.'
+const staffPageOf = async (browser) => (await browser.newContext({ storageState: authFile('cv') })).newPage()
+
+test('a partial failure that empties the queue keeps the sheet and its reason', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  // The failed question and the rows not sent are answered elsewhere meanwhile, so the queue holds nothing.
+  const desk = await sheetDesk(page, { answer: (ids) => {
+    for (const row of desk.rows) desk.gone.add(row.id)
+    return [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED }]
+  } })
+  await page.goto('/so/hang-viec')
+  await openSheet(page, desk.rows[0].question)
+  const sheet = attachSheet(page)
+  await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  await expect(page.locator('.cluster-card')).toHaveCount(0)
+  await expect(sheetRowOf(page, desk.rows[1].question).getByRole('alert')).toContainText(MOVED)
+  await expect(page.getByText('Chưa có câu hỏi nào cần Sở xử lý.')).toHaveCount(0)
+
+  await sheet.getByRole('button', { name: 'Thôi' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Chưa có câu hỏi nào cần Sở xử lý.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hàng việc', level: 1 })).toBeFocused()
+})
+
+test('a sheet whose cluster has changed says to open it again from the card', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page)
+  await page.route('**/api/questions/clusters/*/attach?*', (route) => route.fulfill({ status: 404, json: { message: 'Không tìm thấy câu hỏi' } }))
+  await page.goto('/so/hang-viec')
+  const opener = card(page, desk.rows[0].question).getByRole('button', { name: 'Phân phát KT-9999' })
+  await expect(opener).toBeVisible()
+  // Read again at once, well before the 15 second refresh.
+  const reread = page.waitForResponse((r) => queueRead(new URL(r.url())), { timeout: 5_000 })
+  await opener.click()
+  const sheet = attachSheet(page)
+  await expect(sheet.getByRole('alert')).toContainText('Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.')
+  await expect(sheet.getByRole('alert')).toContainText('mở lại «Phân phát» từ thẻ vừa cập nhật')
+  await expect(sheet.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await reread
+  await sheet.getByRole('button', { name: 'Thôi' }).click()
+  await expect(opener).toBeFocused()
+})
+
+test('a send with no answer says the outcome is unknown and reads the desk again', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page)
+  const [one, two, three] = desk.rows
+  // The server attached the first question, and its answer was lost on the way.
+  await page.route('**/api/questions/attach', (route) => {
+    desk.gone.add(one.id)
+    return route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>Gateway Time-out</h1>' })
+  })
+  await page.goto('/so/hang-viec')
+  await openSheet(page, one.question)
+  await attachSheet(page).getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  for (const row of [one, two]) {
+    await expect(sheetRowOf(page, row.question).getByRole('alert')).toHaveText(OUTCOME_UNKNOWN)
+    await expect(pick(page, row.question)).toBeChecked()
+  }
+  await expect(page.locator(`[data-cluster="${two.id}"]`)).toHaveCount(1, { timeout: 5_000 })
+  await expect(page.locator(`[data-cluster="${three.id}"]`)).toHaveCount(0)
+})
+
+test('a repeated failure is said again, and a failed row left unticked keeps the sheet open', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page)
+  const [, two, three] = desk.rows
+  let calls = 0
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  await page.route('**/api/questions/attach', async (route) => {
+    calls += 1
+    if (calls === 2) await held
+    const results = route.request().postDataJSON().ids.map((id) => (id === two.id ? { id, ok: false, error: MOVED } : { id, ok: true }))
+    for (const r of results) if (r.ok) desk.gone.add(r.id)
+    return route.fulfill({ json: { results } })
+  })
+  await page.goto('/so/hang-viec')
+  await openSheet(page, desk.rows[0].question)
+  const sheet = attachSheet(page)
+  const reason = sheetRowOf(page, two.question).getByRole('alert')
+  await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  await expect(reason).toContainText(MOVED)
+
+  await sheet.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(sheet.getByRole('button', { name: 'Đang gắn…' })).toBeVisible()
+  await expect(reason).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Thử lại' })).toBeFocused()
+  release()
+  await expect(reason).toContainText(MOVED)
+
+  await pick(page, two.question).uncheck()
+  await pick(page, three.question).check()
+  await sheet.getByRole('button', { name: 'Gắn cho 1 câu' }).click()
+  await expect(sheetRowOf(page, three.question)).toHaveCount(0)
+  await expect(reason).toContainText(MOVED)
+  await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
+})
+
 // Only a new question can be attached, and its slip has nothing to type: text in the slip belongs to another question of the
 // cluster and must outlive the attach.
 test('attaching the rest of a cluster keeps the text typed in the slip', async ({ browser }) => {

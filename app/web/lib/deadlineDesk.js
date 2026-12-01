@@ -24,8 +24,7 @@ const DAY_MS = 24 * 3600 * 1000
 const WIDE_FROM_PEOPLE = 4
 // The most questions POST /questions/attach takes in one request.
 const ATTACH_BATCH = 20
-const NO_SERVER = 'Không gửi được tới máy chủ'
-const NO_ANSWER = 'Máy chủ không trả lời cho câu này'
+const OUTCOME_UNKNOWN = 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.'
 const UNKNOWN_CASE = 'Chưa rõ hoàn cảnh'
 
 // The groups of the due strip, in the order it shows them.
@@ -96,26 +95,25 @@ export function sheetWords({ attachable, reason, same, differs, unknown }) {
 
 /**
  * Attaches the questions of one confirmation: each id once, in batches the server takes, one after the other. `post(batch)`
- * resolves to the server's results. Returns one { id, ok, error? } for each question; a batch that fails as a whole gives all
- * of its questions that reason and stops no later batch, and a question the answer leaves out is not counted as attached.
+ * resolves to the server's results. Returns one result for each question: the server's { id, ok, error? }, or
+ * { id, ok: false, unknown: true } when no result came for it (the request failed as a whole, or its answer left it out). Such
+ * a question may have been attached. A batch without an answer stops no later batch.
  */
 export async function attachInBatches(ids, post) {
   const once = [...new Set(ids)]
   const results = []
   for (let at = 0; at < once.length; at += ATTACH_BATCH) {
     const batch = once.slice(at, at + ATTACH_BATCH)
-    let answered = new Map()
-    let error = NO_ANSWER
-    try {
-      answered = new Map((await post(batch)).map((result) => [result.id, result]))
-    } catch (e) {
-      // Only a refusal of the server has words written for the officer; a lost connection has the browser's.
-      error = e.status ? e.message : NO_SERVER
-    }
-    results.push(...batch.map((id) => answered.get(id) ?? { id, ok: false, error }))
+    const answered = await post(batch)
+      .then((list) => new Map(list.map((result) => [result.id, result])))
+      .catch(() => new Map())
+    results.push(...batch.map((id) => answered.get(id) ?? { id, ok: false, unknown: true }))
   }
   return results
 }
+
+/** What the row of a question that was not reported attached says. Only the server's own results have words for the officer. */
+export const failureLine = ({ unknown, error }) => (unknown ? OUTCOME_UNKNOWN : `Chưa gắn được: ${error}`)
 
 /**
  * The card the focus goes back to after the attach sheet: the shown card holding one of `members`, the questions the sheet was

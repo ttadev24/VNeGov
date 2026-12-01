@@ -22,7 +22,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ShareNetwork, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { attachInBatches, keepTicks, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
+import { attachInBatches, failureLine, keepTicks, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 
@@ -38,7 +38,7 @@ function Row({ row, ticked, locked, failure, onTick }) {
       {row.attachable
         ? <label className="attach-pick"><input type="checkbox" checked={ticked} disabled={locked} onChange={() => onTick(row.id)} />{words}</label>
         : <div className="attach-pick"><span className="attach-dash" aria-hidden="true">–</span>{words}</div>}
-      {failure && <p className="error" role="alert"><Warning aria-hidden="true" />Chưa gắn được: {failure}</p>}
+      {failure && <p className="error" role="alert"><Warning aria-hidden="true" />{failureLine(failure)}</p>}
     </li>
   )
 }
@@ -53,9 +53,11 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
   const [attempt, setAttempt] = useState(0)
   const [rows, setRows] = useState([])
   const [ticks, setTicks] = useState(() => new Set())
-  // The reason of each row that could not be attached, by question.
+  // The result of each row that was not reported attached, by question.
   const [failures, setFailures] = useState(() => new Map())
-  const [sending, setSending] = useState(false)
+  // The ids of the send under way, or null. Their rows drop their reason until the result comes.
+  const [pending, setPending] = useState(null)
+  const sending = pending !== null
   const ready = read.phase === 'ready'
 
   useEffect(() => {
@@ -75,14 +77,22 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
         setTicks(startTicks(res.rows))
         setRead({ phase: 'ready', knowledge: res.knowledge })
       },
-      (e) => { if (!stale) setRead({ phase: 'error', message: e.message }) },
+      (e) => {
+        if (stale) return
+        // The cluster went with its oldest question, so the same read can never work; the desk is read again for a new card.
+        if (e.status === 404) {
+          setRead({ phase: 'moved' })
+          onDone([])
+        } else setRead({ phase: 'error', message: e.message })
+      },
     )
     return () => { stale = true }
   }, [attempt])
 
-  // The button pressed may be gone with the rows it sent; "Thôi" then takes the focus.
+  // The button pressed may be gone, or off, with the rows it sent; "Thôi" then takes the focus.
   useEffect(() => {
-    if (!sending && box.current.open && !box.current.contains(document.activeElement)) cancel.current.focus()
+    const held = document.activeElement
+    if (!sending && box.current.open && (held.disabled || !box.current.contains(held))) cancel.current.focus()
   }, [sending])
 
   const toggle = (id) => setTicks((before) => {
@@ -96,19 +106,20 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
   async function send(ids) {
     if (sendingNow.current || !ids.length) return
     sendingNow.current = true
-    setSending(true)
+    setPending(ids)
     const results = await attachInBatches(ids, async (batch) => (await api('/questions/attach', { method: 'POST', body: { knowledgeId, ids: batch } })).results)
     sendingNow.current = false
     const done = results.filter((r) => r.ok).map((r) => r.id)
-    const failed = results.filter((r) => !r.ok)
     const left = rows.filter((row) => !done.includes(row.id))
     const stillTicked = keepTicks(ticks, left)
+    const stillFailed = new Map([...[...failures].filter(([id]) => !ids.includes(id)), ...results.filter((r) => !r.ok).map((r) => [r.id, r])])
     setRows(left)
     setTicks(stillTicked)
-    setFailures((before) => new Map([...[...before].filter(([id]) => !ids.includes(id)), ...failed.map((r) => [r.id, r.error])]))
-    setSending(false)
-    if (done.length) onDone(done)
-    if (!failed.length && !stillTicked.size) box.current?.close()
+    setFailures(stillFailed)
+    setPending(null)
+    // Also when nothing was reported attached: a question without a result may have moved on.
+    onDone(done)
+    if (!stillFailed.size && !stillTicked.size) box.current?.close()
   }
 
   return (
@@ -123,6 +134,12 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
         <h2 id={titleId}>{ready ? `Gắn ${knowledgeId} cho ${ticks.size} câu` : `Phân phát ${knowledgeId}`}</h2>
       </div>
       {read.phase === 'loading' && <div aria-busy="true"><p role="status">Đang đọc các câu trong cụm…</p><Skeleton lines={3} height={56} /></div>}
+      {read.phase === 'moved' && (
+        <div className="error-block" role="alert">
+          <p>Cụm câu hỏi này đã đổi, nên phiếu không đọc được nữa.</p>
+          <p>Chưa câu nào được gắn. Hãy bấm Thôi, rồi mở lại «Phân phát» từ thẻ vừa cập nhật.</p>
+        </div>
+      )}
       {read.phase === 'error' && (
         <ErrorBlock message={`Chưa đọc được phiếu phân phát: ${read.message}`} kept="Chưa câu nào được gắn."
           onRetry={() => { cancel.current.focus(); setAttempt((n) => n + 1) }} />
@@ -135,7 +152,7 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
           </section>
           <ul className="attach-rows" aria-label="Câu hỏi trong cụm">
             {rows.map((row) => (
-              <Row key={row.id} row={row} ticked={ticks.has(row.id)} locked={sending} failure={failures.get(row.id)} onTick={toggle} />
+              <Row key={row.id} row={row} ticked={ticks.has(row.id)} locked={sending} failure={pending?.includes(row.id) ? undefined : failures.get(row.id)} onTick={toggle} />
             ))}
           </ul>
         </>
@@ -161,9 +178,9 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
 /**
  * The attach sheet (DESIGN.md section 5, Deadline desk): the approved entry `knowledgeId` on top, and one row for each question
  * of the cluster `clusterId`, as the server compares its case with the one the entry was approved for. Only the same case is
- * ticked at the start, and nothing is attached without the press on "Gắn cho N câu". onDone(ids) runs after each send that
- * attached questions, onClose() after the dialog has closed. It is drawn in the page body, so nothing the desk redraws behind it
- * moves it.
+ * ticked at the start, and nothing is attached without the press on "Gắn cho N câu". onDone(ids) runs when the desk should be
+ * read again, after each send and after a cluster the server no longer knows, with the ids reported attached (maybe none);
+ * onClose() runs after the dialog has closed. It is drawn in the page body, so nothing the desk redraws behind it moves it.
  */
 export default function AttachSheet(props) {
   return createPortal(<Sheet {...props} />, document.body)

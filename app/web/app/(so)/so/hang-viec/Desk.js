@@ -52,10 +52,11 @@ export function DeskSkeleton() {
  * `rows` are the open questions the board read; the clusters are read again each time they change, so both refresh together.
  * When the clusters cannot be read, the rows are shown as the table with a line saying so; an open pane stays, and a row of the
  * table opens its question in the pane's slip, never on another page or in a second pane. A specialist's "Phân phát" opens the
- * attach sheet. onAttached asks the board to read the queue again after a question moved on. `dirty` says the slip holds text
- * that is not saved, which no refresh and no single click may take away; the board keeps it, and onDirty sets it.
+ * attach sheet, which onSheet reports open or closed so the board keeps the desk under it. onAttached asks the board to read
+ * the queue again after a question moved on, or may have. `dirty` says the slip holds text that is not saved, which no refresh
+ * and no single click may take away; the board keeps it, and onDirty sets it.
  */
-export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty }) {
+export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty, onSheet }) {
   const [read, setRead] = useState(null)
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(null)
@@ -127,6 +128,11 @@ export default function Desk({ rows, query, now, me, onAttached, dirty, onDirty 
     setBack(null)
     setSheet({ clusterId: card.id, knowledgeId: card.knowledge.id, members: card.rows, opener: document.activeElement })
   }
+  const sheetOpen = Boolean(sheet)
+  useEffect(() => {
+    onSheet(sheetOpen)
+    return () => onSheet(false)
+  }, [sheetOpen, onSheet])
   const sheetDone = (ids) => {
     for (const id of ids) attached.current.add(id)
     refreshSoCounts()

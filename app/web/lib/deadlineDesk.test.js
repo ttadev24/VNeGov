@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachInBatches, cardAfterAttach, deskCards, dueGroups, keepTicks, rowCard, sheetWords, startTicks } from './deadlineDesk.js'
+import { attachInBatches, cardAfterAttach, deskCards, dueGroups, failureLine, keepTicks, rowCard, sheetWords, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -169,23 +169,27 @@ test('more than twenty questions go in batches of twenty, one after the other, e
   assert.deepEqual(results, answers(many(45)))
 })
 
-test('a batch that fails as a whole keeps its rows with the reason and stops no other', async () => {
+const unanswered = (ids) => ids.map((id) => ({ id, ok: false, unknown: true }))
+
+test('a batch with no answer leaves the outcome of its questions unknown and stops no other', async () => {
   let call = 0
   const results = await attachInBatches(many(41), async (ids) => {
     call += 1
-    if (call === 1) throw Object.assign(new Error('Hệ thống đang bận'), { status: 503 })
+    if (call === 1) throw Object.assign(new Error('Lỗi 504'), { status: 504 })
     if (call === 2) throw new TypeError('Failed to fetch')
     return answers(ids)
   })
-  assert.deepEqual(results.slice(0, 20), many(20).map((id) => ({ id, ok: false, error: 'Hệ thống đang bận' })))
-  assert.deepEqual(results[20], { id: 'q20', ok: false, error: 'Không gửi được tới máy chủ' })
-  assert.deepEqual(results[40], { id: 'q40', ok: true })
-  assert.equal(results.length, 41)
+  assert.deepEqual(results, [...unanswered(many(40)), { id: 'q40', ok: true }])
 })
 
-test('a question the answer leaves out is not counted as attached', async () => {
-  const results = await attachInBatches(['a', 'b'], async () => [{ id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }])
-  assert.deepEqual(results, [{ id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }, { id: 'b', ok: false, error: 'Máy chủ không trả lời cho câu này' }])
+test('a question the answer leaves out has an unknown outcome', async () => {
+  const refused = { id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }
+  assert.deepEqual(await attachInBatches(['a', 'b'], async () => [refused]), [refused, ...unanswered(['b'])])
+})
+
+test('a failed row says the server\'s reason, or that the outcome is unknown', () => {
+  assert.equal(failureLine({ id: 'a', ok: false, error: 'Câu hỏi đã được phân loại' }), 'Chưa gắn được: Câu hỏi đã được phân loại')
+  assert.equal(failureLine({ id: 'a', ok: false, unknown: true }), 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.')
 })
 
 test('after the sheet the card is chosen only once no cluster holds an attached question', () => {

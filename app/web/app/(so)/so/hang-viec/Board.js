@@ -107,6 +107,9 @@ export default function Board() {
   const [filter, setFilter] = useState('all')
   // Text typed in the desk's slip and not saved: a view switch asks first, and the desk stays while it is there.
   const [deskDirty, setDeskDirty] = useState(false)
+  // An attach sheet is open over the desk. The desk stays under it even when the queue empties: the sheet and the reasons it
+  // shows would go with it, and the attach would look done.
+  const [sheetOpen, setSheetOpen] = useState(false)
   // The saved view is read after the first paint, so the prerendered page and the browser agree. A status filter is a list of
   // one status, so it opens the table without changing what is saved. A filter that comes or goes drops the picked question,
   // whose pane would otherwise stand beside the desk, and leaves a desk with unsaved text where it is.
@@ -150,13 +153,14 @@ export default function Board() {
     setError('')
   }, REFRESH_MS, { immediate: false }), [path])
 
-  // The last open question left while the officer was in the list: the focus it held goes to the screen heading.
+  // The last open question left while the officer was in the list: the focus it held goes to the screen heading, under an open
+  // attach sheet only once that has closed.
   const hadRows = useRef(false)
   useEffect(() => {
-    if (!rows) return
+    if (!rows || sheetOpen) return
     if (rows.length === 0 && hadRows.current && mayTakeFocus(document.activeElement, document.body)) focusQueueHeading()
     hadRows.current = rows.length > 0
-  }, [rows])
+  }, [rows, sheetOpen])
 
   const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matchesQuery(r, query))), [rows, query])
   const tableRows = useMemo(() => byDue(filter === 'all' ? lanes.flatMap((l) => l.rows) : lanes.find((l) => l.key === filter).rows), [lanes, filter])
@@ -199,10 +203,10 @@ export default function Board() {
           {LANES.map((l) => <div key={l.key} className="so-lane" data-shown={l.key === shown ? '' : undefined}><Skeleton lines={2} height={84} /></div>)}
         </div>
       )}
-      {rows && rows.length === 0 && !deskDirty && (
+      {rows && rows.length === 0 && !deskDirty && !sheetOpen && (
         <EmptyBlock text="Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây." action={{ label: 'Tải lại', onClick: () => { load(); refreshSoCounts() } }} />
       )}
-      {rows && (rows.length > 0 || deskDirty) && view && (
+      {rows && (rows.length > 0 || deskDirty || sheetOpen) && view && (
         <div className="so-cq">
           <div className="so-toolbar">
             {view === 'bang' && <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />}
@@ -213,7 +217,7 @@ export default function Board() {
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onAttached={load} dirty={deskDirty} onDirty={setDeskDirty} />}
+              {view === 'ban' && <Desk rows={rows} query={query} now={now} me={me} onAttached={load} dirty={deskDirty} onDirty={setDeskDirty} onSheet={setSheetOpen} />}
               {view === 'bang' && <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />}
               {view === 'cot' && <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>
