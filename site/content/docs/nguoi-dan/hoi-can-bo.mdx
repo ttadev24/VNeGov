@@ -40,7 +40,7 @@ Danh sách "Câu hỏi gần đây trên máy này" giữ tối đa 5 mã, chỉ
 ## Hạn trả lời và email
 
 - Hạn trả lời là `ANSWER_DUE_DAYS` ngày lịch (mặc định 2), dừng trong lúc Sở chờ người dân.
-- Người dân không trả lời trong `CLARIFY_WAIT_LIMIT` (mặc định 7 ngày) thì câu hỏi về lại chuyên viên kèm dấu «Hết hạn chờ», và chuyên viên có thể đóng câu hỏi ([ADR 0033](/docs/adr/0033-chang-lam-ro-trong-flowable)).
+- Người dân không trả lời trong `CLARIFY_WAIT_LIMIT` (mặc định `P7D`) thì câu hỏi về lại chuyên viên kèm dấu «Hết hạn chờ», và chuyên viên có thể đóng câu hỏi ([ADR 0033](/docs/adr/0033-chang-lam-ro-trong-flowable)).
 - Khi máy chủ có SMTP, người dân có thể để lại email để được báo khi Sở hỏi thêm, khi sắp hết hạn chờ, khi có câu trả lời hoặc khi câu hỏi bị đóng. Địa chỉ bị xoá khi câu hỏi đóng. Cán bộ không bao giờ thấy địa chỉ.
 
 <Callout type="warn">
