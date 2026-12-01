@@ -60,10 +60,10 @@ const groups = [
     dir: 'tham-khao',
     title: 'Tham khảo',
     pages: [
-      { src: 'docs/architecture.md', slug: 'kien-truc-day-du' },
-      { src: 'app/data/README.md', slug: 'du-lieu-nguon' },
-      { src: 'docs/du-lieu-can-xac-minh.md', slug: 'can-xac-minh' },
-      { src: 'CONTRIBUTING.md', slug: 'dong-gop-chi-tiet' },
+      { src: 'docs/architecture.md', slug: 'kien-truc-day-du', title: 'Kiến trúc đầy đủ' },
+      { src: 'app/data/README.md', slug: 'du-lieu-nguon', title: 'Nguồn dữ liệu' },
+      { src: 'docs/du-lieu-can-xac-minh.md', slug: 'can-xac-minh', title: 'Dữ liệu cần xác minh' },
+      { src: 'CONTRIBUTING.md', slug: 'dong-gop-chi-tiet', title: 'Hướng dẫn đóng góp chi tiết' },
     ],
   },
 ];
@@ -74,7 +74,9 @@ const published = new Map(
 
 function convertPage(group, page) {
   const source = readFileSync(join(repoRoot, page.src), 'utf8');
-  const { title, body } = splitTitle(stripLicenseHeader(source));
+  // A page may carry its own title where the source heading repeats its group name or is not Vietnamese.
+  const { title: heading, body } = splitTitle(stripLicenseHeader(source));
+  const title = page.title ?? heading;
   const description = group.adr ? STATUS_LABEL[adrStatus(source)] : undefined;
   const linked = rewriteLinks(body, { from: page.src, published, blobBase });
   return toPage({ title, description, body: linked });
