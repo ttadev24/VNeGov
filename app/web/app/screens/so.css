@@ -242,6 +242,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-pane h3, .so-effects-box h3, .so-asked h3 { margin: 0; font-size: 15px; font-weight: 700; }
   .so-suggest { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .so-suggest-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+  /* "Điều đối chiếu" of a revision: one row for each article the old basis became. */
+  .so-mapped { display: grid; gap: 8px; }
+  .so-mapped h2 { margin: 0; font-size: 15px; font-weight: 700; }
+  .so-mapped ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .so-mapped li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+  .so-mapped li > div { display: grid; gap: 4px; justify-items: start; min-width: 0; }
   .so-field { display: grid; gap: 4px; }
   .so-field label { color: var(--ink-2); font-size: 13px; font-weight: 600; }
   .so-field small { color: var(--ink-3); font-size: 12px; }

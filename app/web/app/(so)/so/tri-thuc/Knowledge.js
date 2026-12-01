@@ -26,6 +26,7 @@ import { api } from '../../../../lib/api.js'
 import { todayVN } from '../../../../lib/asOf.js'
 import { changeDays, monthStops } from '../../../../lib/basisMap.js'
 import { deviceStorage, readView, startView, writeView } from '../../../../lib/knowledgeView.js'
+import { mappedArticles, revisionPath } from '../../../../lib/mappedArticles.js'
 import { chooseDay } from '../../../../lib/viewDay.js'
 import { useViewDay } from '../../../../lib/useViewDay.js'
 import { fmtDate } from '../../../../lib/helpers.js'
@@ -131,7 +132,8 @@ function KnowledgeTable({ rows, selectedId, labels, onOpen }) {
   )
 }
 
-function Detail({ id, canRevise, reveal, listRef, onClose }) {
+// `mapped`: the articles the entry's ended ones became, as the map on screen shows them; the draft sets them beside the text.
+function Detail({ id, mapped = [], canRevise, reveal, listRef, onClose }) {
   const router = useRouter()
   const labels = useLawLabels()
   const { busy, error, run } = useBusy()
@@ -163,7 +165,7 @@ function Detail({ id, canRevise, reveal, listRef, onClose }) {
 
   const revise = () => run('Đang tạo bản cập nhật…', async () => {
     const draft = await api(`/knowledge/${id}/revise`, { method: 'POST' })
-    router.push(`/so/tri-thuc?soan=${draft.id}`)
+    router.push(revisionPath(draft.id, mapped))
   })
 
   if (loadError) return <section ref={paneRef} className="card so-pane" aria-label="Mục tri thức"><ErrorBlock message="Không tải được mục này." kept="Mục tri thức vẫn còn nguyên." onRetry={load} /></section>
@@ -264,7 +266,7 @@ function MapView({ items, selected, onSelect, canRevise, reveal }) {
         )}
         <DayScrubber day={viewing ?? today} today={today} stops={stops} changes={changeDays(graph?.articles ?? [], today, stops.at(-1))} onDay={chooseDay} />
       </div>
-      {entry && <Detail key={entry.id} id={entry.id} canRevise={canRevise} reveal={reveal} listRef={mainRef} onClose={() => onSelect(null)} />}
+      {entry && <Detail key={entry.id} id={entry.id} mapped={mappedArticles(graph, entry.id)} canRevise={canRevise} reveal={reveal} listRef={mainRef} onClose={() => onSelect(null)} />}
     </div>
   )
 }

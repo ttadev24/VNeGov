@@ -56,7 +56,7 @@ const RULES = (quote) => ({
 const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
-async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban', recheck } = {}) {
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null, serviceStatus = 'xuat-ban', recheck, laws = LAWS, chunks = CHUNKS } = {}) {
   const state = { suggestionPaths: [], user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [], resets: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
@@ -95,6 +95,11 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       if (path.startsWith('/data/drafts?ref=eq.') && method === 'DELETE') return null
       if (path.startsWith('/data/drafts?ref=eq.') && path.includes('status=in.(cho-duyet)')) return structuredClone(state.drafts.filter((d) => d.status === 'cho-duyet'))
       if (path.startsWith('/data/drafts?ref=eq.')) return []
+      if (path.startsWith('/data/drafts?kind=eq.tri-thuc&ref=eq.')) {
+        const ref = /ref=eq\.([^&]+)/.exec(path)[1]
+        const wanted = /status=in\.\(([^)]*)\)/.exec(path)[1].split(',')
+        return structuredClone(state.drafts.filter((d) => d.kind === 'tri-thuc' && d.ref === ref && wanted.includes(d.status)))
+      }
       if (path.startsWith('/data/service_rules?') || path.startsWith('/data/service_workflows?') || path.startsWith('/data/service_readings?') || path.startsWith('/data/rule_suggestions?')) { state.suggestionPaths.push(path); return [] }
       if (path.startsWith('/data/questions')) return []
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
@@ -116,14 +121,14 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       }
       if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
       if (path.startsWith('/data/law_articles?id=in.')) return decodeURIComponent(/id=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',').filter((id) => id === ARTICLE).map((id) => ({ id, text: ARTICLE_TEXT }))
-      if (path.startsWith('/data/laws')) return LAWS
+      if (path.startsWith('/data/laws')) return laws
       if (path.startsWith('/data/knowledge_items')) {
         const id = /[?&]id=eq\.([^&]+)/.exec(path)?.[1]
         return structuredClone(state.items.filter((i) => !id || i.id === id))
       }
       if (path.startsWith('/data/chunks?')) {
         const wanted = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
-        return CHUNKS.filter((c) => c.source_id.startsWith(wanted))
+        return chunks.filter((c) => c.source_id.startsWith(wanted))
       }
       if (path === '/data/rpc/reset_service_draft') {
         const refuse = (code) => { throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: `POST /data/rpc/reset_service_draft -> 400 {"code":"${code}"}` }) }
@@ -380,6 +385,67 @@ test('revising an item replaces the old one', async (t) => {
   // The replaced item cannot be revised again.
   state.user = CV
   assert.equal((await call('POST', '/api/knowledge/KT-0007/revise')).statusCode, 409)
+})
+
+const STORED_ITEM = { id: 'KT-0007', title: 'Thời hạn khai sinh', answer: 'Trong 60 ngày.', citations: [{ kind: 'law', id: ARTICLE }], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-01T00:00:00Z', replaced_by: null }
+
+test('revising an entry twice opens the same draft', async (t) => {
+  const { state, call } = await start(t, { items: [STORED_ITEM] })
+  const revise = async () => {
+    const res = await call('POST', '/api/knowledge/KT-0007/revise')
+    assert.equal(res.statusCode, 200, res.body)
+    return res.json()
+  }
+  const first = await revise()
+  // The same draft in every open state, with what was saved in it.
+  const saved = await call('PUT', `/api/drafts/${first.id}`, { body: KT_BODY })
+  assert.equal(saved.statusCode, 200, saved.body)
+  for (const status of ['nhap', 'tra-ve', 'cho-duyet']) {
+    state.drafts[0].status = status
+    const again = await revise()
+    assert.deepEqual([again.id, again.status, again.body.text], [first.id, status, KT_BODY.text])
+  }
+  assert.equal(state.drafts.length, 1)
+  // An approved revision is no longer open: the entry takes a new one.
+  state.drafts[0].status = 'da-duyet'
+  assert.notEqual((await revise()).id, first.id)
+  assert.equal(state.drafts.length, 2)
+})
+
+test('an entry another officer is revising is refused', async (t) => {
+  const { state, call } = await start(t, { items: [STORED_ITEM] })
+  const first = await call('POST', '/api/knowledge/KT-0007/revise')
+  assert.equal(first.statusCode, 200, first.body)
+  state.user = staff('chuyenvien.binh', 'chuyen-vien-so')
+  const refused = await call('POST', '/api/knowledge/KT-0007/revise')
+  assert.equal(refused.statusCode, 409, refused.body)
+  assert.equal(refused.json().message, 'Mục này đang có bản cập nhật của người khác')
+  assert.equal(state.drafts.length, 1)
+  // An older draft of one's own is still reopened when a newer one of someone else stands beside it.
+  state.drafts.unshift({ ...state.drafts[0], id: randomUUID(), drafted_by: 'chuyenvien.binh' })
+  state.user = CV
+  const own = await call('POST', '/api/knowledge/KT-0007/revise')
+  assert.equal(own.statusCode, 200, own.body)
+  assert.equal(own.json().id, first.json().id)
+})
+
+test('a revision citing a law not yet in force can be saved and not submitted', async (t) => {
+  const next = 'luat-ho-tich-2026/dieu-3'
+  const { state, call } = await start(t, {
+    items: [STORED_ITEM],
+    laws: [...LAWS, { slug: 'luat-ho-tich-2026', number: '1/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01', effective_to: null }],
+    chunks: [...CHUNKS, { source_kind: 'article', source_id: next, text: 'Điều 3. Đăng ký khai sinh trong 60 ngày.' }],
+  })
+  const revised = await call('POST', '/api/knowledge/KT-0007/revise')
+  assert.equal(revised.statusCode, 200, revised.body)
+  const { id } = revised.json()
+  const saved = await call('PUT', `/api/drafts/${id}`, { body: { ...KT_BODY, citations: [{ id: `article:${ARTICLE}` }, { id: `article:${next}` }] } })
+  assert.equal(saved.statusCode, 200, `saving: ${saved.body}`)
+  const sent = await call('POST', `/api/drafts/${id}/submit`)
+  assert.equal(sent.statusCode, 422, `submitting: ${sent.body}`)
+  assert.deepEqual(sent.json().errors, ['Có căn cứ trích luật đã hết hiệu lực'])
+  assert.equal(state.drafts[0].status, 'nhap')
+  assert.deepEqual(state.tasks, {})
 })
 
 test('submitting a rule set with a paraphrased quote is 422', async (t) => {

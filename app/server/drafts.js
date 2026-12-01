@@ -43,6 +43,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_ID = /^KT-\d{4,6}$/
 export const ARTICLE_ID = /^[\w./-]+$/
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
+const TAKEN = 'Mục này đang có bản cập nhật của người khác'
+// A revision in one of these states is still on its way: its entry takes no second one.
+const OPEN_REVISION = ['nhap', 'tra-ve', 'cho-duyet']
 const NOT_FOUND = 'Không tìm thấy bản thảo'
 const CHECK_TEXT = {
   citations: 'Căn cứ chưa đủ hoặc có căn cứ không có trong kho',
@@ -147,9 +150,16 @@ export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, u
   return insertDraft(gw, token, { kind, ref, body: stored, effective_from: DATED.includes(kind) ? effectiveFrom ?? null : null, drafted_by: user.username })
 }
 
-/** A new tri-thuc draft that starts from the item as it is stored; the officer edits it, the checks run at submit. */
+/**
+ * The tri-thuc draft that revises an item. An entry has one open revision: its own drafter gets it back, anyone else is refused
+ * (409). With none open, a new draft starts from the item as it is stored; the officer edits it, the checks run at submit.
+ */
 export async function reviseItem({ gw, token, id, user }) {
   const item = await revisableItem(gw, token, id)
+  const open = await gw(token, `/data/drafts?kind=eq.tri-thuc&ref=eq.${enc(item.id)}&status=in.(${OPEN_REVISION.join(',')})&select=${COLUMNS}&order=updated_at.desc`)
+  const own = open.find((row) => row.drafted_by === user.username)
+  if (own) return draftView(own)
+  if (open.length) throw new HttpError(409, TAKEN)
   const citations = (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id }))
   const body = { title: item.title, text: item.answer, citations, ...(item.service_code ? { serviceCode: item.service_code } : {}) }
   return insertDraft(gw, token, { kind: 'tri-thuc', ref: item.id, body, drafted_by: user.username })

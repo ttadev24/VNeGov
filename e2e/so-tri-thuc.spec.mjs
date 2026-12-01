@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { approvedItem, authFile } from './lib/stack.mjs'
+import { approvedItem, authFile, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7.4 and screen 11: every approved answer is an item with its address and JSON-LD; a revision
 // goes through the same four eyes and replaces the old item, which stays readable as "Đã thay".
@@ -319,6 +319,89 @@ test.describe('the basis map', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.reload()
     await expect(entry(page, 'KT-9001')).toBeVisible()
+  })
+
+  const NEW_LAW = 'luat-ho-tich-2026'
+  // What the table says Điều 18 of the 2014 law became.
+  const BECAME = [3, 10, 16].map((n) => `${NEW_LAW}/dieu-${n}`)
+  const detailOf = (page) => page.getByRole('region', { name: new RegExp(`kiểm thử bản đồ 18 ${stamp}`) })
+  const draftOf = (page) => new URL(page.url()).searchParams.get('soan')
+  const offeredOn = (page) => page.getByRole('region', { name: 'Điều đối chiếu' }).getByRole('listitem')
+  const citedOn = (page) => page.getByRole('list', { name: 'Căn cứ đã trích' }).getByRole('listitem')
+  // From the map on the day the old law has ended to the draft the button of the mapped entry opens.
+  async function reviseOnTheLawDay(page) {
+    await page.goto('/so/tri-thuc')
+    await toTheLawDay(page)
+    await expect(entry(page, mapped)).toHaveAccessibleName(/Cần rà lại/)
+    await entry(page, mapped).click()
+    await detailOf(page).getByRole('button', { name: 'Soạn bản cập nhật' }).click()
+    await expect(page).toHaveURL(/\/so\/tri-thuc\?soan=[0-9a-f-]{36}&dieu=/)
+  }
+
+  // Nothing is saved here: the draft stays as "Soạn bản cập nhật" made it for the tests below.
+  test('the mapped article is offered and never added by itself', async ({ browser }) => {
+    const page = await officer(browser)
+    await reviseOnTheLawDay(page)
+    expect(new URL(page.url()).searchParams.get('dieu')).toBe(BECAME.join(','))
+    const offered = offeredOn(page)
+    await expect(offered).toHaveCount(BECAME.length)
+    await expect(offered.first()).toContainText('Điều 3')
+    await expect(offered.first()).toContainText('Hiệu lực từ 01/03/2027')
+    // Drafting follows the real day, whatever day the map showed.
+    await expect(page.getByText('Chưa trình được trước 01/03/2027', { exact: true })).toHaveCount(vnToday() < ASKED_DAY ? BECAME.length : 0)
+    await expect(citedOn(page)).toHaveCount(1)
+    await expect(citedOn(page)).toContainText('Điều 18')
+    await expect(page.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+
+    await offered.first().getByRole('button', { name: 'Thêm vào căn cứ', exact: true }).click()
+    await expect(citedOn(page)).toHaveCount(2)
+    const added = offered.first().getByRole('button', { name: 'Đã thêm vào căn cứ' })
+    await expect(added).toBeFocused()
+    await expect(added).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByRole('button', { name: 'Lưu nháp' })).toBeEnabled()
+    await page.keyboard.press('Enter')
+    await expect(citedOn(page)).toHaveCount(2)
+  })
+
+  test('a forged "dieu" is ignored', async ({ browser }) => {
+    const page = await officer(browser)
+    const { id } = await staffApi('cv', `/knowledge/${mapped}/revise`, { method: 'POST' })
+    const asked = new Set()
+    page.on('request', (r) => {
+      const { pathname } = new URL(r.url())
+      if (pathname.startsWith('/id/') && !pathname.startsWith(`/id/law/${OLD_LAW}/`)) asked.add(pathname)
+    })
+    const forged = ['<img src=x>', '../../api/drafts', 'article:luat-thu/dieu-1', `${NEW_LAW}/dieu-3?format=x`]
+    const absent = `${NEW_LAW}/dieu-9999`
+    await page.goto(`/so/tri-thuc?soan=${id}&dieu=${encodeURIComponent([...forged, absent, BECAME[0]].join(','))}`)
+    await expect(offeredOn(page)).toHaveCount(1)
+    await expect(offeredOn(page)).toContainText('Điều 3')
+    // Only the well-formed ids were asked for; the one the store does not hold is not listed.
+    expect([...asked].sort()).toEqual([`/id/law/${BECAME[0]}`, `/id/law/${absent}`])
+
+    await page.goto(`/so/tri-thuc?soan=${id}&dieu=${encodeURIComponent(forged.join(','))}`)
+    await expect(citedOn(page)).toHaveCount(1)
+    await expect(page.getByRole('region', { name: 'Điều đối chiếu' })).toHaveCount(0)
+  })
+
+  test('a second press opens the same draft', async ({ browser }) => {
+    const page = await officer(browser)
+    await reviseOnTheLawDay(page)
+    const first = draftOf(page)
+    await reviseOnTheLawDay(page)
+    expect(draftOf(page)).toBe(first)
+    const mine = (await staffApi('cv', '/drafts')).filter((d) => d.kind === 'tri-thuc' && d.ref === mapped)
+    expect(mine.map((d) => d.id)).toEqual([first])
+  })
+
+  test('the leader has no "Soạn bản cập nhật"', async ({ browser }) => {
+    const page = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
+    await page.goto('/so/tri-thuc')
+    await toTheLawDay(page)
+    await expect(entry(page, mapped)).toHaveAccessibleName(/Cần rà lại/)
+    await entry(page, mapped).click()
+    await expect(detailOf(page).getByRole('button', { name: 'Đóng' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Soạn bản cập nhật' })).toHaveCount(0)
   })
 
   test('the dashboard link still opens the flagged list', async ({ browser }) => {

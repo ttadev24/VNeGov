@@ -21,8 +21,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CaretLeft, FloppyDisk, PaperPlaneTilt, Warning } from '@phosphor-icons/react'
+import { CaretLeft, Check, FloppyDisk, PaperPlaneTilt, Plus, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
+import { formatDay, todayVN } from '../../../../lib/asOf.js'
+import { citeHref, citeLabel } from '../../../../lib/checklistView.js'
+import { addCitation, articleCitation } from '../../../../lib/draftCitations.js'
+import { readArticles, waitNote } from '../../../../lib/mappedArticles.js'
+import { useLawLabels } from '../../../../lib/useLawLabels.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
@@ -37,8 +42,69 @@ const STATE_NOTE = { 'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ du
 
 const fromBody = (body) => ({ title: body?.title ?? '', text: body?.text ?? '', citations: body?.citations ?? [], ...(body?.serviceCode ? { serviceCode: body.serviceCode } : {}) })
 
+/**
+ * "Điều đối chiếu": the articles the old basis became, each with the day it applies from and a button that cites it. Nothing is
+ * cited until the officer presses. `ids` are well-formed article ids; one the store does not hold is not listed.
+ */
+function MappedArticles({ ids, citations, busy, onAdd }) {
+  const labels = useLawLabels()
+  const [found, setFound] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  // The ids as one text: the list is a new array on every drawing of the page.
+  const wanted = ids.join(',')
+  useEffect(() => {
+    if (!wanted) return undefined
+    let live = true
+    setFailed(false)
+    readArticles(wanted.split(',')).then(
+      (read) => { if (live) setFound(read) },
+      (e) => {
+        console.error('The mapped articles could not be read', e)
+        if (live) setFailed(true)
+      },
+    )
+    return () => { live = false }
+  }, [wanted, attempt])
+
+  if (failed) return <ErrorBlock message="Không đọc được điều đối chiếu." kept="Bản thảo vẫn như cũ." onRetry={() => setAttempt((n) => n + 1)} />
+  if (!wanted || !found?.length) return null
+  const today = todayVN()
+  return (
+    <section className="so-mapped" aria-labelledby="h-mapped">
+      <h2 id="h-mapped">Điều đối chiếu</h2>
+      <ul>
+        {found.map(({ id, from }) => {
+          const label = citeLabel(id, labels)
+          const citation = articleCitation(id, label)
+          const cited = citations.some((c) => c.id === citation.id)
+          const note = waitNote(from, today)
+          const nameId = `mapped-${id.replace('/', '-')}`
+          return (
+            <li key={id}>
+              <div>
+                {/* A new tab: leaving the page would drop what is typed and not yet saved. */}
+                <a id={nameId} className="cite-link" href={citeHref(id)} target="_blank" rel="noreferrer">{label}</a>
+                {from && <span>Hiệu lực từ {formatDay(from)}</span>}
+                {note && <span className="chip" data-tone="warn"><Warning aria-hidden="true" />{note}</span>}
+              </div>
+              {onAdd && (
+                // Off but still focusable, so the focus stays on the button that was just pressed.
+                <button type="button" className="btn" disabled={busy} aria-disabled={cited || undefined} aria-describedby={nameId} onClick={() => !cited && onAdd({ ...citation, uri: '' })}>
+                  {cited ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                  {cited ? 'Đã thêm vào căn cứ' : 'Thêm vào căn cứ'}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 /** Editing a revision of a knowledge item (the draft that "Soạn bản cập nhật" opens): same fields and sources as an answer, sent over /api/drafts. */
-export default function Revision({ id }) {
+export default function Revision({ id, articles = [] }) {
   const router = useRouter()
   const me = staffMe()
   const [problems, setProblems] = useState([])
@@ -100,6 +166,11 @@ export default function Revision({ id }) {
 
   const editable = EDITABLE.includes(row.status) && me.isCv
   const complete = draft.title.trim() && draft.text.trim()
+  const change = (next) => {
+    setDraft(next)
+    setDirty(true)
+  }
+  const cite = (citation) => change({ ...draft, citations: addCitation(draft.citations, citation) })
   return (
     <div className="so-page">
       <header className="so-head">
@@ -114,7 +185,8 @@ export default function Revision({ id }) {
           <section className="card so-main" aria-label="Bản cập nhật" aria-busy={Boolean(busy)}>
             {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
             {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
-            <DraftFields draft={draft} onChange={(next) => { setDraft(next); setDirty(true) }} readOnly={!editable} />
+            <MappedArticles ids={articles} citations={draft.citations} busy={Boolean(busy)} onAdd={editable ? cite : null} />
+            <DraftFields draft={draft} onChange={change} readOnly={!editable} />
             {error && (
               <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()}>
                 {problems.length > 0 && <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
