@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { todayVN } from './asOf.js'
-import { matchesQuery } from './queue.js'
+import { matchesQuery, timeOf } from './queue.js'
 
 const DAY_MS = 24 * 3600 * 1000
 const WIDE_FROM_PEOPLE = 4
@@ -32,16 +32,10 @@ const GROUPS = [
   { key: 'cho-dan', label: 'Chờ dân' },
 ]
 
-// A deadline as a number; one that is missing or unreadable is never reached (new Date(null) would read as 1970).
-const dueTime = (iso) => {
-  const t = iso ? new Date(iso).getTime() : NaN
-  return Number.isNaN(t) ? Infinity : t
-}
-
 // Late is counted by the instant, as the clock chip (due.js) and the server count it; only a deadline still ahead is read as a day.
 function groupKey(row, now) {
   if (row.status === 'cho-dan') return 'cho-dan'
-  const due = dueTime(row.dueAt)
+  const due = timeOf(row.dueAt)
   if (due === Infinity) return 'sau'
   if (due < now.getTime()) return 'qua-han'
   const day = todayVN(new Date(due))
@@ -69,7 +63,7 @@ export function deskCards(clusters, rows, { group = null, query = '' } = {}) {
   return clusters
     .filter((cluster) => !filtered || cluster.rows.some(shows))
     .map((cluster) => ({ ...cluster, wide: cluster.people >= WIDE_FROM_PEOPLE }))
-    .sort((a, b) => dueTime(a.dueAt) - dueTime(b.dueAt) || 0)
+    .sort((a, b) => timeOf(a.dueAt) - timeOf(b.dueAt) || 0)
 }
 
 /**

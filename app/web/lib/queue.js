@@ -65,8 +65,9 @@ export const waitLabel = (createdAt, now) => {
 /** Whether the search words of "Hàng việc" are found in a question or its tracking code; no words match every question. */
 export const matchesQuery = (row, query) => !query || `${row.question} ${row.code}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))
 
-const time = (iso) => {
-  const t = new Date(iso).getTime()
+/** A time as a number; one that is missing or unreadable is never reached (new Date(null) would read as 1970). */
+export const timeOf = (iso) => {
+  const t = iso ? new Date(iso).getTime() : NaN
   return Number.isNaN(t) ? Infinity : t
 }
 /**
@@ -74,7 +75,7 @@ const time = (iso) => {
  * clock and goes last; a question without a deadline goes after those with one. Equal deadlines keep the oldest question first.
  */
 export const byDue = (rows) => [...rows].sort((a, b) =>
-  (a.status === 'cho-dan') - (b.status === 'cho-dan') || time(a.dueAt) - time(b.dueAt) || time(a.createdAt) - time(b.createdAt))
+  (a.status === 'cho-dan') - (b.status === 'cho-dan') || timeOf(a.dueAt) - timeOf(b.dueAt) || timeOf(a.createdAt) - timeOf(b.createdAt))
 
 // The statuses the API accepts in ?status=, with the name of the lane they belong to.
 export const STATUS_FILTER = { moi: 'Mới', 'lam-ro': 'Làm rõ', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }

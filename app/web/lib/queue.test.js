@@ -111,3 +111,13 @@ test('a saved view survives and a new browser starts on the desk', () => {
 test('a pre-check question is labelled "Từ tiền kiểm"', () => {
   assert.equal(SOURCE_LABEL['tien-kiem'], 'Từ tiền kiểm')
 })
+
+// new Date(null) reads as 1970, so a missing deadline must not be read through it.
+test('a question without a deadline sorts after those with one, also when the field is null', () => {
+  const rows = [
+    { id: 'none', status: 'moi', dueAt: null, createdAt: '2026-11-01T00:00:00Z' },
+    { id: 'unreadable', status: 'moi', dueAt: 'chưa rõ', createdAt: '2026-11-02T00:00:00Z' },
+    { id: 'dated', status: 'moi', dueAt: '2026-11-20T00:00:00Z', createdAt: '2026-11-10T00:00:00Z' },
+  ]
+  assert.deepEqual(byDue(rows).map((r) => r.id), ['dated', 'none', 'unreadable'])
+})
