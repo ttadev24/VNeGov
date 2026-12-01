@@ -19,7 +19,7 @@
 // ============================================================================
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adrStatus, splitTitle } from './convert.mjs';
+import { adrStatus, splitTitle, stripLicenseHeader } from './convert.mjs';
 
 const PROVINCES = [
   ['Thành phố Hồ Chí Minh', 'TP.HCM'],
@@ -91,14 +91,21 @@ function buildWards(repoRoot) {
 
 const readLaw = (repoRoot, slug) => JSON.parse(read(repoRoot, `app/data/laws/${slug}.json`));
 
-// The first sentence of a clause, verbatim: it ends at the first dot followed by a space, after the leading "N. ".
+// A sentence ends at the first dot followed by a space or the end of the text, so "4.000" does not end one.
+// A text with no such dot changed shape, and quoting it whole would put a wrong citation on the page.
+export function firstSentence(text, source) {
+  const end = text.search(/\.(?=\s|$)/);
+  if (end === -1) throw new Error(`${source}: no sentence end in "${text.slice(0, 40)}"`);
+  return text.slice(0, end + 1);
+}
+
+// The first sentence of a clause, verbatim, after the leading "N. ".
 function clauseSentence(law, articleNumber, clauseNumber) {
   const prefix = `${clauseNumber}. `;
   const article = law.articles.find((a) => a.number === articleNumber);
   const clause = article?.text.split('\n').find((l) => l.startsWith(prefix));
   if (!clause) throw new Error(`${law.slug}.json: no khoản ${clauseNumber} in Điều ${articleNumber}`);
-  const end = clause.slice(prefix.length).search(/\.(?=\s|$)/);
-  return clause.slice(0, prefix.length + end + 1);
+  return prefix + firstSentence(clause.slice(prefix.length), `${law.slug}.json: khoản ${clauseNumber} Điều ${articleNumber}`);
 }
 
 function citedArticle(service, slug, articleNumber) {
@@ -123,8 +130,7 @@ function buildAsk(repoRoot) {
   const law = readLaw(repoRoot, LAW_SLUG);
   const days = /^P(\d+)D$/.exec(service.processingTime);
   if (!days) throw new Error(`1.004873.jsonld: processingTime "${service.processingTime}" is not a whole number of days`);
-  const feeEnd = service.offers.description.search(/\.(?=\s|$)/);
-  const feeNote = service.offers.description.slice(0, feeEnd + 1);
+  const feeNote = firstSentence(service.offers.description, '1.004873.jsonld: offers.description');
   return {
     serviceCode: service.identifier,
     fee: service.offers.price,
@@ -142,7 +148,7 @@ function buildAsk(repoRoot) {
 function buildAdrs(repoRoot) {
   return listFiles(repoRoot, 'docs/adr', /^\d{4}-.+\.md$/).map((name) => {
     const source = read(repoRoot, `docs/adr/${name}`);
-    const { title } = splitTitle(source.slice(source.indexOf('-->') + 3));
+    const { title } = splitTitle(stripLicenseHeader(source));
     const heading = /^ADR (\d{4}): (.+)$/.exec(title);
     if (!heading) throw new Error(`${name}: title "${title}" is not "ADR NNNN: ..."`);
     return { num: heading[1], title: heading[2], status: adrStatus(source) };

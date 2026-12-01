@@ -22,7 +22,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildHomeData } from './home-data.mjs';
+import { buildHomeData, firstSentence } from './home-data.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const home = buildHomeData(repoRoot);
@@ -95,4 +95,13 @@ test('adrs list every ADR file with its number, title and status', () => {
 test('issue templates and workflows list the files under .github', () => {
   assert.deepEqual(home.issueTemplates, ['bug_report.yml', 'feature_request.yml']);
   assert.ok(home.workflows.includes('ci.yml'));
+});
+
+test('firstSentence ends at the first dot before a space or the end, not inside a number', () => {
+  assert.equal(firstSentence('4.000 đồng/bản. Miễn cho trẻ em.', 'fee'), '4.000 đồng/bản.');
+  assert.equal(firstSentence('Một câu.', 'x'), 'Một câu.');
+});
+
+test('firstSentence throws when the text has no sentence end', () => {
+  assert.throws(() => firstSentence('4.000 đồng/bản', 'fee'), /fee: no sentence end/);
 });
