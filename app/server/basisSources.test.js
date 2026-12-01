@@ -63,6 +63,8 @@ function platform({ questions = [], items = [], approvals = [], versions = [], b
   return { gw, calls }
 }
 const readsOf = (calls, table) => calls.filter((path) => path.startsWith(`/data/${table}?`))
+// The reads that look for an entry or a question itself, apart from those that check a title.
+const lookups = (calls, table) => readsOf(calls, table).filter((path) => !/\?(knowledge_id|replaced_by)=/.test(path))
 const entriesFor = async (tables, origins) => {
   const db = platform(tables)
   return { found: await entriesOf({ gw: db.gw, svc: 't', origins }), calls: db.calls }
@@ -82,8 +84,8 @@ test('an option stored with the question code still finds its entry', async () =
   const { found, calls } = await entriesFor(tables, ['HD-0001-AAAA', uuid(2), uuid(2)])
   assert.deepEqual(Object.fromEntries([...found].map(([from, e]) => [from, e.id])), { 'HD-0001-AAAA': 'KT-0001', [uuid(2)]: 'KT-0002' })
   // A code never goes into the id column, which would refuse the whole read.
-  assert.deepEqual(readsOf(calls, 'questions').map((path) => decodeURIComponent(path).split('&')[0]).sort(), ['/data/questions?code=in.(HD-0001-AAAA)', `/data/questions?id=in.(${uuid(2)})`])
-  assert.equal(readsOf(calls, 'knowledge_items').length, 1)
+  assert.deepEqual(lookups(calls, 'questions').map((path) => decodeURIComponent(path).split('&')[0]).sort(), ['/data/questions?code=in.(HD-0001-AAAA)', `/data/questions?id=in.(${uuid(2)})`])
+  assert.equal(lookups(calls, 'knowledge_items').length, 1)
 })
 
 test('a question with no entry, or no question at all, gives nothing', async () => {
@@ -100,11 +102,11 @@ test('a replaced entry gives the entry in force', async () => {
   for (const times of [1, 3]) {
     const { found, calls } = await entriesFor({ questions, items: chain(times) }, [uuid(1)])
     assert.equal(found.get(uuid(1)).id, `KT-000${times + 1}`, `${times} replacements`)
-    assert.equal(readsOf(calls, 'knowledge_items').length, times + 1)
+    assert.equal(lookups(calls, 'knowledge_items').length, times + 1)
   }
   const long = await entriesFor({ questions, items: chain(4) }, [uuid(1)])
   assert.equal(long.found.size, 0, 'a replaced entry is never shown as the one in force')
-  assert.equal(readsOf(long.calls, 'knowledge_items').length, 4)
+  assert.equal(lookups(long.calls, 'knowledge_items').length, 4)
   const missing = await entriesFor({ questions, items: [entry('KT-0001', { replaced_by: 'KT-0009' })] }, [uuid(1)])
   assert.equal(missing.found.size, 0)
 })
@@ -113,7 +115,7 @@ test('a replacement loop stops', async () => {
   const items = [entry('KT-0001', { replaced_by: 'KT-0002' }), entry('KT-0002', { replaced_by: 'KT-0001' })]
   const { found, calls } = await entriesFor({ questions: [question(1, { knowledge_id: 'KT-0001' })], items }, [uuid(1)])
   assert.equal(found.size, 0)
-  assert.equal(readsOf(calls, 'knowledge_items').length, 2)
+  assert.equal(lookups(calls, 'knowledge_items').length, 2)
 })
 
 test('no origin asks the platform nothing', async () => {
@@ -136,7 +138,7 @@ test('a malformed origin is never put in a path', async () => {
   assert.equal(stored.calls.length, 1)
   const replaced = await entriesFor({ questions: [question(1, { knowledge_id: 'KT-0001' })], items: [entry('KT-0001', { replaced_by: 'KT-0002)&x=(' })] }, [uuid(1)])
   assert.equal(replaced.found.size, 0)
-  assert.equal(readsOf(replaced.calls, 'knowledge_items').length, 1)
+  assert.equal(lookups(replaced.calls, 'knowledge_items').length, 1)
 })
 
 const version = (effective_from, approved_seq, body = rules) => ({ service_code: '1.004873', effective_from, approved_seq, body })
@@ -240,4 +242,72 @@ test('no pre-check, no paths', async () => {
   const db = taught()
   assert.equal(await withPaths({ gw: db.gw, svc: 't', loaded: { service: jsonld }, checklist: { items: [] }, precheck: null, now: NOW }), null)
   assert.deepEqual(db.calls, [])
+})
+
+// The words of a citizen: a pre-check question is the procedure name, then the lines they wrote.
+const WORDS = 'Tôi ly hôn ở Hàn Quốc năm 2019; giấy «Bản án của toà Seoul» có dùng được không?'
+const asked = question(2, {
+  knowledge_id: 'KT-0001',
+  question: `Cấp Giấy xác nhận: ${WORDS}`,
+  context: { precheck: { others: { 'tinh-trang-truoc': 'Tôi ly hôn ở Hàn Quốc năm 2019' }, papers: ['giấy «Bản án của toà Seoul» có dùng được không?'] } },
+})
+const GENERAL = 'Ghi chú ly hôn ở nước ngoài trước khi cấp giấy xác nhận'
+const titleOf = async (title, extra = {}) => {
+  const tables = { questions: [question(1, { knowledge_id: 'KT-0001' }), asked], items: [entry('KT-0001', { title })], ...extra }
+  const { found, calls } = await entriesFor(tables, [uuid(1)])
+  return { shown: found.get(uuid(1)), calls }
+}
+
+test('a title in another person\'s words is left out of the entry', async () => {
+  for (const title of [
+    asked.question,
+    asked.question.slice(0, 40),
+    `  ${asked.question.toUpperCase().replaceAll(' ', '  \n')}  `,
+    asked.question.normalize('NFD'),
+    `Hỏi: ${asked.question} (đã trả lời)`,
+    'Cấp Giấy xác nhận',
+    'ly hôn ở hàn quốc',
+    'Trường hợp: Tôi ly hôn ở Hàn Quốc năm 2019, đã trả lời',
+    'Bản án của toà Seoul',
+    'Về giấy «Bản án của toà Seoul» có dùng được không? Xem dưới đây',
+  ]) {
+    const { shown } = await titleOf(title)
+    assert.deepEqual(shown, { id: 'KT-0001', approvedAt: '2026-12-09T01:00:00Z' }, title)
+  }
+  // A line alone is enough, without the question text around it.
+  const lineOnly = question(2, { knowledge_id: 'KT-0001', question: 'x?', context: { precheck: { others: { a: 'sống ở Busan' }, papers: [] } } })
+  assert.equal((await titleOf('Người sống ở Busan cần gì', { questions: [question(1, { knowledge_id: 'KT-0001' }), lineOnly] })).shown.title, undefined)
+})
+
+test('a title the department wrote itself is kept', async () => {
+  const { shown, calls } = await titleOf(GENERAL)
+  assert.equal(shown.title, GENERAL)
+  assert.ok(calls.includes('/data/questions?knowledge_id=in.(KT-0001)&select=question,context'))
+  // Empty lines and a question with no pre-check forbid nothing.
+  const bare = question(2, { knowledge_id: 'KT-0001', context: { precheck: { others: { a: '  ' }, papers: [''] } } })
+  assert.equal((await titleOf(GENERAL, { questions: [question(1, { knowledge_id: 'KT-0001' }), bare] })).shown.title, GENERAL)
+})
+
+test('a revised entry is checked against the questions behind the entries it replaced', async () => {
+  const items = [entry('KT-0001', { title: asked.question, replaced_by: 'KT-0002' }), entry('KT-0002', { title: asked.question })]
+  // Reached through the old entry, or through a question attached to the new one: the words are the same.
+  for (const knowledge_id of ['KT-0001', 'KT-0002']) {
+    const { found } = await entriesFor({ questions: [question(1, { knowledge_id }), asked], items }, [uuid(1)])
+    assert.deepEqual(found.get(uuid(1)), { id: 'KT-0002', approvedAt: '2026-12-09T01:00:00Z' }, knowledge_id)
+  }
+  // A line of replacements too long to follow to its start cannot be checked.
+  const long = Array.from({ length: 13 }, (_, i) => entry(`KT-00${10 + i}`, { title: GENERAL, replaced_by: i < 12 ? `KT-00${11 + i}` : null }))
+  const { found } = await entriesFor({ questions: [question(1, { knowledge_id: 'KT-0022' })], items: long }, [uuid(1)])
+  assert.deepEqual(Object.keys(found.get(uuid(1))), ['id', 'approvedAt'])
+})
+
+test('a title that cannot be checked is left out', async () => {
+  for (const refused of ['knowledge_id=', 'replaced_by=']) {
+    const db = platform({ questions: [question(1, { knowledge_id: 'KT-0001' })], items: [entry('KT-0001', { title: GENERAL })] })
+    const gw = (svc, path) => (path.includes(`?${refused}`) ? Promise.reject(new Error('read refused')) : db.gw(svc, path))
+    const logged = []
+    const found = await entriesOf({ gw, svc: 't', origins: [uuid(1)], log: { warn: (...args) => logged.push(args) } })
+    assert.deepEqual(found.get(uuid(1)), { id: 'KT-0001', approvedAt: '2026-12-09T01:00:00Z' }, refused)
+    assert.equal(logged.length, 1, refused)
+  }
 })

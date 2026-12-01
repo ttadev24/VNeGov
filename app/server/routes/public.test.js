@@ -28,7 +28,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, now } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, linked = [], linkedDown = false, now } = {}) {
   const usage = []
   const entryReads = []
   const app = await buildApp({
@@ -39,6 +39,10 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
         usage.push(opts.body)
         if (usageFails) throw new Error('write refused')
         return null
+      }
+      if (path.startsWith('/data/questions?knowledge_id=in.')) {
+        if (linkedDown) throw new Error('read refused')
+        return linked
       }
       if (path.startsWith('/data/knowledge_items?id=in.')) {
         entryReads.push(decodeURIComponent(path))
@@ -361,7 +365,7 @@ test('an answer that cites an approved entry carries its path', async (t) => {
     // A token is random base64, which could spell anything.
     assert.doesNotMatch(JSON.stringify(body, (name, value) => (['token', 'turn'].includes(name) ? undefined : value)), /HD-|PCB-|[0-9a-f]{8}-[0-9a-f]{4}-|lanh\.dao|chuyen\.vien|LOI NGUOI KHAC/)
   }
-  assert.equal(entryReads[0], '/data/knowledge_items?id=in.(KT-0007)&select=id,title,approved_at,citations')
+  assert.equal(entryReads[0], '/data/knowledge_items?id=in.(KT-0007)&replaced_by=is.null&select=id,title,approved_at,citations')
 })
 
 test('an answer with no entry carries no viaOffice', async (t) => {
@@ -390,5 +394,18 @@ test('a clarify or a no-basis reply has no path', async (t) => {
     assert.equal(body.kind, kind)
     assert.ok(!('path' in body) && !('viaOffice' in body), kind)
     assert.deepEqual(entryReads, [])
+  }
+})
+
+test('an entry titled in another person\'s words, or that cannot be checked, is cited without its title', async (t) => {
+  const asked = { question: 'Cấp Giấy xác nhận: ly hôn rồi cần gì?', context: { precheck: { others: { a: 'ly hôn rồi cần gì?' }, papers: [] } } }
+  for (const extra of [{ linked: [asked] }, { linkedDown: true }]) {
+    const { ask } = await start(t, taught(extra))
+    const res = await ask(QUESTION)
+    assert.equal(res.statusCode, 200)
+    const body = res.json()
+    assert.deepEqual(body.path.at(-1), { kind: 'knowledge', id: 'KT-0007', approvedOn: '2027-03-01', today: true })
+    assert.equal(body.viaOffice, true)
+    assert.ok(!JSON.stringify(body.path).includes('rồi cần gì'))
   }
 })

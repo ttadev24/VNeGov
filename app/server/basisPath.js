@@ -53,11 +53,12 @@ const dayOf = (at) => (at && !Number.isNaN(Date.parse(at)) ? todayVN(new Date(at
 // Every step is built from named fields only: options, entries and results also carry ids, codes and account names, so none
 // of them is ever copied whole into a path.
 
-// The link of an approved entry, or null when its number, title or approval day is missing.
+// The link of an approved entry, or null when its number or approval day is missing. An entry may come without a title: one
+// that repeats a citizen's words is taken off before it gets here.
 function entryStep(entry, now) {
   const approvedOn = dayOf(entry?.approvedAt)
-  if (!approvedOn || !entry.title || !ENTRY_ID.test(entry.id)) return null
-  return { kind: 'knowledge', id: entry.id, title: entry.title, approvedOn, today: approvedOn === todayVN(now) }
+  if (!approvedOn || !ENTRY_ID.test(entry.id)) return null
+  return { kind: 'knowledge', id: entry.id, ...(entry.title && { title: entry.title }), approvedOn, today: approvedOn === todayVN(now) }
 }
 
 const serviceStep = (code, name) => (code && name ? { kind: 'service', code, name } : null)
@@ -66,7 +67,7 @@ const articleStep = (id, quote) => (id ? { kind: 'article', id, ...(quote && { q
 /**
  * Why a paper is asked for in a pre-check: the choice, the procedure, the rule that fired, its article and the approved entry
  * the choice came from, each only when proven. null when no fired rule touches the paper.
- * `knowledge` maps an option's `from` to {id, title, approvedAt}; `approvals.rulesAt` is the instant the rule set was approved.
+ * `knowledge` maps an option's `from` to {id, title?, approvedAt}; `approvals.rulesAt` is the instant the rule set was approved.
  */
 export function itemPath({ key, service, ruleSet, facts = {}, knowledge, approvals, now = new Date() }) {
   const rule = ruleOfItem(firedRules(ruleSet, facts), key)
@@ -106,7 +107,7 @@ function citedService(result) {
 /**
  * The basis path of an answer: its procedure, at most three cited articles (those its entries cite first) and at most two
  * cited approved entries. null for anything but an answer, with neither procedure nor entry, or with the procedure alone.
- * `knowledge` maps a KT number to {id, title, approvedAt, citations}.
+ * `knowledge` maps a KT number to {id, title?, approvedAt, citations}.
  */
 export function answerPath({ result, knowledge, now = new Date() }) {
   if (result?.kind !== 'answer') return null
@@ -141,7 +142,7 @@ const SAID = {
   rule: (s) => ended(`Quy tắc: ${s.approvedOn ? `${s.text.replace(/\.$/, '')}, Sở duyệt ${dmy(s.approvedOn)}` : s.text}`),
   article: (s) => ended(`Căn cứ ${articleName(s.id)}`),
   // The title loses its own end mark: the reading takes at most ten sentences, and a path has several links.
-  knowledge: (s) => `${s.id}: ${s.title.replace(/[.?!]+$/, '')}, Lãnh đạo Sở. ${s.today ? 'Sở vừa duyệt hôm nay' : `Sở duyệt ${dmy(s.approvedOn)}`}.`,
+  knowledge: (s) => `${[s.id, s.title?.replace(/[.?!]+$/, '')].filter(Boolean).join(': ')}, Lãnh đạo Sở. ${s.today ? 'Sở vừa duyệt hôm nay' : `Sở duyệt ${dmy(s.approvedOn)}`}.`,
 }
 
 /** The words of a path to read aloud, in the order on screen; empty without a path. */

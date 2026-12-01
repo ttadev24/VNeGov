@@ -29,6 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { answerPath } from '../basisPath.js'
+import { withShownTitles } from '../basisSources.js'
 import { versionAt } from '../versions.js'
 import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
@@ -231,9 +232,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     if (result.kind !== 'answer') return {}
     try {
       const ids = [...new Set((result.citations ?? []).flatMap((c) => ENTRY_CITATION.exec(c.id)?.[1] ?? []))]
-      const rows = ids.length ? await gw(svc, `/data/knowledge_items?id=in.${encodeURIComponent(`(${ids.join(',')})`)}&select=id,title,approved_at,citations`) : []
-      const entries = new Map(rows.map((r) => [r.id, { id: r.id, title: r.title, approvedAt: r.approved_at, citations: r.citations }]))
-      const path = answerPath({ result, knowledge: entries, now: at })
+      const rows = ids.length ? await gw(svc, `/data/knowledge_items?id=in.${encodeURIComponent(`(${ids.join(',')})`)}&replaced_by=is.null&select=id,title,approved_at,citations`) : []
+      const entries = await withShownTitles({ gw, svc, log, entries: rows.map((r) => ({ id: r.id, title: r.title, approvedAt: r.approved_at, citations: r.citations })) })
+      const path = answerPath({ result, knowledge: new Map(entries.map((entry) => [entry.id, entry])), now: at })
       if (!path) return {}
       return { path, ...(path.some((step) => step.kind === 'knowledge') && { viaOffice: true }) }
     } catch (err) {

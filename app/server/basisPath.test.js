@@ -88,7 +88,7 @@ test('an option without a known entry ends the path at the article', () => {
   const upToArticle = ['answer', 'service', 'rule', 'article']
   assert.deepEqual(kinds(path({ knowledge: new Map() })), upToArticle)
   assert.deepEqual(kinds(path({ knowledge: new Map([[OTHER_QID, ENTRY]]) })), upToArticle)
-  for (const broken of [{ id: QID }, { title: '' }, { approvedAt: null }, { approvedAt: 'hôm qua' }]) {
+  for (const broken of [{ id: QID }, { approvedAt: null }, { approvedAt: 'hôm qua' }]) {
     assert.deepEqual(kinds(path({ knowledge: new Map([[QID, { ...ENTRY, ...broken }]]) })), upToArticle, JSON.stringify(broken))
   }
 })
@@ -274,4 +274,10 @@ test('a path reads as one sentence for each link', () => {
 test('a rule sentence joins its consequences without the end mark of each', () => {
   const rule = { when: {}, then: [{ op: 'note', text: 'Mang theo Giấy.' }, { op: 'remove-doc', key: 'to-khai' }, { op: 'note', text: 'Hỏi lại?! ' }] }
   assert.equal(ruleSentence(rule, { documentsRequired: [{ key: 'to-khai', name: 'Tờ khai.' }] }, { facts: [] }), 'Khi mọi trường hợp thì lưu ý: Mang theo Giấy; bỏ giấy tờ: Tờ khai; lưu ý: Hỏi lại')
+})
+
+test('an entry without a title keeps its link and is read by its number', () => {
+  const steps = path({ knowledge: new Map([[QID, { id: 'KT-0042', approvedAt: ENTRY.approvedAt }]]) })
+  assert.deepEqual(steps.at(-1), { kind: 'knowledge', id: 'KT-0042', approvedOn: '2026-12-09', today: true })
+  assert.match(pathText(steps), /KT-0042, Lãnh đạo Sở\. Sở vừa duyệt hôm nay\.$/)
 })

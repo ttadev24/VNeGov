@@ -20,6 +20,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { itemPath, originOf, ruleOfItem } from './basisPath.js'
 import { todayVN } from './lawTime.js'
+import { precheckLines } from './precheck.js'
 import { firedRules } from './rules.js'
 
 const enc = encodeURIComponent
@@ -29,6 +30,8 @@ const QUESTION_CODE = /^HD-[\w-]{1,20}$/
 const ENTRY_ID = /^KT-\d{4,6}$/
 const SERVICE_CODE = /^[\w.-]{1,40}$/
 const MAX_REPLACEMENTS = 3
+// How far back the entries an entry replaced are followed to check its title.
+const MAX_EARLIER = 10
 
 const is = (shape) => (value) => typeof value === 'string' && shape.test(value)
 const isUuid = is(UUID)
@@ -76,17 +79,63 @@ function inForce(rows, id) {
   return row && !row.replaced_by ? row : null
 }
 
+// An entry's number and those of every entry it replaced, directly or in turn; null when that line is too long to follow.
+async function withEarlier({ gw, svc, id }) {
+  const line = new Set([id])
+  let newest = [id]
+  for (let hop = 0; newest.length; hop++) {
+    if (hop > MAX_EARLIER) return null
+    const earlier = await rowsOf({ gw, svc, table: 'knowledge_items', column: 'replaced_by', values: newest, select: 'id' })
+    newest = earlier.map((row) => row.id).filter((older) => isEntryId(older) && !line.has(older))
+    for (const older of newest) line.add(older)
+  }
+  return [...line]
+}
+
+const plain = (text) => String(text ?? '').normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim()
+
+// Whether a title says again what was written in this question: its text, a case or a paper the person named, whole or in
+// part, or with words around it.
+function repeats(title, { question, context }) {
+  const shown = plain(title)
+  return [question, ...precheckLines(context?.precheck)].map(plain).filter(Boolean)
+    .some((written) => written.includes(shown) || shown.includes(written))
+}
+
+/**
+ * The entries as a path may show them. A draft's title starts as the question it answers and a revised entry keeps it, so a
+ * title is left out when it repeats a citizen's words from any question behind the entry or one it replaced, and also when
+ * that cannot be checked. Never throws.
+ */
+export async function withShownTitles({ gw, svc, entries, log }) {
+  return Promise.all(entries.map(async ({ title, ...entry }) => {
+    try {
+      const line = isEntryId(entry.id) ? await withEarlier({ gw, svc, id: entry.id }) : null
+      if (!line) return entry
+      const behind = await rowsOf({ gw, svc, table: 'questions', column: 'knowledge_id', values: line, select: 'question,context' })
+      return behind.some((question) => repeats(title, question)) ? entry : { ...entry, title }
+    } catch (err) {
+      log?.warn({ err, entry: entry.id }, 'questions behind an entry not read; its title is left out')
+      return entry
+    }
+  }))
+}
+
 /**
  * The approved entry in force behind each origin (an option's `from`: a question id, or a question code saved earlier), as
- * Map<from, {id, title, approvedAt}>. An origin of another shape is never asked for, and one that leads nowhere is left out.
+ * Map<from, {id, title?, approvedAt}>, the title only as withShownTitles allows. An origin of another shape is never asked
+ * for, and one that leads nowhere is left out.
  */
-export async function entriesOf({ gw, svc, origins = [] }) {
+export async function entriesOf({ gw, svc, origins = [], log }) {
   const entryIds = await entryIdsOf({ gw, svc, origins: [...new Set(origins)] })
   const rows = await entriesWithReplacements({ gw, svc, ids: [...entryIds.values()] })
-  return new Map([...entryIds].flatMap(([from, id]) => {
+  const reached = [...entryIds].flatMap(([from, id]) => {
     const row = inForce(rows, id)
-    return row ? [[from, { id: row.id, title: row.title, approvedAt: row.approved_at }]] : []
-  }))
+    return row ? [[from, row]] : []
+  })
+  const entries = new Map(reached.map(([, row]) => [row.id, { id: row.id, title: row.title, approvedAt: row.approved_at }]))
+  const shown = new Map((await withShownTitles({ gw, svc, entries: [...entries.values()], log })).map((entry) => [entry.id, entry]))
+  return new Map(reached.map(([from, row]) => [from, shown.get(row.id)]))
 }
 
 /**
@@ -121,7 +170,7 @@ export async function withPaths({ gw, svc, loaded, checklist, precheck, now = ne
     const asked = keys.map((key) => ({ key, rule: ruleOfItem(fired, key) })).filter((paper) => paper.rule)
     if (!asked.length) return { ...precheck, paths: [] }
     const [knowledge, rulesAt] = await Promise.all([
-      entriesOf({ gw, svc, origins: asked.map(({ rule }) => originOf(rule, facts, ruleSet)).filter(Boolean) }),
+      entriesOf({ gw, svc, origins: asked.map(({ rule }) => originOf(rule, facts, ruleSet)).filter(Boolean), log }),
       rulesApprovedAt({ gw, svc, code: service.identifier, ruleSet, now }),
     ])
     const paths = asked.map(({ key }) => ({ key, steps: itemPath({ key, service, ruleSet, facts, knowledge, approvals: { rulesAt }, now }) }))
