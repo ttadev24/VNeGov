@@ -31,8 +31,10 @@ import AskedBefore from '../../../../components/so/AskedBefore.js'
 /**
  * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the four
  * ways to deal with it. `onDone(action)` runs after the server moved the question. Only a specialist classifies; the leader reads.
+ * `embedded`: the answer slip of the desk, under the cluster pane's own title, so the question is a heading one level down.
  */
-export default function ClassifyPane({ row, canAct, onDone }) {
+export default function ClassifyPane({ row, canAct, onDone, embedded = false }) {
+  const Heading = embedded ? 'h3' : 'h2'
   const [detail, setDetail] = useState(null)
   const [loadError, setLoadError] = useState('')
   const { busy, error, run } = useBusy()
@@ -61,7 +63,7 @@ export default function ClassifyPane({ row, canAct, onDone }) {
   return (
     <section className="card so-pane" aria-labelledby="h-pane" aria-busy={!detail && !loadError}>
       <p className="so-code">{row.code}</p>
-      <h2 id="h-pane" className="so-question">{row.question}</h2>
+      <Heading id="h-pane" className="so-question">{row.question}</Heading>
       <p className="so-note">{SOURCE_LABEL[row.source]}.</p>
       {loadError && <ErrorBlock message="Không tải được gợi ý cho câu hỏi này." kept="Câu hỏi vẫn ở hàng việc." onRetry={load} />}
       {!detail && !loadError && <Skeleton lines={1} height={96} />}

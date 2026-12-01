@@ -102,6 +102,9 @@ export function ruleFacts(facts = {}, others = {}) {
   return { ...facts, ...Object.fromEntries(Object.keys(others).map((id) => [id, OTHER])) }
 }
 
+/** The lines the citizen wrote on a pre-check question: one for each other case, then each paper the machine did not know. */
+export const precheckLines = (precheck) => [...Object.values(precheck?.others ?? {}), ...(precheck?.papers ?? [])]
+
 export function resultText({ outcome, missing }) {
   if (outcome === 'du') return 'Đủ điều kiện theo căn cứ hiện có'
   if (outcome === 'thieu') return `Còn thiếu ${missing.length} việc`

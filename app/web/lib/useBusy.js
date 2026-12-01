@@ -44,5 +44,5 @@ export function useBusy(onError) {
       setTasks((t) => ended(t, task))
     }
   }
-  return { busy: busyLabel(tasks), error, run }
+  return { busy: busyLabel(tasks), error, run, clearError: () => setError('') }
 }

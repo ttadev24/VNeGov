@@ -29,9 +29,10 @@ export const draftBody = (d) => ({ title: d.title, text: d.text, citations: d.ci
 
 /**
  * The body of an answer: title, text and the sources it cites. `draft` is { title, text, citations }; onChange gets the new one.
- * `loading` while the AI writes the text: the text and its sources are placeholders until it comes back.
+ * `loading` while the AI writes the text: the text and its sources are placeholders until it comes back. `afterText` is drawn
+ * right under the text once it is there.
  */
-export default function DraftFields({ draft, onChange, readOnly, loading = false }) {
+export default function DraftFields({ draft, onChange, readOnly, loading = false, afterText = null }) {
   const set = (patch) => onChange({ ...draft, ...patch })
   return (
     <>
@@ -51,6 +52,7 @@ export default function DraftFields({ draft, onChange, readOnly, loading = false
           <p id="draft-text-count" className="help-line">{draft.text.length}/{MAX_TEXT} ký tự</p>
         </div>
       )}
+      {!loading && afterText}
       <div className="so-field">
         <span className="so-label" id="draft-cites">Căn cứ đã trích</span>
         {loading && <span className="skeleton" aria-busy="true" style={{ '--sk-h': '24px', '--sk-w': '50%' }} />}

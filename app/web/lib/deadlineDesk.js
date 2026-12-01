@@ -1,0 +1,82 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { todayVN } from './asOf.js'
+import { matchesQuery, timeOf } from './queue.js'
+
+const DAY_MS = 24 * 3600 * 1000
+const WIDE_FROM_PEOPLE = 4
+
+// The groups of the due strip, in the order it shows them.
+const GROUPS = [
+  { key: 'qua-han', label: 'Quá hạn' },
+  { key: 'hom-nay', label: 'Hôm nay' },
+  { key: 'mai', label: 'Mai' },
+  { key: 'sau', label: 'Sau' },
+  { key: 'cho-dan', label: 'Chờ dân' },
+]
+
+// Late is counted by the instant, as the clock chip (due.js) and the server count it; only a deadline still ahead is read as a day.
+function groupKey(row, now) {
+  if (row.status === 'cho-dan') return 'cho-dan'
+  const due = timeOf(row.dueAt)
+  if (due === Infinity) return 'sau'
+  if (due < now.getTime()) return 'qua-han'
+  const day = todayVN(new Date(due))
+  if (day === todayVN(now)) return 'hom-nay'
+  // Vietnam keeps one offset all year, so 24 hours from now is the next calendar day there.
+  return day === todayVN(new Date(now.getTime() + DAY_MS)) ? 'mai' : 'sau'
+}
+
+/** The open questions by answer deadline, in days of Vietnam: always the five groups, each as { key, label, rows }. */
+export function dueGroups(rows, now) {
+  const keyed = rows.map((row) => [groupKey(row, now), row])
+  return GROUPS.map((group) => ({ ...group, rows: keyed.filter(([key]) => key === group.key).map(([, row]) => row) }))
+}
+
+/**
+ * The cards of the desk: each cluster with `wide` set for a crowded one, the nearest deadline first, those without one last.
+ * `group` is the picked one of dueGroups (or null) and `query` the search words. A card stays, whole, when one of its questions
+ * is in that group and matches those words; with neither filter every cluster is a card.
+ */
+export function deskCards(clusters, rows, { group = null, query = '' } = {}) {
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const inGroup = group && new Set(group.rows.map((row) => row.id))
+  const filtered = Boolean(inGroup) || Boolean(query.trim())
+  const shows = (id) => byId.has(id) && (!inGroup || inGroup.has(id)) && matchesQuery(byId.get(id), query)
+  return clusters
+    .filter((cluster) => !filtered || cluster.rows.some(shows))
+    .map((cluster) => ({ ...cluster, wide: cluster.people >= WIDE_FROM_PEOPLE }))
+    .sort((a, b) => timeOf(a.dueAt) - timeOf(b.dueAt) || 0)
+}
+
+/**
+ * A card of one open question, for the pane when the clusters cannot be read and the table opens a row: the question alone,
+ * one person, no knowledge entry.
+ */
+export const rowCard = (row) => ({
+  id: row.id, representative: { id: row.id, code: row.code, question: row.question }, serviceCode: null, people: 1,
+  dueAt: row.status === 'cho-dan' ? null : row.dueAt ?? null, rows: [row.id], knowledge: null,
+})
+
+/** The ticks a new attach sheet opens with: only the rows of the same case that can be attached. */
+export const startTicks = (rows) => new Set(rows.filter((row) => row.same && row.attachable).map((row) => row.id))
+
+/** The ticks after the rows are read again: those set before whose row can still be attached; none is added. */
+export const keepTicks = (ticks, rows) => new Set(rows.filter((row) => row.attachable && ticks.has(row.id)).map((row) => row.id))

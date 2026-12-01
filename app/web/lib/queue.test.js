@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byDue, lanesOf, queueView, reasonText, rowNote, saveQueueView, STATUS_FILTER, waitLabel, wroteNote } from './queue.js'
+import { byDue, lanesOf, queueView, reasonText, rowNote, saveQueueView, SOURCE_LABEL, STATUS_FILTER, VIEWS, waitLabel, wroteNote } from './queue.js'
 
 const row = (id, status) => ({ id, status })
 
@@ -92,15 +92,32 @@ test('the table puts the most overdue first, a question waiting for the citizen 
   assert.equal(rows[0].id, 'cho-dan')
 })
 
-test('the queue opens as a table until the officer picks the lanes, and a blocked storage falls back to the table', () => {
+test('a saved view survives and a new browser starts on the desk', () => {
   const store = new Map()
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
-  assert.equal(queueView(storage), 'bang')
-  saveQueueView('cot', storage)
-  assert.equal(queueView(storage), 'cot')
+  assert.deepEqual(VIEWS, ['ban', 'bang', 'cot'])
+  assert.equal(queueView(storage), 'ban')
+  for (const view of ['bang', 'cot', 'ban']) {
+    saveQueueView(view, storage)
+    assert.equal(queueView(storage), view)
+  }
   store.set('vnegov.queueView', 'something-else')
-  assert.equal(queueView(storage), 'bang')
+  assert.equal(queueView(storage), 'ban')
   const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
-  assert.equal(queueView(blocked), 'bang')
+  assert.equal(queueView(blocked), 'ban')
   assert.doesNotThrow(() => saveQueueView('cot', blocked))
+})
+
+test('a pre-check question is labelled "Từ tiền kiểm"', () => {
+  assert.equal(SOURCE_LABEL['tien-kiem'], 'Từ tiền kiểm')
+})
+
+// new Date(null) reads as 1970, so a missing deadline must not be read through it.
+test('a question without a deadline sorts after those with one, also when the field is null', () => {
+  const rows = [
+    { id: 'none', status: 'moi', dueAt: null, createdAt: '2026-11-01T00:00:00Z' },
+    { id: 'unreadable', status: 'moi', dueAt: 'chưa rõ', createdAt: '2026-11-02T00:00:00Z' },
+    { id: 'dated', status: 'moi', dueAt: '2026-11-20T00:00:00Z', createdAt: '2026-11-10T00:00:00Z' },
+  ]
+  assert.deepEqual(byDue(rows).map((r) => r.id), ['dated', 'none', 'unreadable'])
 })

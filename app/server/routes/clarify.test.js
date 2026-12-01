@@ -139,6 +139,19 @@ test('classify with clarify moves the question to lam-ro', async (t) => {
   assert.deepEqual(state.completed, [{ id: 'task-phan-loai', variables: { action: 'clarify' } }])
 })
 
+test('"Đã rõ" pressed by another officer gives them the question and the AI draft', async (t) => {
+  const { state, call } = await start(t, { user: staff('chuyenvien.binh', 'chuyen-vien-so') })
+  assert.deepEqual((await call('POST', `/api/questions/${ID}/clear`, {})).json(), { status: 'dang-soan' })
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.binh')
+})
+
+test('"Đã rõ" pressed by another officer on a saved draft leaves its writer the drafter', async (t) => {
+  const draft = { title: 'T', text: 'Văn bản', citations: [] }
+  const { state, call } = await start(t, { user: staff('chuyenvien.binh', 'chuyen-vien-so'), rows: [row({ draft })] })
+  assert.deepEqual((await call('POST', `/api/questions/${ID}/clear`, {})).json(), { status: 'dang-soan' })
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.an')
+})
+
 test('submit sends next submit to Flowable', async (t) => {
   const draft = { title: 'T', text: 'Văn bản', citations: [{ id: 'article:luat/dieu-1', uri: 'u', label: 'l' }] }
   const { state, call } = await start(t, { rows: [row({ status: 'dang-soan', draft, checks: GOOD })], task: 'soan' })
@@ -223,6 +236,14 @@ test('the detail suggests the next rule question, and none for a question withou
   assert.equal(res.json().suggestion, null)
   // Without a procedure the question is still clarified: the officer writes the question.
   assert.deepEqual((await plain.call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đăng ký kết hôn ở đâu?', options: ['Trong nước', 'Nước ngoài'] })).json(), { status: 'cho-dan' })
+})
+
+// A citizen who answered a pre-check question with "Trường hợp khác" has answered it: the officer is not offered it again.
+test('the detail does not suggest a rule question the citizen answered with another case', async (t) => {
+  const context = { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'chua' }, precheck: { others: { 'cap-lai': 'Tôi xin bản sao, không phải cấp lại' }, papers: [] } }
+  const { call } = await start(t, { rows: [row({ context })], ruleSets: { '1.004873': MARRIAGE } })
+  const { suggestion } = (await call('GET', `/api/questions/${ID}`)).json()
+  assert.equal(suggestion.factId, 'uy-quyen', 'the next question the rules need, not the one answered with another case')
 })
 
 test('suggest-ai answers the model\'s suggestions in the Làm rõ stage only', async (t) => {

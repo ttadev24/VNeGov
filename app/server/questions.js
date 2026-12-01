@@ -30,6 +30,8 @@ import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
+import { precheckLines } from './precheck.js'
+import { SIMILAR_MIN, clusterQuestions, clusterText, cosine } from './questionClusters.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -308,8 +310,6 @@ const MAX_ANSWER = 2000
 const MAX_TITLE = 200
 const MAX_CITATIONS = 20
 const MAX_SIMILAR_ROWS = 100
-// Cosine similarity at which two open questions are shown as asking the same thing; a starting point to tune on real questions.
-const SIMILAR_MIN = 0.8
 const NOT_FOUND = 'Không tìm thấy câu hỏi'
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
 const FILE_NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
@@ -335,12 +335,15 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
     if (text) others[id] = redact(text)
   }
   const papers = (Array.isArray(sent.papers) ? sent.papers : []).map(lineOf).filter(Boolean).slice(0, precheck.unknownPapers.length).map(redact)
-  const described = [...Object.values(others), ...papers]
+  const described = precheckLines({ others, papers })
   const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
   if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  // The file keeps a listed answer saved before the citizen chose another case. It must not be sent, or a case whose line was
+  // left out would read as that answer.
+  const facts = Object.fromEntries(Object.entries(row.facts ?? {}).filter(([id]) => !Object.hasOwn(row.others ?? {}, id)))
   const made = await submitQuestion({
     gw, token, question: `${precheck.name}: ${asked.join('; ')}`.slice(0, MAX_QUESTION),
-    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
+    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
   // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.
@@ -419,14 +422,6 @@ export async function moveAndComplete({ gw, token, row, from, patch, taskKey, va
   }
 }
 
-const cosine = (a, b) => {
-  let dot = 0
-  let na = 0
-  let nb = 0
-  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0
-}
-
 /**
  * Open questions that ask nearly the same thing, worked out here from embeddings of their text (nothing is stored).
  * An embedding that cannot be made means no suggestion, never a failed page.
@@ -444,6 +439,20 @@ export function createSimilar({ embed, log }) {
   }
   return {
     vectors: (texts) => safely(() => vectors(texts), null),
+    /**
+     * Clusters the first MAX_SIMILAR_ROWS of `rows`, which the queue orders by deadline; the others are `singles`, one card
+     * each. Without embeddings every question stays alone and `grouped` is false.
+     */
+    clusters: async (rows) => {
+      const head = rows.slice(0, MAX_SIMILAR_ROWS)
+      const vs = await safely(() => vectors(head.map(clusterText)), null)
+      return {
+        clusters: clusterQuestions(head, vs && new Map(head.map((r, i) => [r.id, vs[i]]))),
+        singles: rows.slice(MAX_SIMILAR_ROWS).map((r) => ({ id: r.id, rows: [r] })),
+        grouped: vs !== null,
+        capped: rows.length > MAX_SIMILAR_ROWS,
+      }
+    },
     /** Map question id -> how many other questions of `rows` are close to it. */
     counts: (rows) => safely(async () => {
       const list = rows.slice(0, MAX_SIMILAR_ROWS)
@@ -460,13 +469,20 @@ export function createSimilar({ embed, log }) {
   }
 }
 
-/** { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs }, read on demand: staff screens are not a hot path. */
+/**
+ * { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs, itemTitles: Map item id -> title } of the entries not
+ * replaced, read on demand: staff screens are not a hot path.
+ */
 export async function loadLawMaps(gw, token) {
   const [laws, items] = await Promise.all([
     gw(token, '/data/laws?select=slug,number,title,effective_from,effective_to'),
-    gw(token, '/data/knowledge_items?select=id,citations&replaced_by=is.null'),
+    gw(token, '/data/knowledge_items?select=id,title,citations&replaced_by=is.null'),
   ])
-  return { laws: new Map(laws.map((l) => [l.slug, l])), itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])) }
+  return {
+    laws: new Map(laws.map((l) => [l.slug, l])),
+    itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])),
+    itemTitles: new Map(items.map((i) => [i.id, i.title])),
+  }
 }
 
 const splitId = (id) => {

@@ -21,6 +21,7 @@ import { toolArgs } from './agent.js'
 import { isNote, validateRuleSet } from './rules.js'
 import { isRecord } from './forms.js'
 import { cleanProposal } from './ruleSuggest.js'
+import { precheckLines } from './precheck.js'
 import { serviceRow, storedRules, storeSuggestions, DOC_TYPES } from './routes/rules.js'
 
 const enc = encodeURIComponent
@@ -143,9 +144,8 @@ export async function afterAnswer({ gw, token, row, localChat, log }) {
     storedRules(gw, token, serviceCode),
     serviceRow(gw, token, serviceCode),
   ])
-  const lines = [...Object.values(precheck.others ?? {}), ...(precheck.papers ?? [])]
   const { option, rules } = await suggestFromAnswer({
-    chat: localChat, question: [row.question, ...lines].join('\n'), answer: row.draft?.text ?? '', articles: found, ruleSet, service: service.jsonld, docTypes: DOC_TYPES,
+    chat: localChat, question: [row.question, ...precheckLines(precheck)].join('\n'), answer: row.draft?.text ?? '', articles: found, ruleSet, service: service.jsonld, docTypes: DOC_TYPES,
   })
   const user = { username: row.drafted_by }
   for (const article of new Set(rules.map((r) => r.basis.article))) {

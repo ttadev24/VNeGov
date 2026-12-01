@@ -258,8 +258,12 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
   throw new HttpError(409, row && WRITABLE.includes(row.status) ? BUSY : NO_MESSAGES)
 }
 
-/** "Đã rõ, soạn trả lời": the officer stops clarifying and drafts with what is known, also in the middle of a wait. */
-export async function markClear({ gw, token, row, now = () => new Date(), log }) {
+/**
+ * "Đã rõ, soạn trả lời": the officer stops clarifying and drafts with what is known, also in the middle of a wait. Whoever
+ * presses it takes a question with no saved draft, as choosing to draft does, so the AI draft is theirs. A saved draft keeps
+ * its drafter until someone saves again: taking it over would let the one who wrote the text approve it.
+ */
+export async function markClear({ gw, token, row, username, now = () => new Date(), log }) {
   if (row.status !== 'lam-ro' && row.status !== 'cho-dan') throw new HttpError(409, NOT_IN_STAGE)
   let current = row
   if (row.status === 'cho-dan') {
@@ -268,7 +272,8 @@ export async function markClear({ gw, token, row, now = () => new Date(), log })
     // Row and process now agree on lam-ro; if the next move fails the question stays there, consistent, for the officer to retry.
     current = { ...row, status: 'lam-ro', due_at: shiftedDue(row, at), waiting_since: null }
   }
-  await moveAndComplete({ gw, token, row: current, from: 'lam-ro', patch: { status: 'dang-soan', wait_expired: false }, taskKey: 'lam-ro', variables: { outcome: 'clear' }, log })
+  const patch = { status: 'dang-soan', wait_expired: false, ...(row.draft ? {} : { drafted_by: username }) }
+  await moveAndComplete({ gw, token, row: current, from: 'lam-ro', patch, taskKey: 'lam-ro', variables: { outcome: 'clear' }, log })
   return { status: 'dang-soan' }
 }
 

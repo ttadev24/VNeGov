@@ -18,13 +18,14 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
-import { checkItems, checksPassed } from '../../../../lib/draftChecks.js'
+import { checkItems, readyToSubmit } from '../../../../lib/draftChecks.js'
+import { draftFigures } from '../../../../lib/figures.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
@@ -40,6 +41,7 @@ import ClarifyPane from './ClarifyPane.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import { MarkAi } from '../../../../components/paper/Marks.js'
 import { reasonText } from '../../../../lib/queue.js'
 
 const MAX_TITLE = 200
@@ -73,12 +75,35 @@ function blockedText({ draft, dirty, saved, checks }) {
   return gaps.length ? `Chưa trình được: ${gaps.join(', ')}.` : ''
 }
 
-/** Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it. */
-export default function Compose({ id }) {
+/**
+ * The figures of the draft under its text, in the answer slip of the desk (DESIGN.md section 5, Cluster pane): one the AI draft
+ * holds as it stands carries the AI mark, one the officer typed or changed is plain text.
+ */
+function DraftFigureRow({ text, aiText }) {
+  const labelId = useId()
+  const figures = draftFigures(text, aiText)
+  return (
+    <div className="so-field">
+      <span className="so-label" id={labelId}>Con số trong bản nháp</span>
+      {figures.length === 0
+        ? <p className="so-empty">Bản nháp chưa có con số nào.</p>
+        : <ul className="draft-figures" aria-labelledby={labelId}>{figures.map((f) => <li key={f.figure}>{f.ai ? <MarkAi>{f.figure}</MarkAi> : f.figure}</li>)}</ul>}
+    </div>
+  )
+}
+
+/**
+ * Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it.
+ * `embedded` draws it as the answer slip of the desk: no page head and no way back, its buttons at its foot, the figures of the
+ * draft under the text, and onDone() in place of going back to the queue once the question moved on; onDone({ inPlace: true })
+ * when the slip turned into another pane in place (classified, sent to or back from the clarification stage). onDirty(bool)
+ * says whether the officer has typed something not saved yet, here or in the Clarify pane.
+ */
+export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const router = useRouter()
   const now = useNow()
   const me = staffMe()
-  const { busy, error, run } = useBusy()
+  const { busy, error, run, clearError } = useBusy()
   const [row, setRow] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [draft, setDraft] = useState(null)
@@ -89,20 +114,36 @@ export default function Compose({ id }) {
   const [aiOff, setAiOff] = useState(false)
   const [aiDrafting, setAiDrafting] = useState(false)
   const [confirmRedo, setConfirmRedo] = useState(false)
+  // The last action by name, so "Thử lại" runs this render's version of it and never sends what an earlier one held.
+  const [last, setLast] = useState(null)
+  // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
+  const [touched, setTouched] = useState(false)
+  const [clarifyTyped, setClarifyTyped] = useState(false)
+  // The title as last read or saved: one that differs was typed, and stays unsaved text after an AI draft, which keeps it.
+  const cleanTitle = useRef('')
+  const saveButton = useRef(null)
+  useEffect(() => {
+    onDirty?.(touched || clarifyTyped)
+    return () => onDirty?.(false)
+  }, [touched, clarifyTyped, onDirty])
 
   const editable = row?.status === 'dang-soan' && me.isCv
 
   const draftWithAi = (base) => run('Đang soạn nháp bằng AI…', async () => {
+    setLast('draft')
     setAiOff(false)
     setAiDrafting(true)
     try {
       const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
       setDraft({ ...base, text: ai.text, citations: ai.citations })
+      setRow((r) => ({ ...r, aiDraft: ai.text }))
+      setTouched(base.title !== cleanTitle.current)
       setChecks(ai.checks)
       setFromAi(true)
       setDirty(true)
     } catch (e) {
-      if (e.superseded) throw e
+      // A refusal (another officer drafts it, or it left drafting) says why in the server's words; the model is not off.
+      if (e.superseded || e.status === 409) throw e
       // The assistant failing is not the end: the specialist writes the answer by hand from the sources.
       setAiOff(true)
     } finally {
@@ -116,17 +157,21 @@ export default function Compose({ id }) {
       const r = await api(`/questions/${id}`)
       setRow(r)
       setDirty(false)
+      setTouched(false)
       if (r.draft) {
+        cleanTitle.current = r.draft.title
         setDraft({ title: r.draft.title, text: r.draft.text, citations: r.draft.citations ?? [], ...(r.draft.serviceCode ? { serviceCode: r.draft.serviceCode } : {}) })
         setChecks(r.checks)
         setSaved(true)
         return
       }
       const base = blankDraft(r)
+      cleanTitle.current = base.title
       setDraft(base)
       setChecks(null)
       setSaved(false)
-      if (r.status === 'dang-soan' && staffMe().isCv) draftWithAi(base)
+      // Only the drafter's question is drafted by itself: opening another officer's never starts the model nor replaces its text.
+      if (r.status === 'dang-soan' && me.isCv && r.draftedBy === me.username) draftWithAi(base)
     } catch (e) {
       if (!e.superseded) setLoadError(e.message)
     }
@@ -149,25 +194,35 @@ export default function Compose({ id }) {
   const edit = (next) => {
     setDraft(next)
     setDirty(true)
+    setTouched(true)
   }
 
   async function persist() {
     const res = await api(`/questions/${id}/draft`, { method: 'PUT', body: draftBody(draft) })
+    cleanTitle.current = res.draft.title
     setDraft(res.draft)
     setChecks(res.checks)
     setDirty(false)
+    setTouched(false)
     setSaved(true)
     setFromAi(false)
   }
 
-  // The last action, so an error can offer "Thử lại" for exactly that action.
-  const [last, setLast] = useState(null)
-  const again = (fn) => () => { setLast(() => fn); fn() }
+  // The question moved on: back to the queue, or, in the desk, the slip reads it again.
+  const leave = () => (embedded ? onDone?.() : router.push('/so/hang-viec'))
+  // In the desk, a slip that turned into another pane in place says so, so the focus is not left on a button that is gone.
+  const pane = !row ? null : row.status === 'moi' ? 'classify' : CLARIFY.includes(row.status) ? 'clarify' : 'draft'
+  const shownPane = useRef(null)
+  useEffect(() => {
+    if (embedded && shownPane.current && pane && pane !== shownPane.current) onDone?.({ inPlace: true })
+    if (pane) shownPane.current = pane
+  }, [pane, embedded, onDone])
+
   const save = () => run('Đang lưu và kiểm…', persist)
   const submit = () => run('Đang trình Lãnh đạo Sở…', async () => {
     await api(`/questions/${id}/submit`, { method: 'POST' })
     refreshSoCounts()
-    router.push('/so/hang-viec')
+    leave()
   })
   const toClarify = () => run('Đang chuyển sang làm rõ…', async () => {
     // The question leaves drafting, so what is typed so far is kept first.
@@ -182,14 +237,28 @@ export default function Compose({ id }) {
     await load()
   })
   // A closed question has nothing left to do here; any other move shows the question in its new state.
-  const clarified = (status) => (status === 'da-dong' ? router.push('/so/hang-viec') : load())
+  const clarified = (status) => (status === 'da-dong' ? leave() : load())
   const redo = () => {
     setConfirmRedo(false)
     draftWithAi(draft)
   }
   const askRedo = () => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))
+  const actions = { save, submit, clarify: toClarify, draft: askRedo }
+  const perform = (name) => () => {
+    setLast(name)
+    actions[name]()
+  }
+  const canSubmit = readyToSubmit({ editable, saved, dirty, checks })
+  // A retried submit passes the gate of its button. Text typed since the failure is saved and checked first: the error gives
+  // way to the note beside the button, which says so, and the focus goes to "Lưu và kiểm".
+  const retry = () => {
+    if (last !== 'submit' || canSubmit) return actions[last]?.()
+    clearError()
+    saveButton.current?.focus()
+  }
   const noteId = useId()
 
+  if (loadError && embedded) return <ErrorBlock message="Không tải được câu hỏi này." kept="Câu hỏi và bản nháp vẫn được lưu trên máy chủ." onRetry={load} />
   if (loadError) {
     return (
       <div className="so-page">
@@ -199,33 +268,38 @@ export default function Compose({ id }) {
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
+  if (!row || !draft) return embedded ? <div aria-busy="true"><DraftSkeleton /></div> : <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><DraftSkeleton /></div>
 
-  const canSubmit = editable && saved && !dirty && checksPassed(checks)
   const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
-  const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={again(toClarify)}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
+  const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={perform('clarify')}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
   const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
+  const Heading = embedded ? 'h3' : 'h2'
+  // In the desk the buttons sit at the foot of the slip; the drafting screen keeps them in the bar at the bottom of the window.
+  const Bar = embedded ? 'div' : ActionBar
+  // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
+  const aiText = row.aiDraft ?? null
   return (
-    <div className="so-page">
-      <header className="so-head">
+    <div className={embedded ? 'so-slip' : 'so-page'}>
+      {!embedded && <header className="so-head">
         <div>
           <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
           <h1>{CLARIFY.includes(row.status) ? 'Làm rõ với người dân' : 'Soạn trả lời'}</h1>
           {/* The Clarify pane carries the code and the deadline itself. */}
           {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
         </div>
-      </header>
+      </header>}
 
       {row.status === 'moi' ? (
-        <ClassifyPane row={row} canAct={me.isCv} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : router.push('/so/hang-viec'))} />
+        <ClassifyPane row={row} canAct={me.isCv} embedded={embedded} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : leave())} />
       ) : CLARIFY.includes(row.status) ? (
-        <ClarifyPane row={row} me={me} onChanged={clarified} />
+        <ClarifyPane row={row} me={me} onChanged={clarified} onDirty={setClarifyTyped} />
       ) : (
         <div className="so-cq">
           <div className="so-compose">
             <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
+              {embedded && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
               <p className="so-label">Câu hỏi</p>
-              <h2 id="h-question" className="so-question">{row.question}</h2>
+              <Heading id="h-question" className="so-question">{row.question}</Heading>
               {row.ruleSuggested === false && <p className="so-note">Chưa đề xuất được quy tắc từ câu trả lời này</p>}
               {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
               <AskedBefore askedBefore={row.askedBefore} />
@@ -239,14 +313,15 @@ export default function Compose({ id }) {
               {/* A fixed sentence: the reason the model failed means nothing to the specialist, the way forward does. */}
               {aiOff && <p className="so-note" role="status"><span className="chip" data-tone="warn"><Warning aria-hidden="true" />Không có nháp AI</span>Trợ lý AI đang tạm dừng. Hãy tự soạn từ nguồn.</p>}
               <div role="status" className="so-note">{busy}</div>
-              <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting} />
+              <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting}
+                afterText={embedded && <DraftFigureRow text={draft.text} aiText={aiText} />} />
               {editable && (
                 <>
                   {/* Below 640px the bar keeps only the two buttons that finish the draft; the other two wait here. */}
                   <div className="so-actions-row so-card-more">{clarifyButton}{redoButton}</div>
-                  <ActionBar always>
+                  <Bar {...(embedded ? { className: 'so-slip-bar' } : { always: true })}>
                     <div className="so-actbar">
-                      {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+                      {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={retry} />}
                       {confirmRedo && (
                         <p className="so-actbar-confirm" role="status">
                           Soạn lại sẽ thay phần bạn đang sửa.
@@ -256,15 +331,15 @@ export default function Compose({ id }) {
                       )}
                       <div className="so-actions-row so-actbar-row">
                         <span className="so-actbar-more">{clarifyButton}{redoButton}</span>
-                        <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                        <button type="button" ref={saveButton} className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={perform('save')}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
                         {blocked && <p id={noteId} className="so-actbar-note">{blocked}</p>}
-                        <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                        <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={perform('submit')}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                       </div>
                     </div>
-                  </ActionBar>
+                  </Bar>
                 </>
               )}
-              {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+              {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={retry} />}
             </section>
             <SourcePanel citations={draft.citations} draftText={draft.text} loading={aiDrafting} />
           </div>
