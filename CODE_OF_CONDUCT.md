@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Bộ quy tắc ứng xử
 
-VNeGov – Chính Quyền Số là dự án nguồn mở của đội HUTECH-FOSS 2026. Chúng tôi muốn mọi người (người đóng góp mã, người báo lỗi, người dùng thử, cán bộ và người dân góp ý) đều được tôn trọng khi tham gia, không phân biệt tuổi, giới tính, dân tộc, tôn giáo, khuyết tật, trình độ hay kinh nghiệm.
+VNeGov – Trợ Lý Thủ Tục Số là dự án nguồn mở của đội HUTECH-FOSS 2026. Chúng tôi muốn mọi người (người đóng góp mã, người báo lỗi, người dùng thử, cán bộ và người dân góp ý) đều được tôn trọng khi tham gia, không phân biệt tuổi, giới tính, dân tộc, tôn giáo, khuyết tật, trình độ hay kinh nghiệm.
 
 ## Hành vi mong muốn
 

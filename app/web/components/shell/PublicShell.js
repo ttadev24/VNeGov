@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -72,7 +72,7 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
     <div className={bigLayout ? 'shell large-text' : 'shell'}>
       <div className="shell-main">
         <header className="top-bar">
-          <Link className="head-brand" href="/" aria-label="VNeGov, trang chủ"><Mark /><span><b>VNeGov</b><small>Chính quyền số</small></span></Link>
+          <Link className="head-brand" href="/" aria-label="VNeGov, trang chủ"><Mark /><span><b>VNeGov</b><small>Trợ lý thủ tục số</small></span></Link>
           <nav className="head-nav" aria-label="Điều hướng chính">
             {PUBLIC_NAV.map((item) => (item.children
               ? <DataMenu key={item.label} item={item} path={path} />

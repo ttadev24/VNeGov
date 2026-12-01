@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Copyright
 
-VNeGov — Chính Quyền Số is Copyright (C) 2026 HUTECH-FOSS 2026. See: https://github.com/ttadev24/VNeGov
+VNeGov — Trợ Lý Thủ Tục Số is Copyright (C) 2026 HUTECH-FOSS 2026. See: https://github.com/ttadev24/VNeGov
 
 This program is free software: you can redistribute it and/or modify it under the terms of the Apache License, Version 2.0, as approved by the Open Source Initiative.
 

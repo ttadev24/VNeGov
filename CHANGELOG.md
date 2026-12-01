@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -129,6 +129,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã đổi
 - Mỗi mục tri thức chỉ còn một bản cập nhật đang mở (nháp, trả về hoặc chờ duyệt): bấm «Soạn bản cập nhật» lần nữa mở lại bản của chính mình thay vì tạo bản thứ hai; nếu bản đang mở là của chuyên viên khác thì báo «Mục này đang có bản cập nhật của người khác».
+- Đổi tên dự án từ «VNeGov – Chính Quyền Số» thành «VNeGov – Trợ Lý Thủ Tục Số» cho đúng việc hệ thống làm (giúp người dân chuẩn bị và kiểm tra hồ sơ trước khi nộp): đầu trang và tiêu đề tab của web, trang đăng nhập Keycloak, chân trang tài liệu, máy chủ MCP, tài liệu dự án và dòng tên trong header giấy phép; tên `VNeGov`, địa chỉ kho mã và cấu hình (realm, client, volume `vnegov_*`) giữ nguyên
 - Trang tài liệu: trang chủ có thêm hiệu ứng (logo tụ lại từ các chấm, tiêu đề hiện từng chữ, nền cực quang và lưới chuyển động, hai hàng công nghệ chạy ngược chiều, viền sáng và đèn rọi theo chuột, khối hiện dần khi cuộn, thanh tiến độ đọc), viết bằng CSS và JavaScript thuần, không thêm thư viện; thiết bị chọn giảm chuyển động thì trang đứng yên
 - Trang tài liệu: hình lớn ở đầu trang chủ là logo «Búp Sen Số» vẽ bằng chấm đỏ và vàng (thay con dấu có dấu tích); biểu tượng trên thẻ trình duyệt bỏ nền tối, chỉ còn logo trên nền trong suốt
 - Mọi danh sách sắp xếp được trong Xưởng (ô tờ khai, giấy tờ, các bước người dân thấy) hỏi lại trước khi «Xoá»/«Bỏ» (Esc hoặc «Giữ lại» để thôi, tiêu điểm quay về nút vừa bấm) và đọc to vị trí mới sau mỗi lần «Lên»/«Xuống».
