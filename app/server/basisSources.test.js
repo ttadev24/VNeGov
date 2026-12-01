@@ -265,7 +265,6 @@ test('a title in another person\'s words is left out of the entry', async () => 
     `  ${asked.question.toUpperCase().replaceAll(' ', '  \n')}  `,
     asked.question.normalize('NFD'),
     `Hỏi: ${asked.question} (đã trả lời)`,
-    'Cấp Giấy xác nhận',
     'ly hôn ở hàn quốc',
     'Trường hợp: Tôi ly hôn ở Hàn Quốc năm 2019, đã trả lời',
     'Bản án của toà Seoul',
@@ -323,4 +322,28 @@ test('a refused lookup by question code is logged without the codes', async () =
   const [[{ err, ...fields }, message]] = logged
   assert.doesNotMatch(JSON.stringify([fields, message, { ...err, message: err.message, stack: err.stack, cause: String(err.cause) }]), /HD-/)
   assert.match(err.message, /502/)
+})
+
+test('the procedure name a draft starts with is kept as a title', async () => {
+  for (const title of ['Cấp Giấy xác nhận', 'CẤP  GIẤY XÁC NHẬN', 'Giấy xác nhận']) assert.equal((await titleOf(title)).shown.title, title)
+})
+
+test('a title that repeats the words after the procedure name is left out', async () => {
+  // The lines the file kept are not all of them: a paper named in the question alone counts too.
+  const only = question(2, { knowledge_id: 'KT-0001', question: asked.question, context: { precheck: { others: {}, papers: [] } } })
+  const tables = { questions: [question(1, { knowledge_id: 'KT-0001' }), only] }
+  for (const title of [
+    WORDS,
+    'Bản án của toà Seoul',
+    'Cấp Giấy xác nhận: Tôi ly',
+    'xác nhận: Tôi ly',
+    'Hỏi: Cấp Giấy xác nhận: Tôi ly hôn',
+    'Cấp Giấy xác nhận: Bản án của toà Seoul',
+  ]) assert.equal((await titleOf(title, tables)).shown.title, undefined, title)
+})
+
+test('a typed question is compared whole, with or without a colon', async () => {
+  const typed = question(2, { knowledge_id: 'KT-0001', question: 'Hỏi về hộ tịch: tôi ở xa thì nộp đâu?', context: {} })
+  const tables = { questions: [question(1, { knowledge_id: 'KT-0001' }), typed] }
+  assert.equal((await titleOf('Hỏi về hộ tịch', tables)).shown.title, undefined)
 })

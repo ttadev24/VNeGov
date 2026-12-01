@@ -96,12 +96,22 @@ async function withEarlier({ gw, svc, id }) {
 
 const plain = (text) => String(text ?? '').normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim()
 
-// Whether a title says again what was written in this question: its text, a case or a paper the person named, whole or in
-// part, or with words around it.
+// Whether a title says again what the person wrote in this question: its text, a case or a paper they named, whole or in
+// part, or with words around it. A pre-check question is "<procedure>: <their words>" and the procedure name is public, so
+// of its text only what follows the name is theirs.
 function repeats(title, { question, context }) {
   const shown = plain(title)
-  return [question, ...precheckLines(context?.precheck)].map(plain).filter(Boolean)
-    .some((written) => written.includes(shown) || shown.includes(written))
+  const whole = plain(question)
+  const colon = context?.precheck ? whole.indexOf(': ') : -1
+  const theirs = [colon < 0 ? whole : whole.slice(colon + 2), ...precheckLines(context?.precheck).map(plain)].filter(Boolean)
+  const says = (text) => theirs.some((words) => words.includes(text) || text.includes(words))
+  if (says(shown)) return true
+  if (colon < 0) return false
+  const name = whole.slice(0, colon)
+  // A title cut from the question, or one with the name in front of some of their words, runs past the name into them.
+  const head = `${name}: `
+  const at = shown.indexOf(head)
+  return (whole.includes(shown) && !name.includes(shown)) || (at >= 0 && says(shown.slice(at + head.length)))
 }
 
 /**
