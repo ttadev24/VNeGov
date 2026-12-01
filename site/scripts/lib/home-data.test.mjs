@@ -72,6 +72,18 @@ test('ask comes from the service file and Điều 22 khoản 3', () => {
   ]);
 });
 
+test('ask carries the docs citation and the fee law from the service file', () => {
+  const { ask } = home;
+  assert.equal(ask.docsQuoteId, 'nd-123-2015/dieu-2');
+  assert.ok(
+    ask.quoteDocs.startsWith(
+      '1. Người yêu cầu đăng ký hộ tịch, cấp bản sao trích lục hộ tịch có trách nhiệm xuất trình bản chính của một trong các giấy tờ sau đây: Hộ chiếu,',
+    ),
+  );
+  assert.ok(ask.quoteDocs.endsWith('để đối chiếu, khai thác dữ liệu.'));
+  assert.equal(ask.feeLawId, 'nq-18-2026-hdnd-hcm/phu-luc');
+});
+
 test('adrs list every ADR file with its number, title and status', () => {
   const files = readdirSync(join(repoRoot, 'docs', 'adr')).filter((n) => /^\d{4}-.+\.md$/.test(n));
   assert.equal(home.adrs.length, files.length);

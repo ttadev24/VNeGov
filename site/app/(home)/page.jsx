@@ -35,7 +35,7 @@ function lawLabel(quoteId, clause) {
 
 function clauseOf(quote) {
   const match = /^(\d+)\. /.exec(quote);
-  if (!match) throw new Error('home.json: ask.quoteDeadline does not start with a clause number');
+  if (!match) throw new Error(`home.json: quote "${quote.slice(0, 40)}" does not start with a clause number`);
   return match[1];
 }
 
@@ -58,6 +58,12 @@ function hiepThanh({ olds, news }) {
 
 const shortName = (name) => name.replace(/^(Phường|Xã|Thành phố|Quận|Huyện|Thị xã) /, '');
 
+// A long clause is shown up to a word break, marked as cut; the full sentence stays in home.json.
+function excerpt(text, max) {
+  if (text.length <= max) return text;
+  return `${text.slice(0, text.lastIndexOf(' ', max))} ...`;
+}
+
 // Only the few values the "Hỏi thử" frame shows go to the client, not the whole ward list.
 function askProps(ask, ward) {
   return {
@@ -76,6 +82,9 @@ function askProps(ask, ward) {
     quoteDeadline: ask.quoteDeadline,
     quoteId: ask.quoteId,
     docs: ask.docs,
+    docsLabel: lawLabel(ask.docsQuoteId, clauseOf(ask.quoteDocs)),
+    quoteDocs: excerpt(ask.quoteDocs, 260),
+    feeLawId: ask.feeLawId,
   };
 }
 

@@ -30,6 +30,9 @@ const WARD_PREFIX = /^(Phường|Xã|Thị trấn) /;
 const LAW_SLUG = 'nd-123-2015';
 const LAW_ARTICLE = 22;
 const LAW_CLAUSE = 3;
+// The documents block cites the clause that asks for an identity paper.
+const DOCS_ARTICLE = 2;
+const DOCS_CLAUSE = 1;
 
 const read = (repoRoot, path) => readFileSync(join(repoRoot, path), 'utf8');
 const listFiles = (repoRoot, dir, pattern) => readdirSync(join(repoRoot, dir)).filter((n) => pattern.test(n)).sort();
@@ -86,28 +89,53 @@ function buildWards(repoRoot) {
   };
 }
 
+const readLaw = (repoRoot, slug) => JSON.parse(read(repoRoot, `app/data/laws/${slug}.json`));
+
+// The first sentence of a clause, verbatim: it ends at the first dot followed by a space, after the leading "N. ".
+function clauseSentence(law, articleNumber, clauseNumber) {
+  const prefix = `${clauseNumber}. `;
+  const article = law.articles.find((a) => a.number === articleNumber);
+  const clause = article?.text.split('\n').find((l) => l.startsWith(prefix));
+  if (!clause) throw new Error(`${law.slug}.json: no khoản ${clauseNumber} in Điều ${articleNumber}`);
+  const end = clause.slice(prefix.length).search(/\.(?=\s|$)/);
+  return clause.slice(0, prefix.length + end + 1);
+}
+
+function citedArticle(service, slug, articleNumber) {
+  const id = `${slug}/dieu-${articleNumber}`;
+  if (!service.legislation.includes(id)) throw new Error(`1.004873.jsonld: legislation does not cite ${id}`);
+  return id;
+}
+
+// The fee sentence names a resolution and its appendix; the matching legislation entry is the appendix of the law file with that number.
+function feeLawId(repoRoot, service, feeNote) {
+  if (!feeNote.includes('Phụ lục')) throw new Error('1.004873.jsonld: the fee sentence does not cite an appendix');
+  const ids = service.legislation.filter(
+    (id) => id.endsWith('/phu-luc') && feeNote.includes(readLaw(repoRoot, id.split('/')[0]).number),
+  );
+  if (ids.length !== 1) throw new Error(`1.004873.jsonld: expected one appendix cited by the fee sentence, found ${ids.length}`);
+  return ids[0];
+}
+
 // "03 ngày làm việc" in the law, "P3D" in the service file: keep both sources and read the number from the service file.
 function buildAsk(repoRoot) {
   const service = JSON.parse(read(repoRoot, 'app/data/services/1.004873.jsonld'));
-  const law = JSON.parse(read(repoRoot, `app/data/laws/${LAW_SLUG}.json`));
+  const law = readLaw(repoRoot, LAW_SLUG);
   const days = /^P(\d+)D$/.exec(service.processingTime);
   if (!days) throw new Error(`1.004873.jsonld: processingTime "${service.processingTime}" is not a whole number of days`);
-  const article = law.articles.find((a) => a.number === LAW_ARTICLE);
-  const clause = article?.text.split('\n').find((l) => l.startsWith(`${LAW_CLAUSE}. `));
-  if (!clause) throw new Error(`${LAW_SLUG}.json: no khoản ${LAW_CLAUSE} in Điều ${LAW_ARTICLE}`);
-  // The first sentence ends at the first dot followed by a space; the leading "3." is skipped.
-  const end = clause.slice(3).search(/\.(?=\s|$)/);
-  const quoteId = `${LAW_SLUG}/dieu-${LAW_ARTICLE}`;
-  if (!service.legislation.includes(quoteId)) throw new Error(`1.004873.jsonld: legislation does not cite ${quoteId}`);
   const feeEnd = service.offers.description.search(/\.(?=\s|$)/);
+  const feeNote = service.offers.description.slice(0, feeEnd + 1);
   return {
     serviceCode: service.identifier,
     fee: service.offers.price,
-    feeNote: service.offers.description.slice(0, feeEnd + 1),
+    feeNote,
+    feeLawId: feeLawId(repoRoot, service, feeNote),
     processingDays: Number(days[1]),
-    quoteDeadline: clause.slice(0, end + 4),
-    quoteId,
+    quoteDeadline: clauseSentence(law, LAW_ARTICLE, LAW_CLAUSE),
+    quoteId: citedArticle(service, LAW_SLUG, LAW_ARTICLE),
     docs: service.documentsRequired.filter((d) => d.required).map((d) => d['x:shortName'] ?? d.name),
+    quoteDocs: clauseSentence(law, DOCS_ARTICLE, DOCS_CLAUSE),
+    docsQuoteId: citedArticle(service, LAW_SLUG, DOCS_ARTICLE),
   };
 }
 

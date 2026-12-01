@@ -40,14 +40,14 @@ const COUNT_WORDS = ['không', 'một', 'hai', 'ba', 'bốn'];
 
 function Cite({ label, title, children }) {
   return (
-    <span className="chipc" tabIndex={0}>
+    <button type="button" className="chipc">
       <Scales size={12} aria-hidden="true" />
       {label}
       <span className="pop">
         <strong>{title}</strong>
         {children}
       </span>
-    </span>
+    </button>
   );
 }
 
@@ -80,7 +80,10 @@ export function AskDemo({ ask }) {
     later(() => setStage(3), 300);
     later(() => setStage(4), 1700);
     later(() => setStage(5), 2700);
-    later(() => setStage(END), 4600);
+    later(() => {
+      feedRef.current.style.minHeight = '';
+      setStage(END);
+    }, 4600);
   };
 
   const pick = (index) => {
@@ -167,7 +170,7 @@ export function AskDemo({ ask }) {
                 không cần đăng nhập
               </small>
             </div>
-            <div className="feed" ref={feedRef}>
+            <div className="feed" ref={feedRef} aria-live="polite">
               {stage >= 1 && (
                 <div className={'bub' + enter}>
                   Xin giấy xác nhận tình trạng hôn nhân, tôi ở phường {ask.oldWard} cũ, {ask.district}.
@@ -239,6 +242,9 @@ export function AskDemo({ ask }) {
                       </li>
                     ))}
                   </ul>
+                  <Cite label={ask.docsLabel} title="Trích nguyên văn">
+                    {ask.quoteDocs}
+                  </Cite>
                 </div>
               )}
             </div>

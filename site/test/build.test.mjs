@@ -52,13 +52,18 @@ test('the home page shows the headline and the setup command', (t) => {
 // The page must read before JavaScript runs, so the scripted chat ships in its end state.
 test('the home page holds the ask demo answer and the closed loop in its HTML', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
-  const home = JSON.parse(readFileSync(join(out, '..', '.generated', 'home.json'), 'utf8'));
+  const homeJson = join(out, '..', '.generated', 'home.json');
+  if (!existsSync(homeJson)) return t.skip('no .generated/home.json yet: run npm run sync first');
+  const home = JSON.parse(readFileSync(homeJson, 'utf8'));
   const text = visibleText(read('index.html'));
   assert.ok(text.includes('Kịch bản minh hoạ'));
   assert.ok(text.includes('4.000 đ/bản'));
   assert.ok(text.includes('03 ngày làm việc'));
   assert.ok(text.includes(home.ask.quoteDeadline));
   for (const doc of home.ask.docs) assert.ok(text.includes(doc), doc);
+  assert.ok(text.includes('Điều 2 khoản 1 NĐ 123/2015'));
+  assert.ok(text.includes(home.ask.quoteDocs.slice(0, 120)));
+  assert.ok(text.includes(`/id/law/${home.ask.feeLawId}`));
   assert.ok(text.includes('Bốn mắt'));
 });
 

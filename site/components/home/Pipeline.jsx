@@ -61,7 +61,7 @@ export function Pipeline({ activeStep, onReplay, ask }) {
           mini={
             <div className="row">
               <span>{ask.oldWard} (cũ)</span>
-              <ArrowRight size={12} aria-label="thành" />
+              <ArrowRight size={12} role="img" aria-label="thành" />
               {ask.newWardsShort.map((name) => (
                 <span key={name} className="r">
                   {name}
@@ -87,6 +87,10 @@ export function Pipeline({ activeStep, onReplay, ask }) {
               <span>
                 <LinkSimple size={12} aria-hidden="true" />
                 /id/law/{ask.quoteId}
+              </span>
+              <span>
+                <LinkSimple size={12} aria-hidden="true" />
+                /id/law/{ask.feeLawId}
               </span>
             </div>
           }

@@ -782,6 +782,8 @@ html:has(.vg-home) {
   letter-spacing: -0.02em;
 }
 .vg-home .chipc {
+  border: 0;
+  text-align: left;
   display: inline-flex;
   gap: 4px;
   align-items: center;
