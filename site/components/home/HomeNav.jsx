@@ -23,6 +23,7 @@ import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import { useTheme } from 'fumadocs-ui/provider/base';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
+import { VnegovMark } from '@/components/VnegovMark';
 import { gitConfig } from '@/lib/shared';
 
 const LINKS = [
@@ -45,18 +46,7 @@ export function HomeNav() {
   return (
     <nav className="topnav" aria-label="Chính">
       <a className="brand" href="#top">
-        <svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="20" r="17" fill="none" stroke="#c81e1e" strokeWidth="3" />
-          <circle cx="20" cy="20" r="12" fill="#c81e1e" />
-          <path
-            d="M14 20.5l4 4 8-9"
-            stroke="#fff"
-            strokeWidth="3"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <VnegovMark />
         VNeGov
       </a>
       <div className="links">

@@ -204,3 +204,13 @@ Người dùng chọn phương án A ngày 01/12/2026: logo thật, đúng màu 
 - [ ] **Step 4:** Logo màu `#000000` (Next.js, Fastify, Ollama, MCP) đổi sang màu mực theo chủ đề (`currentColor` với `--ink`) để thấy được ở chế độ tối. Dải công nghệ hiện logo màu thật ngay, không xám. Ô kiến trúc giữ chữ tên công nghệ.
 - [ ] **Step 5: Test** `out/index.html` chứa `aria-label="Keycloak"` và một `fill="#4169E1"` (PostgreSQL). `npm run build && npm test` PASS, với và không `BASE_PATH=/VNeGov`. Chụp 1440x900 dải công nghệ và sơ đồ kiến trúc.
 - [ ] **Step 6:** Commit `feat: show open-source project logos on the docs site homepage`.
+
+### Task 14: Logo VNeGov "Búp Sen Số" trên trang tài liệu
+
+Người dùng vừa đổi logo dự án (01/12/2026, chưa commit ở cây làm việc chính): `app/web/components/shell/BrandMark.js` và `app/web/public/favicon.svg`, mô tả ở `DESIGN.md` mục 1 "Brand mark (Búp Sen Số)": ba cánh sen hình học tạo chữ V, cánh ngoài `#c81e1e`, nụ giữa vàng `#d9a521`, favicon nền ô vuông bo góc `#121826`. `site/` không import `app/`, nên chép hình (hai `path`, `viewBox="0 0 64 64"`) sang site.
+
+**Files:** Create `site/components/VnegovMark.jsx`, `site/app/icon.svg` (favicon theo quy ước App Router của Next, cùng nội dung favicon.svg của app, có header). Modify `site/lib/layout.shared.jsx` (tiêu đề nav của docs: mark + chữ "VNeGov"), `site/components/home/HomeNav.jsx` (mark cạnh tên), `site/components/home/SiteFooter.jsx` nếu đã có, `DESIGN.md` mục 9 (một dòng: trang tài liệu dùng cùng Búp Sen Số, nụ vàng `#d9a521` chỉ trong logo).
+
+- [ ] **Step 1: Test** `out/index.html` và `out/docs/index.html` chứa path `M32 5.5 L42.5 21.5`; tồn tại `out/icon.svg` và thẻ `<link rel="icon"` trỏ tới nó có tiền tố `BASE_PATH`.
+- [ ] **Step 2:** FAIL, làm, PASS (`npm run build && npm test`, có và không `BASE_PATH=/VNeGov`). Chụp nav trang chủ và nav docs 1440 và 390.
+- [ ] **Step 3:** Commit `feat: show the VNeGov lotus mark on the docs site`.

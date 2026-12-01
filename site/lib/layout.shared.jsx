@@ -17,12 +17,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { VnegovMark } from '@/components/VnegovMark';
 import { appName, gitConfig } from './shared';
 
 export function baseOptions() {
   return {
     nav: {
-      title: appName,
+      title: (
+        <>
+          <VnegovMark size={22} />
+          {appName}
+        </>
+      ),
     },
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
   };

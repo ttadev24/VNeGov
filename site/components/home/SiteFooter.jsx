@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Link from 'next/link';
+import { VnegovMark } from '@/components/VnegovMark';
 import { gitConfig } from '@/lib/shared';
 
 const REPO = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
@@ -58,8 +59,8 @@ export function SiteFooter() {
     <footer className="site-foot">
       <div className="fcols">
         <div>
-          {/* The brand row is a flex row, so the project mark goes in front of the wordmark. */}
           <a className="brand" href="#top">
+            <VnegovMark size={24} />
             <span>VNeGov</span>
           </a>
           <p>Chính quyền số. Bài dự thi OLP Phần mềm Nguồn mở 2026 của HUTECH-FOSS.</p>

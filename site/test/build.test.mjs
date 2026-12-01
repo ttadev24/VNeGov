@@ -152,3 +152,22 @@ test('the static search index is exported as JSON', (t) => {
   assert.ok(file, 'out/api/search is missing');
   assert.doesNotThrow(() => JSON.parse(read(file)));
 });
+
+// The mark is copied into the site (it imports nothing from app/), so a change to its shape fails here.
+const MARK_CORE = 'M32 5.5 L42.5 21.5';
+
+test('the VNeGov lotus mark is in the home and docs navigation', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  assert.ok(read('index.html').includes(MARK_CORE));
+  assert.ok(read('docs/index.html').includes(MARK_CORE));
+});
+
+test('the favicon is exported and linked under the base path', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  assert.ok(existsSync(join(out, 'icon.svg')));
+  for (const page of ['index.html', 'docs/index.html']) {
+    const icon = read(page).match(/<link rel="icon" href="([^"]+)"/);
+    assert.ok(icon, `${page} has no icon link`);
+    assert.ok(icon[1].startsWith(`${basePath}/icon.svg`), icon[1]);
+  }
+});
