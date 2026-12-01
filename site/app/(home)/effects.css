@@ -1,0 +1,469 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+@property --fx-turn {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes fx-spin {
+  to {
+    --fx-turn: 360deg;
+  }
+}
+
+/* Reading progress, driven by the scroll timeline; no script listens to the scroll. */
+.vg-home .fx-progress {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, var(--red-ink), var(--red), #ff8a8a);
+  box-shadow: 0 0 14px rgb(200 30 30 / 0.7);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+@supports (animation-timeline: scroll()) {
+  .vg-home .fx-progress {
+    animation: fx-progress linear both;
+    animation-timeline: scroll(root);
+  }
+}
+@keyframes fx-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Hero: turning aurora, moving grid floor and light streaks */
+.vg-home .hero {
+  position: relative;
+  isolation: isolate;
+}
+.vg-home .fx-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vg-home .fx-aurora {
+  position: absolute;
+  right: -12%;
+  top: -35%;
+  width: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent,
+    rgb(200 30 30 / 0.42),
+    transparent 28%,
+    rgb(255 120 120 / 0.34) 46%,
+    transparent 62%,
+    rgb(155 17 17 / 0.3) 80%,
+    transparent
+  );
+  filter: blur(52px);
+  animation: fx-turn 14s linear infinite;
+}
+@keyframes fx-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.vg-home .fx-floor {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  bottom: 0;
+  height: 46%;
+  overflow: hidden;
+  transform: perspective(420px) rotateX(58deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(180deg, transparent, #000 55%);
+}
+.vg-home .fx-floor::before {
+  content: '';
+  position: absolute;
+  inset: -56px 0 0;
+  background:
+    linear-gradient(rgb(200 30 30 / 0.3) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgb(200 30 30 / 0.3) 1px, transparent 1px) 0 0 / 56px 56px;
+  animation: fx-floor 2.4s linear infinite;
+}
+@keyframes fx-floor {
+  to {
+    transform: translateY(56px);
+  }
+}
+.vg-home .fx-streak {
+  position: absolute;
+  top: -20%;
+  width: 2px;
+  height: 34%;
+  background: linear-gradient(180deg, transparent, rgb(200 30 30 / 0.85));
+  border-radius: 2px;
+  transform: rotate(35deg);
+  opacity: 0;
+  animation: fx-streak 5.5s ease-in infinite;
+}
+.vg-home .fx-streak:nth-of-type(3) {
+  left: 22%;
+}
+.vg-home .fx-streak:nth-of-type(4) {
+  left: 58%;
+  animation-delay: 1.7s;
+}
+.vg-home .fx-streak:nth-of-type(5) {
+  left: 88%;
+  animation-delay: 3.4s;
+}
+@keyframes fx-streak {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(35deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: translate(-340px, 520px) rotate(35deg);
+  }
+}
+
+/* Headline: word by word, then a shine over the key words */
+.vg-home .fx-w {
+  display: inline-block;
+  animation: fx-word 0.95s var(--ease) both;
+  animation-delay: calc(var(--i) * 95ms + 120ms);
+}
+@keyframes fx-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em) rotate(3deg);
+    filter: blur(14px);
+  }
+}
+.vg-home .fx-shine,
+.vg-home .sh h2 em {
+  /* The light band keeps 3:1 on paper, the contrast large text needs. */
+  background: linear-gradient(105deg, var(--red) 40%, #f05a5a 50%, var(--red) 60%) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fx-shine 3.6s linear infinite;
+}
+@keyframes fx-shine {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
+.vg-home .hero .btn.p {
+  position: relative;
+  overflow: hidden;
+}
+.vg-home .hero .btn.p::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: -60%;
+  width: 34%;
+  background: rgb(255 255 255 / 0.45);
+  transform: skewX(-22deg);
+  animation: fx-sweep 3.2s ease-in-out infinite;
+}
+/* The band is 34% of the button, so 620% of itself carries it past the far edge. */
+@keyframes fx-sweep {
+  55%,
+  100% {
+    transform: translateX(620%) skewX(-22deg);
+  }
+}
+
+/* Tech strip: two rows against each other */
+.vg-home .stack {
+  height: auto;
+  min-height: 116px;
+}
+.vg-home .stack .fx-rows {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 0;
+}
+.vg-home .mq.fx-rev .track {
+  animation-direction: reverse;
+  animation-duration: 52s;
+}
+.vg-home .mq .wm {
+  transition:
+    color 0.3s,
+    transform 0.3s var(--ease),
+    filter 0.3s;
+}
+.vg-home .mq .wm:hover {
+  transform: scale(1.14);
+  filter: drop-shadow(0 6px 14px rgb(200 30 30 / 0.45));
+}
+
+/* A light running round the border of the chat, the terminal and the headline pill */
+.vg-home .term,
+.vg-home .pill {
+  position: relative;
+}
+.vg-home .phone::after,
+.vg-home .term::after,
+.vg-home .pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--fx-turn), transparent 0 62%, var(--red) 82%, #ffb3b3 90%, transparent 98%);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: fx-spin 3.4s linear infinite;
+}
+.vg-home .term,
+.vg-home .phone {
+  transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s var(--ease);
+}
+.vg-home .phone {
+  box-shadow: 0 40px 90px -40px rgb(200 30 30 / 0.55);
+}
+.vg-home .term {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 40px 90px -30px rgb(200 30 30 / 0.55);
+}
+.vg-home .term pre {
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(200 30 30 / 0.26), transparent 70%);
+}
+.vg-home .feed > * {
+  animation: fx-answer 0.7s var(--ease) both;
+}
+@keyframes fx-answer {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+    filter: blur(10px);
+  }
+}
+
+/* Closed loop: a halo turning behind the diagram */
+.vg-home .sticky {
+  isolation: isolate;
+}
+.vg-home .sticky::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: min(86%, 520px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: conic-gradient(transparent 0 40%, rgb(200 30 30 / 0.34) 70%, transparent 82%, rgb(255 140 140 / 0.3), transparent);
+  filter: blur(30px);
+  animation: fx-turn 7s linear infinite;
+}
+.vg-home .sticky svg {
+  filter: drop-shadow(0 0 9px rgb(200 30 30 / 0.38));
+}
+
+/* Merger grid: a light sweeping across and the split wards pulsing */
+.vg-home .merge .viz {
+  position: relative;
+  overflow: hidden;
+}
+.vg-home .merge .viz::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -30%;
+  width: 26%;
+  background: linear-gradient(90deg, transparent, rgb(200 30 30 / 0.14), transparent);
+  pointer-events: none;
+  animation: fx-sweep-wide 4.6s ease-in-out infinite;
+}
+@keyframes fx-sweep-wide {
+  60%,
+  100% {
+    transform: translateX(540%);
+  }
+}
+.vg-home .merge .cell.sp {
+  animation: fx-pulse 2.2s ease-in-out infinite;
+}
+@keyframes fx-pulse {
+  50% {
+    filter: drop-shadow(0 0 5px rgb(200 30 30 / 0.95)) brightness(1.25);
+  }
+}
+
+/* Light that follows the pointer, inside the block and along its border */
+.vg-home .arch .tile,
+.vg-home .reqs li,
+.vg-home .kpis div,
+.vg-home .pipe li {
+  position: relative;
+}
+.vg-home .arch .tile::after,
+.vg-home .reqs li::after,
+.vg-home .merge .kpis div::after,
+.vg-home .pipe li::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), var(--red), transparent 70%);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.vg-home .arch .tile:hover::after,
+.vg-home .reqs li:hover::after,
+.vg-home .merge .kpis div:hover::after,
+.vg-home .pipe li:hover::after {
+  opacity: 1;
+}
+.vg-home .arch .tile:hover {
+  transform: translateY(-7px) scale(1.04);
+  box-shadow: 0 28px 44px -22px rgb(200 30 30 / 0.65);
+}
+.vg-home .arch .wires circle {
+  filter: drop-shadow(0 0 6px rgb(200 30 30 / 0.95));
+}
+
+/* Contribute bento and footer */
+.vg-home .bento > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), rgb(200 30 30 / 0.2), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.vg-home .bento > div:hover::after {
+  opacity: 1;
+}
+.vg-home .bento .num2 {
+  font-size: 88px;
+  background: linear-gradient(160deg, var(--ink) 30%, var(--red));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.vg-home .fanwrap:hover .fan li:nth-child(1) {
+  transform: translate(-6px, -4px) rotate(-4deg);
+}
+.vg-home .fanwrap:hover .fan li:nth-child(2) {
+  transform: translate(8px, 56px) rotate(3deg);
+}
+.vg-home .fanwrap:hover .fan li:nth-child(3) {
+  transform: translate(-8px, 116px) rotate(-3deg);
+}
+.vg-home .fanwrap:hover .fan li:nth-child(4) {
+  transform: translate(6px, 174px) rotate(4deg);
+}
+.vg-home .giant {
+  background:
+    radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--red) 0 12%, rgb(200 30 30 / 0.35) 40%, transparent 72%),
+    radial-gradient(circle, var(--red) 1.6px, transparent 2px) 0 0 / 9px 9px;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Blocks arriving as the reader reaches them */
+.vg-home .fx-armed {
+  opacity: 0;
+  transform: translateY(56px) scale(0.965);
+  filter: blur(10px);
+}
+.vg-home .fx-armed.fx-in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition:
+    opacity 0.9s var(--ease),
+    transform 0.9s var(--ease),
+    filter 0.9s var(--ease);
+}
+
+/* A gradient clipped to text is not painted in these modes, so the words take a plain colour. */
+@media (forced-colors: active), print {
+  .vg-home .fx-shine,
+  .vg-home .sh h2 em,
+  .vg-home .bento .num2,
+  .vg-home .giant {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* Every effect rests in its end state. */
+@media (prefers-reduced-motion: reduce) {
+  .vg-home .fx-w,
+  .vg-home .fx-shine,
+  .vg-home .sh h2 em,
+  .vg-home .fx-aurora,
+  .vg-home .fx-floor::before,
+  .vg-home .phone::after,
+  .vg-home .term::after,
+  .vg-home .pill::after,
+  .vg-home .feed > *,
+  .vg-home .sticky::before,
+  .vg-home .merge .cell.sp {
+    animation: none;
+  }
+  .vg-home .fx-streak,
+  .vg-home .hero .btn.p::after,
+  .vg-home .merge .viz::after,
+  .vg-home .mq.fx-rev,
+  .vg-home .fx-progress {
+    display: none;
+  }
+}

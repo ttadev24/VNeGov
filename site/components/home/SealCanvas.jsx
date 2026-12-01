@@ -28,14 +28,23 @@ const STILL_TIME = (50 * Math.PI) / 180 / 0.32;
 const TILT = -0.2;
 const STAGE_MARGIN = 12;
 
-function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
+// Seconds one dot takes to fly from its scattered start to its place in the mark.
+const GATHER_S = 1.5;
+
+// Where each dot starts before the mark gathers: a direction, a distance in mark radii and a delay.
+const scatterFor = (dots) =>
+  dots.map(() => ({ angle: Math.random() * Math.PI * 2, far: 0.5 + Math.random() * 1.6, wait: Math.random() * 0.8 }));
+
+function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors, gather) {
   const { w, h, cx, cy, r } = view;
   const cosY = Math.cos(turnY);
   const sinY = Math.sin(turnY);
   const cosX = Math.cos(turnX);
   const sinX = Math.sin(turnX);
   ctx.clearRect(0, 0, w, h);
+  let index = -1;
   for (const [x, y, z, part] of dots) {
+    index += 1;
     const X = x * cosY + z * sinY;
     let Z = -x * sinY + z * cosY;
     const Y = y * cosX - Z * sinX;
@@ -63,9 +72,18 @@ function drawSeal(ctx, dots, view, turnY, turnX, pointer, colors) {
       oy = (dy / d) * push;
     }
 
+    let arrived = 1;
+    if (gather) {
+      const { angle, far, wait } = gather.scatter[index];
+      arrived = Math.min(1, Math.max(0, (gather.time - wait) / GATHER_S));
+      const left = (1 - arrived) ** 3;
+      ox += Math.cos(angle) * far * r * left;
+      oy += Math.sin(angle) * far * r * left;
+    }
+
     ctx.fillStyle = colors[part];
     // The shading stays gentle: the two colours of the logo must read on every side while the mark turns.
-    ctx.globalAlpha = 0.82 + lum * 0.18;
+    ctx.globalAlpha = (0.82 + lum * 0.18) * (0.2 + arrived * 0.8);
     ctx.beginPath();
     ctx.arc(sx + ox, sy + oy, Math.max(0.4, (1.45 + lum * 0.9) * scale * (r / 260)), 0, Math.PI * 2);
     ctx.fill();
@@ -121,10 +139,12 @@ export function SealCanvas({ children }) {
       bud: style.getPropertyValue('--seal-bud').trim(),
     };
 
-    const render = (t, turnY, turnX) => {
-      drawSeal(ctx, dots, view, turnY, turnX, pointer, colors);
+    const scatter = scatterFor(dots);
+    const render = (t, turnY, turnX, gather) => {
+      drawSeal(ctx, dots, view, turnY, turnX, pointer, colors, gather);
       if (!view.stacked) placeTags(tags, sizes, view, t);
     };
+    // The still frame (reduced motion) shows the mark already gathered.
     const renderStill = () => render(STILL_TIME, 0, 0);
 
     const measure = () => {
@@ -156,7 +176,7 @@ export function SealCanvas({ children }) {
     const tick = (now) => {
       const t = (now - start) / 1000;
       eased = { x: eased.x + (target.x - eased.x) * 0.06, y: eased.y + (target.y - eased.y) * 0.06 };
-      render(t, Math.sin(t * 0.45) * 0.55 + eased.x * 0.9, -0.25 + eased.y * 0.6);
+      render(t, Math.sin(t * 0.45) * 0.55 + eased.x * 0.9, -0.25 + eased.y * 0.6, { scatter, time: t });
       frame = requestAnimationFrame(tick);
     };
 

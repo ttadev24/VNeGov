@@ -1,0 +1,75 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+// The motion rules of DESIGN.md section 9, checked on the style sheet of the home page effects.
+const path = join(dirname(fileURLToPath(import.meta.url)), '..', 'app', '(home)', 'effects.css');
+const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const KEYFRAMES = /@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
+const MOVABLE = ['transform', 'translate', 'opacity', 'filter', 'background-position', '--fx-turn'];
+
+// The body of the first at-rule that starts with the given prelude, braces matched.
+function block(prelude) {
+  const start = css.indexOf(prelude);
+  assert.ok(start >= 0, `no ${prelude}`);
+  let depth = 0;
+  for (let i = css.indexOf('{', start); i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1;
+    if (css[i] === '}' && (depth -= 1) === 0) return css.slice(start, i);
+  }
+  throw new Error(`unclosed ${prelude}`);
+}
+
+const selectors = (list) => list.split(',').map((s) => s.trim()).filter(Boolean);
+
+test('the effect keyframes animate no layout property', () => {
+  const frames = [...css.matchAll(KEYFRAMES)];
+  assert.ok(frames.length >= 10, `only ${frames.length} keyframes found`);
+  for (const [, name, body] of frames) {
+    for (const [, property] of body.matchAll(/(?:^|[;{])\s*([-\w]+)\s*:/g)) {
+      assert.ok(MOVABLE.includes(property), `@keyframes ${name} animates ${property}`);
+    }
+  }
+});
+
+test('every looping effect rests under reduced motion', () => {
+  const reduced = block('@media (prefers-reduced-motion: reduce)');
+  const resting = new Set(
+    [...reduced.slice(reduced.indexOf('{') + 1).matchAll(/([^{}]+)\{/g)].flatMap(([, list]) => selectors(list)),
+  );
+  const looping = [...css.replace(KEYFRAMES, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /animation:[^;]*\binfinite\b/.test(body))
+    .flatMap(([, list]) => selectors(list));
+  assert.ok(looping.length >= 8, `only ${looping.length} looping selectors found`);
+  for (const selector of looping) assert.ok(resting.has(selector), `${selector} keeps moving`);
+});
+
+test('text painted by a gradient keeps a plain colour in forced colours and in print', () => {
+  const plain = block('@media (forced-colors: active), print');
+  for (const selector of ['.fx-shine', '.sh h2 em', '.bento .num2', '.giant']) {
+    assert.ok(plain.includes(`.vg-home ${selector}`), selector);
+  }
+  assert.match(plain, /color:\s*CanvasText/);
+});

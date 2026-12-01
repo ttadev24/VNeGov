@@ -23,6 +23,7 @@ import { ArchDiagram } from '@/components/home/ArchDiagram';
 import { AskDemo } from '@/components/home/AskDemo';
 import { ContributeBento } from '@/components/home/ContributeBento';
 import { Dock } from '@/components/home/Dock';
+import { Effects } from '@/components/home/Effects';
 import { Hero } from '@/components/home/Hero';
 import { HomeNav } from '@/components/home/HomeNav';
 import { InstallTerminal } from '@/components/home/InstallTerminal';
@@ -154,6 +155,7 @@ export default function HomePage() {
         <SiteFooter />
       </div>
       <Dock />
+      <Effects />
     </>
   );
 }
