@@ -52,6 +52,6 @@ Rủi ro chính là tài liệu nói khác với mã hay dữ liệu: số phư�
 
 - Thêm thư viện cho riêng `site/` (gồm `simple-icons`, CC0-1.0, chỉ các icon được import mới vào gói): mỗi thư viện có dòng trong bảng «Trang tài liệu (site/)» của `COPYRIGHT.md` và mục «Giấy phép» của `README.md`, cùng commit với `package.json`. Phiên bản ghim chính xác. Không thêm biến môi trường nào cho `app/`, không đụng Docker Compose của hệ thống.
 - Tài liệu gốc trong `docs/` vẫn là nơi sửa; đổi ở đó thì trang đổi theo ở lần build kế tiếp. Link tương đối trỏ tới tệp không được đăng đổi thành link GitHub `blob/main`, không thành link chết.
-- Tìm kiếm tĩnh của Fumadocs (Orama) không có tiếng Việt, nên chỉ mục không đặt `language` và không tách từ theo tiếng Việt.
+- Tìm kiếm tĩnh của Fumadocs (Orama) giữ bộ tách từ đa ngôn ngữ mặc định của Fumadocs: chỉ mục không đặt `language` riêng cho tiếng Việt.
 - Chủ repo phải bật GitHub Pages (nguồn: GitHub Actions) trong cài đặt repo thì trang mới lên. Đổi tên repo hay đăng dưới đường dẫn khác thì đổi `BASE_PATH`.
 - `README.md` vẫn giữ lệnh cài chính thức; trang chỉ dẫn link và không thay README.

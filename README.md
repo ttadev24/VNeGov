@@ -332,6 +332,16 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 `qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Nhận giọng nói tiếng Việt: Gipformer 1.5 (MIT) chạy bằng sherpa-onnx (Apache-2.0) ngay trên máy, giọng của người dân không rời hệ thống. Đọc to tiếng Việt: VieNeu-TTS v3 Turbo và Nano (Apache-2.0) cùng codec MOSS-Audio-Tokenizer-Nano (Apache-2.0), chạy bằng onnxruntime (MIT) ngay trên máy; thư viện `soxr` (LGPL-2.1-or-later) nâng mẫu cho Nano. Đọc chữ trên giấy tờ: Tesseract với dữ liệu tiếng Việt (Apache-2.0), không phải mô hình thần kinh; AI chỉ chọn dòng chứ không "nhìn" ảnh. Chức năng "Đọc từ tài liệu" dùng cùng `qwen3:4b-instruct` qua API gốc của Ollama. Bản cài mặc định chỉ dùng mô hình có giấy phép OSI chạy trên máy; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md). Tuỳ chọn, người vận hành có thể cho trợ lý hỏi đáp dùng Claude Haiku 5.5 của Anthropic, một dịch vụ bên ngoài không phải mã nguồn mở, bằng khoá API của mình ([ADR 0030](docs/adr/0030-claude-tuy-chon.md)); không đặt khoá thì không có gì gửi tới Anthropic.
 
+## Trang tài liệu
+
+Tài liệu của dự án (hướng dẫn, ADR, đánh giá, tham khảo) có thêm một trang tra cứu có ô tìm kiếm tại <https://ttadev24.github.io/VNeGov/>, dựng từ `docs/` bằng Fumadocs trong thư mục `site/` ([ADR 0042](docs/adr/0042-trang-tai-lieu-fumadocs.md)). Chạy trên máy:
+
+```bash
+cd site && npm install && npm run dev
+```
+
+Rồi mở <http://localhost:3000>. Tài liệu gốc vẫn nằm trong `docs/`; sửa ở đó thì trang đổi theo.
+
 ## Tài liệu
 
 | Tài liệu | Nội dung |
