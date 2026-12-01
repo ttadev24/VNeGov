@@ -39,6 +39,8 @@ test('an approved item shows its JSON-LD, and its revision replaces it after the
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   const open = async (page, id) => {
     await page.goto('/so/tri-thuc')
+    // A wide window opens the map; the table, its text equivalent, is behind the switch.
+    await page.getByRole('button', { name: 'Danh sách', exact: true }).click()
     await page.getByRole('searchbox', { name: 'Tìm mục tri thức' }).fill(id)
     // The list is a table: the item's code sits under its title, and the title is the row's one button.
     await page.getByRole('table', { name: 'Danh sách mục tri thức' }).getByRole('row').filter({ hasText: id }).getByRole('button').click()
@@ -98,5 +100,237 @@ test('an approved item shows its JSON-LD, and its revision replaces it after the
     const current = await open(cv, by)
     await expect(current.getByText('Đang dùng', { exact: true })).toBeVisible()
     await expect(current).toContainText(ADDED.trim())
+  })
+})
+
+// Design 2026-11-30-v6-ban-do-can-cu: the basis map is the same store on a day. Two tests read the real stack, with one entry on an
+// article the 2014 → 2026 table covers and one on an article it does not; the others hand the page a drawn store of their own.
+test.describe('the basis map', () => {
+  const OLD_LAW = 'luat-ho-tich-2014'
+  const ASKED_DAY = '2027-03-01'
+  const onOldLaw = (n, about) => ({
+    question: `${about} cần làm gì? (kiểm thử bản đồ ${n} ${stamp})`,
+    title: `${about} (kiểm thử bản đồ ${n} ${stamp})`,
+    text: 'Xin liên hệ Ủy ban nhân dân phường, xã nơi cư trú để được hướng dẫn theo quy định về hộ tịch.',
+    citations: [{ id: `article:${OLD_LAW}/dieu-${n}` }],
+  })
+  let mapped
+  let unmapped
+
+  test.beforeAll(async () => {
+    mapped = (await approvedItem(onOldLaw(18, 'Đăng ký kết hôn'))).knowledgeId
+    unmapped = (await approvedItem(onOldLaw(32, 'Đăng ký khai tử'))).knowledgeId
+  })
+
+  const officer = async (browser, options = {}) => (await browser.newContext({ storageState: authFile('cv'), ...options })).newPage()
+  const mapOf = (page) => page.getByRole('region', { name: 'Bản đồ căn cứ' })
+  const daysOf = (page) => page.getByRole('group', { name: 'Ngày xem trên bản đồ' })
+  const entry = (page, id) => mapOf(page).getByRole('button', { name: new RegExp(`^${id}, `) })
+  const article = (page, label) => mapOf(page).getByRole('button', { name: new RegExp(`^${label}, `) })
+  const toTheLawDay = (page) => daysOf(page).getByRole('button', { name: 'Tới 01/03/2027' }).click()
+  const backToToday = (page) => daysOf(page).getByRole('button', { name: 'Về hôm nay' }).click()
+  const vnToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+  const shown = (iso) => iso.split('-').reverse().join('/')
+
+  // A store of `n` entries of one procedure on one article, or the given entries, as GET /api/knowledge/graph sends it.
+  const drawn = (asOf, items) => ({
+    asOf: asOf ?? vnToday(),
+    today: vnToday(),
+    services: [...new Set(items.map((i) => i.serviceCode))].map((code) => ({ code, name: `Thủ tục thử ${code}` })),
+    items: items.map(({ law, ...i }) => ({ status: 'dang-dung', until: null, replacedBy: null, ...i })),
+    articles: [...new Set(items.map((i) => i.law))].map((n) => ({ id: `luat-thu/dieu-${n}`, label: `Luật thử, Điều ${n}`, law: 'luat-thu', status: 'dang-dung', until: null, from: null, uses: items.filter((i) => i.law === n).length })),
+    links: items.map((i) => [i.id, `luat-thu/dieu-${i.law}`]),
+    crosswalk: [],
+    crosswalkFailed: false,
+    counts: { review: 0, soon: 0 },
+  })
+  const made = (n, serviceCode = '1.000001', law = 1) => ({ id: `KT-${9000 + n}`, title: `Mục thử số ${n}`, serviceCode, law })
+  async function handStore(page, itemsFor, { delayMs = 0 } = {}) {
+    await page.route((url) => url.pathname === '/api/knowledge' || url.pathname.startsWith('/api/knowledge/'), async (route) => {
+      const url = new URL(route.request().url())
+      const asOf = url.searchParams.get('asOf')
+      const row = (i) => ({ id: i.id, title: i.title, status: 'dang-dung', serviceCode: i.serviceCode, approvedAt: '2026-11-01T00:00:00Z' })
+      if (url.pathname === '/api/knowledge') return route.fulfill({ json: itemsFor(null).map(row) })
+      if (url.pathname === '/api/knowledge/graph') {
+        if (asOf && delayMs) await new Promise((r) => setTimeout(r, delayMs))
+        return route.fulfill({ json: drawn(asOf, itemsFor(asOf)) }).catch(() => {}) // the page may have dropped this read
+      }
+      const one = itemsFor(null).find((i) => url.pathname.endsWith(i.id))
+      return route.fulfill({ json: { ...row(one), answer: 'Câu trả lời thử.', citations: [], jsonld: {} } })
+    })
+  }
+
+  test('moving past 01/03/2027 marks the entries to review and shows what the article became', async ({ browser }) => {
+    const page = await officer(browser)
+    await page.goto('/so/tri-thuc')
+    await expect(page.getByRole('button', { name: 'Bản đồ', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(entry(page, mapped)).toBeVisible()
+    await expect(entry(page, mapped)).not.toHaveAccessibleName(/Cần rà lại/)
+    const place = () => entry(page, mapped).evaluate((el) => [el.closest('li').style.left, el.closest('li').style.top])
+    const stood = await place()
+
+    await toTheLawDay(page)
+    await expect(entry(page, mapped)).toHaveAccessibleName(/Cần rà lại/)
+    await expect(entry(page, mapped).getByText('Cần rà lại', { exact: true })).toBeVisible()
+    await expect(page.getByText('Đang xem như ngày 01/03/2027, việc soạn vẫn theo hôm nay', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^\d+ mục cần rà lại · \d+ mục sắp hết$/)).toBeVisible()
+    await expect(mapOf(page).getByText('Nay là', { exact: true })).toBeVisible()
+    for (const n of [3, 10, 16]) await expect(mapOf(page).getByRole('button', { name: new RegExp(`^Nay là Luật [^,]*, Điều ${n}, `) })).toBeVisible()
+    await expect(article(page, 'Luật Hộ tịch 2014, Điều 18')).not.toHaveAccessibleName(/Chưa có đối chiếu/)
+    expect(await place(), 'the day never moves a node').toEqual(stood)
+
+    await entry(page, mapped).click()
+    const detail = page.getByRole('region', { name: new RegExp(`kiểm thử bản đồ 18 ${stamp}`) })
+    await expect(detail.getByRole('button', { name: 'Soạn bản cập nhật' })).toBeVisible()
+    await detail.getByRole('button', { name: 'Đóng' }).click()
+    await expect(entry(page, mapped)).toBeFocused()
+
+    await backToToday(page)
+    await expect(entry(page, mapped)).not.toHaveAccessibleName(/Cần rà lại/)
+    await expect(mapOf(page).getByText('Nay là', { exact: true })).toHaveCount(0)
+  })
+
+  test('an article outside the table says "Chưa có đối chiếu"', async ({ browser }) => {
+    const page = await officer(browser)
+    await page.goto('/so/tri-thuc')
+    await toTheLawDay(page)
+    await expect(entry(page, unmapped)).toHaveAccessibleName(/Cần rà lại/)
+    const outside = article(page, 'Luật Hộ tịch 2014, Điều 32')
+    await expect(outside).toHaveAccessibleName(/Chưa có đối chiếu/)
+    await expect(outside.getByText('Chưa có đối chiếu', { exact: true })).toBeVisible()
+  })
+
+  test('a slow answer of an old day never replaces the new one', async ({ browser }) => {
+    const page = await officer(browser)
+    await page.route((url) => url.pathname === '/api/knowledge/graph' && url.searchParams.get('asOf') === ASKED_DAY, async (route) => {
+      const response = await route.fetch()
+      await new Promise((r) => setTimeout(r, 3000))
+      await route.fulfill({ response }).catch(() => {}) // the page has dropped this read by now
+    })
+    await page.goto('/so/tri-thuc')
+    await expect(entry(page, mapped)).toBeVisible()
+    const asked = page.waitForRequest((r) => r.url().includes(`asOf=${ASKED_DAY}`))
+    await toTheLawDay(page)
+    // The old drawing stays, marked busy, while the new day is read.
+    await expect(page.locator('.bm-wrap')).toHaveAttribute('aria-busy', 'true')
+    await expect(entry(page, mapped)).toBeVisible()
+    await asked
+    await backToToday(page)
+    await expect(page.locator('.bm-wrap')).not.toHaveAttribute('aria-busy', 'true')
+    await page.waitForTimeout(4000) // past the held answer
+    await expect(entry(page, mapped)).not.toHaveAccessibleName(/Cần rà lại/)
+    await expect(mapOf(page).getByText('Nay là', { exact: true })).toHaveCount(0)
+  })
+
+  test('the scrubber and "Xem như ngày" agree', async ({ browser }) => {
+    const page = await officer(browser)
+    await page.goto('/so/tri-thuc')
+    await expect(entry(page, mapped)).toBeVisible()
+    const [year, month] = vnToday().split('-').map(Number)
+    const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+    const slider = daysOf(page).getByRole('slider')
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', shown(nextMonth))
+    await expect(page.getByText(`Đang xem như ngày ${shown(nextMonth)}`, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Xem như ngày' }).click()
+    const box = page.getByLabel('Ngày xem', { exact: true })
+    await expect(box).toHaveValue(nextMonth)
+
+    await box.fill('2027-03-15') // a day between two stops
+    await expect(slider).toHaveAttribute('aria-valuetext', '15/03/2027')
+    await expect(entry(page, mapped)).toHaveAccessibleName(/Cần rà lại/)
+    await expect(daysOf(page).getByText('Ngày luật đổi: 01/03/2027', { exact: false })).toBeVisible()
+    await backToToday(page)
+    await expect(slider).toHaveValue('0')
+    await expect(box).toHaveValue(vnToday())
+    await expect(page.getByText('Đang xem như ngày 15/03/2027', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Về hôm nay' })).toHaveCount(1) // the banner and its button are gone
+  })
+
+  test('the map is walked with arrows, Enter and Escape', async ({ browser }) => {
+    const page = await officer(browser)
+    await handStore(page, () => [made(1, '1.000001', 1), made(2, '1.000002', 2)])
+    await page.goto('/so/tri-thuc')
+    const [one, two] = [entry(page, 'KT-9001'), entry(page, 'KT-9002')]
+    const press = async (key, lands) => {
+      await page.keyboard.press(key)
+      await expect(lands).toBeFocused()
+    }
+    await one.focus()
+    await press('ArrowRight', article(page, 'Luật thử, Điều 1'))
+    await press('ArrowDown', article(page, 'Luật thử, Điều 2'))
+    await press('ArrowLeft', two)
+    await press('ArrowUp', one)
+    await press('ArrowUp', one)
+    await press('ArrowLeft', mapOf(page).getByRole('button', { name: /^Thủ tục 1\.000001, / }))
+    await press('ArrowRight', one)
+
+    const detail = page.getByRole('region', { name: 'Mục thử số 1' })
+    await page.keyboard.press('Enter')
+    await expect(detail).toBeVisible()
+    await expect(one).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await expect(detail).toHaveCount(0)
+    await expect(one).toBeFocused()
+    // Escape inside the detail closes it too and gives the focus back to the node.
+    await page.keyboard.press('Enter')
+    await detail.getByRole('button', { name: 'Đóng' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(detail).toHaveCount(0)
+    await expect(one).toBeFocused()
+  })
+
+  test('a folded node gives its focus to the group', async ({ browser }) => {
+    const page = await officer(browser)
+    // Sixty entries today, sixty-one on the day asked for: the answer folds the store while the focus is on an entry.
+    const items = (asOf) => Array.from({ length: asOf ? 61 : 60 }, (_, i) => made(i + 1))
+    await handStore(page, items, { delayMs: 1500 })
+    await page.goto('/so/tri-thuc')
+    await expect(entry(page, 'KT-9002')).toBeVisible()
+    await toTheLawDay(page)
+    await entry(page, 'KT-9002').focus()
+    const group = mapOf(page).getByRole('button', { name: /^Nhóm thủ tục 1\.000001, / })
+    await expect(group).toBeFocused()
+    await expect(entry(page, 'KT-9002')).toHaveCount(0)
+
+    // The entry whose detail is open, folded away: closing the detail lands on the group.
+    await page.keyboard.press('Enter')
+    await expect(group).toHaveAttribute('aria-expanded', 'true')
+    await entry(page, 'KT-9002').click()
+    const detail = page.getByRole('region', { name: 'Mục thử số 2' })
+    await expect(detail).toBeVisible()
+    await group.click()
+    await expect(entry(page, 'KT-9002')).toHaveCount(0)
+    await detail.getByRole('button', { name: 'Đóng' }).click()
+    await expect(group).toBeFocused()
+  })
+
+  test('a narrow window opens the list', async ({ browser }) => {
+    const page = await officer(browser, { viewport: { width: 800, height: 900 } })
+    await handStore(page, () => [made(1)])
+    await page.goto('/so/tri-thuc')
+    await expect(page.getByRole('table', { name: 'Danh sách mục tri thức' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Danh sách', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(mapOf(page)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Bản đồ', exact: true }).click()
+    await expect(entry(page, 'KT-9001')).toBeVisible()
+    // The map scrolls inside its own box, never the page.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.reload()
+    await expect(entry(page, 'KT-9001')).toBeVisible()
+  })
+
+  test('the dashboard link still opens the flagged list', async ({ browser }) => {
+    const page = await officer(browser)
+    await page.addInitScript(() => localStorage.setItem('vnegov.knowledgeView', 'map'))
+    await page.goto('/so/dieu-hanh')
+    // The link is the count of knowledge entries on the card of the law change.
+    await page.locator('a[href*="tri-thuc"][href*="status=gan-co"]').first().click()
+    await expect(page).toHaveURL(/\/so\/tri-thuc\?status=gan-co$/)
+    await expect(page.getByRole('table', { name: 'Danh sách mục tri thức' }).getByRole('row').filter({ hasText: mapped })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Gắn cờ \d+$/ })).toHaveAttribute('aria-pressed', 'true')
+    // Opening the list from a link does not change what the device remembers.
+    expect(await page.evaluate(() => localStorage.getItem('vnegov.knowledgeView'))).toBe('map')
   })
 })

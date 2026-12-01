@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { basisMap, monthStops, nextKey } from './basisMap.js'
+import { basisMap, changeDays, monthStops, nextKey, standIn, stopIndex } from './basisMap.js'
 import { related } from './graphLines.js'
 
 const OLD = 'luat-ho-tich-2014/dieu-5'
@@ -250,4 +250,38 @@ test('the scrubber stops today and on the first of each later month', () => {
   assert.ok(stops.includes('2027-03-01'))
   assert.deepEqual(monthStops('2026-12-01', '2027-02-01'), ['2026-12-01', '2027-01-01', '2027-02-01'])
   assert.deepEqual(monthStops('2028-01-05'), ['2028-01-05'])
+})
+
+test('a node folded away is stood in for by the group of its entry', () => {
+  const input = many(61)
+  const folded = basisMap(input)
+  assert.equal(standIn(input, folded, `k:${kt(40)}`), 'g:1.004873')
+  assert.equal(standIn(input, folded, 'g:1.001193'), 'g:1.001193')
+  assert.equal(standIn(input, basisMap(input, { open: new Set(['g:1.004873']) }), `k:${kt(40)}`), `k:${kt(40)}`)
+  const none = many(61, (n) => (n === 2 ? { serviceCode: null } : {}))
+  assert.equal(standIn(none, basisMap(none), `k:${kt(2)}`), 'g:-')
+})
+
+test('a node that is gone altogether has no stand-in', () => {
+  const map = basisMap(LATER)
+  for (const key of [null, undefined, 'n:luat-ho-tich-2026/dieu-99', 'k:KT-9999']) assert.equal(standIn(LATER, map, key), null, String(key))
+})
+
+test('the scrubber stands at the last stop reached by the day on view', () => {
+  const stops = ['2026-12-01', '2027-01-01', '2027-02-01']
+  const at = (day) => stopIndex(stops, day)
+  assert.deepEqual(['2020-05-05', '2026-12-01', '2026-12-31', '2027-01-01', '2027-01-15', '2027-02-01', '2030-01-01'].map(at), [0, 0, 0, 1, 1, 2, 2])
+})
+
+test('a law changes the day after its last day and on its first day, once each, between today and the last stop', () => {
+  const articles = [
+    { from: '2016-01-01', until: '2027-02-28' },
+    { from: '2027-03-01', until: null },
+    { from: null, until: '2027-02-28' },
+    { from: '2026-12-01', until: '2026-11-30' },
+    { from: '2027-07-01', until: '2027-12-31' },
+    { from: '2028-01-01', until: null },
+  ]
+  assert.deepEqual(changeDays(articles, '2026-12-01', '2027-12-01'), ['2027-03-01', '2027-07-01'])
+  assert.deepEqual(changeDays([], '2026-12-01', '2027-12-01'), [])
 })

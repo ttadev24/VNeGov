@@ -36,6 +36,8 @@ const UNSURE = 'can-xac-minh'
 const daysLeft = (day, until) => Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000) + 1
 const middle = (n) => n.y + n.h / 2
 const spoken = (...parts) => parts.filter(Boolean).join(', ')
+// The group the entries of a procedure fold into; `g:-` holds those of none.
+const groupKey = (code) => `g:${code ?? '-'}`
 
 // The words of a state on the day on view; nothing is written on what is simply in use.
 function chipOf({ state, until, from, replacedBy }, asOf) {
@@ -100,7 +102,7 @@ export function basisMap(graph, { open = new Set(), closed = new Set(), large = 
   for (const { code, name } of procedures) {
     const members = entries.filter((e) => e.serviceCode === code)
     if (!members.length) continue
-    const key = `g:${code ?? '-'}`
+    const key = groupKey(code)
     // Today, not the day on view: moving the day must not fold or unfold anything.
     const due = members.some((e) => !e.replacedBy && e.until && e.until < graph.today)
     const unfolded = !folding || (!closed.has(key) && (due || open.has(key)))
@@ -188,6 +190,26 @@ export function nextKey(map, key, arrow) {
   const linked = new Set(map.links.filter((l) => l[near] === key).map((l) => l[far]))
   const distance = (n) => Math.abs(middle(n) - middle(here))
   return map.nodes.filter((n) => linked.has(n.key)).sort((a, b) => distance(a) - distance(b))[0]?.key ?? key
+}
+
+/** The node that stands for `key`: itself while it is drawn, else the group its entry is folded into; null when it is gone. */
+export function standIn(graph, map, key) {
+  const drawn = (k) => map.nodes.some((n) => n.key === k)
+  if (drawn(key)) return key
+  const entry = graph.items.find((i) => `k:${i.id}` === key)
+  const group = entry && groupKey(entry.serviceCode)
+  return group && drawn(group) ? group : null
+}
+
+/** The place of the last stop that `day` has reached, the first one for a day before them all. */
+export const stopIndex = (stops, day) => Math.max(0, stops.findLastIndex((stop) => stop <= day))
+
+const dayAfter = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+
+/** The days after `today`, up to `last`, on which the law of one of the articles changes: it starts, or the day after it ends. */
+export function changeDays(articles, today, last) {
+  const days = articles.flatMap((a) => [a.from, a.until && dayAfter(a.until)])
+  return [...new Set(days.filter((day) => day && day > today && day <= last))].sort()
 }
 
 /** The days the scrubber stops at: today, then the first of each later month up to `until`. */

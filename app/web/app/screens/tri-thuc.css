@@ -1,0 +1,94 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer screens {
+  /* Basis map (Kho tri thức, DESIGN.md section 5). The boxes and the lines are placed from lib/basisMap.js. */
+  .bm-kb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .bm-kb > * { min-width: 0; }
+  /* The map keeps most of the width: the detail stands beside it only from 1100px of content, and goes under it when narrower. */
+  @container (min-width: 1100px) {
+    .bm-kb:has(> .so-pane) { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+    .bm-kb > .so-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+  }
+  .bm-main, .bm-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .bm-wrap[aria-busy] .bm-scroll { cursor: progress; }
+
+  .bm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .bm-tools .btn svg { width: 18px; height: 18px; }
+  .bm-zoom { min-width: 48px; text-align: center; font-size: 14px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .bm-viewing { margin: 0 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .bm-failed { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .bm-counts { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  .bm-scroll { overflow: auto; max-height: 70dvh; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .bm-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .bm-stage { position: relative; }
+  .bm-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  .bm-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .bm-lines marker path { fill: var(--ink-3); }
+  .bm-line { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
+  .bm-line[data-next] { stroke-dasharray: 6 4; }
+  .bm-line[data-on] { stroke: var(--ink-2); stroke-width: 3; }
+  .bm-head { position: absolute; top: 0; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+  .bm-col { list-style: none; margin: 0; padding: 0; }
+
+  /* A node: the shape says the state on the day on view and the chip says it in words. */
+  .bm-box { position: absolute; display: flex; border: 2px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); }
+  .bm-box[data-state='chua-hieu-luc'] { border-width: 1px; border-color: var(--line); }
+  .bm-box[data-state='het-hieu-luc'] { border-style: dashed; border-color: var(--warn); }
+  .bm-box[data-state='da-thay'], .bm-box[data-kind='group'] { background: var(--surface-2); }
+  .bm-box[data-state='da-thay'] .bm-name { color: var(--ink-2); }
+  .bm-box[data-kind='group'] { border-left-width: 6px; }
+  .bm-box[data-lit] { border-color: var(--ink); }
+  .bm-box[data-focus] { background: var(--surface-2); outline: 1px solid var(--ink); }
+  .bm-pick { flex: 1; min-width: 0; display: grid; align-content: center; gap: 2px; overflow: hidden; padding: 2px 8px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+  .bm-pick:hover { background: var(--surface-2); }
+  .bm-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .bm-pick[aria-pressed='true'] .bm-name { text-decoration: underline; text-underline-offset: 3px; }
+  .bm-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .bm-name svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+  .bm-box:is([data-kind='article'], [data-kind='next']) .bm-name { -webkit-line-clamp: 1; }
+  .bm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+  .bm-box:is([data-state='da-thay'], [data-kind='group'], [data-focus]) .bm-meta, .bm-pick:hover .bm-meta { color: var(--ink-2); }
+  .bm-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+  .bm-chip[data-tone='warn'] { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+  .bm-chip svg { width: 12px; height: 12px; }
+
+  /* The scrubber under the map, with a mark on each day a law changes. */
+  .bm-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .bm-track { flex: 1 1 280px; min-width: 0; display: grid; font-size: 14px; color: var(--ink-2); }
+  .bm-track input { width: 100%; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .bm-track input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* A mark sits under the thumb at its stop: the thumb travels the width less its own 16px. */
+  .bm-marks { position: relative; height: 8px; margin-top: -8px; }
+  .bm-marks span { position: absolute; top: 0; left: calc(8px + var(--at) * (100% - 16px)); width: 3px; height: 8px; margin-left: -1.5px; background: var(--warn); }
+  .bm-ends { display: flex; justify-content: space-between; margin: 0; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .bm-changes { margin: 4px 0 0; }
+
+  /* Chữ lớn: 20px names, 17px notes and 64px controls; the taller boxes come from lib/basisMap.js. */
+  .large-text .so-view button { min-height: 64px; font-size: 17px; }
+  .large-text .bm-tools .btn { min-height: 64px; }
+  .large-text :is(.bm-zoom, .bm-viewing, .bm-failed, .bm-counts, .bm-head, .bm-track, .bm-ends) { font-size: 17px; }
+  .large-text .bm-name { font-size: 20px; }
+  .large-text .bm-meta { font-size: 17px; line-height: 22px; }
+  .large-text .bm-track input { height: 64px; }
+}

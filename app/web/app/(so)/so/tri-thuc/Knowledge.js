@@ -21,8 +21,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Flag, MagnifyingGlass, PencilSimpleLine, X } from '@phosphor-icons/react'
+import { Flag, ListBullets, MagnifyingGlass, PencilSimpleLine, TreeStructure, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
+import { todayVN } from '../../../../lib/asOf.js'
+import { changeDays, monthStops } from '../../../../lib/basisMap.js'
+import { deviceStorage, readView, startView, writeView } from '../../../../lib/knowledgeView.js'
+import { chooseDay } from '../../../../lib/viewDay.js'
+import { useViewDay } from '../../../../lib/useViewDay.js'
 import { fmtDate } from '../../../../lib/helpers.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
@@ -33,6 +38,8 @@ import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import CiteLink from '../../../../components/ui/CiteLink.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
+import BasisMap from './BasisMap.js'
+import DayScrubber from './DayScrubber.js'
 
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
@@ -40,6 +47,15 @@ const FILTERS = [
   { key: 'gan-co', label: 'Gắn cờ' },
   { key: 'da-thay', label: 'Đã thay' },
 ]
+
+const VIEWS = [
+  { key: 'map', label: 'Bản đồ', Icon: TreeStructure },
+  { key: 'list', label: 'Danh sách', Icon: ListBullets },
+]
+// How long the day must rest before the map asks for it.
+const SCRUB_PAUSE_MS = 300
+// Under this width of the window the list opens first.
+const NARROW = '(max-width: 899px)'
 
 const time = (iso) => {
   const t = Date.parse(iso ?? '')
@@ -195,8 +211,73 @@ function Detail({ id, canRevise, reveal, listRef, onClose }) {
   )
 }
 
-// The filter row and the full-width table, in the shape the loaded screen has before an item is opened (DESIGN.md section 6).
-function Loading() {
+/**
+ * The graph of the day on view (`day`, null for today). Each read has its own AbortController and only the read still wanted is
+ * taken, so a slow answer of an old day never replaces a newer one; the drawing on screen stays while the next day is read.
+ */
+function useBasisGraph(day) {
+  // What the last finished read gave, and the day it was for.
+  const [read, setRead] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const mine = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        // api() puts the day on view on this path (asOf.js, DATED_GETS).
+        const graph = await api('/knowledge/graph', { signal: mine.signal })
+        if (!mine.signal.aborted) setRead({ day, graph, failed: false })
+      } catch (e) {
+        if (!mine.signal.aborted && !e.superseded) setRead({ day, graph: null, failed: true })
+      }
+    }, read ? SCRUB_PAUSE_MS : 0)
+    return () => {
+      clearTimeout(timer)
+      mine.abort()
+    }
+  }, [day, attempt])
+  const busy = !read || read.day !== day
+  const retry = () => {
+    setRead(null)
+    setAttempt((n) => n + 1)
+  }
+  return { graph: read?.graph ?? null, busy, failed: !busy && read.failed, retry }
+}
+
+// The map with its scrubber, and the detail of the entry chosen on it. Escape anywhere in them drops the choice.
+function MapView({ items, selected, onSelect, canRevise, reveal }) {
+  const viewing = useViewDay()
+  const { graph, busy, failed, retry } = useBasisGraph(viewing)
+  const mainRef = useRef(null)
+  const today = graph?.today ?? todayVN()
+  const stops = monthStops(today)
+  // As in the list, a code that names no entry (a stale ?ma=) opens nothing.
+  const entry = [...items, ...(graph?.items ?? [])].find((i) => `k:${i.id}` === selected)
+  return (
+    <div className="bm-kb" onKeyDown={(e) => e.key === 'Escape' && onSelect(null)}>
+      <div className="bm-main" ref={mainRef}>
+        {failed && <ErrorBlock message="Không vẽ được bản đồ của ngày này." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={retry} />}
+        {!failed && !graph && <div aria-busy="true" aria-label="Đang tải bản đồ căn cứ"><Bar h={480} /></div>}
+        {!failed && graph && (
+          <div className="bm-wrap" aria-busy={busy || undefined}>
+            <BasisMap graph={graph} selected={selected} onSelect={onSelect} day={viewing ?? graph.today} />
+          </div>
+        )}
+        <DayScrubber day={viewing ?? today} today={today} stops={stops} changes={changeDays(graph?.articles ?? [], today, stops.at(-1))} onDay={chooseDay} />
+      </div>
+      {entry && <Detail key={entry.id} id={entry.id} canRevise={canRevise} reveal={reveal} listRef={mainRef} onClose={() => onSelect(null)} />}
+    </div>
+  )
+}
+
+// The shape the loaded screen has before an item is opened (DESIGN.md section 6): the map's height, or the filters and the table.
+function Loading({ view }) {
+  if (view !== 'list') {
+    return (
+      <div className="so-cq" aria-busy="true" aria-label="Đang tải kho tri thức">
+        <Bar h={480} />
+      </div>
+    )
+  }
   return (
     <div className="so-cq" aria-busy="true" aria-label="Đang tải kho tri thức">
       <div className="so-toolbar so-filters">{[72, 104, 88, 80].map((w, i) => <Bar key={i} h={44} w={`${w}px`} />)}</div>
@@ -206,8 +287,8 @@ function Loading() {
 }
 
 /**
- * Screen 11: every approved answer with its address and JSON-LD; an item that cites a law about to end is flagged by the server.
- * `status` and `itemId` come from the link (?status=, ?ma=) and only set where the list starts.
+ * Screen 11: every approved answer with its address and JSON-LD, as the basis map or as the list; an item that cites a law about to
+ * end is flagged by the server. `status` and `itemId` come from the link (?status=, ?ma=) and only set where the screen starts.
  */
 export default function Knowledge({ status, itemId }) {
   const me = staffMe()
@@ -216,10 +297,20 @@ export default function Knowledge({ status, itemId }) {
   const [error, setError] = useState('')
   const [filter, setFilter] = useState(() => (FILTERS.some((f) => f.key === status) ? status : 'all'))
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(itemId || null)
-  // Only an item picked from the table scrolls into view; one named by the link opens where it is.
+  // The key of what is chosen: an entry (`k:<id>`) in either view, or another node of the map.
+  const [chosen, setChosen] = useState(itemId ? `k:${itemId}` : null)
+  // Only an item picked on the screen scrolls into view; one named by the link opens where it is.
   const [picked, setPicked] = useState(false)
   const listRef = useRef(null)
+  // Decided after the first drawing: the choice kept on the device and the width of the window are the browser's to tell.
+  const [view, setView] = useState(null)
+  useEffect(() => {
+    setView(startView({ status, stored: readView(deviceStorage()), narrow: window.matchMedia(NARROW).matches }))
+  }, [status])
+  const showAs = (next) => {
+    setView(next)
+    writeView(deviceStorage(), next)
+  }
 
   const load = useCallback(async () => {
     setError('')
@@ -236,9 +327,9 @@ export default function Knowledge({ status, itemId }) {
     const q = query.trim().toLocaleLowerCase('vi')
     return (items ?? []).filter((i) => (filter === 'all' || i.status === filter) && (!q || `${i.id} ${i.title}`.toLocaleLowerCase('vi').includes(q))).sort(byAttention)
   }, [items, filter, query])
-  const selected = shown.find((i) => i.id === selectedId)
-  const open = (id) => {
-    setSelectedId(id)
+  const selected = shown.find((i) => `k:${i.id}` === chosen)
+  const choose = (key) => {
+    setChosen(key)
     setPicked(true)
   }
 
@@ -249,30 +340,40 @@ export default function Knowledge({ status, itemId }) {
           <h1>Kho tri thức</h1>
           <p className="so-sub">Mọi câu trả lời đã duyệt, mỗi mục có địa chỉ cố định và JSON-LD.{items ? ` ${items.length} mục.` : ''}</p>
         </div>
-        <div className="so-search">
-          <MagnifyingGlass aria-hidden="true" />
-          <input type="search" aria-label="Tìm mục tri thức" placeholder="Tìm tiêu đề hoặc mã KT" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
+        {view === 'list' && (
+          <div className="so-search">
+            <MagnifyingGlass aria-hidden="true" />
+            <input type="search" aria-label="Tìm mục tri thức" placeholder="Tìm tiêu đề hoặc mã KT" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+        )}
       </header>
       {error && (
         <ErrorBlock message="Không tải được kho tri thức." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={load} />
       )}
-      {!items && !error && <Loading />}
+      {(!items || !view) && !error && <Loading view={view} />}
       {items && items.length === 0 && <EmptyBlock text="Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />}
-      {items && items.length > 0 && (
+      {items && items.length > 0 && view && (
         <div className="so-cq">
           <div className="so-toolbar">
-            <div className="so-filters" role="group" aria-label="Trạng thái mục tri thức">
-              {FILTERS.map((f) => <button key={f.key} type="button" className="so-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label} {count(f.key)}</button>)}
+            {view === 'list' && (
+              <div className="so-filters" role="group" aria-label="Trạng thái mục tri thức">
+                {FILTERS.map((f) => <button key={f.key} type="button" className="so-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label} {count(f.key)}</button>)}
+              </div>
+            )}
+            <div className="so-view" role="group" aria-label="Cách xem kho tri thức">
+              {VIEWS.map(({ key, label, Icon }) => <button key={key} type="button" aria-pressed={view === key} onClick={() => showAs(key)}><Icon aria-hidden="true" />{label}</button>)}
             </div>
           </div>
-          {/* Until an item is opened the table takes the whole width; the pane then takes the right column (so.css, .so-kb). */}
-          <div className="so-kb">
-            <div className="so-approve-list" ref={listRef}>
-              <KnowledgeTable rows={shown} selectedId={selected?.id} labels={labels} onOpen={open} />
+          {view === 'map' && <MapView items={items} selected={chosen} onSelect={choose} canRevise={me.isCv} reveal={picked} />}
+          {view === 'list' && (
+            // Until an item is opened the table takes the whole width; the pane then takes the right column (so.css, .so-kb).
+            <div className="so-kb">
+              <div className="so-approve-list" ref={listRef}>
+                <KnowledgeTable rows={shown} selectedId={selected?.id} labels={labels} onOpen={(id) => choose(`k:${id}`)} />
+              </div>
+              {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} reveal={picked} listRef={listRef} onClose={() => setChosen(null)} />}
             </div>
-            {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} reveal={picked} listRef={listRef} onClose={() => setSelectedId(null)} />}
-          </div>
+          )}
         </div>
       )}
     </div>
