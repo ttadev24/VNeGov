@@ -189,3 +189,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - [ ] **Step 2:** Chạy, sửa đến PASS (sửa `convert.mjs` hoặc trang viết tay, không sửa tài liệu gốc).
 - [ ] **Step 3:** Chạy toàn bộ: `cd site && npm run build && npm test`, `BASE_PATH=/VNeGov npm run build && npm test`, `docker run --rm -v "$PWD":/data fsfe/reuse:5 lint`, `cd app && npm test && npm run lint`. Chụp toàn trang chủ 1440x900, 390x844, sáng và tối. Lưu ảnh ở scratchpad, không commit.
 - [ ] **Step 4:** Commit `test: check every internal link of the built docs site`.
+
+### Task 13: Logo thật cho dải công nghệ và ô kiến trúc (chạy sau Task 8)
+
+Người dùng chọn phương án A ngày 01/12/2026: logo thật, đúng màu hãng, từ `simple-icons` 16.39.0 (CC0-1.0). Ngoại lệ chỉ cho `site/`.
+
+**Files:** Modify `CLAUDE.md` (dòng cấm logo: thêm ngoại lệ cho trang tài liệu `site/`), `DESIGN.md` (mục 1 câu cấm logo và mục 9: logo công nghệ nguồn mở lấy từ `simple-icons`, giữ màu hãng, chỉ ở dải công nghệ và ô kiến trúc; tên công nghệ vẫn viết bằng chữ cạnh logo; logo nào thiếu dùng icon Phosphor), `docs/design/2026-12-01-trang-tai-lieu-design.md` (mục trang chủ điểm 2 và 6), `docs/adr/0042-trang-tai-lieu-fumadocs.md` (ghi quyết định), `site/package.json`, `site/package-lock.json`, `COPYRIGHT.md`, `README.md` (mục Giấy phép), `site/components/home/TechStrip.jsx`, `site/components/home/ArchDiagram.jsx`, `site/app/(home)/home.css`. Create `site/components/home/BrandMark.jsx`.
+
+**Interfaces:** Produces `BrandMark({ icon, fallback: PhosphorIcon, label })`: vẽ `<svg viewBox="0 0 24 24" role="img" aria-label={label}><path d={icon.path} fill={'#' + icon.hex} /></svg>` khi có `icon`, ngược lại vẽ `fallback`. Import từng icon theo tên (`import { siKeycloak } from 'simple-icons'`) để chỉ đóng gói icon cần dùng.
+
+- [ ] **Step 1:** Sửa bốn tài liệu (CLAUDE.md, DESIGN.md, bản thiết kế, ADR 0042) trước code, commit `docs: allow open-source project logos on the docs site`.
+- [ ] **Step 2:** `cd site && npm install --save-exact simple-icons@16.39.0`. COPYRIGHT.md (bảng trang tài liệu) và README mục Giấy phép: `simple-icons` CC0-1.0, ghi rõ nhãn hiệu thuộc chủ sở hữu (theo `DISCLAIMER.md` của gói).
+- [ ] **Step 3:** Ánh xạ có logo: Keycloak `siKeycloak`, PostgreSQL `siPostgresql`, OpenBao `siOpenbao`, Next.js `siNextdotjs`, Fastify `siFastify`, Ollama `siOllama`, Docker Compose `siDocker`, MCP `siModelcontextprotocol` (kiểm tên export thật trong `node_modules/simple-icons/index.d.ts`). Không có logo, giữ icon Phosphor: Apache APISIX (không dùng logo Apache chung), PostgREST, Flowable, SeaweedFS, Tesseract, pgvector, JSON-LD.
+- [ ] **Step 4:** Logo màu `#000000` (Next.js, Fastify, Ollama, MCP) đổi sang màu mực theo chủ đề (`currentColor` với `--ink`) để thấy được ở chế độ tối. Dải công nghệ hiện logo màu thật ngay, không xám. Ô kiến trúc giữ chữ tên công nghệ.
+- [ ] **Step 5: Test** `out/index.html` chứa `aria-label="Keycloak"` và một `fill="#4169E1"` (PostgreSQL). `npm run build && npm test` PASS, với và không `BASE_PATH=/VNeGov`. Chụp 1440x900 dải công nghệ và sơ đồ kiến trúc.
+- [ ] **Step 6:** Commit `feat: show open-source project logos on the docs site homepage`.

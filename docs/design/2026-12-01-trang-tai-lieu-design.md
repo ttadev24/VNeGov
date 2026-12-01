@@ -75,11 +75,11 @@ Hướng hình ảnh: bản mockup đã chốt (`.superpowers/brainstorm/.../tra
 
 Nav một dòng, thanh tab cố định ở đáy, nền ánh đỏ trôi và hạt nhiễu. Theo thứ tự:
 1. Hero: tiêu đề "Hỏi một câu. Có căn cứ từng con số.", dấu triện bằng chấm xoay 3D theo con trỏ, thẻ quay quanh, sóng lan, lệnh cài có nút chép.
-2. Dải tên công nghệ nguồn mở chạy ngang, viết bằng chữ (font mono) kèm icon Phosphor; ô kiến trúc cũng vậy. Không dùng logo thương hiệu vì CLAUDE.md và DESIGN.md cấm chép logo và chỉ cho icon từ Phosphor (quyết định của người làm, khác mockup ở điểm này).
+2. Dải tên công nghệ nguồn mở chạy ngang: logo thật đúng màu hãng lấy từ `simple-icons` (CC0-1.0), tên viết bằng chữ (font mono) cạnh logo; công nghệ không có logo trong `simple-icons` giữ icon Phosphor. Ô kiến trúc cũng vậy. Người dùng chọn phương án này ngày 01/12/2026; CLAUDE.md và DESIGN.md có ngoại lệ hẹp cho logo dự án nguồn mở, chỉ ở `site/` (ADR 0042). Logo màu `#000000` đổi sang màu mực theo chủ đề để thấy được ở chế độ tối.
 3. Hỏi thử: khung chat tự chạy, ghi rõ là kịch bản minh hoạ. Mọi con số và trích dẫn do `sync.mjs` lấy từ `services/1.004873.jsonld`, `laws/nd-123-2015.json` và `areas-hcm.csv`, không gõ tay; không phát lại câu trả lời thật của trợ lý.
 4. Vòng khép kín: sơ đồ dính khi cuộn, 4 bước mỗi bước có khung minh hoạ (mã theo dõi, bản thảo, dấu duyệt, JSON-LD). Khung JSON-LD là ví dụ rút gọn theo hình dạng trong ADR 0028 và `app/server/ld.js`, ghi "ví dụ"; URI trích dẫn là URI thật.
 5. Sáp nhập: ô tra phường cũ không dấu, lưới 442 ô gom thành 168, chú thích Côn Đảo.
-6. Kiến trúc: hai tầng, logo, luồng token chạy chấm.
+6. Kiến trúc: hai tầng, logo công nghệ nguồn mở (điểm 2), luồng token chạy chấm.
 7. Cài đặt: terminal tự gõ, tab cấu hình .env, 4 thẻ yêu cầu từ README.
 8. Đóng góp: bento có sơ đồ git (nhánh, PR, CI, gộp), xấp ADR, giấy phép, mẫu issue, CI; footer có chữ VNeGov cỡ lớn.
 
