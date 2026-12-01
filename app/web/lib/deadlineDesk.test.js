@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachInBatches, cardAfterAttach, deskCards, dueGroups, failureLine, keepTicks, rowCard, sheetWords, startTicks } from './deadlineDesk.js'
+import { attachInBatches, cardAfterAttach, deskCards, dueGroups, failureLine, keepTicks, rowCard, rowsAfterAttach, sheetWords, startTicks } from './deadlineDesk.js'
 import { dueLabel } from './due.js'
 
 const NOW = new Date('2026-11-30T03:00:00Z') // 10:00 on 30/11 in Vietnam
@@ -148,6 +148,18 @@ test('each row of the sheet says in words how its case compares', () => {
 test('a row that cannot be attached says only why', () => {
   assert.deepEqual(sheetWords(worded({ same: true, attachable: false, reason: 'Đang soạn' })), ['Đang soạn, không gắn được'])
   assert.deepEqual(sheetWords(worded({ differs: [married], attachable: false })), ['Không gắn được'])
+})
+
+test('after a send an attached row leaves and one the server will never take is locked', () => {
+  const rows = ['done', 'final', 'again', 'unsent'].map((id) => sheetRow(id, true))
+  const after = rowsAfterAttach(rows, [{ id: 'done', ok: true }, { id: 'final', ok: false, error: 'x', final: true }, { id: 'again', ok: false, error: 'y' }])
+  assert.deepEqual(after, [{ ...rows[1], attachable: false, final: true }, rows[2], rows[3]])
+  assert.deepEqual(keepTicks(new Set(['final', 'again']), after), new Set(['again']))
+  assert.deepEqual(rows[1], sheetRow('final', true), 'the rows given are not changed')
+})
+
+test('a row locked by a send says only the reason of its failure', () => {
+  assert.deepEqual(sheetWords(worded({ same: true, attachable: false, final: true })), [])
 })
 
 const many = (n) => Array.from({ length: n }, (_, i) => `q${i}`)

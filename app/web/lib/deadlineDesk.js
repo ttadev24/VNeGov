@@ -87,8 +87,18 @@ export const startTicks = (rows) => new Set(rows.filter((row) => row.same && row
 /** The ticks after the rows are read again: those set before whose row can still be attached; none is added. */
 export const keepTicks = (ticks, rows) => new Set(rows.filter((row) => row.attachable && ticks.has(row.id)).map((row) => row.id))
 
-/** The lines under a question of the attach sheet: why it cannot be attached, or how its case compares with the approved one. */
-export function sheetWords({ attachable, reason, same, differs, unknown }) {
+/** The rows after a send: an attached one leaves, and one that no further send can attach (`final`) is locked. */
+export function rowsAfterAttach(rows, results) {
+  const byId = new Map(results.map((result) => [result.id, result]))
+  return rows.filter((row) => !byId.get(row.id)?.ok).map((row) => (byId.get(row.id)?.final ? { ...row, attachable: false, final: true } : row))
+}
+
+/**
+ * The lines under a question of the attach sheet: why it cannot be attached, or how its case compares with the approved one. A row
+ * a send locked has none: the reason of its failure says why.
+ */
+export function sheetWords({ attachable, reason, same, differs, unknown, final }) {
+  if (final) return []
   if (!attachable) return [reason ? `${reason}, không gắn được` : 'Không gắn được']
   if (same) return ['Cùng thủ tục, cùng hoàn cảnh']
   const lines = differs.map((d) => `Khác: ${d.question} ${d.a} / ${d.b}`)
@@ -97,10 +107,10 @@ export function sheetWords({ attachable, reason, same, differs, unknown }) {
 
 /**
  * Attaches the questions of one confirmation: each id once, in batches the server takes, one after the other. `post(batch)`
- * resolves to the server's results. Returns one result for each question: the server's { id, ok, error? }; the same shape with
- * the server's reason when it refused the whole batch, which attached nothing; or { id, ok: false, unknown: true } when no
- * result came for it (a lost connection, a timeout, a server error, an answer that left it out), since it may have been
- * attached. A batch that fails stops no later batch.
+ * resolves to the server's results. Returns one result for each question: the server's { id, ok, error?, final? };
+ * { id, ok: false, error } with the server's reason when it refused the whole batch, which attached nothing; or
+ * { id, ok: false, unknown: true } when no result came for it (a lost connection, a timeout, a server error, an answer that left
+ * it out), since it may have been attached. A batch that fails stops no later batch.
  */
 export async function attachInBatches(ids, post) {
   const once = [...new Set(ids)]

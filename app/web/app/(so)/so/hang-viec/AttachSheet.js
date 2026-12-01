@@ -22,7 +22,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ShareNetwork, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { attachInBatches, failureLine, keepTicks, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
+import { attachInBatches, failureLine, keepTicks, rowsAfterAttach, sheetWords, startTicks } from '../../../../lib/deadlineDesk.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 
@@ -110,7 +110,7 @@ function Sheet({ clusterId, knowledgeId, onClose, onDone }) {
     const results = await attachInBatches(ids, async (batch) => (await api('/questions/attach', { method: 'POST', body: { knowledgeId, ids: batch } })).results)
     sendingNow.current = false
     const done = results.filter((r) => r.ok).map((r) => r.id)
-    const left = rows.filter((row) => !done.includes(row.id))
+    const left = rowsAfterAttach(rows, results)
     const stillTicked = keepTicks(ticks, left)
     const stillFailed = new Map([...[...failures].filter(([id]) => !ids.includes(id)), ...results.filter((r) => !r.ok).map((r) => [r.id, r])])
     setRows(left)

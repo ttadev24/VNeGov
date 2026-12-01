@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from './forms.js'
+import { forGood, HttpError } from './forms.js'
 import { newCode, normalizeCode } from './codes.js'
 import { startProcess, findTask, completeTask } from './workflow.js'
 import { ANSWER_TOOL, byNumber, citation, citationId, grounded } from './assistant.js'
@@ -391,9 +391,9 @@ export async function lastAskedAt(gw, token, rows) {
 }
 
 export async function loadQuestion(gw, token, id) {
-  if (!UUID.test(id)) throw new HttpError(404, NOT_FOUND)
+  if (!UUID.test(id)) throw forGood(404, NOT_FOUND)
   const [row] = await gw(token, `/data/questions?id=eq.${enc(id)}&select=*`)
-  if (!row) throw new HttpError(404, NOT_FOUND)
+  if (!row) throw forGood(404, NOT_FOUND)
   return row
 }
 
@@ -406,7 +406,7 @@ const QUESTION_NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
 export async function claim(gw, token, row, from, patch, extra = '', { table = 'questions', busy = QUESTION_BUSY } = {}) {
   const instance = row.process_instance_id ? `&process_instance_id=eq.${enc(row.process_instance_id)}` : ''
   const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${instance}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
-  if (!changed.length) throw new HttpError(409, busy)
+  if (!changed.length) throw forGood(409, busy)
   return changed[0]
 }
 

@@ -971,8 +971,7 @@ const openSheet = async (page, question) => {
 
 test('a row that fails stays with its reason and can be retried', async ({ browser }) => {
   const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
-  const REASON_MOVED = 'Câu hỏi đã được phân loại'
-  const desk = await sheetDesk(page, { answer: (ids, call) => (call === 1 ? [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: REASON_MOVED }] : succeed(ids)) })
+  const desk = await sheetDesk(page, { answer: (ids, call) => (call === 1 ? [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: NO_STEP }] : succeed(ids)) })
   const [one, two, three, four, five] = desk.rows
   await page.goto('/so/hang-viec')
   await openSheet(page, one.question)
@@ -984,7 +983,7 @@ test('a row that fails stays with its reason and can be retried', async ({ brows
   await expect(sheet).toContainText('3 câu để lại hàng việc')
 
   await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
-  await expect(sheetRowOf(page, two.question).getByRole('alert')).toContainText(REASON_MOVED)
+  await expect(sheetRowOf(page, two.question).getByRole('alert')).toContainText(NO_STEP)
   await expect(sheetRowOf(page, one.question)).toHaveCount(0)
   await expect(pick(page, two.question)).toBeChecked()
   await expect(sheet).toHaveAccessibleName('Gắn KT-9999 cho 1 câu')
@@ -1061,6 +1060,7 @@ test('the screen heading takes the focus when the attach leaves no card', async 
 })
 
 const MOVED = 'Câu hỏi đã được phân loại'
+const NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
 const OUTCOME_UNKNOWN = 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.'
 const staffPageOf = async (browser) => (await browser.newContext({ storageState: authFile('cv') })).newPage()
 
@@ -1069,7 +1069,7 @@ test('a partial failure that empties the queue keeps the sheet and its reason', 
   // The failed question and the rows not sent are answered elsewhere meanwhile, so the queue holds nothing.
   const desk = await sheetDesk(page, { answer: (ids) => {
     for (const row of desk.rows) desk.gone.add(row.id)
-    return [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED }]
+    return [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED, final: true }]
   } })
   await page.goto('/so/hang-viec')
   await openSheet(page, desk.rows[0].question)
@@ -1104,6 +1104,23 @@ test('a sheet whose cluster has changed says to open it again from the card', as
   await expect(opener).toBeFocused()
 })
 
+test('a row handled elsewhere loses its tick and its retry and keeps the reason', async ({ browser }) => {
+  const page = await staffPageOf(browser)
+  const desk = await sheetDesk(page, { answer: (ids) => [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED, final: true }] })
+  const [one, two] = desk.rows
+  await page.goto('/so/hang-viec')
+  await openSheet(page, one.question)
+  const sheet = attachSheet(page)
+  await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
+  const taken = sheetRowOf(page, two.question)
+  await expect(taken.getByRole('alert')).toHaveText(`Chưa gắn được: ${MOVED}`)
+  await expect(taken.getByRole('checkbox')).toHaveCount(0)
+  await expect(taken).not.toContainText('Cùng thủ tục, cùng hoàn cảnh')
+  await expect(sheet.getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Gắn cho 0 câu' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
+})
+
 test('a send with no answer says the outcome is unknown and reads the desk again', async ({ browser }) => {
   const page = await staffPageOf(browser)
   const desk = await sheetDesk(page)
@@ -1134,7 +1151,7 @@ test('a repeated failure is said again, and a failed row left unticked keeps the
   await page.route('**/api/questions/attach', async (route) => {
     calls += 1
     if (calls === 2) await held
-    const results = route.request().postDataJSON().ids.map((id) => (id === two.id ? { id, ok: false, error: MOVED } : { id, ok: true }))
+    const results = route.request().postDataJSON().ids.map((id) => (id === two.id ? { id, ok: false, error: NO_STEP } : { id, ok: true }))
     for (const r of results) if (r.ok) desk.gone.add(r.id)
     return route.fulfill({ json: { results } })
   })
@@ -1143,39 +1160,39 @@ test('a repeated failure is said again, and a failed row left unticked keeps the
   const sheet = attachSheet(page)
   const reason = sheetRowOf(page, two.question).getByRole('alert')
   await sheet.getByRole('button', { name: 'Gắn cho 2 câu' }).click()
-  await expect(reason).toContainText(MOVED)
+  await expect(reason).toContainText(NO_STEP)
 
   await sheet.getByRole('button', { name: 'Thử lại' }).click()
   await expect(sheet.getByRole('button', { name: 'Đang gắn…' })).toBeVisible()
   await expect(reason).toHaveCount(0)
   await expect(sheet.getByRole('button', { name: 'Thử lại' })).toBeFocused()
   release()
-  await expect(reason).toContainText(MOVED)
+  await expect(reason).toContainText(NO_STEP)
 
   await pick(page, two.question).uncheck()
   await pick(page, three.question).check()
   await sheet.getByRole('button', { name: 'Gắn cho 1 câu' }).click()
   await expect(sheetRowOf(page, three.question)).toHaveCount(0)
-  await expect(reason).toContainText(MOVED)
+  await expect(reason).toContainText(NO_STEP)
   await expect(sheet.getByRole('button', { name: 'Thôi' })).toBeFocused()
 })
 
 test('a filter that comes back keeps the desk while the attach sheet is open', async ({ browser }) => {
   const page = await staffPageOf(browser)
-  const desk = await sheetDesk(page, { answer: (ids) => [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: MOVED }] })
+  const desk = await sheetDesk(page, { answer: (ids) => [{ id: ids[0], ok: true }, { id: ids[1], ok: false, error: NO_STEP }] })
   await page.route(queueRead, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: desk.rows.filter((r) => !desk.gone.has(r.id)) }) : route.fallback()))
   await page.goto('/so/hang-viec?status=moi')
   await page.getByRole('link', { name: 'Bỏ lọc' }).click()
   await openSheet(page, desk.rows[0].question)
   await attachSheet(page).getByRole('button', { name: 'Gắn cho 2 câu' }).click()
   const reason = sheetRowOf(page, desk.rows[1].question).getByRole('alert')
-  await expect(reason).toContainText(MOVED)
+  await expect(reason).toContainText(NO_STEP)
 
   // The browser's Back button brings the filtered address back, which would otherwise open "Bảng" under the sheet.
   await page.goBack()
   await expect(page.getByText(/^Đang lọc:/)).toBeVisible()
   await expect(page.getByRole('group', { name: 'Cách hiển thị' }).locator('[aria-pressed="true"]')).toHaveText('Bàn thư')
-  await expect(reason).toContainText(MOVED)
+  await expect(reason).toContainText(NO_STEP)
 })
 
 // Only a new question can be attached, and its slip has nothing to type: text in the slip belongs to another question of the

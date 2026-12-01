@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { GENERIC_ERROR, HttpError } from '../forms.js'
+import { forGood, GENERIC_ERROR, HttpError } from '../forms.js'
 import { normalizeCode } from '../codes.js'
 import { speechFor } from '../speech.js'
 import { embed as embedTexts, sourceIdOf } from '../rag.js'
@@ -310,10 +310,10 @@ export default async function questionRoutes(app, {
   // Fail closed, as retrieval does.
   async function attachableItem(svc, knowledgeId) {
     const [item] = isItemId(knowledgeId) ? await gw(svc, `/data/knowledge_items?id=eq.${enc(knowledgeId)}&replaced_by=is.null&select=id,title,answer,citations`) : []
-    if (!item) throw new HttpError(400, NO_ITEM)
+    if (!item) throw forGood(400, NO_ITEM)
     const { laws } = await loadLawMaps(gw, svc)
     const today = todayVN(now())
-    if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw new HttpError(400, LAPSED_ITEM)
+    if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw forGood(400, LAPSED_ITEM)
     return { item, laws }
   }
 
@@ -329,7 +329,7 @@ export default async function questionRoutes(app, {
 
   // Answers a new question with an approved entry. The move is made only from 'moi', so two officers cannot both attach one.
   async function attachOne({ svc, row, knowledgeId, log }) {
-    if (row.status !== 'moi') throw new HttpError(409, SORTED)
+    if (row.status !== 'moi') throw forGood(409, SORTED)
     const { item, laws } = await attachableItem(svc, knowledgeId)
     const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
     // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
@@ -359,7 +359,8 @@ export default async function questionRoutes(app, {
     }
   })
 
-  // One at a time, each question and the entry read afresh: one that cannot be attached is reported and stops no other.
+  // One at a time, each question and the entry read afresh: one that cannot be attached is reported and stops no other. A question
+  // already answered with this entry (an earlier send whose answer was lost, or another officer) is reported attached.
   app.post('/api/questions/attach', { preHandler: cvOnly, bodyLimit: 8192 }, async (req) => {
     const { knowledgeId, ids } = req.body ?? {}
     if (!isItemId(knowledgeId)) throw new HttpError(400, NO_ITEM)
@@ -368,13 +369,14 @@ export default async function questionRoutes(app, {
     const results = []
     for (const id of ids) {
       try {
-        await attachOne({ svc, row: await loadQuestion(gw, svc, id), knowledgeId, log: req.log })
+        const row = await loadQuestion(gw, svc, id)
+        if (row.status !== 'da-tra-loi' || row.knowledge_id !== knowledgeId) await attachOne({ svc, row, knowledgeId, log: req.log })
         results.push({ id, ok: true })
       } catch (err) {
         // As the error handler does: only a message written for users leaves the server.
         const ours = err instanceof HttpError
         if (!ours || err.status >= 500) req.log.error({ err: withoutBody(err), detail: err.detail, id }, 'question not attached')
-        results.push({ id, ok: false, error: ours ? err.message : GENERIC_ERROR })
+        results.push({ id, ok: false, error: ours ? err.message : GENERIC_ERROR, ...(err.final && { final: true }) })
       }
     }
     return { results }
