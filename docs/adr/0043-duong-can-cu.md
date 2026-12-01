@@ -30,7 +30,7 @@ Kết quả tiền kiểm nói «Còn thiếu» nhưng không nói vì sao. Ngư
 ## Quyết định
 
 - **Máy chủ dựng đường từ dữ liệu đã duyệt, không gọi mô hình.** Thứ tự cố định: lựa chọn đã chọn, thủ tục, quy tắc đã khớp, điều luật kèm đoạn trích, câu trả lời `KT-…` đã duyệt. Mắt xích không chứng minh được thì bỏ, không điền cho đủ. Mỗi mắt xích được dựng từ các trường kể tên, không chép nguyên bản ghi. Đường của câu trả lời Hỏi đáp chỉ có thủ tục, tối đa 3 điều luật và tối đa 2 mục tri thức câu đó trích.
-- **Không thêm gì vào dữ liệu.** Không bảng, migration, thư viện hay biến môi trường mới. `evaluateChecklist` không trả thêm mã quy tắc: `firedRules` tính lại từ cùng hàm, nên không có khoá nội bộ nào phải lọc khỏi dữ liệu công khai. Mục đã bị thay thì mã và ngày là của mục đang dùng (đi theo tối đa 3 lần thay).
+- **Không thêm gì vào dữ liệu.** Không bảng, migration, thư viện hay biến môi trường mới. `evaluateChecklist` không trả thêm mã quy tắc: `firedRules` tính lại từ cùng hàm, nên không có khoá nội bộ nào phải lọc khỏi dữ liệu công khai. Mục đã bị thay: ở Tiền kiểm, mã và ngày là của mục đang dùng (đi theo tối đa 3 lần thay); ở Hỏi đáp, đường chỉ đọc mục chưa bị thay, nên mục được trích mà đã bị thay thì không có trong đường.
 
 ### Các điểm chốt
 
