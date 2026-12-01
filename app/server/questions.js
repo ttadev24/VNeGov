@@ -30,6 +30,7 @@ import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
+import { precheckLines } from './precheck.js'
 import { SIMILAR_MIN, clusterQuestions, clusterText, cosine } from './questionClusters.js'
 
 const enc = encodeURIComponent
@@ -334,7 +335,7 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
     if (text) others[id] = redact(text)
   }
   const papers = (Array.isArray(sent.papers) ? sent.papers : []).map(lineOf).filter(Boolean).slice(0, precheck.unknownPapers.length).map(redact)
-  const described = [...Object.values(others), ...papers]
+  const described = precheckLines({ others, papers })
   const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
   if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
   // The file keeps a listed answer saved before the citizen chose another case. It must not be sent, or a case whose line was
@@ -468,13 +469,20 @@ export function createSimilar({ embed, log }) {
   }
 }
 
-/** { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs }, read on demand: staff screens are not a hot path. */
+/**
+ * { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs, itemTitles: Map item id -> title } of the entries not
+ * replaced, read on demand: staff screens are not a hot path.
+ */
 export async function loadLawMaps(gw, token) {
   const [laws, items] = await Promise.all([
     gw(token, '/data/laws?select=slug,number,title,effective_from,effective_to'),
-    gw(token, '/data/knowledge_items?select=id,citations&replaced_by=is.null'),
+    gw(token, '/data/knowledge_items?select=id,title,citations&replaced_by=is.null'),
   ])
-  return { laws: new Map(laws.map((l) => [l.slug, l])), itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])) }
+  return {
+    laws: new Map(laws.map((l) => [l.slug, l])),
+    itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])),
+    itemTitles: new Map(items.map((i) => [i.id, i.title])),
+  }
 }
 
 const splitId = (id) => {

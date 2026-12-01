@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { OTHER, questionsOf, ruleFacts } from './precheck.js'
+import { OTHER, precheckLines, questionsOf, ruleFacts } from './precheck.js'
 
 // Cosine similarity at which two open questions are shown as asking the same thing; a starting point to tune on real questions.
 export const SIMILAR_MIN = 0.8
@@ -38,8 +38,7 @@ export const cosine = (a, b) => {
  * one procedure look alike, so the lines the citizen wrote are compared instead; with no such line, the question itself.
  */
 export function clusterText(row) {
-  const precheck = row.context?.precheck
-  return [...Object.values(precheck?.others ?? {}), ...(precheck?.papers ?? [])].join('; ') || row.question
+  return precheckLines(row.context?.precheck).join('; ') || row.question
 }
 
 const byAge = (a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.id).localeCompare(String(b.id))

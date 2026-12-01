@@ -102,6 +102,9 @@ function clusterView({ id, rows }, merged, knowledge) {
   }
 }
 
+// Suggested entries are an extra: when they cannot be made, the log says so and the caller goes on without them.
+const warnNoSuggestions = (log, err) => log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable')
+
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
@@ -214,7 +217,7 @@ export default async function questionRoutes(app, {
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
   // Throws when the text cannot be embedded: that is not the same as finding nothing.
   async function suggestedKnowledge(svc, row, lawMaps) {
-    const [vectors, { laws, itemLaws }] = await Promise.all([similar.vectors([clusterText(row)]), lawMaps ?? loadLawMaps(gw, svc)])
+    const [vectors, { laws, itemLaws, itemTitles }] = await Promise.all([similar.vectors([clusterText(row)]), lawMaps ?? loadLawMaps(gw, svc)])
     const [vector] = vectors ?? []
     if (!vector) throw new Error('question embeddings unavailable')
     const today = todayVN(now())
@@ -227,10 +230,7 @@ export default async function questionRoutes(app, {
       if (!cited || !cited.every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) continue
       if (!best.has(id)) best.set(id, c.score)
     }
-    const ids = [...best.keys()].slice(0, MAX_SUGGESTED)
-    if (!ids.length) return []
-    const titles = new Map((await gw(svc, `/data/knowledge_items?id=in.${enc(`(${ids.join(',')})`)}&replaced_by=is.null&select=id,title`)).map((i) => [i.id, i.title]))
-    return ids.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), score: best.get(id) }))
+    return [...best.keys()].slice(0, MAX_SUGGESTED).map((id) => ({ id, title: itemTitles.get(id), score: best.get(id) }))
   }
 
   // The desk reloads itself, so what was found for a text is remembered until a newer knowledge entry is approved. That entry can
@@ -252,7 +252,7 @@ export default async function questionRoutes(app, {
     const reads = missing.size && await Promise.all([
       gw(svc, `/data/chunks?source_kind=eq.hoi-dap&source_id=like.${enc(`${newest.id}*`)}&embedding=not.is.null&select=source_id&limit=1`),
       loadLawMaps(gw, svc),
-    ]).catch((err) => { log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable') })
+    ]).catch((err) => { warnNoSuggestions(log, err) })
     if (reads) {
       const [indexed, lawMaps] = reads
       await Promise.all([...missing].map(async ([key, row]) => {
@@ -263,7 +263,7 @@ export default async function questionRoutes(app, {
           if (!remembered.has(key) && remembered.size >= MAX_REMEMBERED) remembered.clear()
           remembered.set(key, { entry, until: indexed.length ? Infinity : now().getTime() + PENDING_MEMORY_MS })
         } catch (err) {
-          log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable')
+          warnNoSuggestions(log, err)
         }
       }))
     }
@@ -298,13 +298,11 @@ export default async function questionRoutes(app, {
   app.get('/api/questions/clusters', { preHandler: staffAny }, async (req) => {
     const svc = await bffToken()
     const open = await openRows(svc)
-    const { clusters, singles, grouped, capped } = await similar.clusters(open)
+    const [{ clusters, singles, grouped, capped }, merged] = await Promise.all([similar.clusters(open), mergedCounts(svc, open)])
     // Without embeddings nothing is searched; a card past the limit is not compared, so it gets no suggestion either.
-    const suggest = async () => {
-      if (!grouped) return new Map()
-      return clusterKnowledge(svc, clusters, req.log).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return new Map() })
-    }
-    const [merged, knowledge] = await Promise.all([mergedCounts(svc, open), suggest()])
+    const knowledge = grouped
+      ? await clusterKnowledge(svc, clusters, req.log).catch((err) => { warnNoSuggestions(req.log, err); return new Map() })
+      : new Map()
     return { clusters: [...clusters, ...singles].map((c) => clusterView(c, merged, knowledge)), grouped, capped }
   })
 
@@ -391,7 +389,7 @@ export default async function questionRoutes(app, {
     ])
     const history = row.context?.history
     const [knowledge, near, ruleSet, papers] = await Promise.all([
-      suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
+      suggestedKnowledge(svc, row).catch((err) => { warnNoSuggestions(req.log, err); return [] }),
       similar.near(row, open),
       ruleSetFor(gw, svc, row.context?.serviceCode, req.log),
       history ? paperCatalogFor(history.papers, req.log, svc) : null,

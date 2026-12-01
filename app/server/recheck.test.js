@@ -255,6 +255,28 @@ test('one broken row does not stop the others', async () => {
   assert.equal(db.patches[0].code, 'PCB-GOOD-AA')
 })
 
+const linkReads = (db) => db.calls.filter((c) => c.path.startsWith('/data/questions?code=eq.HD-0001&select=id,code,merged_into')).length
+const twoFiles = () => [file({ code: 'PCB-ONE1-AA' }), file({ code: 'PCB-TWO2-AA' })]
+
+test('files waiting for one question read its links once in a run', async () => {
+  const { gw, db } = fakeGw({ files: twoFiles() })
+  assert.equal((await run(gw)).changed, 2)
+  assert.equal(linkReads(db), 1)
+})
+
+test('a failed read of the links is tried again for the next file of the question', async () => {
+  const fake = fakeGw({ files: twoFiles() })
+  let failed = false
+  const gw = async (svc, path, options) => {
+    if (!failed && path.startsWith('/data/questions?code=eq.')) {
+      failed = true
+      throw new Error('down')
+    }
+    return fake.gw(svc, path, options)
+  }
+  assert.deepEqual(await run(gw, { log: { error() {}, warn() {} } }), { checked: 1, changed: 1, mailed: 1 })
+})
+
 test('a procedure that cannot be read gives an empty result, never an error', async () => {
   const gw = async () => { throw new Error('down') }
   assert.deepEqual(await run(gw), { checked: 0, changed: 0, mailed: 0 })

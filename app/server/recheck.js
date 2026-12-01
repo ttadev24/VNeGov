@@ -80,9 +80,15 @@ export async function recheckChecklists({ gw, svc, serviceCode, questionCode, ca
     const codes = questionCode ? await relatedCodes({ gw, svc, code: questionCode }) : null
     const link = codes ? `&question_code=in.(${codes.map(enc).join(',')})` : ''
     const rows = await gw(svc, `/data/checklists?service_code=eq.${enc(serviceCode)}&outcome=eq.chua-du-can-cu&updated_at=gte.${enc(cutoff)}${link}&select=${COLUMNS}`)
+    // Files waiting for one question share its links, read once a run; a read that failed is tried again for the next file.
+    const links = new Map()
+    const linksOf = async (code) => {
+      if (!links.has(code)) links.set(code, await linkedIds({ gw, svc, code }))
+      return links.get(code)
+    }
     for (const row of rows) {
       try {
-        await recheckRow({ row, loaded, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done })
+        await recheckRow({ row, loaded, linksOf, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done })
       } catch (err) {
         log?.error({ err, code: row.code }, 'saved pre-check file could not be checked again')
       }
@@ -93,8 +99,8 @@ export async function recheckChecklists({ gw, svc, serviceCode, questionCode, ca
   return done
 }
 
-async function recheckRow({ row, loaded, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done }) {
-  const ids = row.question_code ? await linkedIds({ gw, svc, code: row.question_code }) : []
+async function recheckRow({ row, loaded, linksOf, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done }) {
+  const ids = row.question_code ? await linksOf(row.question_code) : []
   const adopted = adoptOptions({ facts: row.facts ?? {}, others: row.others ?? {} }, loaded.ruleSet, ids)
   const ward = await wardNameOf({ gw, svc, wardCode: row.ward_code })
   const { precheck } = await evaluateRow({ row: { ...row, ...adopted }, loaded, ward, catalog, log })
