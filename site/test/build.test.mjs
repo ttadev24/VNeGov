@@ -175,6 +175,16 @@ test('the docs theme uses the brand red as its primary colour', (t) => {
   assert.match(css, /--color-fd-primary:\s*#c81e1e/i);
 });
 
+// GitHub Pages serves out/404.html for any unknown path, so it must be Vietnamese and link back under the base path.
+test('the 404 page is Vietnamese and links back to the home page and the docs', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const html = withoutScripts(read('404.html'));
+  assert.ok(visibleText(html).includes('Không tìm thấy trang này'));
+  assert.ok(!html.includes('This page could not be found'));
+  assert.ok(html.includes(`href="${basePath}/"`));
+  assert.ok(html.includes(`href="${basePath}/docs/"`));
+});
+
 test('the docs index is exported', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
   assert.ok(existsSync(join(out, 'docs', 'index.html')));

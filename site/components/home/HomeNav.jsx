@@ -39,7 +39,7 @@ export function HomeNav() {
     <nav className="topnav" aria-label="Chính">
       <a className="brand" href="#top">
         <VnegovMark />
-        VNeGov
+        <span className="word">VNeGov</span>
       </a>
       <div className="links">
         {LINKS.map(([href, label]) => (

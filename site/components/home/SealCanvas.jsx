@@ -148,18 +148,16 @@ export function SealCanvas({ children }) {
     let frame = 0;
     const start = performance.now();
 
-    // Read on every draw so the dots follow the page colours, which change with the theme.
-    const colors = () => {
-      const style = getComputedStyle(stage);
-      return {
-        disc: style.getPropertyValue('--seal-disc').trim(),
-        ring: style.getPropertyValue('--seal-ring').trim(),
-        dim: style.getPropertyValue('--seal-dim').trim(),
-      };
+    // The site has one theme, so the seal colours are read once instead of on every frame.
+    const style = getComputedStyle(stage);
+    const colors = {
+      disc: style.getPropertyValue('--seal-disc').trim(),
+      ring: style.getPropertyValue('--seal-ring').trim(),
+      dim: style.getPropertyValue('--seal-dim').trim(),
     };
 
     const render = (t, turnY, turnX) => {
-      drawSeal(ctx, dots, view, turnY, turnX, pointer, colors());
+      drawSeal(ctx, dots, view, turnY, turnX, pointer, colors);
       if (!view.stacked) placeTags(tags, sizes, view, t);
     };
     const renderStill = () => render(STILL_TIME, 0, 0);
