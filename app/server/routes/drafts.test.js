@@ -443,9 +443,30 @@ test('a revision citing a law not yet in force can be saved and not submitted', 
   assert.equal(saved.statusCode, 200, `saving: ${saved.body}`)
   const sent = await call('POST', `/api/drafts/${id}/submit`)
   assert.equal(sent.statusCode, 422, `submitting: ${sent.body}`)
-  assert.deepEqual(sent.json().errors, ['Có căn cứ trích luật đã hết hiệu lực'])
+  assert.deepEqual(sent.json().errors, ['Có căn cứ trích luật chưa có hiệu lực'])
   assert.equal(state.drafts[0].status, 'nhap')
   assert.deepEqual(state.tasks, {})
+})
+
+test('a revision names an expired law and a waiting one apart', async (t) => {
+  const old = 'luat-cu/dieu-3'
+  const next = 'luat-ho-tich-2026/dieu-3'
+  const { state, call } = await start(t, {
+    items: [STORED_ITEM],
+    laws: [...LAWS, { slug: 'luat-ho-tich-2026', number: '1/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2999-03-01', effective_to: null }],
+    chunks: [...CHUNKS, ...[old, next].map((source_id) => ({ source_kind: 'article', source_id, text: 'Điều 3. Đăng ký khai sinh trong 60 ngày.' }))],
+  })
+  const { id } = (await call('POST', '/api/knowledge/KT-0007/revise')).json()
+  const submitWith = async (...articles) => {
+    const saved = await call('PUT', `/api/drafts/${id}`, { body: { ...KT_BODY, citations: [ARTICLE, ...articles].map((a) => ({ id: `article:${a}` })) } })
+    assert.equal(saved.statusCode, 200, `saving: ${saved.body}`)
+    const sent = await call('POST', `/api/drafts/${id}/submit`)
+    assert.equal(sent.statusCode, 422, `submitting: ${sent.body}`)
+    return sent.json().errors
+  }
+  assert.deepEqual(await submitWith(old), ['Có căn cứ trích luật đã hết hiệu lực'])
+  assert.deepEqual(await submitWith(old, next), ['Có căn cứ trích luật đã hết hiệu lực', 'Có căn cứ trích luật chưa có hiệu lực'])
+  assert.equal(state.drafts[0].status, 'nhap')
 })
 
 test('submitting a rule set with a paraphrased quote is 422', async (t) => {

@@ -126,7 +126,7 @@ Bản đồ trả lời hai câu hỏi khi luật đổi: câu trả lời nào 
 - **Soạn bản cập nhật** (chỉ Chuyên viên): mở màn sửa `?soan=`, nơi bạn sửa tiêu đề, câu trả lời và căn cứ như ở mục 1, bấm **Lưu nháp** rồi **Trình Lãnh đạo Sở**. Khi được duyệt, hệ thống tạo mục `KT-` mới thay mục cũ, ghi sổ và cập nhật chỉ mục của trợ lý. Cùng một đường duyệt như câu trả lời, nên cùng luật bốn mắt.
 - **Một mục, một bản đang mở.** Bấm **Soạn bản cập nhật** lần nữa mở lại bản bạn đang soạn, bị trả về hoặc đang chờ duyệt. Nếu bản đang mở do chuyên viên khác lưu sau cùng, trang báo «Mục này đang có bản cập nhật của người khác»: chờ bản đó được duyệt, hoặc nhờ người đó làm tiếp.
 - **Điều đối chiếu.** Để sửa theo luật mới: trên **Bản đồ**, bấm **Tới 01/03/2027** (hoặc kéo qua ngày luật cũ hết hiệu lực), chọn mục **Cần rà lại** rồi bấm **Soạn bản cập nhật**. Màn sửa có khối **Điều đối chiếu**: từng Điều mà căn cứ cũ nay là, ngày hiệu lực và nút **Thêm vào căn cứ**. Không Điều nào tự vào căn cứ; hãy mở nguyên văn đọc trước khi thêm. Mở bản cập nhật từ **Danh sách**, hoặc khi ngày đang xem luật cũ còn hiệu lực, thì không có khối này.
-- **Chưa trình được trước 01/03/2027.** Bản trích Điều chưa hiệu lực vẫn **Lưu nháp** được, nhưng trình thì máy kiểm chặn cho tới ngày luật có hiệu lực (thông báo hiện ghi «Có căn cứ trích luật đã hết hiệu lực»). Muốn trình sớm hơn thì bỏ Điều đó khỏi căn cứ.
+- **Chưa trình được trước 01/03/2027.** Bản trích Điều chưa hiệu lực vẫn **Lưu nháp** được, nhưng trình thì máy kiểm chặn cho tới ngày luật có hiệu lực (thông báo ghi «Có căn cứ trích luật chưa có hiệu lực»). Muốn trình sớm hơn thì bỏ Điều đó khỏi căn cứ.
 
 ## 3. Xưởng thủ tục và quy tắc
 

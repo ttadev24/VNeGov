@@ -136,7 +136,9 @@ function KnowledgeTable({ rows, selectedId, labels, onOpen }) {
 function Detail({ id, mapped = [], canRevise, reveal, listRef, onClose }) {
   const router = useRouter()
   const labels = useLawLabels()
-  const { busy, error, run } = useBusy()
+  // A conflict (another officer's revision, an entry already replaced) cannot be got past by asking again.
+  const [conflict, setConflict] = useState(false)
+  const { busy, error, run } = useBusy((e) => setConflict(e.status === 409))
   const [item, setItem] = useState(null)
   const [loadError, setLoadError] = useState('')
   const paneRef = useRef(null)
@@ -164,6 +166,7 @@ function Detail({ id, mapped = [], canRevise, reveal, listRef, onClose }) {
   }, [item])
 
   const revise = () => run('Đang tạo bản cập nhật…', async () => {
+    setConflict(false)
     const draft = await api(`/knowledge/${id}/revise`, { method: 'POST' })
     router.push(revisionPath(draft.id, mapped))
   })
@@ -201,7 +204,8 @@ function Detail({ id, mapped = [], canRevise, reveal, listRef, onClose }) {
         <summary>JSON-LD của mục này</summary>
         <pre className="so-pre" tabIndex={0}>{JSON.stringify(item.jsonld, null, 2)}</pre>
       </details>
-      {error && <ErrorBlock message={`Chưa tạo được bản cập nhật: ${error}`} kept="Mục tri thức vẫn như cũ." onRetry={revise} />}
+      {error && conflict && <div className="error-block" role="alert"><p>{`Chưa tạo được bản cập nhật: ${error}`}</p><p>Mục tri thức vẫn như cũ.</p></div>}
+      {error && !conflict && <ErrorBlock message={`Chưa tạo được bản cập nhật: ${error}`} kept="Mục tri thức vẫn như cũ." onRetry={revise} />}
       <div role="status" className="so-note">{busy}</div>
       {item.status === 'da-thay' && <p className="so-note">Mục đã được thay bằng {item.replacedBy}; hãy soạn bản cập nhật từ mục mới.</p>}
       {canRevise && (

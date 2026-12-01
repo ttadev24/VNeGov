@@ -21,9 +21,9 @@ import { HttpError, isCalendarDate, isRecord } from './forms.js'
 import { startProcess, findTask, completeTask, deleteProcess } from './workflow.js'
 import { validateRuleSet } from './rules.js'
 import { validateService, publish, CODE } from './designer.js'
-import { buildDraft, approvedContent, claim, moveAndComplete } from './questions.js'
+import { buildDraft, approvedContent, claim, moveAndComplete, loadLawMaps } from './questions.js'
 import { contentHash } from './knowledge.js'
-import { todayVN } from './lawTime.js'
+import { lawStatus, todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
 import { AI_TASKS, sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
@@ -52,6 +52,7 @@ const CHECK_TEXT = {
   numbers: 'Có số liệu không nằm trong căn cứ đã trích',
   inForce: 'Có căn cứ trích luật đã hết hiệu lực',
 }
+const NOT_YET = 'Có căn cứ trích luật chưa có hiệu lực'
 
 /** What the page sees of a draft row; the workflow instance id stays on the server. */
 export const draftView = (row) => ({
@@ -221,7 +222,20 @@ async function knowledgeErrors({ gw, token, row, now }) {
     if (err instanceof HttpError && err.status === 400) return [err.message]
     throw err
   }
-  return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
+  const failed = Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => name)
+  const lapsed = failed.includes('inForce') ? await lapsedErrors({ gw, token, citations: built.draft.citations, now }) : []
+  return failed.flatMap((name) => (name === 'inForce' ? lapsed : [CHECK_TEXT[name] ?? name]))
+}
+
+// Why the cited laws fail the inForce check: one still waiting for its day has not expired. A law that is not loaded reads as expired.
+async function lapsedErrors({ gw, token, citations, now }) {
+  const { laws } = await loadLawMaps(gw, token)
+  const today = todayVN(now)
+  const states = new Set(citations.filter((c) => c.id.startsWith('article:')).map((c) => {
+    const law = laws.get(c.id.slice('article:'.length).split('/')[0])
+    return law ? lawStatus(law, today) : 'expired'
+  }))
+  return [states.has('expired') && CHECK_TEXT.inForce, states.has('pending') && NOT_YET].filter(Boolean)
 }
 
 async function workflowErrors({ gw, token, row }) {

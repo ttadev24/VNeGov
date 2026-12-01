@@ -110,6 +110,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
   .so-view { display: inline-flex; margin-left: auto; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
   .so-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; background: var(--surface); color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
+  .large-text .so-view button { min-height: 64px; font-size: 17px; }
   .so-view button + button { border-left: 1px solid var(--line-2); }
   .so-view button svg { width: 18px; height: 18px; }
   .so-view button:hover { background: var(--surface-2); color: var(--ink); }

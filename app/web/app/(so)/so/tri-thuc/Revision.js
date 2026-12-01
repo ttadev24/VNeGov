@@ -36,8 +36,12 @@ import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
 
 const EDITABLE = ['nhap', 'tra-ve']
+// A row of «Điều đối chiếu»: its border and padding, the 44px link, the line of its first day and the chip of an article
+// still waiting for that day, which is what a mapped article of the next law is until then.
+const MAPPED_ROW_PX = 123
 const STATE_NOTE = { 'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.', 'da-duyet': 'Bản này đã được duyệt.' }
 
 const fromBody = (body) => ({ title: body?.title ?? '', text: body?.text ?? '', citations: body?.citations ?? [], ...(body?.serviceCode ? { serviceCode: body.serviceCode } : {}) })
@@ -68,7 +72,17 @@ function MappedArticles({ ids, citations, busy, onAdd }) {
   }, [wanted, attempt])
 
   if (failed) return <ErrorBlock message="Không đọc được điều đối chiếu." kept="Bản thảo vẫn như cũ." onRetry={() => setAttempt((n) => n + 1)} />
-  if (!wanted || !found?.length) return null
+  if (!wanted) return null
+  // One bar for each article, the height of its row, so the form below does not move when they arrive.
+  if (!found) {
+    return (
+      <section className="so-mapped" aria-busy="true" aria-labelledby="h-mapped">
+        <h2 id="h-mapped">Điều đối chiếu</h2>
+        <div className="so-sk-list"><Skeleton lines={wanted.split(',').length} height={MAPPED_ROW_PX} /></div>
+      </section>
+    )
+  }
+  if (!found.length) return null
   const today = todayVN()
   return (
     <section className="so-mapped" aria-labelledby="h-mapped">

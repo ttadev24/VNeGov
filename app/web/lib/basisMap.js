@@ -204,6 +204,15 @@ export function standIn(graph, map, key) {
 /** The place of the last stop that `day` has reached, the first one for a day before them all. */
 export const stopIndex = (stops, day) => Math.max(0, stops.findLastIndex((stop) => stop <= day))
 
+/**
+ * Where one step back leads from a day between two stops: the stop just passed, as the slider already shows that one and would
+ * step over it. Null on a stop or before them all, where the slider's own step is right.
+ */
+export function stepBack(stops, day) {
+  const passed = stops[stopIndex(stops, day)]
+  return day > passed ? passed : null
+}
+
 const dayAfter = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
 /** The days after `today`, up to `last`, on which the law of one of the articles changes: it starts, or the day after it ends. */

@@ -85,7 +85,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .bm-changes { margin: 4px 0 0; }
 
   /* Chữ lớn: 20px names, 17px notes and 64px controls; the taller boxes come from lib/basisMap.js. */
-  .large-text .so-view button { min-height: 64px; font-size: 17px; }
   .large-text .bm-tools .btn { min-height: 64px; }
   .large-text :is(.bm-zoom, .bm-viewing, .bm-failed, .bm-counts, .bm-head, .bm-track, .bm-ends) { font-size: 17px; }
   .large-text .bm-name { font-size: 20px; }

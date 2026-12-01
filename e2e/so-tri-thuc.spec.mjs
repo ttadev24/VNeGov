@@ -241,6 +241,9 @@ test.describe('the basis map', () => {
     await expect(slider).toHaveAttribute('aria-valuetext', '15/03/2027')
     await expect(entry(page, mapped)).toHaveAccessibleName(/Cần rà lại/)
     await expect(daysOf(page).getByText('Ngày luật đổi: 01/03/2027', { exact: false })).toBeVisible()
+    await slider.focus()
+    await page.keyboard.press('ArrowLeft') // one step back is the stop just passed, not the one before it
+    await expect(slider).toHaveAttribute('aria-valuetext', '01/03/2027')
     await backToToday(page)
     await expect(slider).toHaveValue('0')
     await expect(box).toHaveValue(vnToday())
@@ -393,6 +396,35 @@ test.describe('the basis map', () => {
     expect(draftOf(page)).toBe(first)
     const mine = (await staffApi('cv', '/drafts')).filter((d) => d.kind === 'tri-thuc' && d.ref === mapped)
     expect(mine.map((d) => d.id)).toEqual([first])
+  })
+
+  test('the mapped articles keep their place while they are read', async ({ browser }) => {
+    const page = await officer(browser)
+    const { id } = await staffApi('cv', `/knowledge/${mapped}/revise`, { method: 'POST' })
+    let release
+    const held = new Promise((resolve) => { release = resolve })
+    await page.route((url) => url.pathname === `/id/law/${BECAME[0]}`, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(`/so/tri-thuc?soan=${id}&dieu=${BECAME[0]}`)
+    const region = page.getByRole('region', { name: 'Điều đối chiếu' })
+    await expect(region).toHaveAttribute('aria-busy', 'true')
+    await expect(region.locator('.skeleton')).toHaveCount(1)
+    release()
+    await expect(offeredOn(page)).toHaveCount(1)
+    await expect(region.locator('.skeleton')).toHaveCount(0)
+  })
+
+  test('a refused revision offers no "Thử lại"', async ({ browser }) => {
+    const page = await officer(browser)
+    const taken = 'Mục này đang có bản cập nhật của người khác'
+    await page.route((url) => url.pathname === `/api/knowledge/${mapped}/revise`, (route) => route.fulfill({ status: 409, json: { message: taken } }))
+    await page.goto('/so/tri-thuc')
+    await entry(page, mapped).click()
+    await detailOf(page).getByRole('button', { name: 'Soạn bản cập nhật' }).click()
+    await expect(detailOf(page).getByRole('alert')).toContainText(taken)
+    await expect(detailOf(page).getByRole('button', { name: 'Thử lại' })).toHaveCount(0)
   })
 
   test('the leader has no "Soạn bản cập nhật"', async ({ browser }) => {

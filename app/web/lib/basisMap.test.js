@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { basisMap, changeDays, monthStops, nextKey, standIn, stopIndex } from './basisMap.js'
+import { basisMap, changeDays, monthStops, nextKey, standIn, stepBack, stopIndex } from './basisMap.js'
 import { related } from './graphLines.js'
 
 const OLD = 'luat-ho-tich-2014/dieu-5'
@@ -284,4 +284,14 @@ test('a law changes the day after its last day and on its first day, once each, 
   ]
   assert.deepEqual(changeDays(articles, '2026-12-01', '2027-12-01'), ['2027-03-01', '2027-07-01'])
   assert.deepEqual(changeDays([], '2026-12-01', '2027-12-01'), [])
+})
+
+test('a step back from between two stops goes to the stop just passed', () => {
+  const stops = monthStops('2026-12-05', '2027-03-01')
+  assert.equal(stepBack(stops, '2027-02-15'), '2027-02-01')
+  assert.equal(stepBack(stops, '2026-12-20'), '2026-12-05')
+  assert.equal(stepBack(stops, '2027-06-10'), '2027-03-01')
+  assert.equal(stepBack(stops, '2027-02-01'), null)
+  assert.equal(stepBack(stops, '2026-12-05'), null)
+  assert.equal(stepBack(stops, '2026-01-01'), null)
 })

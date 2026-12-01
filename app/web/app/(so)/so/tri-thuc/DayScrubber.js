@@ -20,7 +20,7 @@
 'use client'
 import { useId } from 'react'
 import { formatDay } from '../../../../lib/asOf.js'
-import { stopIndex } from '../../../../lib/basisMap.js'
+import { stepBack, stopIndex } from '../../../../lib/basisMap.js'
 
 // The day the 2026 civil status law starts, the change the map is about.
 const NEXT_LAW_DAY = '2027-03-01'
@@ -32,11 +32,17 @@ const NEXT_LAW_DAY = '2027-03-01'
 export default function DayScrubber({ day, today, stops, changes, onDay }) {
   const id = useId()
   const last = stops.length - 1
+  const onKeyDown = (e) => {
+    const back = ['ArrowLeft', 'ArrowDown'].includes(e.key) ? stepBack(stops, day) : null
+    if (!back) return
+    e.preventDefault()
+    onDay(back)
+  }
   return (
     <div className="bm-days" role="group" aria-label="Ngày xem trên bản đồ">
       <div className="bm-track">
         <label htmlFor={id}>Kéo theo tháng: <strong>{formatDay(day)}</strong></label>
-        <input id={id} type="range" min={0} max={last} step={1} value={stopIndex(stops, day)} aria-valuetext={formatDay(day)} aria-describedby={changes.length ? `${id}-changes` : undefined} onChange={(e) => onDay(stops[Number(e.target.value)])} />
+        <input id={id} type="range" min={0} max={last} step={1} value={stopIndex(stops, day)} aria-valuetext={formatDay(day)} aria-describedby={changes.length ? `${id}-changes` : undefined} onChange={(e) => onDay(stops[Number(e.target.value)])} onKeyDown={onKeyDown} />
         <div className="bm-marks" aria-hidden="true">
           {changes.map((change) => <span key={change} style={{ '--at': stopIndex(stops, change) / Math.max(1, last) }} />)}
         </div>
