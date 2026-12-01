@@ -26,6 +26,8 @@ const WIDE_FROM_PEOPLE = 4
 const ATTACH_BATCH = 20
 const OUTCOME_UNKNOWN = 'Chưa rõ câu này đã được gắn hay chưa vì không nhận được kết quả từ máy chủ.'
 const UNKNOWN_CASE = 'Chưa rõ hoàn cảnh'
+// The server turns a request down with a 4xx before it attaches anything; 408 is a timeout, which says nothing of the kind.
+const isRefusal = ({ status }) => status >= 400 && status < 500 && status !== 408
 
 // The groups of the due strip, in the order it shows them.
 const GROUPS = [
@@ -95,9 +97,10 @@ export function sheetWords({ attachable, reason, same, differs, unknown }) {
 
 /**
  * Attaches the questions of one confirmation: each id once, in batches the server takes, one after the other. `post(batch)`
- * resolves to the server's results. Returns one result for each question: the server's { id, ok, error? }, or
- * { id, ok: false, unknown: true } when no result came for it (the request failed as a whole, or its answer left it out). Such
- * a question may have been attached. A batch without an answer stops no later batch.
+ * resolves to the server's results. Returns one result for each question: the server's { id, ok, error? }; the same shape with
+ * the server's reason when it refused the whole batch, which attached nothing; or { id, ok: false, unknown: true } when no
+ * result came for it (a lost connection, a timeout, a server error, an answer that left it out), since it may have been
+ * attached. A batch that fails stops no later batch.
  */
 export async function attachInBatches(ids, post) {
   const once = [...new Set(ids)]
@@ -106,13 +109,13 @@ export async function attachInBatches(ids, post) {
     const batch = once.slice(at, at + ATTACH_BATCH)
     const answered = await post(batch)
       .then((list) => new Map(list.map((result) => [result.id, result])))
-      .catch(() => new Map())
+      .catch((e) => new Map(isRefusal(e) ? batch.map((id) => [id, { id, ok: false, error: e.message }]) : []))
     results.push(...batch.map((id) => answered.get(id) ?? { id, ok: false, unknown: true }))
   }
   return results
 }
 
-/** What the row of a question that was not reported attached says. Only the server's own results have words for the officer. */
+/** What the row of a question that was not reported attached says. Only a reason the server gave has words for the officer. */
 export const failureLine = ({ unknown, error }) => (unknown ? OUTCOME_UNKNOWN : `Chưa gắn được: ${error}`)
 
 /**

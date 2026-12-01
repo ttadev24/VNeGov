@@ -171,15 +171,30 @@ test('more than twenty questions go in batches of twenty, one after the other, e
 
 const unanswered = (ids) => ids.map((id) => ({ id, ok: false, unknown: true }))
 
+const refusal = (status, message) => Object.assign(new Error(message), { status })
+
 test('a batch with no answer leaves the outcome of its questions unknown and stops no other', async () => {
-  let call = 0
-  const results = await attachInBatches(many(41), async (ids) => {
-    call += 1
-    if (call === 1) throw Object.assign(new Error('Lỗi 504'), { status: 504 })
-    if (call === 2) throw new TypeError('Failed to fetch')
+  const lost = [refusal(504, 'Lỗi 504'), new TypeError('Failed to fetch'), refusal(408, 'Lỗi 408')]
+  const results = await attachInBatches(many(61), async (ids) => {
+    const failure = lost.shift()
+    if (failure) throw failure
     return answers(ids)
   })
-  assert.deepEqual(results, [...unanswered(many(40)), { id: 'q40', ok: true }])
+  assert.deepEqual(results, [...unanswered(many(60)), { id: 'q60', ok: true }])
+})
+
+test('a batch the server refuses keeps its reason, since nothing of it was attached', async () => {
+  const refused = [refusal(400, 'Hãy chọn từ 1 đến 20 câu hỏi khác nhau'), refusal(429, 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')]
+  const results = await attachInBatches(many(41), async (ids) => {
+    const failure = refused.shift()
+    if (failure) throw failure
+    return answers(ids)
+  })
+  assert.deepEqual(results, [
+    ...many(20).map((id) => ({ id, ok: false, error: 'Hãy chọn từ 1 đến 20 câu hỏi khác nhau' })),
+    ...many(40).slice(20).map((id) => ({ id, ok: false, error: 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.' })),
+    { id: 'q40', ok: true },
+  ])
 })
 
 test('a question the answer leaves out has an unknown outcome', async () => {
