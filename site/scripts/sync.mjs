@@ -17,3 +17,77 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gitConfig } from '../lib/shared.js';
+import { adrStatus, rewriteLinks, splitTitle, stripLicenseHeader, toPage } from './lib/convert.mjs';
+
+const siteRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = join(siteRoot, '..');
+const docsRoot = join(siteRoot, 'content', 'docs');
+const blobBase = `https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}`;
+
+const STATUS_LABEL = {
+  accepted: 'Đã chấp nhận',
+  superseded: 'Đã bị thay',
+  partial: 'Thay một phần',
+};
+
+const listMd = (dir, pattern = /\.md$/) =>
+  readdirSync(join(repoRoot, dir))
+    .filter((name) => pattern.test(name))
+    .sort()
+    .map((name) => `${dir}/${name}`);
+
+const slugOf = (src) => basename(src, '.md');
+
+// Each group is a folder under content/docs that holds only generated files.
+const groups = [
+  { dir: 'adr', title: 'ADR', pages: listMd('docs/adr', /^\d{4}-.+\.md$/).map((src) => ({ src, slug: slugOf(src) })), adr: true },
+  { dir: 'huong-dan', title: 'Hướng dẫn', pages: listMd('docs/guides').map((src) => ({ src, slug: slugOf(src) })) },
+  { dir: 'demo', title: 'Demo', pages: listMd('docs/demo').map((src) => ({ src, slug: slugOf(src) })) },
+  {
+    dir: 'danh-gia',
+    title: 'Đánh giá',
+    pages: ['docs/danh-gia-tro-ly.md', 'docs/danh-gia-tien-kiem.md', 'docs/qa-jsonld-va-rag.md'].map((src) => ({
+      src,
+      slug: slugOf(src),
+    })),
+  },
+  {
+    dir: 'tham-khao',
+    title: 'Tham khảo',
+    pages: [
+      { src: 'docs/architecture.md', slug: 'kien-truc-day-du' },
+      { src: 'app/data/README.md', slug: 'du-lieu-nguon' },
+      { src: 'docs/du-lieu-can-xac-minh.md', slug: 'can-xac-minh' },
+      { src: 'CONTRIBUTING.md', slug: 'dong-gop-chi-tiet' },
+    ],
+  },
+];
+
+const published = new Map(
+  groups.flatMap((group) => group.pages.map((page) => [page.src, `/docs/${group.dir}/${page.slug}`])),
+);
+
+function convertPage(group, page) {
+  const source = readFileSync(join(repoRoot, page.src), 'utf8');
+  const { title, body } = splitTitle(stripLicenseHeader(source));
+  const description = group.adr ? STATUS_LABEL[adrStatus(source)] : undefined;
+  const linked = rewriteLinks(body, { from: page.src, published, blobBase });
+  return toPage({ title, description, body: linked });
+}
+
+function writeGroup(group) {
+  const out = join(docsRoot, group.dir);
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  for (const page of group.pages) {
+    writeFileSync(join(out, `${page.slug}.md`), convertPage(group, page));
+  }
+  const slugs = group.pages.map((page) => page.slug).sort();
+  writeFileSync(join(out, 'meta.json'), JSON.stringify({ title: group.title, pages: slugs }, null, 2) + '\n');
+}
+
+for (const group of groups) writeGroup(group);
