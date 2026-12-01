@@ -30,7 +30,7 @@ Người dân không có tài khoản. Ràng buộc về ảnh giấy tờ là m
 
 - Ảnh giấy tờ của người dân và bản đọc thô không bao giờ được ghi xuống cơ sở dữ liệu, SeaweedFS, đĩa, nhật ký hay chỉ mục RAG ([ADR 0023](/docs/adr/0023-ocr-khoanh-vung)).
 - Nhật ký đọc giấy chỉ ghi loại giấy, số trường, số trường đã kiểm, nhà cung cấp và thời gian xử lý.
-- Hệ thống không lưu họ tên hay số điện thoại của người hỏi và không gửi SMS.
+- Câu hỏi gửi Sở không lưu họ tên hay số điện thoại của người hỏi, và hệ thống không gửi SMS. Hồ sơ tiền kiểm người dân chủ động lưu thì khác: nó giữ các ô tờ khai đã xác nhận (xem bảng dưới).
 - Thư báo về câu hỏi gửi Sở không bao giờ chứa câu hỏi của người dân hay giá trị đọc từ giấy tờ của họ ([ADR 0033](/docs/adr/0033-chang-lam-ro-trong-flowable)).
 
 ## Lưu có thời hạn
