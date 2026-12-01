@@ -18,11 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client';
-import { GithubLogo, MagnifyingGlass, Moon, Sun } from '@phosphor-icons/react';
+import { GithubLogo, MagnifyingGlass } from '@phosphor-icons/react';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
-import { useTheme } from 'fumadocs-ui/provider/base';
 import Link from 'next/link';
-import { useSyncExternalStore } from 'react';
 import { VnegovMark } from '@/components/VnegovMark';
 import { gitConfig } from '@/lib/shared';
 
@@ -34,14 +32,8 @@ const LINKS = [
   ['/docs/dong-gop/', 'Đóng góp'],
 ];
 
-const subscribeNothing = () => () => {};
-
 export function HomeNav() {
   const { setOpenSearch } = useSearchContext();
-  const { resolvedTheme, setTheme } = useTheme();
-  // The theme is only known in the browser; the server render and hydration show the light state.
-  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
-  const dark = mounted && resolvedTheme === 'dark';
 
   return (
     <nav className="topnav" aria-label="Chính">
@@ -60,14 +52,6 @@ export function HomeNav() {
         <MagnifyingGlass size={16} aria-hidden="true" />
         <span className="hint">Tìm trong tài liệu</span>
         <span className="kbd">Ctrl K</span>
-      </button>
-      <button
-        type="button"
-        className="iconbtn"
-        aria-label={dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'}
-        onClick={() => setTheme(dark ? 'light' : 'dark')}
-      >
-        {dark ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
       </button>
       <a
         className="iconbtn"

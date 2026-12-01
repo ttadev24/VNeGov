@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -83,7 +83,7 @@ test('the home page shows the open-source logos in their brand colours', (t) => 
   const html = read('index.html');
   assert.ok(html.includes('aria-label="Keycloak"'));
   assert.ok(html.includes('fill="#4169E1"'));
-  // Logos whose brand colour is black follow the theme ink, so they stay visible in dark mode.
+  // Logos whose brand colour is black take the ink.
   assert.ok(html.includes('fill="currentColor"'));
   assert.ok(!html.includes('fill="#000000"'));
 });
@@ -139,6 +139,40 @@ test('the contribute and footer links resolve to exported pages', (t) => {
     const path = href.slice(basePath.length);
     assert.ok(existsSync(join(out, path, 'index.html')), `${href} has no exported page`);
   }
+});
+
+// The site is Vietnamese only, so the Fumadocs chrome is translated too.
+const ADR_PAGE = 'docs/adr/0001-keycloak/index.html';
+const withoutScripts = (html) => html.replace(/<script\b[\s\S]*?<\/script>/g, '');
+
+test('the docs pages show the Fumadocs chrome in Vietnamese', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const html = withoutScripts(read(ADR_PAGE));
+  assert.ok(visibleText(html).includes('Trên trang này'));
+  for (const english of ['On this page', 'aria-label="Open Search"', 'aria-label="Collapse Sidebar"']) {
+    assert.ok(!html.includes(english), english);
+  }
+});
+
+// The site has one light theme: no page offers a switch to another.
+test('no page has a theme switch', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  for (const page of ['index.html', ADR_PAGE]) {
+    const html = withoutScripts(read(page));
+    for (const label of ['Toggle Theme', 'Chuyển sang nền tối', 'data-theme-toggle']) {
+      assert.ok(!html.includes(label), `${page}: ${label}`);
+    }
+  }
+});
+
+test('the docs theme uses the brand red as its primary colour', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const dir = join(out, '_next', 'static');
+  const css = readdirSync(dir, { recursive: true })
+    .filter((name) => name.endsWith('.css'))
+    .map((name) => readFileSync(join(dir, name), 'utf8'))
+    .join('');
+  assert.match(css, /--color-fd-primary:\s*#c81e1e/i);
 });
 
 test('the docs index is exported', (t) => {

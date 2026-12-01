@@ -75,7 +75,7 @@ Hướng hình ảnh: bản mockup đã chốt (`.superpowers/brainstorm/.../tra
 
 Nav một dòng, thanh tab cố định ở đáy, nền ánh đỏ trôi và hạt nhiễu. Theo thứ tự:
 1. Hero: tiêu đề "Hỏi một câu. Có căn cứ từng con số.", dấu triện bằng chấm xoay 3D theo con trỏ, thẻ quay quanh, sóng lan, lệnh cài có nút chép.
-2. Dải tên công nghệ nguồn mở chạy ngang: logo thật đúng màu hãng lấy từ `simple-icons` (CC0-1.0), tên viết bằng chữ (font mono) cạnh logo; công nghệ không có logo trong `simple-icons` giữ icon Phosphor. Ô kiến trúc cũng vậy. Người dùng chọn phương án này ngày 01/12/2026; CLAUDE.md và DESIGN.md có ngoại lệ hẹp cho logo dự án nguồn mở, chỉ ở `site/` (ADR 0042). Logo màu `#000000` đổi sang màu mực theo chủ đề để thấy được ở chế độ tối.
+2. Dải tên công nghệ nguồn mở chạy ngang: logo thật đúng màu hãng lấy từ `simple-icons` (CC0-1.0), tên viết bằng chữ (font mono) cạnh logo; công nghệ không có logo trong `simple-icons` giữ icon Phosphor. Ô kiến trúc cũng vậy. Người dùng chọn phương án này ngày 01/12/2026; CLAUDE.md và DESIGN.md có ngoại lệ hẹp cho logo dự án nguồn mở, chỉ ở `site/` (ADR 0042). Logo màu `#000000` đổi sang màu mực của trang.
 3. Hỏi thử: khung chat tự chạy, ghi rõ là kịch bản minh hoạ. Mọi con số và trích dẫn do `sync.mjs` lấy từ `services/1.004873.jsonld`, `laws/nd-123-2015.json` và `areas-hcm.csv`, không gõ tay; không phát lại câu trả lời thật của trợ lý.
 4. Vòng khép kín: sơ đồ dính khi cuộn, 4 bước mỗi bước có khung minh hoạ (mã theo dõi, bản thảo, dấu duyệt, JSON-LD). Khung JSON-LD là ví dụ rút gọn theo hình dạng trong ADR 0028 và `app/server/ld.js`, ghi "ví dụ"; URI trích dẫn là URI thật.
 5. Sáp nhập: ô tra phường cũ không dấu, lưới 442 ô gom thành 168, chú thích Côn Đảo.
@@ -83,21 +83,21 @@ Nav một dòng, thanh tab cố định ở đáy, nền ánh đỏ trôi và h�
 7. Cài đặt: terminal tự gõ, tab cấu hình .env, 4 thẻ yêu cầu từ README.
 8. Đóng góp: bento có sơ đồ git (nhánh, PR, CI, gộp), xấp ADR, giấy phép, mẫu issue, CI; footer có chữ VNeGov cỡ lớn.
 
-Mọi chuyển động tắt khi `prefers-reduced-motion`. Có chế độ tối (nút sẵn của Fumadocs), dựng sau khi bản sáng xong. Phần docs bên trong dùng layout Fumadocs, đổi biến màu theo token của DESIGN.md.
+Mọi chuyển động tắt khi `prefers-reduced-motion`. Trang chỉ có nền sáng, không có chế độ tối và không có nút đổi chủ đề (người dùng quyết định ngày 01/12/2026). Phần docs bên trong dùng layout Fumadocs, đổi biến màu theo token của DESIGN.md.
 
 ## Ràng buộc của repo (CLAUDE.md)
 
 - Mọi tệp nguồn trong `site/` có header Apache-2.0 đúng cú pháp; tệp không chứa được comment khai trong `REUSE.toml`; `uvx reuse lint` phải đạt.
 - Thư viện mới ghi vào `COPYRIGHT.md` (tên, phiên bản, giấy phép kiểm từ upstream) và mục "Giấy phép" của README, cùng commit.
 - ADR mới `0042-trang-tai-lieu-fumadocs.md`.
-- DESIGN.md hiện cấm gradient, chỉ có nền sáng và giới hạn chuyển động: thêm mục "Trang tài liệu (`site/`)" coi `site/` là bề mặt riêng, ghi token màu (giữ đỏ `#c81e1e`, Be Vietnam Pro, JetBrains Mono), bảng màu tối, danh sách chuyển động của trang chủ và quy tắc giảm chuyển động, **trước** khi code giao diện (quyết định của người làm).
+- DESIGN.md hiện cấm gradient, chỉ có nền sáng và giới hạn chuyển động: thêm mục "Trang tài liệu (`site/`)" coi `site/` là bề mặt riêng, ghi token màu (giữ đỏ `#c81e1e`, Be Vietnam Pro, JetBrains Mono), danh sách chuyển động của trang chủ và quy tắc giảm chuyển động, **trước** khi code giao diện (quyết định của người làm).
 - CHANGELOG thêm mục dưới `[Unreleased]`. README thêm cách chạy `site/`.
 - Làm trên nhánh `feat/docs-site`, qua PR. Không commit, push hay mở PR khi chưa được yêu cầu.
 - `.gitignore` thêm `site/node_modules/`, `site/.next/`, `site/out/`, `site/.generated/`, `site/content/docs/(sinh)`.
 
 ## Thứ tự làm và cắt giảm
 
-Hạn nộp 17:00 06/12. Làm theo thứ tự: khung `site/` build được và qua `reuse lint`; trang Bắt đầu, Kiến trúc, Dữ liệu, Đóng góp, ADR; trang chủ; các nhóm trang còn lại; chế độ tối. Thiếu thời gian thì cắt hiệu ứng phụ của trang chủ trước, không cắt trang Cài đặt, Dữ liệu, Đóng góp.
+Hạn nộp 17:00 06/12. Làm theo thứ tự: khung `site/` build được và qua `reuse lint`; trang Bắt đầu, Kiến trúc, Dữ liệu, Đóng góp, ADR; trang chủ; các nhóm trang còn lại. Thiếu thời gian thì cắt hiệu ứng phụ của trang chủ trước, không cắt trang Cài đặt, Dữ liệu, Đóng góp.
 
 ## Việc người làm tự quyết
 

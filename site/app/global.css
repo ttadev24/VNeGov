@@ -23,6 +23,27 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
+/* One light theme (DESIGN.md section 9). The background is the paper, not the canvas, so the hint
+   text and the active item (red on its 10% tint) keep 4.5:1. */
+:root {
+  --color-fd-background: #fbfbfc;
+  --color-fd-foreground: #121826;
+  --color-fd-muted: #f2f3f6;
+  --color-fd-muted-foreground: #5f6b7c;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #121826;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #121826;
+  --color-fd-border: #dfe3e9;
+  --color-fd-primary: #c81e1e;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f2f3f6;
+  --color-fd-secondary-foreground: #121826;
+  --color-fd-accent: #eef0f4;
+  --color-fd-accent-foreground: #121826;
+  --color-fd-ring: #c81e1e;
+}
+
 @theme {
   --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
