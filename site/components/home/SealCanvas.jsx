@@ -30,6 +30,7 @@ const POINTER_REACH = 90;
 // Under reduced motion the orbit stops with the front cards low on either side, clear of the stage edge.
 const STILL_TIME = (50 * Math.PI) / 180 / 0.32;
 const TILT = -0.2;
+const STAGE_MARGIN = 12;
 
 function distanceToSegment(px, py, a, b) {
   const dx = b[0] - a[0];
@@ -174,8 +175,13 @@ export function SealCanvas({ children }) {
       // In one column the screen is too narrow for the orbit: the cards sit in a row under a smaller seal.
       const stacked = oneColumn.matches;
       const r = Math.min(w, h) * (stacked ? 0.3 : 0.34);
-      const ex = r * 1.55;
-      Object.assign(view, { w, h, cx: w * 0.5, cy: h * (stacked ? 0.38 : 0.48), r, ex, ey: r * 0.42, stacked });
+      const ey = r * 0.42;
+      // The hero clips at its edge, so the orbit narrows until the widest card stays inside the stage:
+      // the tilted ellipse reaches sqrt((ex cos)^2 + (ey sin)^2) to each side of its centre.
+      const room = w / 2 - Math.max(...sizes.map(([width]) => width)) / 2 - STAGE_MARGIN;
+      const fit = Math.sqrt(Math.max(0, room ** 2 - (ey * Math.sin(TILT)) ** 2)) / Math.cos(TILT);
+      const ex = Math.min(r * 1.55, fit);
+      Object.assign(view, { w, h, cx: w * 0.5, cy: h * (stacked ? 0.38 : 0.48), r, ex, ey, stacked });
       ellipse.setAttribute('cx', view.cx);
       ellipse.setAttribute('cy', view.cy);
       ellipse.setAttribute('rx', ex);
