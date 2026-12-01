@@ -719,3 +719,27 @@ test('a filter that comes back keeps the desk while text is unsaved', async ({ b
   await page.getByRole('group', { name: 'Cách hiển thị' }).getByRole('button', { name: 'Bảng' }).click()
   await expect(page.getByRole('button', { name: 'Giữ để soạn tiếp' })).toBeVisible()
 })
+
+test('«Thử lại» after a refused AI draft asks for the draft again, never an older save', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { ids } = await draftingPair()
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const refused = 'Câu hỏi này do cán bộ khác đang soạn, nên không soạn nháp AI thay được.'
+  let drafts = 0
+  let saves = 0
+  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().endsWith(`/api/questions/${ids[1]}/draft`)) saves += 1 })
+  await page.route('**/api/questions/*/draft-ai', (route) => {
+    drafts += 1
+    return route.fulfill({ status: 409, json: { message: refused } })
+  })
+  await page.goto(`/so/hang-viec?id=${ids[1]}`)
+  await page.getByRole('textbox', { name: 'Câu trả lời cho người dân' }).fill('Bản nháp đã lưu. Sửa thêm.')
+  const save = page.getByRole('button', { name: 'Lưu và kiểm' })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await page.getByRole('button', { name: 'Soạn lại' }).click()
+  await expect(page.getByText(refused)).toBeVisible()
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect.poll(() => drafts).toBe(2)
+  expect(saves).toBe(1)
+})

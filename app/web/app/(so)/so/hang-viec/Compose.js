@@ -114,6 +114,8 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const [aiOff, setAiOff] = useState(false)
   const [aiDrafting, setAiDrafting] = useState(false)
   const [confirmRedo, setConfirmRedo] = useState(false)
+  // The last action by name, so "Thử lại" runs this render's version of it and never sends what an earlier one held.
+  const [last, setLast] = useState(null)
   // The text the AI wrote first, so the slip can tell the figures it holds from those the officer typed.
   const [aiText, setAiText] = useState(null)
   // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
@@ -127,6 +129,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const editable = row?.status === 'dang-soan' && me.isCv
 
   const draftWithAi = (base) => run('Đang soạn nháp bằng AI…', async () => {
+    setLast('draft')
     setAiOff(false)
     setAiDrafting(true)
     try {
@@ -212,9 +215,6 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
     if (pane) shownPane.current = pane
   }, [pane, embedded, onDone])
 
-  // The last action, so an error can offer "Thử lại" for exactly that action.
-  const [last, setLast] = useState(null)
-  const again = (fn) => () => { setLast(() => fn); fn() }
   const save = () => run('Đang lưu và kiểm…', persist)
   const submit = () => run('Đang trình Lãnh đạo Sở…', async () => {
     await api(`/questions/${id}/submit`, { method: 'POST' })
@@ -240,6 +240,12 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
     draftWithAi(draft)
   }
   const askRedo = () => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))
+  const actions = { save, submit, clarify: toClarify, draft: askRedo }
+  const perform = (name) => () => {
+    setLast(name)
+    actions[name]()
+  }
+  const retry = () => actions[last]?.()
   const noteId = useId()
 
   if (loadError && embedded) return <ErrorBlock message="Không tải được câu hỏi này." kept="Câu hỏi và bản nháp vẫn được lưu trên máy chủ." onRetry={load} />
@@ -256,7 +262,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
 
   const canSubmit = editable && saved && !dirty && checksPassed(checks)
   const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
-  const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={again(toClarify)}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
+  const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={perform('clarify')}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
   const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
   const Heading = embedded ? 'h3' : 'h2'
   // In the desk the buttons sit at the foot of the slip; the drafting screen keeps them in the bar at the bottom of the window.
@@ -304,7 +310,7 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
                   <div className="so-actions-row so-card-more">{clarifyButton}{redoButton}</div>
                   <Bar {...(embedded ? { className: 'so-slip-bar' } : { always: true })}>
                     <div className="so-actbar">
-                      {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+                      {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={retry} />}
                       {confirmRedo && (
                         <p className="so-actbar-confirm" role="status">
                           Soạn lại sẽ thay phần bạn đang sửa.
@@ -314,15 +320,15 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
                       )}
                       <div className="so-actions-row so-actbar-row">
                         <span className="so-actbar-more">{clarifyButton}{redoButton}</span>
-                        <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                        <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={perform('save')}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
                         {blocked && <p id={noteId} className="so-actbar-note">{blocked}</p>}
-                        <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                        <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={perform('submit')}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                       </div>
                     </div>
                   </Bar>
                 </>
               )}
-              {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
+              {!editable && error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={retry} />}
             </section>
             <SourcePanel citations={draft.citations} draftText={draft.text} loading={aiDrafting} />
           </div>
