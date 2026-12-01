@@ -24,7 +24,7 @@ import { SealCheck } from '@phosphor-icons/react'
 import { CiteQuote } from '../answer/CiteChip.js'
 import Disclosure from '../answer/Disclosure.js'
 import { ReadBar } from '../ReadAloud.js'
-import { stepView } from '../../lib/basisPath.js'
+import { keepsBar, saidStillTrue, stepView, underWay } from '../../lib/basisPath.js'
 
 // The paths this page has already drawn, by their first link: a result seen once does not reveal its links again.
 const drawn = new WeakSet()
@@ -53,26 +53,40 @@ function PathLink({ step, labels, index }) {
 /**
  * Why the machine reached one conclusion, as an ordered list (DESIGN.md section 5, Basis path). `fresh` says the path stands
  * open with a new result: its links then appear one after another, once. `read` is { speech, reading, onRead, onPause,
- * onResume, onStop } when the path can be read aloud, else null.
+ * onResume, onStop } when the path can be read aloud, else null. A reading stops when its fold is closed or the path leaves
+ * the screen, and words that say «hôm nay» are checked again when they are asked for, as a page may be left open past midnight.
  */
 export default function BasisPath({ steps, labels, fresh = false, read }) {
   const list = useRef(null)
   const [reveal, setReveal] = useState(() => fresh && !drawn.has(steps[0]))
   useEffect(() => { drawn.add(steps[0]) }, [steps])
-  // A fold closed before the last link has arrived must not play the reveal again when it is opened.
+  const latest = useRef(read)
+  latest.current = read
+  const [, setLapsed] = useState(false)
   useEffect(() => {
-    const fold = reveal ? list.current.closest('details') : null
-    if (!fold) return undefined
-    const closed = () => { if (!fold.open) setReveal(false) }
-    fold.addEventListener('toggle', closed)
-    return () => fold.removeEventListener('toggle', closed)
-  }, [reveal])
+    const stop = () => { if (underWay(latest.current?.reading)) latest.current.onStop() }
+    const fold = list.current.closest('details')
+    // A fold closed before the last link has arrived must not play the reveal again when it is opened.
+    const closed = () => {
+      if (fold.open) return
+      setReveal(false)
+      stop()
+    }
+    fold?.addEventListener('toggle', closed)
+    return () => {
+      fold?.removeEventListener('toggle', closed)
+      stop()
+    }
+  }, [])
+  const bar = read && keepsBar(steps, read.reading) ? read : null
+  // A refused press draws the path again, which takes the buttons away.
+  const ifTrue = (run, otherwise) => () => (saidStillTrue(steps) ? run() : otherwise())
   return (
     <div className="basis">
-      <ol ref={list} className="basis-path" data-reveal={reveal ? '' : undefined} onAnimationEnd={(e) => { if (e.target === list.current.lastElementChild) setReveal(false) }}>
+      <ol ref={list} role="list" className="basis-path" data-reveal={reveal ? '' : undefined} onAnimationEnd={(e) => { if (e.target === list.current.lastElementChild) setReveal(false) }}>
         {steps.map((step, i) => <PathLink key={`${step.kind}:${step.id ?? i}`} step={step} labels={labels} index={i} />)}
       </ol>
-      {read && <ReadBar label="Nghe" total={read.speech.length} reading={read.reading} onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />}
+      {bar && <ReadBar label="Nghe" total={bar.speech.length} reading={bar.reading} onRead={ifTrue(bar.onRead, () => setLapsed(true))} onPause={bar.onPause} onResume={ifTrue(bar.onResume, bar.onStop)} onStop={bar.onStop} />}
     </div>
   )
 }

@@ -58,3 +58,9 @@ export const openKey = (paths, now = new Date()) => (paths ?? []).find((p) => p.
 
 /** Whether the signed words of a path may still be read: those that say «hôm nay» are only true on that day. */
 export const saidStillTrue = (steps, now = new Date()) => steps.every((s) => !s.today || approvedToday(s, now))
+
+/** Whether a reading is under way: it has a «Dừng», which must stay within reach. */
+export const underWay = (reading) => ['preparing', 'playing', 'paused'].includes(reading?.state)
+
+/** Whether a path keeps its read-aloud buttons: its words are still true, or they are being read and need «Dừng». */
+export const keepsBar = (steps, reading, now = new Date()) => underWay(reading) || saidStillTrue(steps, now)

@@ -31,7 +31,6 @@ import FactsLine from './FactsLine.js'
 import AnswerActions from './AnswerActions.js'
 import { CiteChip, CiteQuote } from './CiteChip.js'
 import BasisPath from '../basis/BasisPath.js'
-import { saidStillTrue } from '../../lib/basisPath.js'
 import { answerView } from '../../lib/blocks.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 
@@ -74,7 +73,7 @@ export default function AnswerCard({ uid, result, question, facts, read, readPat
           {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length}><DocsBlock items={docs} bare /></Disclosure>}
           {steps.length > 0 && <Disclosure title="Các bước" count={steps.length}><StepsBlock items={steps} bare /></Disclosure>}
           {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
-          {path.length > 0 && <Disclosure title="Đường căn cứ"><BasisPath steps={path} labels={labels} read={saidStillTrue(path) ? readPath : null} /></Disclosure>}
+          {path.length > 0 && <Disclosure title="Đường căn cứ"><BasisPath steps={path} labels={labels} read={readPath} /></Disclosure>}
         </div>
       )}
       {asOfNote && <p className="asof-note">{asOfNote}</p>}

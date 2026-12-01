@@ -26,7 +26,7 @@ import { useMailOn } from '../../lib/useMailOn.js'
 import { useMailSend } from '../../lib/useMailSend.js'
 import CiteLink from '../ui/CiteLink.js'
 import { WhyPath } from '../basis/BasisPath.js'
-import { openKey, saidStillTrue, shownPaths } from '../../lib/basisPath.js'
+import { openKey, shownPaths } from '../../lib/basisPath.js'
 import { ReadBar } from '../ReadAloud.js'
 import KeepSheet from '../checklist/KeepSheet.js'
 import Skeleton from '../ui/Skeleton.js'
@@ -85,7 +85,7 @@ export default function ResultStep({ checklist, precheck, pending, stale, onGo, 
     if (!steps) return null
     const id = `path:${key}`
     const pieces = speech?.paths?.[key]
-    const read = voice && pieces?.length > 0 && saidStillTrue(steps)
+    const read = voice && pieces?.length > 0
       ? { speech: pieces, reading: voice.reading?.id === id ? voice.reading : null, ...voice.handlers(pieces, id) }
       : null
     return <WhyPath paper={paper} open={key === opened} steps={steps} labels={labels} read={read} />

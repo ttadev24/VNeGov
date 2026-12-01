@@ -19,7 +19,7 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { ENTRY, FRESH, QUOTE, SPOKEN, YESTERDAY, answerPath, dmy, fakeAsk, fits, heard, speakOn } from './lib/basis.mjs'
+import { ENTRY, FRESH, QUOTE, SPOKEN, YESTERDAY, answerPath, dmy, fakeAsk, fits, heard, holdSpeech, speakOn } from './lib/basis.mjs'
 import { DRAFT_MS, LLM_MS, MARRIED_BEFORE, OFFICER_BOX, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, officerDialog, openFold, sendToOfficer, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi, staffApi } from './lib/stack.mjs'
 
@@ -1021,4 +1021,18 @@ test('an answer from an approved entry shows its chip and path', async ({ page }
   await expect(before.locator('ol.basis-path > li').last()).toContainText(`Sở duyệt ${dmy(YESTERDAY)}`)
   await expect(before).not.toContainText(FRESH)
   await expect(before.getByRole('button', { name: 'Nghe', exact: true })).toHaveCount(0)
+})
+
+test('closing «Đường căn cứ» stops the reading of the path', async ({ page }) => {
+  await speakOn(page)
+  const asked = await holdSpeech(page)
+  await fakeAsk(page, answerPath())
+  await page.goto('/hoi-dap')
+  const card = (await ask(page, `Đường đang đọc thì gấp lại (kiểm thử ${Date.now()})`)).locator('.answer-card')
+  const path = await openFold(card, 'Đường căn cứ')
+  await path.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect(path.getByRole('button', { name: 'Dừng', exact: true })).toBeVisible()
+  expect(await asked()).toEqual(['reading'])
+  await path.locator('summary').click()
+  await expect.poll(asked).toEqual(['stopped'])
 })

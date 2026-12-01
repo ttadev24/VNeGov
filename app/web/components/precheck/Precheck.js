@@ -141,6 +141,10 @@ export default function Precheck({ serviceCode, name, first, opened }) {
     heading.current?.focus()
   }, [state.step])
 
+  // A reading belongs to what is on the screen. Another step or question, changed answers, a new result (a save included) or a
+  // check under way can take its «Dừng» away, so it stops with them.
+  useEffect(() => { voice.stop() }, [state.step, question, key, checked.res, pending])
+
   // What the citizen said in Hỏi đáp is read once for the page: the model's guesses and filled cells are suggestions to confirm. A model
   // that is down or a failed call gives no mark and no message; the steps go on as they would without it.
   useEffect(() => {

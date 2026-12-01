@@ -20,7 +20,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { answerView } from './blocks.js'
-import { openKey, saidStillTrue, shownPaths, stepView } from './basisPath.js'
+import { keepsBar, openKey, saidStillTrue, shownPaths, stepView } from './basisPath.js'
 
 // 10:00 on 9 December 2026 in Vietnam, and 00:10 the next night.
 const DAY = new Date('2026-12-09T03:00:00Z')
@@ -56,6 +56,15 @@ test('signed words that say "hôm nay" are read only while that is true', () => 
   assert.equal(saidStillTrue([...seeded, entry()], NEXT), false)
   assert.equal(saidStillTrue([entry({ approvedOn: '2026-12-01', today: false })], NEXT), true)
   assert.equal(saidStillTrue(seeded, NEXT), true)
+})
+
+test('a path keeps its buttons while it is read, and loses them once its words are no longer true', () => {
+  const steps = [...seeded, entry()]
+  assert.equal(keepsBar(steps, null, DAY), true)
+  assert.equal(keepsBar(steps, null, NEXT), false)
+  for (const state of ['preparing', 'playing', 'paused']) assert.equal(keepsBar(steps, { state }, NEXT), true, state)
+  for (const state of ['idle', 'blocked']) assert.equal(keepsBar(steps, { state }, NEXT), false, state)
+  assert.equal(keepsBar(seeded, null, NEXT), true)
 })
 
 test('a step links to the page of its record', () => {

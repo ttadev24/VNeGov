@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, speakOn, taught } from './lib/basis.mjs'
+import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, holdSpeech, speakOn, taught } from './lib/basis.mjs'
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
 import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
 
@@ -772,8 +772,12 @@ test('in Chữ lớn "Cán bộ Sở sẽ thấy" covers the screen with 64px co
 const PAPER = 'Căn cước của người yêu cầu'
 const todo = (page) => page.getByRole('region', { name: 'Còn thiếu' }).locator('.precheck-todo > li').filter({ hasText: PAPER })
 const resultStamp = (page) => stamp(page, /Còn thiếu \d+ việc/)
+const STALE = 'Dấu và danh sách dưới đây là của lần kiểm trước'
 // The result is drawn once its check has answered, which waits for the limit of the check when earlier tests used it up.
-const checked = (page) => expect(resultStamp(page)).toBeVisible({ timeout: 90_000 })
+async function checked(page) {
+  await expect(resultStamp(page)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(STALE)).toHaveCount(0)
+}
 
 /** Notes each link of a path as its animation starts, with its delay. */
 const watchReveal = (page) => page.addInitScript(() => {
@@ -793,6 +797,8 @@ test('the paper taught today opens with its approved entry', async ({ page }) =>
   const why = todo(page).locator('details')
   await expect(why).toHaveAttribute('open', '')
   await expect(why.locator('summary')).toContainText('Vì sao?')
+  // A list without markers is still said to be a list.
+  await expect(why.locator('ol.basis-path')).toHaveAttribute('role', 'list')
   const links = why.locator('ol.basis-path > li')
   await expect(links).toHaveText([
     /Bạn chọn «Chưa từng»/,
@@ -908,8 +914,79 @@ test('an edited answer takes the old «Vì sao?» away', async ({ page }) => {
   await back(page).click()
   await page.getByRole('radio', { name: 'Đã ly hôn', exact: true }).check()
   await steps(page).getByRole('button', { name: /Kết quả/ }).click()
-  await expect(page.getByText('Dấu và danh sách dưới đây là của lần kiểm trước')).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByText(STALE)).toBeVisible({ timeout: 40_000 })
   await expect(resultStamp(page)).toBeVisible()
   await expect(todo(page)).toBeVisible()
   await expect(page.locator('.precheck-result').getByText('Vì sao?')).toHaveCount(0)
+})
+
+/** Opens the result with the path taught today, while every reading lasts until the page stops it. */
+async function readable(page) {
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const asked = await holdSpeech(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  return { asked, why, listen: why.getByRole('button', { name: 'Nghe', exact: true }) }
+}
+const stopButtons = (scope) => scope.getByRole('button', { name: 'Dừng', exact: true })
+
+test('closing «Vì sao?» stops the reading of its path', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  expect(await asked()).toEqual(['reading'])
+  await why.locator('summary').click()
+  await expect.poll(asked).toEqual(['stopped'])
+  await why.locator('summary').click()
+  await expect(listen).toBeVisible()
+  await expect(stopButtons(why)).toHaveCount(0)
+})
+
+test('leaving the result stops the reading of a path', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
+  await expect.poll(asked).toEqual(['stopped'])
+  // The question of step 1 does not take over the sentences of the path.
+  await expect(page.getByText(/Đang đọc câu|Đang chuẩn bị giọng đọc/)).toHaveCount(0)
+})
+
+test('saving the file stops what is being read', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  await expect(page.locator('.check-code-text')).toHaveText(CODE)
+  await expect.poll(asked).toEqual(['stopped'])
+})
+
+test('a check asked again stops the reading of the old result', async ({ page }) => {
+  const { asked } = await readable(page)
+  await page.route('**/public/precheck/*/check', (route) => route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }))
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  await back(page).click()
+  await back(page).click()
+  await page.getByRole('radio', { name: 'Đã ly hôn', exact: true }).check()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(page.getByText(STALE)).toBeVisible({ timeout: 40_000 })
+  const result = page.locator('.precheck-result')
+  await result.getByRole('button', { name: 'Đọc to', exact: true }).click()
+  await expect(stopButtons(result)).toBeVisible()
+  // While the check runs again the result and its buttons are off the screen.
+  await page.getByRole('button', { name: 'Kiểm lại' }).click()
+  await expect.poll(asked).toEqual(['stopped'])
+})
+
+test('a page left open past midnight does not read «hôm nay»', async ({ page }) => {
+  const { asked, listen } = await readable(page)
+  await expect(listen).toBeVisible()
+  await page.clock.setFixedTime(new Date(Date.now() + 86_400_000))
+  await listen.click()
+  await expect(listen).toHaveCount(0)
+  expect(await asked()).toEqual([])
 })

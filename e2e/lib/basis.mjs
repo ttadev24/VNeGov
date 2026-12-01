@@ -53,6 +53,23 @@ export async function heard(page) {
   return tokens
 }
 
+/**
+ * Every sentence asked of the speech service stays on its way, so a reading lasts until the page stops it. Returns a function
+ * that lists each request in order: 'reading', or 'stopped' once the page gave it up. Call it before the page is opened.
+ */
+export async function holdSpeech(page) {
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window)
+    window.asked = []
+    window.fetch = (url, options) => {
+      if (!String(url).startsWith('/public/speech/')) return real(url, options)
+      const at = window.asked.push('reading') - 1
+      return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => { window.asked[at] = 'stopped'; reject(options.signal.reason) }))
+    }
+  })
+  return () => page.evaluate(() => window.asked)
+}
+
 /** Lets each check reach the stack and gives the identity paper `steps` as its path, with signed words to read it. */
 export async function fakeCheck(page, steps) {
   let key
