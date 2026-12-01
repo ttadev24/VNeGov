@@ -106,11 +106,27 @@ Màn báo «Câu hỏi vừa đổi ở nơi khác nên màn đã tải lại» 
 
 ## 2. Kho tri thức
 
-Trang `/so/tri-thuc` liệt kê các mục `KT-NNNN` đã được duyệt, có bộ lọc **Tất cả**, **Đang dùng**, **Gắn cờ** và **Đã thay**, và ô tìm. Chọn một mục để xem câu trả lời, các căn cứ, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD.
+Trang `/so/tri-thuc` cho xem các mục `KT-NNNN` đã được duyệt theo hai cách, đổi bằng công tắc **Bản đồ** và **Danh sách**; lựa chọn được nhớ trên máy. Khi máy chưa nhớ gì, cửa sổ hẹp hơn 900px mở **Danh sách**; liên kết lọc `?status=` (ví dụ từ Điều hành) luôn mở **Danh sách**. Danh sách có bộ lọc **Tất cả**, **Đang dùng**, **Gắn cờ** và **Đã thay**, và ô tìm. Ở cả hai cách, chọn một mục để xem câu trả lời, các căn cứ, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD.
+
+### Bản đồ căn cứ
+
+Bản đồ trả lời hai câu hỏi khi luật đổi: câu trả lời nào đã cũ, và sửa theo điều nào.
+
+- **Bốn cột:** **Thủ tục**, **Mục tri thức**, **Điều luật** và, khi ngày đang xem có đối chiếu, **Nay là**. Bấm một nút thì đường đi của nó sáng lên; bấm một mục tri thức còn mở thêm chi tiết của mục. **Bỏ chọn** hoặc phím Escape để thôi.
+- **Chữ trên nút:** **Cần rà lại** (Điều đã hết hiệu lực ở ngày đang xem), **Còn N ngày** (hết trong khoảng 120 ngày tới, tính cả ngày cuối), **Từ dd/mm/yyyy** (chưa hiệu lực), **thay bằng KT-…** (mục đã thay).
+- **Nay là** chỉ đọc bảng đối chiếu làm tay Luật Hộ tịch 2014 sang 2026. **Đã bỏ** là Điều bảng ghi bỏ; **Cần xác minh** là dòng chưa chắc, hãy đọc nguyên văn; **Chưa có đối chiếu** là Điều đã hết hiệu lực mà bảng không có, hệ thống không đoán.
+- **Đổi ngày:** kéo thanh theo tháng (tới 12/2027), bấm **Tới 01/03/2027** hoặc **Về hôm nay**; đây cũng là ngày của ô **Xem như ngày**. Đổi ngày không đổi chỗ nút. Chân bản đồ đếm «N mục cần rà lại · M mục sắp hết». Ngày xem **chỉ để xem**: soạn, trình và duyệt vẫn theo ngày hôm nay.
+- **Kho lớn và cỡ hình:** trên 60 mục, mục tri thức gộp thành nhóm theo thủ tục, bấm nhóm để mở hoặc gấp. **Thu nhỏ** và **Phóng to** đổi cỡ từ 50% tới 150%.
+- **Bàn phím:** Tab tới một nút, ↑ ↓ đi trong cột, ← → theo đường nối, Enter mở, Escape bỏ.
+
+### Gắn cờ, đã thay và bản cập nhật
 
 - **Gắn cờ** nghĩa là một điều luật mục đó trích sẽ hết hiệu lực trong 120 ngày tới (hoặc đã hết). Từ ngày luật hết hiệu lực, trợ lý không trích mục đó nữa cho tới khi có bản cập nhật được duyệt. Mở mục gắn cờ, xem điều luật nào, rồi soạn bản cập nhật.
 - **Đã thay** là mục đã có bản cập nhật; mục cũ giữ địa chỉ của nó và trỏ sang mục mới.
 - **Soạn bản cập nhật** (chỉ Chuyên viên): mở màn sửa `?soan=`, nơi bạn sửa tiêu đề, câu trả lời và căn cứ như ở mục 1, bấm **Lưu nháp** rồi **Trình Lãnh đạo Sở**. Khi được duyệt, hệ thống tạo mục `KT-` mới thay mục cũ, ghi sổ và cập nhật chỉ mục của trợ lý. Cùng một đường duyệt như câu trả lời, nên cùng luật bốn mắt.
+- **Một mục, một bản đang mở.** Bấm **Soạn bản cập nhật** lần nữa mở lại bản bạn đang soạn, bị trả về hoặc đang chờ duyệt. Nếu bản đang mở do chuyên viên khác lưu sau cùng, trang báo «Mục này đang có bản cập nhật của người khác»: chờ bản đó được duyệt, hoặc nhờ người đó làm tiếp.
+- **Điều đối chiếu.** Để sửa theo luật mới: trên **Bản đồ**, bấm **Tới 01/03/2027** (hoặc kéo qua ngày luật cũ hết hiệu lực), chọn mục **Cần rà lại** rồi bấm **Soạn bản cập nhật**. Màn sửa có khối **Điều đối chiếu**: từng Điều mà căn cứ cũ nay là, ngày hiệu lực và nút **Thêm vào căn cứ**. Không Điều nào tự vào căn cứ; hãy mở nguyên văn đọc trước khi thêm. Mở bản cập nhật từ **Danh sách**, hoặc khi ngày đang xem luật cũ còn hiệu lực, thì không có khối này.
+- **Chưa trình được trước 01/03/2027.** Bản trích Điều chưa hiệu lực vẫn **Lưu nháp** được, nhưng trình thì máy kiểm chặn cho tới ngày luật có hiệu lực (thông báo hiện ghi «Có căn cứ trích luật đã hết hiệu lực»). Muốn trình sớm hơn thì bỏ Điều đó khỏi căn cứ.
 
 ## 3. Xưởng thủ tục và quy tắc
 
@@ -156,6 +172,8 @@ Quy tắc quyết định giấy nào hiện trong phiếu chuẩn bị của ng
 ### Lưu và trình duyệt
 
 Bước **Rà và trình** có nút **Trình duyệt**; bản nháp đã tự lưu. Ô **Ngày hiệu lực của cả gói** (để trống nghĩa là ngày duyệt) áp cho cả gói thủ tục, quy tắc và quy trình ([ADR 0036](../adr/0036-goi-duyet-thu-tuc.md)), không chỉ bản thảo thủ tục. Bấm **Trình duyệt** thì hộp hỏi «Trình gói thủ tục cho Lãnh đạo Sở?» hiện ra trước khi gửi. Bản có ngày hiệu lực ở tương lai chỉ thành bản đang dùng khi tới ngày, và «Xem như ngày» vẫn trả lời theo bản của từng ngày. Trình duyệt chạy lại phép kiểm theo loại bản thảo; lỗi hiện trong khung báo lỗi ở đầu trang, và bản đang soạn vẫn còn trên màn hình. Nhờ tự lưu, hộp hỏi khi bấm **Quay lại** chỉ hiện khi một lần lưu thất bại, bản nháp chưa lưu được (mã thủ tục mới chưa hợp lệ, bộ quy tắc còn chỗ thiếu) hoặc lần đọc tài liệu đang mở: hộp hỏi **Bỏ thay đổi** hay **Tiếp tục sửa**.
+
+Khi máy chủ nhận gói, một bản sao đầu bìa thu nhỏ bay về **Quay lại danh sách** (mờ tại chỗ nếu nút đã cuộn khỏi cửa sổ), bìa khoá lại và tiêu điểm về thông báo «Đã trình». Gói bị từ chối thì không có chuyển động; máy bật giảm chuyển động thì trạng thái cuối hiện ngay.
 
 Hiện chỉ thủ tục `1.004873` có bộ quy tắc. Ba thủ tục còn lại tính phiếu từ danh sách giấy tờ của thủ tục; ô «Thủ tục thiếu quy tắc» ở Điều hành liệt kê chúng.
 

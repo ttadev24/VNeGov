@@ -61,7 +61,9 @@ Lưu ý khi duyệt:
 
 Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Trang mặc định mở ở kiểu **Bàn thư** (nhóm câu hỏi giống nhau và hạn trả lời); chọn **Cột** để thấy cột **Làm rõ**, nơi gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
 
-**Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN`, bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay**, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD của từng mục. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
+**Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN` theo hai cách, đổi bằng công tắc **Bản đồ** và **Danh sách**. Danh sách có bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay** và ô tìm; mỗi mục có địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
+
+**Bản đồ căn cứ** xếp bốn cột **Thủ tục**, **Mục tri thức**, **Điều luật** và **Nay là**. Kéo thanh theo tháng hoặc bấm **Tới 01/03/2027** để thấy ngày đó mục nào **Cần rà lại**, mục nào **Còn N ngày**, và Điều cũ nay là Điều nào theo bảng đối chiếu làm tay Luật Hộ tịch 2014 sang 2026 (Điều ngoài bảng ghi **Chưa có đối chiếu**; dòng chưa chắc ghi **Cần xác minh**). Bấm một nút để thấy đường đi của nó, bấm một mục để đọc chi tiết; bạn không có nút soạn. Ngày xem chỉ để xem, việc duyệt vẫn theo ngày hôm nay; **Về hôm nay** để quay lại. Dùng bản đồ trước một ngày đổi luật để biết cần giao Chuyên viên rà những mục nào.
 
 ## 3. Điều hành
 
