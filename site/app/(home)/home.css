@@ -659,6 +659,8 @@ html:has(.vg-home) {
 }
 .vg-home .phone {
   position: relative;
+  /* The popovers are sized to the phone, whose rounded frame clips them. */
+  container-type: inline-size;
   z-index: 1;
   max-width: 460px;
   margin: 0 auto;
@@ -811,7 +813,7 @@ html:has(.vg-home) {
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
-  width: 320px;
+  width: min(320px, calc(100cqw - 56px));
   background: var(--ink);
   color: #e9ecf1;
   font: 400 12.5px/1.55 'Be Vietnam Pro', sans-serif;
@@ -1058,7 +1060,8 @@ html:has(.vg-home) {
 /* Closed loop story */
 .vg-home .story {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, ...) so a wide beat card cannot push the sticky loop diagram narrower than half. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   margin-top: 40px;
   border-top: 1px solid var(--line);
 }
