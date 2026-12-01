@@ -1,0 +1,47 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
+// The build and this test must run with the same BASE_PATH.
+const basePath = process.env.BASE_PATH ?? '';
+
+const read = (path) => readFileSync(join(out, path), 'utf8');
+
+test('the home page loads its assets under the base path', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  assert.ok(read('index.html').includes(`${basePath}/_next/`));
+});
+
+test('the docs index is exported', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  assert.ok(existsSync(join(out, 'docs', 'index.html')));
+});
+
+test('the static search index is exported as JSON', (t) => {
+  if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
+  const file = ['api/search/index.html', 'api/search'].find((p) => existsSync(join(out, p)));
+  assert.ok(file, 'out/api/search is missing');
+  assert.doesNotThrow(() => JSON.parse(read(file)));
+});

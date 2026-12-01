@@ -199,6 +199,25 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Internal processes of Ho Chi Minh City | Decision 3424/QĐ-UBND of 2025-12-25, read on 2026-11-10 | No licence stated; the source asks to be named when the information is republished | `app/data/qtnb/hcm-3424.json` and the HCMC row of `app/data/qtnb/2.000635-cac-tinh.json`, built by `scripts/build-qtnb.py` from the Word files attached to the decision (package `QmPvnDkEFU2ii8u-3424.rar`, sha256 `b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc`). Source: Văn phòng Ủy ban nhân dân Thành phố Hồ Chí Minh (vpub.hochiminhcity.gov.vn). | https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx |
 | Internal processes of other provinces | read on 2026-11-10 | No licence stated; the source is named with its address and sha256 | Steps of procedure 2.000635 in `app/data/qtnb/2.000635-cac-tinh.json`, quoted from Hà Nội (Quyết định 387/QĐ-TTPVHCC), Cao Bằng (Quyết định 40/QĐ-UBND), Lạng Sơn (Quyết định 1452/QĐ-UBND), An Giang (Thông báo 21/TB-TTHCC of xã Thạnh Đông, a secondary source) and Huế (Quyết định 1367/QĐ-UBND); `document.url` and `document.sha256` in each entry. No document was found for Đồng Nai | https://datafiles.hanoi.gov.vn/gov-hni/8123/VanBan/2026/4/6/387%20PL%2005.pdf https://storage-vnportal.vnpt.vn/cbg-ubnd/4971/VanbanPhapquy/Ph%E1%BB%A5%20l%E1%BB%A5c%20II%20Quy%20tr%C3%ACnh%20n%E1%BB%99i%20b%E1%BB%99%20gi%E1%BA%A3i%20quy%E1%BA%BFt%20lv%20h%E1%BB%99%20t%E1%BB%8Bch-%20qu%E1%BB%91c%20t%E1%BB%8Bch-%20nu%C3%B4i%20con%20nu%C3%B4i.pdf https://tandoan.langson.gov.vn/upload/105814/20250723/III__Phu_luc_II__QT_Noi_bo_b79e6.pdf https://thanhdong.angiang.gov.vn/sites/default/files/2026/08/filedinhkembaiviet/21-tb-cong-khai-tthc-theo-qd-3727-qd-ubnd.pdf https://hue.gov.vn/Portals/0/Uploads/VBPL/Nam2025/Thang5/00.00.H57-1367-QD-UBND-2025-PL4_signed.pdf |
 
+## Documentation site (`site/`, ADR 0042)
+
+Installed by npm from `site/package-lock.json`, pinned exactly in `site/package.json`. The site is exported as static files; nothing here runs in the Docker images of the system.
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| Fumadocs Core (`fumadocs-core`) | 16.19.8 | MIT | Page tree, source loader and static search index of the docs site; its search engine `zbsearch` 4.0.4 (Apache-2.0) is a dependency of this package | https://github.com/fuma-nama/fumadocs |
+| Fumadocs UI (`fumadocs-ui`) | 16.19.8 | MIT | Docs layout, search dialog and MDX components | https://github.com/fuma-nama/fumadocs |
+| Fumadocs MDX (`fumadocs-mdx`) | 15.6.4 | MIT | Compiles the Markdown and MDX pages of `site/content/docs/` | https://github.com/fuma-nama/fumadocs |
+| Next.js (`next`) | 16.4.5 | MIT | Framework of the docs site, static export (`output: 'export'`) | https://github.com/vercel/next.js |
+| React, React DOM (`react`, `react-dom`) | 19.3.1 | MIT | UI library of the docs site | https://github.com/facebook/react |
+| Tailwind CSS (`tailwindcss`), `@tailwindcss/postcss` | 4.3.5 | MIT | Styling of the docs site (build time) | https://github.com/tailwindlabs/tailwindcss |
+| PostCSS (`postcss`) | 8.5.34 | MIT | CSS pipeline that runs Tailwind CSS (build time) | https://github.com/postcss/postcss |
+| Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | Icons of the docs site | https://github.com/phosphor-icons/react |
+| Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
+| JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the docs site, served from the site itself | https://github.com/fontsource/font-files |
+
+`site/package-lock.json` locks 377 packages (43 of them build-time only), each with its `license` field: MIT, Apache-2.0, ISC, BSD-3-Clause, 0BSD, OFL-1.1 (the two fonts), CC-BY-4.0 (`caniuse-lite`), BlueOak-1.0.0 (`graceful-fs`), MPL-2.0 (`lightningcss-*`, build time, used unmodified) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` that Next.js lists for image optimisation, which the site turns off (`images.unoptimized`). None of them is shipped in an image of the system.
+
 ## Transitive npm packages
 
 `app/package-lock.json` locks 162 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, MIT-0 (`nodemailer`), and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
