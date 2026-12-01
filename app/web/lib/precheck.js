@@ -24,7 +24,7 @@ export { FILE_KEY }
 const CHAT_KEY = 'chat' // the conversation of Hỏi đáp, as intent.js saves it
 const OTHER = 'khac'
 // The server refuses a request over these caps (server/precheck.js and the guess and fill routes).
-const MAX_TEXT = 200
+export const MAX_TEXT = 200
 const MAX_UNKNOWN_PAPERS = 5
 const MAX_PAPER_NAME = 80
 const MAX_SAID = 20
@@ -194,15 +194,15 @@ export function confirmedBody(state, session = sessionOf(state.serviceCode)) {
 /** The situation of a body, which is all "Cán bộ Sở sẽ thấy" asks the server to show: no form value, paper value or file code. */
 export const previewBody = ({ facts, others, unknownPapers }) => ({ facts, others, unknownPapers })
 
-// The lines of the preview the citizen can edit: the other cases and the unknown papers, never the listed answers.
-const boxes = (lines) => lines.filter((l) => l.kind !== 'fact')
+/** The lines of the preview the citizen can edit: the other cases and the unknown papers, never the listed answers. */
+export const editableLines = (lines) => lines.filter((l) => l.kind !== 'fact')
 
 /**
  * The `lines` of POST /public/questions: the text of each box as the citizen reads it, an emptied one left out, and the ids of
  * the listed answers shown, since the saved file may still hold an answer the citizen has withdrawn.
  */
 export function officeLines(lines) {
-  const filled = boxes(lines).map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text)
+  const filled = editableLines(lines).map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text)
   return {
     facts: lines.filter((l) => l.kind === 'fact').map((l) => l.id),
     others: Object.fromEntries(filled.filter((l) => l.kind === 'other').map((l) => [l.id, l.text])),
@@ -215,7 +215,7 @@ export function officeLines(lines) {
  * citizen did not see, and it cuts a line over the cap, so neither is sent.
  */
 export function officeProblem(lines) {
-  const texts = boxes(lines).map((l) => l.text.trim()).filter(Boolean)
+  const texts = editableLines(lines).map((l) => l.text.trim()).filter(Boolean)
   if (!texts.length) return 'Hãy mô tả điều bạn muốn hỏi cán bộ'
   return texts.some((t) => t.length > MAX_TEXT) ? `Mỗi ô tối đa ${MAX_TEXT} ký tự. Hãy rút gọn ô dài hơn.` : ''
 }

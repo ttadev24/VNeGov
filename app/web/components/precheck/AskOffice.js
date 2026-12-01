@@ -23,8 +23,9 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { PaperPlaneTilt, Warning, X } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { maskedParts, officeLines, officeProblem } from '../../lib/precheck.js'
+import { MAX_TEXT, editableLines, maskedParts, officeLines, officeProblem } from '../../lib/precheck.js'
 import { useLargeText } from '../LargeTextContext.js'
+import ErrorBlock from '../ui/ErrorBlock.js'
 import Skeleton from '../ui/Skeleton.js'
 
 /** The line of the result that takes the focus once the dialog closed after a send. */
@@ -98,7 +99,7 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose, fallback }) 
   useEffect(() => { if (refused) cancel.current?.focus() }, [refused])
 
   const answers = lines.filter((l) => l.kind === 'fact')
-  const typed = lines.filter((l) => l.kind !== 'fact')
+  const typed = editableLines(lines)
   const problem = ready ? officeProblem(lines) : ''
   const shut = () => { if (!sendingNow.current) box.current.close() }
   const edit = (line, text) => {
@@ -159,10 +160,8 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose, fallback }) 
           <p className="ask-office-service">Thủ tục: <b>{name}</b></p>
           {loading && <div aria-busy="true"><p role="status">Đang chuẩn bị bản gửi Sở…</p><Skeleton lines={2} height={64} /></div>}
           {preview.phase === 'error' && (
-            <div className="ask-office-failed">
-              <p className="error" role="alert">Chưa xem trước được: {preview.message}</p>
-              <button type="button" className="btn" onClick={() => { cancel.current?.focus(); setAttempt((n) => n + 1) }}>Thử lại</button>
-            </div>
+            <ErrorBlock message={`Chưa xem trước được: ${preview.message}`} kept={null}
+              onRetry={() => { cancel.current?.focus(); setAttempt((n) => n + 1) }} />
           )}
           {ready && answers.length > 0 && (
             <dl className="ask-office-answers">
@@ -172,7 +171,7 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose, fallback }) 
           {ready && typed.map((line, i) => (
             <div key={`${line.kind}:${line.id}`} className="officer-dialog-field">
               <label htmlFor={`${ids}-${i}`}>{line.label}{line.kind === 'other' && <span className="ask-office-kind"> Trường hợp khác</span>}</label>
-              <MaskedBox id={`${ids}-${i}`} ref={i === 0 ? first : undefined} value={line.text} maxLength={200} readOnly={sending} onChange={(text) => edit(line, text)} />
+              <MaskedBox id={`${ids}-${i}`} ref={i === 0 ? first : undefined} value={line.text} maxLength={MAX_TEXT} readOnly={sending} onChange={(text) => edit(line, text)} />
             </div>
           ))}
           {ready && (!preview.named || edited) && <p className="precheck-issue" role="status"><Warning aria-hidden="true" />Hãy tự xoá tên người trong câu trước khi gửi</p>}

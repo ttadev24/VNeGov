@@ -137,7 +137,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck-asked a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 
   /* "Cán bộ Sở sẽ thấy" (DESIGN.md section 5, Pre-check): the ask-officer frame (.officer-dialog) with the lines to be sent. */
-  .officer-dialog.ask-office[open] { grid-template-columns: minmax(0, 1fr); }
   .ask-office p { margin: 0; }
   .ask-office .precheck-issue { flex-wrap: nowrap; }
   .ask-office-service { font-size: 15px; overflow-wrap: anywhere; }
@@ -145,7 +144,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-office-answers dt { color: var(--ink-3); font-size: 14px; font-weight: 600; }
   .ask-office-answers dd { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
   .ask-office-kind { display: block; color: var(--ink-3); }
-  .ask-office-failed { display: grid; gap: 8px; justify-items: start; }
   .ask-office-done { display: grid; gap: 8px; font-size: 17px; }
   .ask-office-done code { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
   .ask-office a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
@@ -193,7 +191,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The dialog is drawn in the page body, so it follows its own size flag, as the ask-officer dialog does. */
   .officer-dialog.ask-office[data-size='lg'] .mask-field :is(.mask-back, textarea) { min-height: 64px; font-size: 20px; }
   .ask-office[data-size='lg'] :is(.ask-office-service, .ask-office-answers dd, .ask-office-done, .precheck-issue) { font-size: 20px; }
-  .ask-office[data-size='lg'] :is(.ask-office-answers dt, .help-line) { font-size: 17px; }
+  .ask-office[data-size='lg'] .ask-office-answers dt { font-size: 17px; }
   .ask-office[data-size='lg'] .ask-office-done code { font-size: 24px; }
   .ask-office[data-size='lg'] a { min-height: 64px; font-size: 20px; }
 
