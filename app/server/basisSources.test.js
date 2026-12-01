@@ -347,3 +347,23 @@ test('a typed question is compared whole, with or without a colon', async () => 
   const tables = { questions: [question(1, { knowledge_id: 'KT-0001' }), typed] }
   assert.equal((await titleOf('Hỏi về hộ tịch', tables)).shown.title, undefined)
 })
+
+// A pre-check question of one line, and what is shown of an entry given each title.
+const afterAsking = async (text, titles) => {
+  const one = question(2, { knowledge_id: 'KT-0001', question: text, context: { precheck: { others: {}, papers: [] } } })
+  const tables = { questions: [question(1, { knowledge_id: 'KT-0001' }), one] }
+  for (const title of titles) assert.equal((await titleOf(title, tables)).shown.title, undefined, title)
+}
+
+test('a title cut from a decomposed question between a letter and its mark is left out', async () => {
+  const head = 'Cấp Giấy xác nhận: '.normalize('NFD')
+  const text = `${head}${'x'.repeat(199 - head.length)}${'ô ở Hàn Quốc'.normalize('NFD')}`
+  assert.match(text[200], /\p{M}/u)
+  await afterAsking(text, [text.slice(0, 200)])
+})
+
+test('a title that only changes the punctuation of the words is left out', async () => {
+  const words = 'Tôi ly hôn ở Hàn Quốc, nay muốn cưới.'
+  const edits = [words.replace(/\.$/, '?'), words.replace(',', '')]
+  await afterAsking(`Cấp Giấy xác nhận: ${words}`, [...edits, ...edits.map((edit) => `Cấp Giấy xác nhận - ${edit}`)])
+})

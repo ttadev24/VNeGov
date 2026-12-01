@@ -94,22 +94,26 @@ async function withEarlier({ gw, svc, id }) {
   return [...line]
 }
 
-const plain = (text) => String(text ?? '').normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim()
+// Words as they are compared: letters and marks apart, so a text cut between the two is still found, and no case,
+// punctuation or spacing, which an edit changes without changing what is said.
+const plain = (text) => String(text ?? '').normalize('NFD').toLocaleLowerCase('vi').replace(/\p{P}/gu, ' ').replace(/\s+/g, ' ').trim()
 
 // Whether a title says again what the person wrote in this question: its text, a case or a paper they named, whole or in
 // part, or with words around it. A pre-check question is "<procedure>: <their words>" and the procedure name is public, so
 // of its text only what follows the name is theirs.
 function repeats(title, { question, context }) {
   const shown = plain(title)
-  const whole = plain(question)
-  const colon = context?.precheck ? whole.indexOf(': ') : -1
-  const theirs = [colon < 0 ? whole : whole.slice(colon + 2), ...precheckLines(context?.precheck).map(plain)].filter(Boolean)
-  const says = (text) => theirs.some((words) => words.includes(text) || text.includes(words))
+  const text = String(question ?? '')
+  const whole = plain(text)
+  // Found before the punctuation goes.
+  const colon = context?.precheck ? text.indexOf(': ') : -1
+  const theirs = [colon < 0 ? whole : plain(text.slice(colon + 2)), ...precheckLines(context?.precheck).map(plain)].filter(Boolean)
+  const says = (part) => theirs.some((words) => words.includes(part) || part.includes(words))
   if (says(shown)) return true
   if (colon < 0) return false
-  const name = whole.slice(0, colon)
+  const name = plain(text.slice(0, colon))
   // A title cut from the question, or one with the name in front of some of their words, runs past the name into them.
-  const head = `${name}: `
+  const head = `${name} `
   const at = shown.indexOf(head)
   return (whole.includes(shown) && !name.includes(shown)) || (at >= 0 && says(shown.slice(at + head.length)))
 }
