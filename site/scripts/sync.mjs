@@ -22,6 +22,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitConfig } from '../lib/shared.js';
 import { adrStatus, rewriteLinks, splitTitle, stripLicenseHeader, toPage } from './lib/convert.mjs';
+import { buildHomeData } from './lib/home-data.mjs';
 
 const siteRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = join(siteRoot, '..');
@@ -91,3 +92,7 @@ function writeGroup(group) {
 }
 
 for (const group of groups) writeGroup(group);
+
+const generatedRoot = join(siteRoot, '.generated');
+mkdirSync(generatedRoot, { recursive: true });
+writeFileSync(join(generatedRoot, 'home.json'), JSON.stringify(buildHomeData(repoRoot)) + '\n');
