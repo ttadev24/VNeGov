@@ -1,0 +1,57 @@
+---
+title: Đọc giấy tờ
+description: Chụp hoặc tải giấy tờ ngay trong khung hỏi đáp để biết còn thiếu gì
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+Trong khung `/hoi-dap`, người dân bấm «Tải giấy tờ» hoặc «Chụp» ở ô hỏi và gửi tới `PAPER_MAX_FILES` tệp (mặc định 4) JPEG, PNG, WebP hoặc PDF, mỗi tệp tối đa `PAPER_MAX_PAGES` trang (mặc định 2). Địa chỉ `/doc-giay` cũ chuyển sang Hỏi đáp.
+
+## AI chỉ chọn dòng
+
+1. Dịch vụ `ocr` (Tesseract với dữ liệu tiếng Việt, chạy bằng CPU) trả từng dòng chữ kèm khung toạ độ.
+2. AI nhận danh sách dòng đã đánh số và chỉ trả loại giấy, số thứ tự dòng chứa từng trường cùng giá trị.
+3. Máy chủ giữ trường nào có giá trị nằm thật trong dòng đó. Khung đỏ vẽ từ toạ độ của dòng, nên không thể chỉ sai chỗ.
+4. Máy chủ kiểm dạng ngày và số căn cước, ô bắt buộc của tờ khai, ngày sinh hay họ tên lệch giữa các giấy, và địa danh cũ.
+
+Mỗi giấy hiện thành một thẻ. Người dân sửa ô sai rồi xác nhận từng giấy; chỉ giấy đã xác nhận mới được tính là "đã có" trên phiếu chuẩn bị.
+
+<Callout title="Không lưu ảnh">
+
+Ảnh và giá trị đọc từ ảnh chỉ nằm trong bộ nhớ suốt một lượt gọi và trong trình duyệt của người dân. Ảnh và bản đọc thô không bao giờ được ghi xuống đĩa, cơ sở dữ liệu, SeaweedFS, nhật ký hay chỉ mục RAG. Ngoại lệ duy nhất là các ô tờ khai người dân đã xác nhận trong hồ sơ tiền kiểm họ chủ động lưu ([Tiền kiểm](/docs/nguoi-dan/tien-kiem), [ADR 0041](/docs/adr/0041-tien-kiem-ho-so)).
+
+</Callout>
+
+## Hai đường đọc
+
+| `PAPER_PROVIDER` | Ai đọc | Ảnh đi đâu |
+|---|---|---|
+| `anthropic` (mặc định khi có `ANTHROPIC_API_KEY`) | Claude nhìn ảnh; máy chủ vẫn kiểm từng giá trị với dòng OCR | Gửi nguyên vẹn tới Anthropic ở nước ngoài, không lưu lại |
+| `local` (khi không có khoá, hoặc đặt rõ) | Tesseract và Ollama trên máy của đơn vị | Không rời máy |
+
+<Callout type="warn">
+
+Trên đường `local`, chữ viết tay và việc nhận ra ảnh không phải giấy tờ chưa đạt chất lượng trình diễn, và tờ khai chưa được nhận ra. Tesseract đọc đúng 85 % trường trên giấy mẫu giả; giấy chụp tối, nghiêng, nhoè hoặc có nền hoa văn đọc kém hơn. Xem mục "Hạn chế đã biết" của README.
+
+</Callout>
+
+Giấy mẫu để thử nằm ở `app/data/sample-papers/` (giấy giả do nhóm dựng, chữ «MẪU», tên và số bịa). Quyết định: [ADR 0023](/docs/adr/0023-ocr-khoanh-vung), [ADR 0031](/docs/adr/0031-doc-giay-bang-mo-hinh-thi-giac), [ADR 0034](/docs/adr/0034-claude-mac-dinh). Chi tiết: mục "Đọc giấy tờ của người dân" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du).

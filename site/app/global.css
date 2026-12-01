@@ -1,0 +1,59 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* One light theme (DESIGN.md section 9). The background is the paper, not the canvas, so the hint
+   text and the active item (red on its 10% tint) keep 4.5:1. */
+:root {
+  --color-fd-background: #fbfbfc;
+  --color-fd-foreground: #121826;
+  --color-fd-muted: #f2f3f6;
+  --color-fd-muted-foreground: #5f6b7c;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #121826;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #121826;
+  --color-fd-border: #dfe3e9;
+  --color-fd-primary: #c81e1e;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f2f3f6;
+  --color-fd-secondary-foreground: #121826;
+  --color-fd-accent: #eef0f4;
+  --color-fd-accent-foreground: #121826;
+  --color-fd-ring: #c81e1e;
+}
+
+@theme {
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}

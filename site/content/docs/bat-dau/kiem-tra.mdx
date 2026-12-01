@@ -1,0 +1,60 @@
+---
+title: Kiểm tra
+description: Kiểm thử trước khi gửi thay đổi và kiểm một bản cài
+---
+{/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+Sau khi cài, `./scripts/smoke.sh` kiểm các dịch vụ lõi, hai quy trình Flowable và các quy tắc chặn của cổng. Các script kiểm tra cần stack đang chạy và đọc cổng từ `.env`; `ENV_FILE=… ./scripts/smoke.sh` cho stack dựng từ tệp môi trường khác.
+
+## Chạy lệnh nào, khi nào
+
+Tóm tắt bảng "Kiểm thử trước khi gửi" của CONTRIBUTING; điều kiện đầy đủ của từng lệnh ở [Đóng góp (bản đầy đủ)](/docs/tham-khao/dong-gop-chi-tiet).
+
+| Lệnh | Khi nào |
+|---|---|
+| `cd app && npm test` | Luôn luôn |
+| `cd app && npm run lint` | Luôn luôn (chặn `web/` import `server/` và ngược lại) |
+| `pipx run reuse lint` | Luôn luôn |
+| `./scripts/test-sql.sh` | Có đổi `app/sql/`. Test 037 xoá mọi dữ liệu thử có trên stack |
+| `./scripts/smoke.sh` | Có đổi Tầng 1, cổng APISIX, OpenBao, SeaweedFS, compose hoặc dịch vụ `asr`, `tts`, `ocr`, `mcp` |
+| `./scripts/e2e.sh` | Có đổi BFF, hai quy trình trong `app/processes/`, vòng trả lời của Sở, Xưởng, trợ lý, phiếu chuẩn bị hoặc đọc giấy tờ. Cần mô hình AI và `ocr`, mất vài phút |
+| `./scripts/e2e-mcp.sh` | Có đổi `mcp/`, tuyến `/api/mcp/*`, trang `/truy-cap-mcp`, `compose.mcp.yml` hoặc `upgrade-mcp.sh`. Tự dựng một stack riêng rồi gỡ |
+| `./scripts/e2e-browser.sh` | Có đổi giao diện hoặc đường đi giữa các màn |
+| `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật |
+| `./scripts/eval-precheck.sh` | Có đổi phần đoán hoàn cảnh, điền tờ khai, bộ quy tắc hay ô tờ khai của 1.004873, hoặc bộ ca |
+| `./scripts/eval-ocr.sh` | Có đổi dịch vụ `ocr` hoặc giấy mẫu `app/data/sample-papers/` |
+| `./scripts/eval-reader.sh` | Có đổi prompt đọc tài liệu, mô hình đọc (`READER_MODEL`) hoặc `readerChecks` |
+
+<Callout type="warn">
+
+`e2e.sh` và `e2e-browser.sh` dùng chung giới hạn 10 câu mỗi phút của `/public/ask`: đừng chạy hai bộ cùng lúc, và đừng chạy lại `e2e.sh` trong vòng một phút.
+
+</Callout>
+
+## Dữ liệu thử
+
+`e2e.sh`, `e2e-browser.sh` (qua `e2e/teardown.mjs`) và test 037 tự dọn dữ liệu thử bằng `e2e/lib/clean.sql`, cùng tệp mà `scripts/clean-test-data.sh` chạy; `E2E_KEEP=1` giữ lại (riêng test 037 vẫn xoá). Chạy tay `./scripts/clean-test-data.sh` để dọn máy demo trước buổi chấm. Script không đụng sổ duyệt chỉ thêm.
+
+## CI
+
+CI trên GitHub chạy unit test, `npm run lint`, `reuse lint`, smoke Tầng 1 và kiểm thử SQL. CI không có GPU nên không chạy e2e và các bộ đánh giá; kết quả đánh giá ở nhóm [Đánh giá](/docs/danh-gia/danh-gia-tro-ly).
