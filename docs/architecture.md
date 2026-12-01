@@ -250,6 +250,14 @@ Một dòng `documentsRequired` có `"x:kind": "note"` là lưu ý, không phả
 
 **Tờ khai điền sẵn** (`toKhai.js`, `routes/forms.js`): phiếu trả kèm `formFields` (mã các trường của bố cục, không có giá trị), để trang phiếu chỉ ghi «điền sẵn» khi một giá trị đã xác nhận trong tab rơi vào tờ khai, còn không thì nút là «Tải tờ khai» và tờ khai tải về để trống. `POST /public/forms/:code/prefill` nhận tối đa 30 trường (mỗi giá trị tối đa 200 ký tự), sinh PDF bằng `pdf-lib` với font Noto Serif và trả ngay; không lưu, không ghi giá trị vào nhật ký. `layoutFor` chọn bố cục riêng của thủ tục nếu có `app/data/forms/<mã>.json` (hiện chỉ 1.004873: quốc hiệu, tiêu ngữ và các trường `x:fields`, đánh dấu `draft` vì chưa đối chiếu được với mẫu chính thức), nếu không thì danh sách các trường `x:fields` của thủ tục. Cả hai ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Mẫu trống của mỗi thủ tục dựng lúc khởi động và mỗi lần thủ tục được duyệt, lưu ở SeaweedFS (`mau/<mã>.pdf`) và tải qua `GET /public/forms/:code/blank`.
 
+## Đường căn cứ
+
+Đường căn cứ ([ADR 0043](adr/0043-duong-can-cu.md), [thiết kế](design/2026-11-30-duong-can-cu-design.md)) nối một kết luận với căn cứ đã duyệt của nó: lựa chọn, thủ tục, quy tắc, điều luật, mục `KT-…`. `basisPath.js` là phần thuần dựng các mắt xích và câu để đọc to; `basisSources.js` đọc dữ liệu cần thêm (`questions`, `knowledge_items`, `service_rule_versions`, `approval_events`) bằng token `vnegov-bff`. Không mô hình nào tham gia.
+
+- **Tiền kiểm:** `POST /public/precheck/:code/check` và `POST`, `GET`, `PATCH /public/checklists` trả `precheck.paths` (`[{ key, steps }]`) cho giấy còn thiếu hoặc đã có mà một quy tắc đã khớp đòi. Mục tri thức được tìm theo `from` của lựa chọn: câu hỏi mang mã định danh đó (hoặc câu chính nó gộp vào), mục của câu đó, rồi mục đang dùng nếu mục đã bị thay. Tuyến kiểm trả thêm `speech.paths` đã ký. Tệp PDF và thư gửi hồ sơ không đọc đường.
+- **Hỏi đáp:** `POST /public/ask` trả `path` cho câu trả lời có thủ tục hoặc mục tri thức, thêm `viaOffice: true` khi đường có mục tri thức, và `pathSpeech` khi máy đọc to được. `/internal/mcp/ask` trả `path` nhưng công cụ MCP chưa chuyển tiếp.
+- **Riêng tư:** đường không chứa mã `HD-…` hay `PCB-…`, uuid, tên tài khoản hay giá trị tờ khai; tiêu đề mục chỉ đi kèm khi không lặp lời người hỏi. Dựng đường lỗi thì ghi nhật ký, kết quả vẫn trả như khi không có đường.
+
 ## Hỏi cán bộ và theo dõi
 
 `POST /public/questions` (`questions.js`, `routes/questions.js`) lưu một dòng `api.questions` (câu hỏi 5 đến 1000 ký tự, ngữ cảnh đã lọc: thủ tục, phường, hoàn cảnh, lý do, `history`: các câu người dân đã gõ trước câu hỏi và mã loại giấy họ đã đưa, không có ảnh hay giá trị đọc từ giấy), đặt `due_at` bằng giờ gửi cộng `ANSWER_DUE_DAYS` ngày lịch, khởi động tiến trình `vong-tra-loi` và trả mã `HD-XXXX-XXXX`. Khi máy chủ có SMTP, thân yêu cầu có thể kèm `email`: địa chỉ sai thì 400 trước khi tạo câu hỏi; câu kèm email còn tính vào giới hạn riêng 5 câu mỗi giờ mỗi IP (`createRateLimit` của `@fastify/rate-limit`), quá thì 429 trước khi lưu gì, còn câu không kèm email không bị tính; SMTP tắt thì trường này bị bỏ qua, không lưu.
@@ -549,5 +557,6 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0040](adr/0040-agent-theo-kich-ban.md) | Agent của Xưởng chạy theo kịch bản cố định, dấu vết lưu và phát qua SSE |
 | [0041](adr/0041-tien-kiem-ho-so.md) | Tiền kiểm hồ sơ: phiếu chuẩn bị thành hồ sơ có tờ khai, kết quả kiểm trước và câu hỏi nối với Sở |
 | [0042](adr/0042-trang-tai-lieu-fumadocs.md) | Trang tài liệu bằng Fumadocs trong `site/` |
+| [0043](adr/0043-duong-can-cu.md) | Đường căn cứ: vì sao máy kết luận như vậy, công khai mã `KT`, không công khai mã `HD` |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
