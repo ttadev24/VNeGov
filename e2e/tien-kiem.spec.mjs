@@ -660,12 +660,14 @@ test('the citizen can edit a line before sending', async ({ page }) => {
 
   const edited = 'Tôi ly hôn ở nước ngoài và muốn kết hôn lại'
   await otherBox(page).fill(edited)
+  // Words typed after the machine hid the names are not looked at again, so the citizen is told to look.
+  await expect(office(page)).toContainText('Hãy tự xoá tên người trong câu trước khi gửi')
   await sendOffice(page).click()
   await expect(office(page).getByText('HD-TEST-0001')).toBeVisible()
   const question = sent.find((w) => w.what === 'POST /public/questions').body
   const file = await office(page).getByRole('link', { name: 'Theo dõi hồ sơ' }).getAttribute('href')
   // The emptied paper line is left out, and nothing else travels with the question.
-  expect(question).toEqual({ checklist: file.split('ma=')[1], lines: { others: { 'tinh-trang-truoc': edited }, papers: [] } })
+  expect(question).toEqual({ checklist: file.split('ma=')[1], lines: { facts: [FACT_LINE.id], others: { 'tinh-trang-truoc': edited }, papers: [] } })
 })
 
 test('with the model down the preview asks to remove names by hand', async ({ page }) => {
@@ -691,6 +693,22 @@ test('a preview that fails says so, sends nothing and can be asked again', async
   await office(page).getByRole('button', { name: 'Huỷ' }).click()
   await expect(askOffice(page)).toBeFocused()
   expect(sent).toEqual([])
+})
+
+test('a file the department need not see says why and offers no second send', async ({ page }) => {
+  await fakePreview(page)
+  await page.route('**/public/questions', (route) => route.fulfill({ status: 409, json: { message: 'Hồ sơ này không cần hỏi cán bộ' } }))
+  await toUnknown(page)
+  await askOffice(page).click()
+  await sendOffice(page).click()
+  const refusal = office(page).getByRole('alert')
+  await expect(refusal).toHaveText('Chưa gửi được: Hồ sơ này không cần hỏi cán bộ')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(office(page).getByRole('button', { name: 'Huỷ' })).toBeFocused()
+  // Editing a box changes nothing about the refusal: the answers of the file decided it.
+  await otherBox(page).fill('Câu khác')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(refusal).toBeVisible()
 })
 
 test('sending saves the file first and shows an HD code', async ({ page }) => {

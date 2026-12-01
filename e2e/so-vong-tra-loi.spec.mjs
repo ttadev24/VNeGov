@@ -809,10 +809,13 @@ test('a pre-check question has its chip and the "Hoàn cảnh" block instead of 
   const { precheck } = await publicApi(`/precheck/${SERVICE}/check`, { method: 'POST', body: { others: { [FIRST_FACT]: other } } })
   const rest = precheck.questions.filter((q) => q.id !== FIRST_FACT)
   const facts = Object.fromEntries(rest.map((q) => [q.id, q.options[0].value]))
-  const file = await publicApi('/checklists', { method: 'POST', body: { serviceCode: SERVICE, facts, others: { [FIRST_FACT]: other }, unknownPapers, form: { holderName: 'Nguyễn Văn Mẫu' } } })
-  const { code } = await publicApi('/questions', { method: 'POST', body: { checklist: file.code, lines: { others: { [FIRST_FACT]: other }, papers: [paper] } } })
+  const file = await publicApi('/checklists', { method: 'POST', body: { serviceCode: SERVICE, wardCode: '26740', facts, others: { [FIRST_FACT]: other }, unknownPapers, form: { holderName: 'Nguyễn Văn Mẫu' } } })
+  const lines = { facts: rest.map((q) => q.id), others: { [FIRST_FACT]: other }, papers: [paper] }
+  const { code } = await publicApi('/questions', { method: 'POST', body: { checklist: file.code, lines } })
   const id = await openId(code)
-  const question = (await staffApi('cv', `/questions/${id}`)).question
+  const { question, context } = await staffApi('cv', `/questions/${id}`)
+  expect(Object.keys(context.facts).sort()).toEqual([...lines.facts].sort())
+  expect(context).not.toHaveProperty('wardCode')
 
   const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   const pane = clusterPane(page)

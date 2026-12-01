@@ -83,6 +83,9 @@ export function cleanContext(context, ruleSet) {
 const MAX_LINE = 200
 const MAX_LINES = 5
 const lineOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_LINE) : null)
+const MAX_SHOWN_FACTS = 50
+// The ids of the answers the preview showed: anything but a short list of strings names none.
+const shownFacts = (v) => (Array.isArray(v) && v.length <= MAX_SHOWN_FACTS && v.every((id) => typeof id === 'string') ? v : [])
 
 // What the citizen told the department about a file: a line for each other case and each paper the machine could not place.
 function cleanPrecheck(precheck) {
@@ -316,8 +319,10 @@ const FILE_NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết
 
 /**
  * A question made from a saved pre-check file that lacks grounds: the situation the citizen wrote (hidden of numbers and
- * addresses here, whatever the page did), the procedure and the facts, never a form value, a paper value or the file code.
- * The file keeps the question code, so the link runs one way. Sending a file again gives its code back.
+ * addresses here, whatever the page did), the procedure and the answers `lines.facts` names as shown to them, never a form
+ * value, a paper value, the ward or the file code. Without `lines` the unknown papers are asked about by name; with lines of
+ * which none is left it is refused. The file keeps the question code, so the link runs one way. Sending a file again gives its
+ * code back.
  */
 export async function submitPrecheckQuestion({ gw, token, code, lines, catalog = [], now = () => new Date(), log, env = process.env, mailer, budget }) {
   const saved = normalizeCode(code)
@@ -336,14 +341,17 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
   }
   const papers = (Array.isArray(sent.papers) ? sent.papers : []).map(lineOf).filter(Boolean).slice(0, precheck.unknownPapers.length).map(redact)
   const described = precheckLines({ others, papers })
-  const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
+  // Lines that were sent say what the citizen read: words of the file are never put in their place.
+  const asked = lines === undefined && !described.length ? precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`) : described
   if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
-  // The file keeps a listed answer saved before the citizen chose another case. It must not be sent, or a case whose line was
-  // left out would read as that answer.
-  const facts = Object.fromEntries(Object.entries(row.facts ?? {}).filter(([id]) => !Object.hasOwn(row.others ?? {}, id)))
+  // The file keeps an answer the citizen has since withdrawn (an update merges answers), so only those shown to them go. One
+  // for a question now marked as another case never does, or a case whose line was left out would read as that answer.
+  const shown = shownFacts(sent.facts)
+  const facts = Object.fromEntries(Object.entries(row.facts ?? {}).filter(([id]) => shown.includes(id) && !Object.hasOwn(row.others ?? {}, id)))
   const made = await submitQuestion({
     gw, token, question: `${precheck.name}: ${asked.join('; ')}`.slice(0, MAX_QUESTION),
-    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts, precheck: { others, papers } },
+    // No ward: the preview does not show it, and the re-check reads it from the file.
+    context: { serviceCode: row.service_code, facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
   // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.

@@ -45,7 +45,7 @@ function MaskedBox({ value, onChange, ...rest }) {
   )
 }
 
-function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
+function DialogBox({ serviceCode, name, situation, onSend, onClose, fallback }) {
   const ids = useId()
   const box = useRef(null)
   const cancel = useRef(null)
@@ -62,6 +62,9 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
   const [lines, setLines] = useState([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  // The server refused for what the file holds, which no second send changes.
+  const [refused, setRefused] = useState('')
+  const [edited, setEdited] = useState(false)
   const [sent, setSent] = useState(null) // { file, question, before }
   const loading = preview.phase === 'loading'
   const ready = preview.phase === 'ready'
@@ -91,6 +94,8 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
     if (ready && document.activeElement === cancel.current) first.current?.focus()
   }, [ready])
   useEffect(() => { if (sent) done.current?.focus() }, [sent])
+  // "Gửi Sở" is disabled after a refusal, so the focus it held moves to "Huỷ".
+  useEffect(() => { if (refused) cancel.current?.focus() }, [refused])
 
   const answers = lines.filter((l) => l.kind === 'fact')
   const typed = lines.filter((l) => l.kind !== 'fact')
@@ -98,17 +103,19 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
   const shut = () => { if (!sendingNow.current) box.current.close() }
   const edit = (line, text) => {
     setError('')
+    setEdited(true)
     setLines((all) => all.map((l) => (l === line ? { ...l, text } : l)))
   }
   async function send() {
-    if (sendingNow.current || !ready || problem) return
+    if (sendingNow.current || !ready || problem || refused) return
     sendingNow.current = true
     setSending(true)
     setError('')
     try {
       setSent(await onSend(officeLines(lines)))
     } catch (e) {
-      setError(e.message)
+      if (e.status === 409) setRefused(e.message)
+      else setError(e.message)
     } finally {
       sendingNow.current = false
       setSending(false)
@@ -124,9 +131,11 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
           box.current.showModal()
           return
         }
-        // After a send the button that opened the dialog is gone: the sent line of the result takes the focus.
+        // After a send the button that opened the dialog is gone: the sent line of the result takes the focus. After a refusal
+        // it may be gone too, and the heading of the step does.
         const back = sent ? document.getElementById(ASKED_ID) : opener.current
-        if (back?.isConnected) back.focus()
+        const to = back?.isConnected ? back : fallback.current
+        to?.focus()
         onClose()
       }}>
       <div className="officer-dialog-head">
@@ -166,15 +175,16 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
               <MaskedBox id={`${ids}-${i}`} ref={i === 0 ? first : undefined} value={line.text} maxLength={200} readOnly={sending} onChange={(text) => edit(line, text)} />
             </div>
           ))}
-          {ready && !preview.named && <p className="precheck-issue" role="status"><Warning aria-hidden="true" />Hãy tự xoá tên người trong câu trước khi gửi</p>}
+          {ready && (!preview.named || edited) && <p className="precheck-issue" role="status"><Warning aria-hidden="true" />Hãy tự xoá tên người trong câu trước khi gửi</p>}
           <p className="help-line">Họ tên, số giấy tờ và tờ khai của bạn không được gửi.</p>
           <p className="help-line">Hồ sơ sẽ được lưu để máy kiểm lại khi Sở trả lời.</p>
           {problem && <p id={`${ids}-problem`} className="help-line" role="status">{problem}</p>}
           {error && <p className="error" role="alert">Chưa gửi được: {error}<br />Chữ của bạn vẫn còn ở đây, bấm Gửi Sở để thử lại.</p>}
+          {refused && <p className="error" role="alert">Chưa gửi được: {refused}</p>}
           <div className="officer-dialog-actions">
             <button ref={cancel} type="button" className="btn" disabled={sending} onClick={shut}>Huỷ</button>
             {/* Not disabled while sending: the focus stays on it, and a failure is read out where the citizen is. */}
-            <button type="button" className="btn btn-primary" disabled={!ready || Boolean(problem)} aria-disabled={sending || undefined} aria-busy={sending}
+            <button type="button" className="btn btn-primary" disabled={!ready || Boolean(problem) || Boolean(refused)} aria-disabled={sending || undefined} aria-busy={sending}
               aria-describedby={problem ? `${ids}-problem` : undefined} onClick={send}>
               <PaperPlaneTilt aria-hidden="true" />{sending ? 'Đang gửi…' : 'Gửi Sở'}
             </button>
@@ -188,8 +198,8 @@ function DialogBox({ serviceCode, name, situation, onSend, onClose }) {
 /**
  * "Cán bộ Sở sẽ thấy" (DESIGN.md section 5, Pre-check): what the department would see of a file without grounds, as the server
  * hides names and numbers in it, with the citizen's own lines editable. onSend(lines) saves the file and sends the question and
- * resolves to { file, question, before }; onClose runs after every close. It is drawn in the page body, as the ask-officer
- * dialog is.
+ * resolves to { file, question, before }; onClose runs after every close, and `fallback` is the ref that takes the focus when
+ * the button that opened it is gone. It is drawn in the page body, as the ask-officer dialog is.
  */
 export default function AskOffice({ open, ...props }) {
   return open ? createPortal(<DialogBox {...props} />, document.body) : null

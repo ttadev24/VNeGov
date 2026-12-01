@@ -197,10 +197,14 @@ export const previewBody = ({ facts, others, unknownPapers }) => ({ facts, other
 // The lines of the preview the citizen can edit: the other cases and the unknown papers, never the listed answers.
 const boxes = (lines) => lines.filter((l) => l.kind !== 'fact')
 
-/** The `lines` of POST /public/questions: the text of each box as the citizen reads it, an emptied one left out. */
+/**
+ * The `lines` of POST /public/questions: the text of each box as the citizen reads it, an emptied one left out, and the ids of
+ * the listed answers shown, since the saved file may still hold an answer the citizen has withdrawn.
+ */
 export function officeLines(lines) {
   const filled = boxes(lines).map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text)
   return {
+    facts: lines.filter((l) => l.kind === 'fact').map((l) => l.id),
     others: Object.fromEntries(filled.filter((l) => l.kind === 'other').map((l) => [l.id, l.text])),
     papers: filled.filter((l) => l.kind === 'paper').map((l) => l.text),
   }

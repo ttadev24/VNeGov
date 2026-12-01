@@ -279,7 +279,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
         {state.step !== 3 && sideSheet}
       </div>
 
-      <AskOffice open={asking} serviceCode={serviceCode} name={name} situation={previewBody(body)} onSend={askOffice} onClose={() => setAsking(false)} />
+      <AskOffice open={asking} serviceCode={serviceCode} name={name} situation={previewBody(body)} onSend={askOffice} onClose={() => setAsking(false)} fallback={heading} />
 
       <dialog className="precheck-drawer" ref={drawer} aria-label="Tờ khai" onClose={() => setViewing(false)}>
         <div className="precheck-drawer-bar">

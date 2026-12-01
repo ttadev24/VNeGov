@@ -473,12 +473,16 @@ test('the preview is asked with the situation only', () => {
 })
 
 test('only the boxes the citizen reads are sent to the department, as they read', () => {
-  assert.deepEqual(officeLines(OFFICE), { others: { [FACT]: 'ly hôn ở nước ngoài với [đã ẩn]' }, papers: ['Bản án nước ngoài'] })
+  assert.deepEqual(officeLines(OFFICE), { facts: ['muc-dich-truoc'], others: { [FACT]: 'ly hôn ở nước ngoài với [đã ẩn]' }, papers: ['Bản án nước ngoài'] })
+})
+
+test('only the listed answers the dialog showed are named, so an answer withdrawn since a save stays behind', () => {
+  assert.deepEqual(officeLines(OFFICE.slice(1)).facts, [])
 })
 
 test('an emptied box is left out', () => {
-  assert.deepEqual(officeLines(typing('  ', 'Bản án')), { others: {}, papers: ['Bản án'] })
-  assert.deepEqual(officeLines(typing('ly hôn', '')), { others: { [FACT]: 'ly hôn' }, papers: [] })
+  assert.deepEqual(officeLines(typing('  ', 'Bản án')), { facts: ['muc-dich-truoc'], others: {}, papers: ['Bản án'] })
+  assert.deepEqual(officeLines(typing('ly hôn', '')), { facts: ['muc-dich-truoc'], others: { [FACT]: 'ly hôn' }, papers: [] })
 })
 
 test('nothing is sent when every box is empty or one is over 200 characters', () => {
