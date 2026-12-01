@@ -2491,7 +2491,7 @@ html:has(.vg-home) {
 }
 
 /* Between these widths the install notes and the contribute cells are narrow: one requirement per row, a smaller licence name. */
-@media (min-width: 960px) and (max-width: 1199px) {
+@media (min-width: 960px) and (max-width: 1279px) {
   .vg-home .reqs {
     grid-template-columns: minmax(0, 1fr);
   }

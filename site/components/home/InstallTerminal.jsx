@@ -75,16 +75,18 @@ const REQUIREMENTS = [
 ];
 
 // One frame per redraw: the line being written, how much of its command is typed, how many services are up.
+// A line is done once fully written; the pause after it comes before the next line appears.
 function buildFrames() {
   const frames = [];
   LINES.forEach((line, i) => {
     if (line.services) {
-      for (let up = 0; up <= SERVICES.length; up++) frames.push({ line: i, typed: 0, up, wait: 170 });
+      for (let up = 0; up < SERVICES.length; up++) frames.push({ line: i, typed: 0, up, wait: 170 });
     } else if (line.cmd) {
       for (let typed = 0; typed < line.cmd.length; typed += 2) frames.push({ line: i, typed, up: 0, wait: 22 });
     }
-    frames.push({ line: i + 1, typed: 0, up: 0, wait: line.cmd ? 380 : 250 });
+    frames.push({ line: i, done: true, wait: line.cmd ? 380 : 250 });
   });
+  frames[frames.length - 1].last = true;
   return frames;
 }
 
@@ -101,27 +103,27 @@ function Services({ up }) {
 
 // Lines not yet reached keep their place, only unseen, so the block does not grow while it types.
 function Line({ line, index, frame }) {
-  const reached = index <= frame.line;
-  const current = index === frame.line;
+  const writing = index === frame.line && !frame.done;
+  const caret = index === frame.line && !frame.last && <span className="cur" aria-hidden="true" />;
   let body;
   if (line.services) {
-    body = <Services up={index < frame.line ? SERVICES.length : frame.up} />;
+    body = <Services up={writing ? frame.up : SERVICES.length} />;
   } else if (line.cmd) {
-    const shown = current ? frame.typed : line.cmd.length;
+    const shown = writing ? frame.typed : line.cmd.length;
     body = (
       <>
         <span className="c">$</span> {line.cmd.slice(0, shown)}
         {shown < line.cmd.length && <span className="rest">{line.cmd.slice(shown)}</span>}
-        {current && <span className="cur" aria-hidden="true" />}
-        {!current && <span className="mark">{line.mark}</span>}
+        {!writing && <span className="mark">{line.mark}</span>}
       </>
     );
   } else {
     body = <span className={line.tone}>{line.out}</span>;
   }
   return (
-    <span className={reached ? 'ln' : 'ln rest'}>
+    <span className={index <= frame.line ? 'ln' : 'ln rest'}>
       {body}
+      {caret}
       {'\n'}
     </span>
   );
