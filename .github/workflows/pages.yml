@@ -41,8 +41,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
-      # BASE_PATH must match the repository name: the site lives under /VNeGov/.
-      - run: cd site && npm ci && BASE_PATH=/VNeGov npm run build
+      # BASE_PATH must match the repository name: the site lives under /VNeGov/. The tests run with the
+      # same BASE_PATH, so the links they check are the ones that are uploaded.
+      - run: cd site && npm ci && BASE_PATH=/VNeGov npm run build && BASE_PATH=/VNeGov npm test
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/out
