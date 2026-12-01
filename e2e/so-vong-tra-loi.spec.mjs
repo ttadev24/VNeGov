@@ -682,3 +682,40 @@ test('the pane title takes the focus when the slip changes under it', async ({ b
   await expect(pane.getByRole('textbox', { name: 'Câu hỏi cho người dân' })).toBeVisible()
   await expect(pane.getByRole('heading', { name: 'Cụm câu hỏi' })).toBeFocused()
 })
+
+// The queue read has a query when it is filtered, so the route is matched by its path.
+const queueRead = (url) => url.pathname === '/api/questions'
+
+test('«Bỏ lọc» drops the picked question, so its pane never stands beside the desk', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const { rows, clusters } = deskFixture()
+  await page.route(queueRead, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: rows }) : route.fallback()))
+  await page.route('**/api/questions/clusters', (route) => route.fulfill({ json: clusters }))
+  await page.goto('/so/hang-viec?status=moi')
+  await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('button', { name: rows[0].question }).click()
+  await expect(page.locator('#h-pane')).toHaveText(rows[0].question)
+  await page.getByRole('link', { name: 'Bỏ lọc' }).click()
+  await expect(cards(page)).toHaveCount(5)
+  await expect(page.locator('#h-pane')).toHaveCount(0)
+})
+
+test('a filter that comes back keeps the desk while text is unsaved', async ({ browser }) => {
+  test.setTimeout(3 * 60_000)
+  const { asked, ids } = await draftingPair()
+  const page = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  await clustersAs(page, (read) => ({ json: { ...read, clusters: replacing(read, ids, [asCluster(ids, asked[0])]) } }))
+  await page.goto('/so/hang-viec?status=dang-soan')
+  await page.getByRole('link', { name: 'Bỏ lọc' }).click()
+  await card(page, asked[0]).getByRole('button', { name: 'Xem cụm' }).click()
+  const pane = clusterPane(page)
+  await pane.getByRole('list', { name: 'Câu hỏi của người dân' }).getByRole('button').filter({ hasText: asked[1] }).click()
+  const text = pane.getByRole('textbox', { name: 'Câu trả lời cho người dân' })
+  await text.fill('Phần đang gõ dở.')
+
+  // The browser's Back button brings the filtered address back: the filter is named, the desk and its text stay.
+  await page.goBack()
+  await expect(page.getByText('Đang lọc: Đang soạn')).toBeVisible()
+  await expect(text).toHaveValue('Phần đang gõ dở.')
+  await page.getByRole('group', { name: 'Cách hiển thị' }).getByRole('button', { name: 'Bảng' }).click()
+  await expect(page.getByRole('button', { name: 'Giữ để soạn tiếp' })).toBeVisible()
+})
