@@ -137,6 +137,7 @@ export function SealCanvas({ children }) {
     const ctx = canvas.getContext('2d');
     const tags = [...orbit.querySelectorAll('.tag')];
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Same breakpoint as the one-column rules in home.css; change both together.
     const oneColumn = matchMedia('(max-width: 767px)');
     const dots = sealDots();
     const view = {};
