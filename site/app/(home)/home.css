@@ -1819,6 +1819,11 @@ html:has(.vg-home) {
   gap: 8px;
   align-items: center;
 }
+/* The wires run between the two tiers, so the Tầng 1 label sits under its row, where no wire reaches.
+   It stays first in the HTML, so a screen reader still reads it before the list. */
+.vg-home .arch .t1 .lbl {
+  order: 1;
+}
 .vg-home .arch ul {
   list-style: none;
   margin: 0;

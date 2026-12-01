@@ -223,7 +223,7 @@ export function ArchDiagram({ adrs }) {
             </ul>
           </div>
           <div className="gap" />
-          <div className="tier">
+          <div className="tier t1">
             <p className="lbl" id="tier-1">
               <Stack size={14} aria-hidden="true" />
               Tầng 1: Nền tảng dịch vụ lõi, headless
