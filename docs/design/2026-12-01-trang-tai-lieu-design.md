@@ -67,7 +67,7 @@ Hướng hình ảnh: bản mockup đã chốt (`.superpowers/brainstorm/.../tra
 | Dữ liệu | Nguồn và giấy phép; Địa giới; Điều luật; Thủ tục; Cần xác minh | `app/data/README.md`, `docs/du-lieu-can-xac-minh.md` |
 | Tích hợp | MCP; SSO Google | `docs/guides/mcp-ket-noi.md`, `sso-google.md` |
 | Demo | Các kịch bản trình diễn | `docs/demo/*` |
-| ADR | 40 ADR, nhãn theo dòng "Trạng thái:": Đã chấp nhận, Đã thay, Thay một phần | `docs/adr/*` |
+| ADR | Mọi ADR trong `docs/adr` (41 lúc viết; số trên trang đếm lúc build), nhãn theo dòng "Trạng thái:": Đã chấp nhận, Đã bị thay, Thay một phần | `docs/adr/*` |
 | Đánh giá | Đánh giá trợ lý; Đánh giá tiền kiểm; QA JSON-LD và RAG | `docs/danh-gia-tro-ly.md`, `danh-gia-tien-kiem.md`, `qa-jsonld-va-rag.md` |
 | Đóng góp | Quy trình nhánh, PR, CI; test; header giấy phép; commit | `CONTRIBUTING.md` (chuyển) |
 
