@@ -2208,9 +2208,11 @@ html:has(.vg-home) {
   letter-spacing: -0.05em;
   line-height: 1;
 }
+/* Each card shows its number and title: the step clears a card's title and the fan's tilt grows by
+   0.6deg a card, so a neighbour's edge never moves more than 2px over the line above it. */
 .vg-home .fan {
   position: relative;
-  height: 190px;
+  height: 236px;
   margin-top: 18px;
   list-style: none;
 }
@@ -2241,28 +2243,28 @@ html:has(.vg-home) {
   margin-bottom: 3px;
 }
 .vg-home .fan li:nth-child(1) {
-  transform: translateY(0) rotate(-2deg);
+  transform: translateY(0) rotate(-1.2deg);
 }
 .vg-home .fan li:nth-child(2) {
-  transform: translateY(24px) rotate(1deg);
+  transform: translateY(52px) rotate(-0.6deg);
 }
 .vg-home .fan li:nth-child(3) {
-  transform: translateY(48px) rotate(-1deg);
+  transform: translateY(104px) rotate(0);
 }
 .vg-home .fan li:nth-child(4) {
-  transform: translateY(72px) rotate(2deg);
+  transform: translateY(156px) rotate(0.6deg);
 }
 .vg-home .fanwrap:hover .fan li:nth-child(1) {
   transform: rotate(0);
 }
 .vg-home .fanwrap:hover .fan li:nth-child(2) {
-  transform: translateY(44px) rotate(0);
+  transform: translateY(56px) rotate(0);
 }
 .vg-home .fanwrap:hover .fan li:nth-child(3) {
-  transform: translateY(88px) rotate(0);
+  transform: translateY(112px) rotate(0);
 }
 .vg-home .fanwrap:hover .fan li:nth-child(4) {
-  transform: translateY(132px) rotate(0);
+  transform: translateY(168px) rotate(0);
 }
 .vg-home .lic {
   background: linear-gradient(160deg, var(--red-soft), transparent 55%), #fff;
