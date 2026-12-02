@@ -240,3 +240,9 @@ test('readWithVision tells the model to take any Vietnamese paper, and a paper o
   assert.match(system, /not-paper chỉ khi/)
   assert.match(system, /Không đoán, không sửa chính tả/)
 })
+
+test('checkReading drops the label a model copied into a value on its line', () => {
+  const out = checkReading({ kind: 'paper', docType: 'can-cuoc', summary: 'Căn cước.', fields: [{ id: 'id_number', value: 'Số định danh: 099900123456', line: 'p1-l2' }] }, { lines, docTypes })
+  assert.equal(out.fields[0].value, '099900123456')
+  assert.equal(out.fields[0].checked, true)
+})

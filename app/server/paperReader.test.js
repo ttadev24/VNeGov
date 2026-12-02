@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { numberLines, readPaper, norm, onLine, PAPER_TOOL } from './paperReader.js'
+import { numberLines, readPaper, norm, onLine, PAPER_TOOL, withoutLabel } from './paperReader.js'
 
 const docTypes = [
   { code: 'quyet-dinh-ly-hon', name: 'Bản án/Quyết định ly hôn', fields: [{ id: 'number', label: 'Số' }, { id: 'partyName', label: 'Người yêu cầu' }] },
@@ -138,4 +138,20 @@ test('a failed model call puts only the error class or the HTTP status into deta
   })
   await assert.rejects(readPaper({ pages, docTypes, chat: async () => { throw new Error('LLM HTTP 500') } }), (err) => err.detail === 'LLM HTTP 500')
   await assert.rejects(readPaper({ pages, docTypes, chat: async () => { throw new Error(`model said ${body}`) } }), (err) => err.detail === 'Error')
+})
+
+test('a value copied with its label keeps only what follows the label', () => {
+  assert.equal(withoutLabel('Họ và tên: TRẦN THỊ BÍCH PHƯỢNG', 'Họ và tên: TRẦN THỊ BÍCH PHƯỢNG'), 'TRẦN THỊ BÍCH PHƯỢNG')
+  assert.equal(withoutLabel('Số định danh: 099900123456', 'Số định danh: 099900123456'), '099900123456')
+})
+
+test('a value whose colon belongs to it is kept whole', () => {
+  assert.equal(withoutLabel('08:30', 'Giờ hẹn: 08:30'), '08:30')
+  assert.equal(withoutLabel('47/2024/QĐST-HNGĐ', 'Số: 47/2024/QĐST-HNGĐ'), '47/2024/QĐST-HNGĐ')
+  assert.equal(withoutLabel('Họ và tên:', 'Họ và tên:'), 'Họ và tên:', 'nothing after the label: left for the line check to judge')
+})
+
+test('readPaper returns a value without the label the model copied with it', async () => {
+  const out = await readPaper({ pages, docTypes, chat: call({ docType: 'can-cuoc', fields: [{ id: 'holderName', line: 'p1-l2', value: 'Họ tên: Nguyễn Văn Bình' }] }) })
+  assert.equal(out.fields[0].value, 'Nguyễn Văn Bình')
 })
