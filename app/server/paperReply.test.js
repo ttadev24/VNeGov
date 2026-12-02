@@ -285,3 +285,10 @@ test('replyToPapers warns about a paper whose printed expiry is past', async () 
   assert.deepEqual(issues.map((i) => i.text), ['Căn cước chỉ có giá trị đến 14/03/2021, nay đã hết hạn.'])
   assert.equal(r.text, 'Tôi đã đọc 1 giấy và thấy 1 chỗ cần xem lại.')
 })
+
+test('the suggestions are asked for in the citizen\'s voice, never as the assistant asking back', async () => {
+  let system
+  await reply({ chat: async (messages) => { system = messages[0].content; return replies({ text: 'Đây là căn cước của bạn.' })() } })
+  assert.match(system, /viết như chính người dân hỏi, xưng "tôi"/)
+  assert.match(system, /không hỏi ngược người dân/)
+})

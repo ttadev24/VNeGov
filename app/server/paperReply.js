@@ -149,7 +149,7 @@ function prompt({ message, readings, catalog, checks, options }) {
             : 'text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ') +
         'Không nêu lệ phí, số tiền, thời hạn hay điều luật nào; không chép lại số giấy tờ; chỉ nói về kết quả kiểm đã có, không tự kết luận giấy đã đầy đủ hay hợp lệ. ' +
         'serviceCode chỉ chọn một mã trong danh sách thủ tục dưới đây khi lời nhắn hoặc loại giấy hợp với thủ tục đó; không hợp thì bỏ trống. ' +
-        `suggestions là 2 đến 4 câu hỏi ngắn người dân có thể hỏi tiếp, mỗi câu dưới ${SUGGESTION_MAX} ký tự, không chứa số tiền, thời hạn hay điều luật.\n` +
+        `suggestions là 2 đến 4 câu hỏi ngắn người dân có thể hỏi tiếp, viết như chính người dân hỏi, xưng "tôi" (ví dụ «Tôi cần thêm giấy gì?»), không hỏi ngược người dân (không viết «Bạn có muốn…»), mỗi câu dưới ${SUGGESTION_MAX} ký tự, không chứa số tiền, thời hạn hay điều luật.\n` +
         `Các thủ tục có thể chọn:\n${listed}`,
     },
     // Values ride in the user turn, the only kind chat() redacts before Claude sees it.
