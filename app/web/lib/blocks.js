@@ -140,14 +140,17 @@ export function answerView(result) {
   const procedure = Boolean(result?.serviceCode)
   const chips = citedBasis(result?.text, basis, procedure ? 2 : 1)
   const path = Array.isArray(result?.path) ? result.path.filter((s) => stepView(s)) : []
+  const line = procedure ? factsLine(blocks) : []
   return {
     path,
+    // The note that every figure was checked against its basis is said only of an answer that has a figure.
+    figures: /\d/.test(result?.text ?? '') || line.some((f) => f.key !== 'papers' && /\d/.test(f.value)),
     viaOffice: path.some((s) => s.kind === 'knowledge'),
     basis,
     chips,
     docs: items('docs'),
     steps: items('steps'),
-    line: procedure ? factsLine(blocks) : [],
+    line,
     basisFold: basis.length > 0 && (procedure || chips.length < basis.length),
   }
 }

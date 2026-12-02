@@ -365,3 +365,9 @@ test('latestAnswerId names the newest answer of the chat, whatever came after it
   assert.deepEqual(messages.filter((m) => m.result?.kind === 'answer').map((m) => m.id === latestAnswerId(messages)), [false, false, true])
   assert.equal(latestAnswerId([{ id: 0, role: 'user' }]), null)
 })
+
+test('answerView: the note that figures were checked stands only under an answer that has figures', () => {
+  assert.equal(answerView({ text: 'Bạn nộp hồ sơ tại cơ quan đăng ký hộ tịch nơi cư trú của con.', blocks: [] }).figures, false)
+  assert.equal(answerView({ text: 'Lệ phí là 4.000 đồng.', blocks: [] }).figures, true)
+  assert.equal(answerView({ text: 'Bạn cần tờ khai.', serviceCode: '1.004873', blocks: [{ type: 'facts', items: [{ key: 'fee', label: 'Lệ phí', value: '4.000 đồng' }] }] }).figures, true)
+})

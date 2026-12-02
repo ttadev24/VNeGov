@@ -44,7 +44,7 @@ import { useLawLabels } from '../../lib/useLawLabels.js'
 export default function AnswerCard({ uid, result, question, facts, read, readPath, asOfNote, latest = true, officer = true }) {
   const [open, setOpen] = useState(null) // { n, row } of the excerpt being shown; row is 'text' or 'facts'
   const blocks = Array.isArray(result.blocks) ? result.blocks : []
-  const { basis, chips, docs, steps, line, basisFold, path, viaOffice } = answerView(result)
+  const { basis, chips, docs, steps, line, basisFold, path, viaOffice, figures } = answerView(result)
   const labels = useLawLabels()
   const quoteId = (row) => `cite-${uid}-${row}`
   const toggle = (row) => (n) => setOpen((o) => (o?.n === n && o.row === row ? null : { n, row }))
@@ -72,7 +72,7 @@ export default function AnswerCard({ uid, result, question, facts, read, readPat
         <div className="answer-folds">
           {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length}><DocsBlock items={docs} bare /></Disclosure>}
           {steps.length > 0 && <Disclosure title="Các bước" count={steps.length}><StepsBlock items={steps} bare /></Disclosure>}
-          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
+          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} figures={figures} bare /></Disclosure>}
           {path.length > 0 && <Disclosure title="Đường căn cứ"><BasisPath steps={path} labels={labels} read={readPath} /></Disclosure>}
         </div>
       )}

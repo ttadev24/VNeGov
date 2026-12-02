@@ -25,7 +25,7 @@ import { citeLabel } from '../../../lib/blocks.js'
  * The legal basis: each line has the number of its chip, the law (a link to the source) and the passage the figure comes from.
  * `bare` draws the lines and the note alone, for a folded group that already names them.
  */
-export default function BasisBlock({ items, uid, bare = false }) {
+export default function BasisBlock({ items, uid, bare = false, figures = true }) {
   const body = (
     <>
       <ol>
@@ -42,7 +42,7 @@ export default function BasisBlock({ items, uid, bare = false }) {
           )
         })}
       </ol>
-      <p className="blk-note"><ShieldCheck aria-hidden="true" />Mọi con số đã được máy đối chiếu với căn cứ</p>
+      {figures && <p className="blk-note"><ShieldCheck aria-hidden="true" />Mọi con số đã được máy đối chiếu với căn cứ</p>}
     </>
   )
   if (bare) return <div className="blk-basis" data-bare="">{body}</div>
