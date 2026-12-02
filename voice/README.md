@@ -71,6 +71,6 @@ Dịch vụ đọc:
 
 ## Xem thêm
 
-- [README: Mô hình AI](../README.md#mô-hình-ai)
+- [Cài đặt và cấu hình: Mô hình AI](../docs/guides/cai-dat-va-cau-hinh.md#mô-hình-ai)
 - [Kiến trúc: Luồng một câu hỏi](../docs/architecture.md#luồng-một-câu-hỏi), đoạn Nhận giọng nói và Đọc to
 - [CONTRIBUTING.md](../CONTRIBUTING.md)

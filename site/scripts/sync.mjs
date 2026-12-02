@@ -61,6 +61,8 @@ const groups = [
     title: 'Tham khảo',
     pages: [
       { src: 'docs/architecture.md', slug: 'kien-truc-day-du', title: 'Kiến trúc đầy đủ' },
+      { src: 'docs/tinh-nang.md', slug: 'tinh-nang', title: 'Tính năng chi tiết' },
+      { src: 'docs/han-che.md', slug: 'han-che', title: 'Hạn chế đã biết' },
       { src: 'app/data/README.md', slug: 'du-lieu-nguon', title: 'Nguồn dữ liệu' },
       { src: 'docs/du-lieu-can-xac-minh.md', slug: 'can-xac-minh', title: 'Dữ liệu cần xác minh' },
       { src: 'CONTRIBUTING.md', slug: 'dong-gop-chi-tiet', title: 'Hướng dẫn đóng góp chi tiết' },

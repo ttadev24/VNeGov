@@ -71,6 +71,6 @@ Dịch vụ đọc (`config.py`), giá trị mặc định lấy theo `compose.m
 
 ## Xem thêm
 
-- [README: Tích hợp AI qua MCP](../README.md#tích-hợp-ai-qua-mcp)
+- [Cài đặt và cấu hình: Tích hợp AI qua MCP](../docs/guides/cai-dat-va-cau-hinh.md#tích-hợp-ai-qua-mcp)
 - [Kiến trúc](../docs/architecture.md), mục Luồng token
 - [Kết nối AI của đơn vị ngoài qua MCP](../docs/guides/mcp-ket-noi.md)

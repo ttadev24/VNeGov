@@ -117,5 +117,5 @@ Mở **Điều hành** (`/so/dieu-hanh`), chọn **7 ngày** hoặc **30 ngày**
 - **Cổng Dịch vụ công đã có, cần gì VNeGov?** Cổng nhận hồ sơ; VNeGov là bước chuẩn bị trước đó, cho người dân biết cần giấy gì trong hoàn cảnh của mình, và cho Sở một vòng trả lời thành tri thức dùng lại. Nó không nhận hồ sơ.
 - **Ảnh giấy tờ có bị lưu không?** Không: [SECURITY.md](../../SECURITY.md) liệt kê các ranh giới; bước 1.5 cho thấy phiếu không chứa giá trị nào.
 - **AI có tự duyệt không?** Không. AI chỉ soạn nháp và đề xuất; mọi thứ công bố đều qua Lãnh đạo Sở, người khác người soạn.
-- **Dữ liệu có thật không?** Điều luật, lệ phí, thời hạn chép nguyên văn từ nguồn có ghi địa chỉ ([README](../../README.md#nguồn)); chưa có người có chuyên môn pháp lý rà. Câu hỏi và số liệu sử dụng trong demo là minh hoạ.
+- **Dữ liệu có thật không?** Điều luật, lệ phí, thời hạn chép nguyên văn từ nguồn có ghi địa chỉ ([Tính năng chi tiết](../tinh-nang.md#nguồn)); chưa có người có chuyên môn pháp lý rà. Câu hỏi và số liệu sử dụng trong demo là minh hoạ.
 - **Độ chính xác?** Bộ 40 câu của trợ lý đạt 35/40 trước luồng mới (README, «Đánh giá trợ lý»); OCR đạt khoảng 85% trường trên giấy mẫu giả, ít hơn với giấy chụp tối, nghiêng. Luồng mới chưa được đo lại toàn bộ.
