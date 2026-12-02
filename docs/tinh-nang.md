@@ -162,7 +162,7 @@ docker compose run --rm --no-deps -T -v "$PWD/scripts:/scripts:ro" -v "$PWD/app/
 
 ## Kịch bản demo
 
-Xem [docs/demo/kich-ban-luong-moi.md](demo/kich-ban-luong-moi.md): hai kịch bản. (1) Người dân ở phường Bến Nghé cũ hỏi xin giấy xác nhận tình trạng hôn nhân, được hỏi lại hoàn cảnh, chụp quyết định ly hôn mẫu, nhận phiếu chuẩn bị kèm tờ khai điền sẵn. (2) Người dân hỏi một câu trợ lý không có căn cứ, Chuyên viên Sở soạn, Lãnh đạo Sở duyệt, người dân mở mã thấy câu trả lời, hỏi lại cùng câu thì được trả lời ngay từ mục tri thức; cuối cùng là bảng điều hành.
+Xem [docs/demo/kich-ban-chung-ket.md](demo/kich-ban-chung-ket.md): kịch bản 15 phút một người trình bày. Chị Phượng ở phường Bến Nghé cũ hỏi xin giấy xác nhận tình trạng hôn nhân, được hỏi lại hoàn cảnh, tải căn cước và quyết định ly hôn mẫu, lưu hồ sơ tiền kiểm; rồi hỏi một câu chưa có căn cứ, Chuyên viên Sở soạn, Lãnh đạo Sở duyệt, hỏi lại thì được trả lời ngay; tiếp theo là JSON-LD và đồ thị, luật theo thời gian, Xưởng và MCP. Việc chuẩn bị máy demo: [docs/guides/chuan-bi-demo.md](guides/chuan-bi-demo.md).
 
 ### Bốn kịch bản ảnh giấy tờ trong khung hỏi đáp
 

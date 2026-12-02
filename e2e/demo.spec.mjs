@@ -69,8 +69,11 @@ test('demo-2-doc-giay: two papers of one person read without their labels, a sav
   const saved = page.getByText(/PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/).first()
   await expect(saved).toBeVisible()
   const pcb = (await saved.textContent()).match(/PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/)[0]
+  // A saved pre-check keeps the declaration cells the citizen confirmed (README, Phiếu chuẩn bị); never a photo, nor a value of a
+  // paper that is no cell of the declaration, such as the number of the divorce decision.
   const stored = JSON.stringify(await publicApi(`/checklists/${pcb}`))
-  expect(stored, 'the photos and their values never reach the server').not.toContain('TRẦN THỊ')
+  expect(stored).not.toContain('52/2024/QĐST-HNGĐ')
+  expect(stored).not.toContain('data:image')
 })
 
 test('demo-3-vong-kin: no basis, the Sở drafts and approves, the same question is answered at once', async ({ page, browser }) => {

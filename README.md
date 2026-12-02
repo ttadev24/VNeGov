@@ -227,7 +227,7 @@ Trang tài liệu có ô tìm kiếm: **<https://ttadev24.github.io/VNeGov/>**, 
 | [Quyết định kiến trúc (ADR)](docs/adr/) | Vì sao chọn Keycloak, APISIX, Flowable, Ollama, JSON-LD và các lựa chọn khác |
 | [Hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [Lãnh đạo Sở](docs/guides/lanh-dao-so.md) | Hàng việc, soạn và duyệt, kho tri thức, Xưởng, điều hành |
 | [Kết nối MCP](docs/guides/mcp-ket-noi.md) | Bật, tắt MCP, cấp quyền, thêm connector trong Claude, ChatGPT |
-| [Kịch bản demo](docs/demo/kich-ban-luong-moi.md) | Hai luồng trình diễn và bảng điều hành |
+| [Kịch bản demo](docs/demo/kich-ban-chung-ket.md) | Kịch bản chung kết 15 phút: chatbot có căn cứ, đọc giấy, vòng trả lời của Sở, JSON-LD, luật theo thời gian, Xưởng và MCP |
 | [Hạn chế đã biết](docs/han-che.md) | Những gì chưa làm được hoặc chưa kiểm |
 | [Nguồn dữ liệu](app/data/README.md) | Nguồn, giấy phép và điểm cần xác minh của dữ liệu |
 | [DESIGN.md](DESIGN.md) | Quy tắc giao diện |
