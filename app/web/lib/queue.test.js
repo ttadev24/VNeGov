@@ -121,3 +121,8 @@ test('a question without a deadline sorts after those with one, also when the fi
   ]
   assert.deepEqual(byDue(rows).map((r) => r.id), ['dated', 'none', 'unreadable'])
 })
+
+test('a question handed up from the assistant is labelled by where it came from, not by a reason it may not have', () => {
+  // The citizen may press «Hỏi cán bộ» under an answer that had a basis; the reason line says why it came.
+  assert.equal(SOURCE_LABEL['tro-ly'], 'Từ trợ lý')
+})

@@ -43,7 +43,7 @@ export function rowNote(row) {
 /** A citizen's note on a question nobody waits on (DESIGN.md section 5, Queue table); the clarification stage has rowNote. */
 export const wroteNote = (row) => (row.citizenWrote && (row.status === 'moi' || row.status === 'dang-soan') ? 'Người dân vừa viết' : '')
 
-export const SOURCE_LABEL = { 'tro-ly': 'Trợ lý thiếu căn cứ', 'nguoi-dan': 'Người dân hỏi', 'tien-kiem': 'Từ tiền kiểm' }
+export const SOURCE_LABEL = { 'tro-ly': 'Từ trợ lý', 'nguoi-dan': 'Người dân hỏi', 'tien-kiem': 'Từ tiền kiểm' }
 
 const REASON_CODE = { 'no-basis': 'Trợ lý chưa có căn cứ để trả lời' }
 /** Why the assistant handed a question up, in words: a known code is named, an unknown bare code is left out (DESIGN.md section 6). */
