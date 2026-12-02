@@ -18,13 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
-// The VNeGov mark: a seal ring with a check, the same sign as a valid signature, never an agency's seal.
+// The VNeGov mark "Búp Sen Số" (DESIGN.md section 1): a red lotus holding a gold bud, the same two paths as the docs site's
+// site/components/VnegovMark.jsx. The view box is cropped to the drawing, so the mark fills its square.
 export default function Mark() {
   return (
-    <svg className="head-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <circle cx="20" cy="20" r="19" />
-      <circle cx="20" cy="20" r="14.5" />
-      <path d="m13.5 20.5 4.5 4.5 8.5-9.5" />
+    <svg className="head-mark" viewBox="4 3.75 56 56" aria-hidden="true" focusable="false">
+      <path className="mark-lotus" d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" />
+      <path className="mark-bud" d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" />
     </svg>
   )
 }

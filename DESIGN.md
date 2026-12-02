@@ -138,6 +138,7 @@ Five principles drawn from A to D. When two rules in Part II conflict, the earli
 - **Desktop first for the Department.** The officer area uses a left sidebar, tables, two columns. A phone can still read and approve, but is not the place to draft.
 - **Colour carries meaning.** Red `--accent` is for actions and errors only. Chart data in the Department dashboard uses the neutral `--ink-2` and `--ink-3`, never `--accent`. The state "đang xử lý" ("in progress") on `/theo-doi` uses `--info`.
 - Two interface shells: `PublicShell` (citizens) and `SoShell` (Department officers). The path decides the shell; there is no way into the Department area from the public bar except the "Cán bộ Sở" ("Department officer") button; the home page repeats that button once, in its officer panel (section 5, Home page).
+- **Mark.** "Búp Sen Số": a red lotus (`--accent`) holding a gold bud (`--gold-500`), two paths drawn in `components/shell/Mark.js` (the top bar and the footer) and in `app/icon.svg` (the favicon), the same mark as the docs site (section 9). The gold appears in the mark only, never as an accent; the mark stands on its own, with no tile or ring behind it.
 
 ## 2. Typography
 

@@ -38,10 +38,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .head-brand { display: flex; flex: none; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
   .head-brand b { display: block; font: 700 17px/1.1 var(--font-heading); letter-spacing: -0.02em; }
   .head-brand small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 500; }
-  .head-mark { width: 38px; height: 38px; fill: none; stroke: var(--on-accent); }
-  .head-mark circle:first-child { fill: var(--accent); stroke: none; }
-  .head-mark circle + circle { stroke-width: 1.6; }
-  .head-mark path { stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .head-mark { width: 38px; height: 38px; }
+  .head-mark .mark-lotus { fill: var(--accent); }
+  .head-mark .mark-bud { fill: var(--gold-500); }
   .head-nav { display: flex; gap: 2px; margin-left: 16px; }
   .head-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
   .head-link svg { width: 14px; height: 14px; }

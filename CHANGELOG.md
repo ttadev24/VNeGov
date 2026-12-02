@@ -130,6 +130,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Ứng dụng dùng logo «Búp Sen Số» của trang tài liệu (hoa sen đỏ ôm búp vàng) ở thanh trên, chân trang và làm favicon, thay cho vòng dấu có dấu tích.
 - Trang tài liệu chỉ dựng lại và đăng lên GitHub Pages khi lần hợp nhất vào `main` đổi một tệp trang đọc tới (`site/`, các tài liệu trong `docs/` được chép sang, dữ liệu trang chủ trong `app/data/`, `README.md`, `CONTRIBUTING.md`, `.github/`); vẫn chạy tay được bằng `workflow_dispatch`. Bỏ workflow `deploy.yml` tự triển khai nhánh `prod` lên máy demo: dựng máy demo bằng `scripts/deploy-prod.sh` chạy tay.
 - Mỗi mục tri thức chỉ còn một bản cập nhật đang mở (nháp, trả về hoặc chờ duyệt): bấm «Soạn bản cập nhật» lần nữa mở lại bản của chính mình thay vì tạo bản thứ hai; nếu bản đang mở là của chuyên viên khác thì báo «Mục này đang có bản cập nhật của người khác».
 - Đổi tên dự án từ «VNeGov – Chính Quyền Số» thành «VNeGov – Trợ Lý Thủ Tục Số» cho đúng việc hệ thống làm (giúp người dân chuẩn bị và kiểm tra hồ sơ trước khi nộp): đầu trang và tiêu đề tab của web, trang đăng nhập Keycloak, chân trang tài liệu, máy chủ MCP, tài liệu dự án và dòng tên trong header giấy phép; tên `VNeGov`, địa chỉ kho mã và cấu hình (realm, client, volume `vnegov_*`) giữ nguyên
