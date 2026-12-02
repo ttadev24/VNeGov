@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fmtDateTime } from './helpers.js'
+import { dueLabel } from './due.js'
 import { codeKind, dueLine, exchangeOf, fmtSpan, holderRole, holderSub, holderText, newFromSo, noteStep, progressSummary, reasonLine, refreshMs, FILE_STEP_LABEL, ROLE_LABEL, STEP_LABEL, stepLines, trackNews } from './trackView.js'
 
 const so = (text, at) => ({ from: 'so', text, at })
@@ -346,4 +347,11 @@ test('codeKind reads PCB and HD codes typed loosely and refuses others', () => {
   assert.equal(codeKind('pcb7k2q9m'), 'PCB')
   for (const raw of ['', 'ABC-123', 'XPCB-7K2Q-9M', null, undefined, 5]) assert.equal(codeKind(raw), null, String(raw))
   assert.deepEqual(Object.keys(FILE_STEP_LABEL), ['da-gui', 'soan', 'da-duyet', 'kiem-lai'])
+})
+
+test('dueLine counts the days as the Sở\'s queue does, so both sides show the same number', () => {
+  const now = new Date(T('03:00'))
+  const dueAt = new Date(now.getTime() + 47 * 3600e3 + 59 * 60e3).toISOString()
+  assert.equal(dueLine({ holder: 'so-soan', dueAt }, now).note, 'còn 2 ngày')
+  assert.equal(dueLabel(dueAt, now).text, 'Còn 2 ngày')
 })

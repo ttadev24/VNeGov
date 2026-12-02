@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { fmtDateTime } from './helpers.js'
+import { dueLabel } from './due.js'
 
 export const STEP_LABEL = {
   'da-gui': 'Đã gửi', 'lam-ro': 'Làm rõ', soan: 'Chuyên viên Sở soạn', duyet: 'Lãnh đạo Sở duyệt', 'da-tra-loi': 'Đã trả lời', 'da-dong': 'Sở đã đóng câu hỏi',
@@ -161,7 +162,8 @@ export function dueLine(view, now = new Date(), you = 'bạn') {
   const left = new Date(view?.dueAt).getTime() - now.getTime()
   if (Number.isNaN(left)) return { ...base, note: '' }
   if (left < 0) return { ...base, note: 'quá hạn' }
-  if (left >= DAY) return { ...base, note: `còn ${Math.floor(left / DAY)} ngày` }
+  // Days as the Sở's queue counts them (due.js), so the citizen and the officer read the same number.
+  if (left >= DAY) return { ...base, note: dueLabel(view.dueAt, now).text.replace(/^Còn/, 'còn') }
   const hours = Math.floor(left / HOUR)
   return { ...base, note: hours >= 1 ? `còn ${hours} giờ` : 'còn dưới 1 giờ' }
 }
