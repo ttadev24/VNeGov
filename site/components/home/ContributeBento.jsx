@@ -33,7 +33,7 @@ import { gitConfig } from '@/lib/shared';
 import { GitFlow } from './GitFlow';
 
 const TEMPLATE_ICONS = { 'bug_report.yml': Bug, 'feature_request.yml': Lightbulb };
-const WORKFLOW_ICONS = { 'ci.yml': GitBranch, 'deploy.yml': RocketLaunch, 'voice.yml': Waveform };
+const WORKFLOW_ICONS = { 'ci.yml': GitBranch, 'pages.yml': RocketLaunch, 'voice.yml': Waveform };
 
 function Chips({ names, icons }) {
   return (

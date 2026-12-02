@@ -23,6 +23,26 @@ name: pages
 on:
   push:
     branches: [main]
+    # Only what the site is built from (site/scripts/sync.mjs, site/scripts/lib/home-data.mjs) or checked against
+    # (README.md in site/test/build.test.mjs); a merge that touches nothing here leaves the published site as it is.
+    paths:
+      - site/**
+      - docs/adr/**
+      - docs/guides/**
+      - docs/demo/**
+      - docs/architecture.md
+      - docs/danh-gia-tro-ly.md
+      - docs/danh-gia-tien-kiem.md
+      - docs/qa-jsonld-va-rag.md
+      - docs/du-lieu-can-xac-minh.md
+      - app/data/README.md
+      - app/data/areas-hcm.csv
+      - app/data/laws/**
+      - app/data/services/**
+      - CONTRIBUTING.md
+      - README.md
+      - .github/ISSUE_TEMPLATE/**
+      - .github/workflows/**
   workflow_dispatch:
 permissions:
   contents: read
