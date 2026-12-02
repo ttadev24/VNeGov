@@ -48,7 +48,7 @@ function Box({ n, focus, lit, pinned, onPin, onHover }) {
   const hover = {
     onPointerEnter: (e) => e.pointerType === 'mouse' && onHover(n.key),
     onPointerLeave: (e) => e.pointerType === 'mouse' && onHover(null),
-    onFocus: () => onHover(n.key),
+    onFocus: (e) => e.currentTarget.matches(':focus-visible') && onHover(n.key), // a focus put back by code after "Bỏ chọn" must not keep the path lit
     onBlur: () => onHover(null),
   }
   return (
@@ -74,7 +74,7 @@ function Box({ n, focus, lit, pinned, onPin, onHover }) {
  * The tools and the drawing. `pinned` lives in the page, which shows its detail; `jump` is a box chosen from the detail panel,
  * which gets the focus and is scrolled into view once it is drawn (a folded old ward is unfolded first).
  */
-function Graph({ view, pinned, onPin, jump, onJumped }) {
+function Graph({ view, pinned, onPin, onUnpin, jump, onJumped }) {
   const large = useLargeText()
   const [open, setOpen] = useState(() => new Set())
   const [zoom, setZoom] = useState(1) // a step of ZOOMS, or 'fit': the whole drawing as wide as its box
@@ -111,6 +111,13 @@ function Graph({ view, pinned, onPin, jump, onJumped }) {
     onJumped()
   }, [jump, g, view, open, onJumped])
 
+  // Folding the group of the pinned old ward takes that box out of the drawing, so the choice goes with it.
+  function toggleGroup(n) {
+    const holdsPinned = n.open && (view.merges ?? []).some((m) => m.area.id === n.area && m.olds.some((o) => o.id === pinned))
+    if (holdsPinned) onUnpin()
+    setOpen((s) => flip(s, n.area))
+  }
+
   const fit = room > 0 ? room / g.width : 1
   const scale = zoom === 'fit' ? fit : zoom
   const larger = ZOOMS.find((z) => z > scale + 0.001)
@@ -140,7 +147,7 @@ function Graph({ view, pinned, onPin, jump, onJumped }) {
                 {byColumn[c].map((n) => (n.kind === 'group'
                   ? (
                     <li key={n.key} className="graph-box" data-kind="group" style={{ left: n.x, top: n.y, width: n.w, height: n.h }}>
-                      <button type="button" className="graph-pick" aria-expanded={n.open} aria-label={`${n.label} ${n.note}`} title={`${n.label} ${n.note}`} onClick={() => setOpen((s) => flip(s, n.area))}>
+                      <button type="button" className="graph-pick" aria-expanded={n.open} aria-label={`${n.label} ${n.note}`} title={`${n.label} ${n.note}`} onClick={() => toggleGroup(n)}>
                         <span className="graph-name">{n.label}</span>
                       </button>
                     </li>
@@ -188,6 +195,7 @@ export default function GraphPage() {
   const empty = view && !view.merges.length
   const summary = useMemo(() => (view ? graphSummary(view) : null), [view])
   const detail = useMemo(() => (view && pinned ? graphDetail(view, pinned) : null), [view, pinned])
+  const picked = detail ? (detail.kind === 'doc' ? detail.title || detail.code : detail.name) : ''
 
   // A box pressed in the graph keeps the focus; in Chữ lớn the detail sits under the graph, so the page scrolls to it.
   function pinFromGraph(key) {
@@ -246,6 +254,8 @@ export default function GraphPage() {
               </li>
             ))}
           </ol>
+          {/* Outside the sheet, which is hidden while nothing is pinned: a hidden region would not announce the first choice. */}
+          <p className="sr-only" aria-live="polite">{picked && `Đã chọn: ${picked}`}</p>
           <div ref={bodyRef} className="graph-body" onKeyDown={onKeyDown}>
             <section className="graph-panel">
               <p className="graph-status" role="status">
@@ -253,7 +263,7 @@ export default function GraphPage() {
                   ? `Có ${view.total} tên khớp “${shown}”, đồ thị lấy ${view.shown} tên đầu. Gõ tên đầy đủ hơn để thu hẹp.`
                   : `Đồ thị của “${shown}”.`}
               </p>
-              <Graph key={shown} view={view} pinned={pinned} onPin={pinFromGraph} jump={jump} onJumped={() => setJump(null)} />
+              <Graph key={shown} view={view} pinned={pinned} onPin={pinFromGraph} onUnpin={() => setPinned(null)} jump={jump} onJumped={() => setJump(null)} />
             </section>
             <div ref={detailRef} id="graph-detail" className="graph-detail-wrap" tabIndex={-1}>
               <GraphDetail detail={detail} summary={summary} headingId="graph-detail-title" onPick={(key) => { setPinned(key); setJump(key) }} onClear={clear} />

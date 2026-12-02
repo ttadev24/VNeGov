@@ -95,8 +95,8 @@ function Body({ detail, onPick }) {
 
 /**
  * The detail panel of /do-thi (DESIGN.md section 5, Graph page): what `graphDetail` gives for the pinned box, or, with `detail`
- * null, how to use the graph and its totals from `graphSummary`. The heading stays in one live region in both states, so a screen
- * reader announces each box chosen.
+ * null, how to use the graph and its totals from `graphSummary`. The box chosen is announced by a live region of the page,
+ * outside this panel, because the panel is hidden while nothing is pinned.
  */
 export default function GraphDetail({ detail, summary, headingId, onPick, onClear }) {
   const title = !detail ? 'Chi tiết ô đang chọn' : detail.kind === 'doc' ? detail.title || detail.code : detail.name
@@ -110,9 +110,7 @@ export default function GraphDetail({ detail, summary, headingId, onPick, onClea
             <button type="button" className="icon-btn graph-detail-clear" aria-label="Bỏ chọn" title="Bỏ chọn" onClick={onClear}><X aria-hidden="true" weight="bold" /></button>
           </p>
         )}
-        <div aria-live="polite">
-          <h2 id={headingId}>{title}</h2>
-        </div>
+        <h2 id={headingId}>{title}</h2>
         {code && <p className="graph-detail-code">{code}</p>}
         {detail?.kind === 'old' && (detail.district || detail.split > 0) && (
           <p className="graph-detail-meta">
