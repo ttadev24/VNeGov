@@ -17,10 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
-
 const minutes = (h, m) => Number(h) * 60 + Number(m)
 
 function parseSpans(text) {
@@ -61,54 +57,4 @@ export function loadWorkCalendar(env = process.env) {
     throw new Error(`WORK_TZ không hợp lệ: "${tz}" (ví dụ Asia/Ho_Chi_Minh)`)
   }
   return { days, spans, tz, dayHours: spans.reduce((sum, s) => sum + (s.to - s.from), 0) / 60 }
-}
-
-// shortcut: dùng độ lệch múi giờ tại thời điểm bắt đầu cho cả phép tính (múi giờ không có DST như Asia/Ho_Chi_Minh), nâng cấp khi cần múi có DST
-function offsetMs(date, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
-    hour: 'numeric', minute: 'numeric', second: 'numeric',
-  }).formatToParts(date).map((x) => [x.type, Number(x.value)]))
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(date.getTime() / 1000) * 1000
-}
-
-/** Working spans from the local day of `localMs` onwards, as { start, end } in local-clock milliseconds. */
-function* workSpans(localMs, cal) {
-  for (let day = Math.floor(localMs / DAY) * DAY; ; day += DAY) {
-    if (!cal.days.has((new Date(day).getUTCDay() + 6) % 7 + 1)) continue
-    for (const s of cal.spans) yield { start: day + s.from * MINUTE, end: day + s.to * MINUTE }
-  }
-}
-
-/** The instant `hours` working hours after `start` (0 returns `start` unchanged). */
-export function addWorkingHours(start, hours, cal) {
-  if (!Number.isFinite(hours) || hours < 0) throw new Error(`Số giờ làm việc không hợp lệ: ${hours}`)
-  if (hours === 0) return start
-  const off = offsetMs(start, cal.tz)
-  let left = hours * HOUR
-  for (const span of workSpans(start.getTime() + off, cal)) {
-    const from = Math.max(span.start, start.getTime() + off)
-    if (from >= span.end) continue
-    if (span.end - from >= left) return new Date(from + left - off)
-    left -= span.end - from
-  }
-}
-
-/** Working hours from `from` to `to`; 0 when `to` is not after `from`. */
-export function workingHoursBetween(from, to, cal) {
-  if (to <= from) return 0
-  const off = offsetMs(from, cal.tz)
-  const a = from.getTime() + off
-  const b = to.getTime() + off
-  let total = 0
-  for (const span of workSpans(a, cal)) {
-    if (span.start >= b) break
-    total += Math.max(0, Math.min(span.end, b) - Math.max(span.start, a))
-  }
-  return total / HOUR
-}
-
-/** Working hours left until `due`: positive before it, negative once overdue. */
-export function remainingWorkingHours(now, due, cal) {
-  return due > now ? workingHoursBetween(now, due, cal) : 0 - workingHoursBetween(due, now, cal) // 0 - x avoids -0
 }

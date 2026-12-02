@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0033: Chặng Làm rõ với người dân nằm trong quy trình Flowable, đồng hồ chờ do Flowable chạy
 
-Trạng thái: chấp nhận. Thay phần "trạng thái chờ người dân nằm ở bảng" của [ADR 0027](0027-vong-tra-loi-flowable.md). Thiết kế: [docs/design/2026-11-16-lam-ro-voi-nguoi-dan-design.md](../design/2026-11-16-lam-ro-voi-nguoi-dan-design.md), mục 6.2.
+Trạng thái: chấp nhận. Thay phần "trạng thái chờ người dân nằm ở bảng" của [ADR 0027](0027-vong-tra-loi-flowable.md).
 
 Đường đồng hồ: flowable
 

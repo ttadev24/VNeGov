@@ -27,8 +27,6 @@ Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: không cò
 
 M07 cho người ở Bộ duyệt một bản cập nhật luật rồi phát hành nó ở lớp quốc gia, để các tỉnh thấy gói mới và nâng cấp từ ngày luật có hiệu lực. Gói quốc gia do Nguồn quốc gia dựng và ký bằng khoá quốc gia mà instance không giữ (xem [ADR 0013](0013-goi-thu-tuc-mo.md)), nên instance chỉ có thể **xin** Nguồn quốc gia dựng một bản mới. Đó là lần đầu Nguồn quốc gia nhận một lệnh ghi từ bên ngoài; trước đó nó chỉ phục vụ danh mục và gói đọc. Yêu cầu phải cho Nguồn quốc gia biết ai yêu cầu, rằng nội dung không bị sửa dọc đường, và không cho người lạ trên mạng liên thông dựng gói quốc gia.
 
-Thiết kế đầy đủ: [docs/design/2026-11-10-luat-theo-thoi-gian-design.md](../design/2026-11-10-luat-theo-thoi-gian-design.md), quyết định D11 và D12.
-
 ## Quyết định
 
 - **Instance ký từng yêu cầu bằng khoá của chính nó.** Instance đã có khoá ký và chuỗi chứng thư do CA gốc của Nguồn quốc gia cấp, dùng cho gói tỉnh (ADR 0013, 0014). Yêu cầu là thân JSON `{code, version, effectiveFrom, overrides, request: {nonce, at, approvedBy}}` gửi tới `POST /releases`; chữ ký nằm ở tiêu đề `X-Signature` và chuỗi chứng thư PEM ở `X-Chain` (cả hai base64), ký trên đúng các byte của thân.

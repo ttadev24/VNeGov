@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
+import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
 import { readChat, saveChat } from './intent.js'
 
 const MB = 1024 * 1024
@@ -148,28 +148,6 @@ test('replyBody leaves out a bad serviceCode and cuts message, values, fields an
   assert.equal(body.readings[0].fields.length, 20)
   assert.equal(body.readings[0].fields[0].value.length, 200)
   assert.equal('serviceCode' in body, false)
-})
-
-test('askPapers sends only docType, id and non-empty trimmed value', () => {
-  const papers = askPapers([
-    paper('anh-1', [{ id: 'holderName', label: 'Họ tên', value: ' Trần Thị Bình ', checked: true, box: [1, 2, 3, 4] }, { id: 'dob', value: '' }]),
-    paper('anh-2', [{ id: 'x', value: '   ' }]),
-    { kind: 'not-paper', source: 'anh-3' },
-    { docType: 'khai-sinh', source: 'anh-4', fields: [{ id: 'childName', value: 'An' }] },
-  ])
-  assert.deepEqual(papers, [
-    { docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'Trần Thị Bình' }] },
-    { docType: 'khai-sinh', fields: [{ id: 'childName', value: 'An' }] },
-  ])
-})
-
-test('askPapers is empty without papers and keeps within 10 papers of 20 fields of 200 characters', () => {
-  assert.deepEqual(askPapers(undefined), [])
-  const many = Array.from({ length: 25 }, (_, i) => ({ id: `f${i}`, value: 'y'.repeat(250) }))
-  const papers = askPapers(Array.from({ length: 12 }, (_, i) => paper(`anh-${i}`, many)))
-  assert.equal(papers.length, 10)
-  assert.equal(papers[0].fields.length, 20)
-  assert.equal(papers[0].fields[0].value.length, 200)
 })
 
 // A tab's sessionStorage, for the round trip through readChat and saveChat.
@@ -392,12 +370,11 @@ test('a generic paper goes to the reply and to a question with its printed title
   const kept = { source: 'anh-1', docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình', checked: true }] }
   assert.deepEqual(replyBody({ items: [diploma()] }).readings, [kept])
   assert.deepEqual(replyBody({ items: [paper('anh-2', [{ id: 'holderName', value: 'An' }])], earlier: [diploma('anh-1')] }).earlier, [{ ...kept, fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình' }] }])
-  assert.deepEqual(askPapers([diploma()]), [{ docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bình' }] }])
   const long = diploma('anh-1', { name: 'B'.repeat(200), fields: [{ id: 'f1', label: 'L'.repeat(200), value: 'x', checked: true }] })
   const [cut] = replyBody({ items: [long] }).readings
   assert.equal(cut.name.length, 120)
   assert.equal(cut.fields[0].label.length, 80)
-  assert.equal(askPapers([diploma('anh-1', { fields: [{ id: 'f1', label: '  ', value: 'x' }] })]).length, 0, 'a field without its label means nothing to the server')
+  assert.equal(pagePapers([], [diploma('anh-1', { fields: [{ id: 'f1', label: '  ', value: 'x' }] })]).length, 0, 'a field without its label means nothing to the server')
 })
 
 test('confirmedPaper keeps a generic paper\'s title and labels with the corrected values', () => {

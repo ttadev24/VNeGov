@@ -19,7 +19,6 @@
 // ============================================================================
 import Keycloak from 'keycloak-js'
 import { splitFrames } from './agentEvents.js'
-import { splitLines } from './ndjson.js'
 import { guarded, startCall } from './viewDay.js'
 
 export const kc = new Keycloak({
@@ -101,25 +100,9 @@ async function readParts(res, split, onPart) {
   }
 }
 
-const lineParts = (text) => {
-  const { lines, rest } = splitLines(text)
-  return { parts: lines, rest }
-}
-
 const frameParts = (text) => {
   const { frames, rest } = splitFrames(text)
   return { parts: frames, rest }
-}
-
-/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. Aborting signal stops the request and the reading. */
-export async function apiStream(path, { body, headers = {}, signal } = {}, onLine) {
-  const token = await signedIn()
-  const sent = bodyOf(body)
-  const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body, signal })
-  if (!res.ok) throw await failure(res)
-  const tail = await readParts(res, lineParts, onLine)
-  // A last line without a newline still counts.
-  if (tail.trim()) splitLines(`${tail}\n`).lines.forEach(onLine)
 }
 
 /** Signed-in GET of an event stream under /api, from after the event `after`; onFrame sees each frame as it arrives. A non-2xx answer throws like api(). Aborting signal stops the request and the reading. */

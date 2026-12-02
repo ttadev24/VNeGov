@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0035: Phác quy trình bằng một câu, tự vẽ biểu đồ chia làn
 
-Trạng thái: chấp nhận; cách vẽ đã đổi từ làn sang bậc thang ở [ADR 0037](0037-buoc-ai-va-cong-nguoi-chot.md). Nới phạm vi của [ADR 0034](0034-claude-mac-dinh.md): việc phác quy trình chạy Claude mặc định. Thiết kế: [docs/design/2026-11-18-phac-quy-trinh-design.md](../design/2026-11-18-phac-quy-trinh-design.md).
+Trạng thái: chấp nhận; cách vẽ đã đổi từ làn sang bậc thang ở [ADR 0037](0037-buoc-ai-va-cong-nguoi-chot.md). Nới phạm vi của [ADR 0034](0034-claude-mac-dinh.md): việc phác quy trình chạy Claude mặc định.
 
 ## Bối cảnh
 
@@ -46,7 +46,7 @@ Quy trình nội bộ của một thủ tục hiện chỉ có dạng bảng Wor
 ## Hệ quả
 
 - Khi có khoá, tài liệu nội bộ của cán bộ (đã qua `redact()`) được gửi tới Anthropic ở nước ngoài; đơn vị không muốn thì đặt `LLM_PROVIDER=ollama`. README ghi ở "Cấu hình" và "Hạn chế đã biết".
-- Mô hình 4B có thể bỏ sót nhánh (xem số đo ở [docs/danh-gia-tro-ly.md](../danh-gia-tro-ly.md)); cán bộ thêm nhánh bằng bảng bên hoặc prompt thêm, và không bước nào vào bản duyệt khi chưa được giữ.
+- Mô hình 4B có thể bỏ sót nhánh (xem số đo ở [docs/danh-gia/danh-gia-tro-ly.md](../danh-gia/danh-gia-tro-ly.md)); cán bộ thêm nhánh bằng bảng bên hoặc prompt thêm, và không bước nào vào bản duyệt khi chưa được giữ.
 - Chỉ đọc được PDF có lớp chữ và tệp Word (cùng bộ đọc với tờ khai); tối đa 5 tệp, 40 bước, 8 làn.
 - Bộ xếp là hàm tự viết, không phải bộ layout tổng quát: cạnh nhảy cóc vẽ cong quanh ô nên có thể dài.
 - Mỗi thủ tục có tối đa một bản thảo `quy-trinh` đang mở (chỉ mục duy nhất một phần).

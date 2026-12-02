@@ -31,8 +31,6 @@ Bản đầu của VNeGov làm lại việc mà Cổng Dịch vụ công và VNe
 - Giấy kết quả ký bằng cây chứng thư mô phỏng, nên không có giá trị pháp lý và giám khảo hỏi ngay "Cổng Dịch vụ công đã có, vì sao cần cái này".
 - Nó làm loãng phần có giá trị nhất: trợ lý trả lời có căn cứ, dữ liệu thủ tục JSON-LD và kho điều luật theo thời gian.
 
-Thiết kế đầy đủ và phản biện: [docs/design/2026-11-13-luong-moi-design.md](../design/2026-11-13-luong-moi-design.md), mục 1 và mục 5.
-
 ## Quyết định
 
 **VNeGov đứng trước Cổng Dịch vụ công, không thay nó.** Người dân hỏi, được trả lời kèm điều luật, chụp giấy tờ của mình để biết còn thiếu gì, mang về một phiếu chuẩn bị rồi sang Cổng Dịch vụ công hoặc tới quầy. Hệ thống không nhận hồ sơ.

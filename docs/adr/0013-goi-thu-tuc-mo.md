@@ -32,8 +32,6 @@ Một thủ tục làm xong ở một tỉnh phải cài được ở tỉnh kh�
 - Luật quốc gia đổi thì tỉnh thấy rõ chỗ đổi mà không mất phần mình đã tùy biến.
 - Định dạng đọc được bằng công cụ mở, không khóa vào phần mềm của dự án (ADR 0008 đã chọn JSON-LD cho dữ liệu liên kết, gói là tầng vận chuyển cho cùng dữ liệu đó).
 
-Thiết kế đầy đủ: [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](../design/2026-11-06-goi-thu-tuc-va-kho-design.md).
-
 ## Quyết định
 
 - **Định dạng gói:** một tệp `.tar.gz` mở, tên `<mã>-<nhà phát hành>-<phiên bản>.tar.gz`, danh tính gói là `mã/nhà_phát_hành@phiên_bản`. Hai lớp: gói `quoc-gia` chỉ mang `thu-tuc.yaml` (giấy tờ, thời hạn, lệ phí, căn cứ kèm đoạn trích) và tùy chọn `nguon/*.pdf`; gói `tinh` luôn mang **đủ** các tệp lớp tỉnh (`luong.yaml`, `to-khai.yaml`, `giay-ket-qua.yaml`, `ghi-de.yaml` nếu có, `thu-tuc.jsonld` đã ghép cho người đọc ngoài), nên việc ghép luôn chỉ là một lớp quốc gia cộng một lớp tỉnh. `manifest.yaml` ghi mã, phiên bản SemVer, lớp, nhà phát hành, ngày hiệu lực, gói nền (`dua_tren`) và băm sha256 của từng tệp. `manifest.sig` là chữ ký Ed25519 tách rời trên đúng các byte của `manifest.yaml`. Sửa một byte của bất kỳ tệp nào làm băm sai; sửa manifest làm chữ ký sai. BPMN không nằm trong gói: máy sinh lúc cài bằng `toBpmn` (ADR 0010), nên gói không phụ thuộc phiên bản Flowable.
@@ -48,7 +46,7 @@ Thiết kế đầy đủ: [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md]
 
 - **Nhét lớp quốc gia vào gói tỉnh:** gói tự đủ, không cần mirror. Nhưng chữ ký của Bộ không còn bảo vệ phần quốc gia (tỉnh ký cả khối), và khi luật quốc gia đổi thì không tách được phần đổi để so sánh. Giữ hai lớp, mỗi lớp một chữ ký, và mirror gói nền.
 - **Thư viện tar:** thêm phụ thuộc và một bề mặt tấn công lớn hơn cho đúng thứ nhỏ ta cần. Bộ đọc riêng không biết liên kết, thiết bị hay đường dẫn tuyệt đối nên không thể bị lừa bằng chúng, và được kiểm thử bằng gói bom nén, tên `..`, tên trùng.
-- **Kiểm schema JSON lúc chạy bằng thư viện:** thêm phụ thuộc cho một việc mã viết tay cộng `validateService` làm đủ. Bản nháp JSON Schema cho từng tệp có ở `docs/spec/goi-thu-tuc/` làm đặc tả cho người ngoài, chưa dùng lúc chạy; đặc tả v1.0 và công cụ kiểm gói độc lập thuộc M12.
+- **Kiểm schema JSON lúc chạy bằng thư viện:** thêm phụ thuộc cho một việc mã viết tay cộng `validateService` làm đủ. Đặc tả v1.0 và công cụ kiểm gói độc lập thuộc M12.
 - **Một vai riêng cho Kho (vai "Sở"):** thêm vai phải sửa Keycloak, realm và kiểm quyền ở mọi route. Vai `designer` đã có quyền Xưởng nên dùng chung.
 - **Ký danh mục:** danh mục ký được chặn kẻ chen giữa giấu bản mới, nhưng cần gốc tin cậy. Để M03.
 - **Chỉ có Nguồn quốc gia, không mirror:** đơn giản hơn, nhưng Nguồn quốc gia tắt là tỉnh không cài được gì, và tiêu chí "tắt Nguồn quốc gia vẫn cài được" không đạt.
@@ -66,7 +64,7 @@ Những phần **mô phỏng** nói rõ trên giao diện và trong tài liệu,
 Giới hạn đã biết:
 
 - **Danh mục không được ký**, nên kẻ chen giữa có thể giấu bản mới. Máy từ chối cài bản thấp hơn bản đang chạy của cùng nhà phát hành, trừ thao tác Quay lại. `shortcut: thay bằng danh mục ký ở M03`.
-- **Số giờ chưa làm luồng chạy thay đổi:** rào chắn quy 1 ngày = 8 giờ (`shortcut` trong `layers.js`), thay bằng giờ làm việc thật ở M04. `luong.yaml` chỉ mang số giờ cho M04 đọc tiếp. Ghi chú 2026-11-07: đã làm ở M04, một ngày là 7,5 giờ theo `WORK_HOURS` và luồng chạy theo `luong.yaml` (xem [thiết kế M04](../design/2026-11-07-ba-vai-design.md)).
+- **Số giờ chưa làm luồng chạy thay đổi:** rào chắn quy 1 ngày = 8 giờ (`shortcut` trong `layers.js`), thay bằng giờ làm việc thật ở M04. `luong.yaml` chỉ mang số giờ cho M04 đọc tiếp. Ghi chú 2026-11-07: đã làm ở M04, một ngày là 7,5 giờ theo `WORK_HOURS` và luồng chạy theo `luong.yaml`.
 - **Văn bản luật không đi theo gói** mà đi theo `seed()` từ `app/data/laws/`. Căn cứ mới có mặt ở mọi instance dùng cùng bản mã; gói chở luật là việc sau, khi có nguồn luật ký được.
 - **Khóa và hẹn giờ nằm trong một tiến trình BFF:** khóa cài theo mã thủ tục, thời điểm thử lại của lịch nâng cấp bị lỗi đều ở bộ nhớ. Chạy nhiều bản BFF phải đưa chúng sang cơ sở dữ liệu (đã ghi `shortcut` trong mã).
 - **Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra** (`startPackageTicker`); lịch lỗi thử lại tối đa mỗi giờ, và cùng bộ đếm làm mới danh mục các nguồn mỗi 15 phút. Máy tắt qua ngày hẹn thì nâng cấp ngay khi bật lại.
@@ -77,4 +75,4 @@ Giới hạn đã biết:
 
 ## Cập nhật ở M03
 
-Phần "Ký tối thiểu" và "Ghim khoá" được thay: gói và danh mục ký bằng khoá trong OpenBao kèm chuỗi chứng thư ([ADR 0014](0014-openbao.md), [thiết kế M03 mục 6](../design/2026-11-07-chu-ky-so-openbao-design.md)). Ed25519 và dấu vân tay chỉ còn cho nhà phát hành ngoài gốc (mã `ngoai-`, `scripts/ky-goi-ngoai.sh`).
+Phần "Ký tối thiểu" và "Ghim khoá" được thay: gói và danh mục ký bằng khoá trong OpenBao kèm chuỗi chứng thư ([ADR 0014](0014-openbao.md)). Ed25519 và dấu vân tay chỉ còn cho nhà phát hành ngoài gốc (mã `ngoai-`, `scripts/ky-goi-ngoai.sh`).

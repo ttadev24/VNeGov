@@ -25,7 +25,7 @@ Trạng thái: chấp nhận. Mở rộng [ADR 0009](0009-rag-trich-dan.md).
 
 ## Bối cảnh
 
-Truy xuất vector chỉ trả những đoạn giống câu hỏi về mặt chữ. Một câu về lệ phí kết hôn có thể trúng đoạn của thủ tục mà không trúng điều luật quy định lệ phí; một câu giống một mục tri thức đã được Sở duyệt có thể trúng điều luật mà không trúng mục đó. Dữ liệu đã có liên kết sẵn (JSON-LD của thủ tục trích điều luật, mục tri thức trích điều luật và thủ tục), nên có thể đi theo chúng thay vì thêm một mô hình xếp hạng. Thiết kế: [docs/design/2026-11-13-luong-moi-design.md](../design/2026-11-13-luong-moi-design.md), mục 10.
+Truy xuất vector chỉ trả những đoạn giống câu hỏi về mặt chữ. Một câu về lệ phí kết hôn có thể trúng đoạn của thủ tục mà không trúng điều luật quy định lệ phí; một câu giống một mục tri thức đã được Sở duyệt có thể trúng điều luật mà không trúng mục đó. Dữ liệu đã có liên kết sẵn (JSON-LD của thủ tục trích điều luật, mục tri thức trích điều luật và thủ tục), nên có thể đi theo chúng thay vì thêm một mô hình xếp hạng.
 
 ## Quyết định
 

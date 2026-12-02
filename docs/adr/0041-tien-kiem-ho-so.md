@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0041: Tiền kiểm hồ sơ
 
-Trạng thái: chấp nhận; mã nguồn vào ở các commit sau. Sửa một phần [ADR 0025](0025-luong-moi.md) và [ADR 0032](0032-gui-phieu-qua-email.md). Thiết kế: [docs/design/2026-11-26-tien-kiem-design.md](../design/2026-11-26-tien-kiem-design.md); kế hoạch: [docs/design/2026-11-26-tien-kiem-plan.md](../design/2026-11-26-tien-kiem-plan.md).
+Trạng thái: chấp nhận; mã nguồn vào ở các commit sau. Sửa một phần [ADR 0025](0025-luong-moi.md) và [ADR 0032](0032-gui-phieu-qua-email.md).
 
 ## Bối cảnh
 

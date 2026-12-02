@@ -26,8 +26,8 @@ import { adrStatus, rewriteLinks, splitTitle, stripLicenseHeader, toPage } from 
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-test('stripLicenseHeader removes the license block of the real CONTEXT.md', () => {
-  const md = readFileSync(join(root, 'CONTEXT.md'), 'utf8');
+test('stripLicenseHeader removes the license block of the real docs/thuat-ngu.md', () => {
+  const md = readFileSync(join(root, 'docs/thuat-ngu.md'), 'utf8');
   assert.ok(md.startsWith('<!--'));
   const out = stripLicenseHeader(md);
   assert.equal(out.split('\n')[0], '# VNeGov – Bảng thuật ngữ');

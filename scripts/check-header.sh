@@ -42,13 +42,13 @@ head=$(head -n 30 "$file")
 # The SPDX tag is split on purpose: reuse reads a literal tag in this line as a license expression and drops the file.
 for needle in 'Copyright (C) 2026  HUTECH-FOSS 2026' 'SPDX-''License-Identifier: Apache-2.0' 'https://github.com/ttadev24/VNeGov'; do
   if ! grep -qF "$needle" <<<"$head"; then
-    echo "$file: license header missing or wrong (no '$needle' in the first 30 lines). Use the exact header from CLAUDE.md section 2, in this file's comment syntax." >&2
+    echo "$file: license header missing or wrong (no '$needle' in the first 30 lines). Use the exact header from the "Header giấy phép" section of CONTRIBUTING.md, in this file's comment syntax." >&2
     exit 2
   fi
 done
 # The closing rule: the line after the repository URL holds at least 20 '=' characters.
 rule=$(grep -F -A1 -m1 'https://github.com/ttadev24/VNeGov' <<<"$head" | sed -n 2p)
 if [ "$(tr -cd '=' <<<"$rule" | wc -c)" -lt 20 ]; then
-  echo "$file: license header has no closing rule of '=' characters after the repository URL line. Use the exact header from CLAUDE.md section 2, in this file's comment syntax." >&2
+  echo "$file: license header has no closing rule of '=' characters after the repository URL line. Use the exact header from the "Header giấy phép" section of CONTRIBUTING.md, in this file's comment syntax." >&2
   exit 2
 fi

@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { PLACES, DEFAULT_PROMPT, errorText, extractCode, isBusyRun, request } from '../../../../lib/agentIntake.js'
-import { LABELS, addFiles, mergeFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
+import { LABELS, addFiles, movedSentence, relabel } from '../../../../lib/docLabels.js'
 import { canBuild } from '../../../../lib/desk.js'
 import { lookUp } from '../../../../lib/lookUp.js'
 import { lookupCode } from '../../../../lib/workshop.js'

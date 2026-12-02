@@ -550,7 +550,7 @@ export default function DesignerPage() {
     setListLeft((c) => ({ ...c, steps: null }))
     loadReadings(current?.identifier ?? null)
     if (!current || result.kind !== 'steps') return
-    const { list, count, changed } = appliedList({ kind: 'steps', current: current['x:steps'] ?? [], sent, result })
+    const { list, changed } = appliedList({ kind: 'steps', current: current['x:steps'] ?? [], sent, result })
     setS({ ...current, 'x:steps': list })
     setNotice(changed ? 'Các bước người dân thấy đã đổi trong lúc áp dụng, nên các bước AI phác không thay vào để khỏi ghi đè thay đổi đó.' : `Đã áp dụng ${kept} bước người dân thấy; bản nháp tự lưu.`)
   }

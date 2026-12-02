@@ -33,7 +33,6 @@ import { STATUS } from '../checklist/ChecklistItems.js'
 const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
 const GENERIC = 'giay-to-khac'
 const MAX_NAME = 80
-const enc = encodeURIComponent
 
 function UnknownPaper({ card, counted, onName, onCount, onAgain }) {
   const id = `name-${card.key}`

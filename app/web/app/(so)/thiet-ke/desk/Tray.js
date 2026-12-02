@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { FileArrowUp, X } from '@phosphor-icons/react'
 import Sheet from '../../../../components/paper/Sheet.js'
 

@@ -68,7 +68,7 @@ Không cần stack Docker. `CONTRIBUTING.md` yêu cầu chạy `cd site && npm r
 
 ## Xem thêm
 
-- [README gốc](../README.md), mục «Trang tài liệu».
+- [README gốc](../README.md), mục «Tài liệu».
 - [docs/architecture.md](../docs/architecture.md).
 - [CONTRIBUTING.md](../CONTRIBUTING.md): bảng lệnh kiểm trước khi commit.
 - [docs/guides/](../docs/guides/): hướng dẫn theo vai, được chép vào mục «Hướng dẫn» của trang.

@@ -25,7 +25,7 @@ Các script dùng khi cài, kiểm thử, triển khai và dựng lại dữ li�
 ## Vị trí trong hệ thống
 
 - Công cụ quanh cả hai tầng. Phần lớn gọi `docker compose` trên stack của `.env` (đổi bằng `ENV_FILE`).
-- CI chạy `init-env.sh`, `smoke.sh`, `test-sql.sh` (`.github/workflows/ci.yml`) và `voice-roundtrip.sh` (`.github/workflows/voice.yml`); `check-header.sh` là hook `PostToolUse` trong `.claude/settings.json`.
+- CI chạy `init-env.sh`, `smoke.sh`, `test-sql.sh` (`.github/workflows/ci.yml`) và `voice-roundtrip.sh` (`.github/workflows/voice.yml`).
 
 ## Cấu trúc
 
@@ -36,13 +36,13 @@ Các script dùng khi cài, kiểm thử, triển khai và dựng lại dữ li�
 | `test-sql.sh` | Chạy `app/sql/tests/*.sql` trong container `postgres`; test 037 xoá dữ liệu thử | Đổi `app/sql/` | Có |
 | `e2e.sh` | Hai kịch bản đầu-cuối bằng `curl`, `jq`; tự dọn dữ liệu thử | Đổi BFF, quy trình, trợ lý, đọc giấy tờ | Có, cần mô hình AI và `ocr` |
 | `e2e-browser.sh [tệp spec]` | Luồng trình duyệt `e2e/*.spec.mjs` (trừ `mcp.spec.mjs`) bằng Playwright | Đổi giao diện | Có, cần mô hình AI, `ocr`, giọng nói |
-| `e2e-mcp.sh` | Dựng stack riêng `vnegov-mcp-e2e`, chạy `e2e/mcp.spec.mjs`, rồi gỡ | Đổi `mcp/`, `compose.mcp.yml`, `upgrade-mcp.sh` | Tự dựng |
+| `e2e-mcp.sh` | Dựng stack riêng `vnegov-mcp-e2e`, chạy `e2e/mcp.spec.mjs`, rồi gỡ | Đổi `services/mcp/`, `compose.mcp.yml`, `upgrade-mcp.sh` | Tự dựng |
 | `clean-test-data.sh` | Chạy `e2e/lib/clean.sql`: xoá dữ liệu thử | Trước buổi chấm; `e2e.sh` tự gọi | Có |
 | `seed-demo.py` | Dữ liệu minh hoạ qua API: câu hỏi "[Minh hoạ]", mục tri thức, số liệu 30 ngày | Sau khi stack lên | Có |
 | `seed-demo.sql` | Phần `seed-demo.py` ghi thẳng vào cơ sở dữ liệu (`api.usage_events`, câu hỏi quá hạn) | Do `seed-demo.py` gọi | Có |
 | `upgrade-mcp.sh` | Thêm đối tượng Keycloak và bí mật OpenBao cho MCP vào máy đã cài; chạy lại an toàn | Bật `compose.mcp.yml` trên máy cũ | Có |
 | `deploy-prod.sh` | `init-env.sh`, `up -d --build`, `upgrade-mcp.sh` khi bật MCP, tạo lại `gateway`, `smoke.sh` | Triển khai bản mới lên máy chạy thật | Có |
-| `check-header.sh [tệp]` | Kiểm header giấy phép của một tệp | Hook của Claude Code gọi sau mỗi lần Edit, Write | Không |
+| `check-header.sh [tệp]` | Kiểm header giấy phép của một tệp | Khi thêm hoặc sửa tệp mã nguồn | Không |
 | `eval-assistant.sh [nhãn]` | `app/eval/assistant.js` trong container `app` | Đổi prompt, truy xuất, trích dẫn, dữ liệu | Có, cần mô hình AI |
 | `eval-precheck.sh [nhãn]` | `app/eval/precheck.js` trong container `app` | Đổi tiền kiểm hoặc bộ ca | Cần ảnh `app` và mô hình AI |
 | `eval-reader.sh [nhãn]` | `app/eval/reader.js`; lỗi khi không qua ngưỡng | Đổi đọc tài liệu, `READER_MODEL` | Cần Ollama |

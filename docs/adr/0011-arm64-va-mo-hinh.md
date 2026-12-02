@@ -52,7 +52,7 @@ Giới hạn của lần kiểm tra này: manifest chỉ cho biết có bản ar
 
 ## 2. Chọn mô hình
 
-Bộ đánh giá là `scripts/eval-assistant.sh` (40 ca, `docs/danh-gia-tro-ly.md`), embedding `bge-m3` giữ nguyên (ADR 0009). Mỗi ứng viên chạy bằng `LLM_MODEL=<mô hình> scripts/eval-assistant.sh <nhãn>` trên mã nguồn commit `c0f0a42`, cùng một máy, lần lượt từng mô hình. Chỉ thử các mô hình có giấy phép OSI, gọi được công cụ trong Ollama và vừa GPU 4 GB.
+Bộ đánh giá là `scripts/eval-assistant.sh` (40 ca, `docs/danh-gia/danh-gia-tro-ly.md`), embedding `bge-m3` giữ nguyên (ADR 0009). Mỗi ứng viên chạy bằng `LLM_MODEL=<mô hình> scripts/eval-assistant.sh <nhãn>` trên mã nguồn commit `c0f0a42`, cùng một máy, lần lượt từng mô hình. Chỉ thử các mô hình có giấy phép OSI, gọi được công cụ trong Ollama và vừa GPU 4 GB.
 
 | Mô hình (Ollama) | Giấy phép | Đạt | Đúng phường | Đúng thủ tục | Trích đủ căn cứ | Từ chối đúng | Chuyển cán bộ khi trả lời được | p95 mỗi lần gọi LLM | Tệp kết quả |
 |---|---|---|---|---|---|---|---|---|---|
@@ -63,7 +63,7 @@ Bộ đánh giá là `scripts/eval-assistant.sh` (40 ca, `docs/danh-gia-tro-ly.m
 Ghi chú:
 - `phi4-mini` trong Ollama 0.12.6 trả lời bằng văn bản thường, không gọi công cụ `answer` (đã thử trực tiếp với `/v1/chat/completions`), nên mọi câu cần LLM đều bị chuyển cán bộ. 16 ca đạt là các ca máy chủ tự xử lý không cần LLM (chọn phường bị chia, hỏi lại quận) và các ca mà chuyển cán bộ là đáp án đúng.
 - `granite4:micro` gọi công cụ được và mọi trích dẫn đều hợp lệ (23/23), nhưng hay chuyển cán bộ khi đáng lẽ trả lời được (10/24) và trả lời 2/3 câu ngoài phạm vi thay vì chuyển cán bộ.
-- **Thiên lệch:** prompt và các quy tắc kiểm tra đã được chỉnh trên chính 40 ca này với `qwen3:4b-instruct` (`docs/danh-gia-tro-ly.md`, mục 3), nên kết quả nghiêng về mô hình đó. Một lần chạy lại `qwen3:4b-instruct` trên cùng commit và cùng điều kiện cho đúng lại 35/40 (lần `run4` trước đó cũng 35/40), nên khoảng cách 12 ca trở lên với hai ứng viên kia lớn hơn nhiều so với độ dao động giữa các lần chạy.
+- **Thiên lệch:** prompt và các quy tắc kiểm tra đã được chỉnh trên chính 40 ca này với `qwen3:4b-instruct` (`docs/danh-gia/danh-gia-tro-ly.md`, mục 3), nên kết quả nghiêng về mô hình đó. Một lần chạy lại `qwen3:4b-instruct` trên cùng commit và cùng điều kiện cho đúng lại 35/40 (lần `run4` trước đó cũng 35/40), nên khoảng cách 12 ca trở lên với hai ứng viên kia lớn hơn nhiều so với độ dao động giữa các lần chạy.
 - Thời gian là trên GPU 4 GB, và trong lúc đó các agent khác cũng có thể dùng GPU; chỉ nên so sánh thô.
 
 **Quyết định:** giữ `LLM_MODEL=qwen3:4b-instruct` và `EMBED_MODEL=bge-m3` làm mặc định (`scripts/init-env.sh`, `app/compose.yml`). Bộ nhớ lớn của máy chủ ARM64 có thể cho phép một mô hình lớn hơn tốt hơn; điều đó chưa đo nên chưa đổi, và nằm trong danh sách kiểm tra.

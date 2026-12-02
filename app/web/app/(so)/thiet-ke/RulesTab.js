@@ -26,13 +26,12 @@ import { readerHttpMessage } from '../../../lib/reader.js'
 import { addFact, addOption, emptyRule, factInUse, linesOf, localProblems, nextRuleId, optionsFromBox, removeFact, ruleOrigin, setFact, usesOption, withKeptOption } from '../../../lib/ruleEdit.js'
 import { MarkAi } from '../../../components/paper/Marks.js'
 import RuleCard, { AnswerChip } from '../../../components/so/RuleCard.js'
-import RuleEditor, { ArticleCite, articleLabel, ruleWords } from '../../../components/so/RuleEditor.js'
+import RuleEditor, { ArticleCite, ruleWords } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
 import { useAutosave } from '../../../lib/useAutosave.js'
 
 const CHECK_MS = 700
 const STATUS = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'tra-ve': 'Trả về', 'da-duyet': 'Đang dùng' }
-const NONE = { status: 'none' }
 const NO_CHECK = { errors: [], quotes: {}, sigs: {}, failed: '' }
 const QUOTE_SHOWN = 90
 

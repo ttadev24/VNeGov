@@ -22,12 +22,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LOGO_SHAPES, logoDots, toUnit } from './logoDots.js';
+import { LOGO_SHAPES, logoDots } from './logoDots.js';
 
 const siteRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (path) => readFileSync(join(siteRoot, path), 'utf8');
 const toPath = (points) => `M${points.map(([x, y]) => `${x} ${y}`).join(' L')} Z`;
-// The test points are given in the logo's own 64x64 coordinates.
+// The test points are given in the logo's own 64x64 coordinates; CENTRE and HALF are those of logoDots.js.
+const CENTRE = [32, 31.75];
+const HALF = 30;
+const toUnit = (vx, vy) => [(vx - CENTRE[0]) / HALF, (vy - CENTRE[1]) / HALF];
 const near = (dots, vx, vy) => {
   const [x, y] = toUnit(vx, vy);
   return dots.filter((dot) => Math.hypot(dot[0] - x, dot[1] - y) < 0.03).map((dot) => dot[3]);

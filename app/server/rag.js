@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { gw as platformGw } from './platform.js'
 import { lawInForce, todayVN } from './lawTime.js'
 import { itemText } from './knowledge.js'
 import { isNote } from './rules.js'

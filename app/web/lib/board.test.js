@@ -20,7 +20,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { RUN_25_11 } from './agentFixtures.js'
-import { CARDS, PART_SCREENS, cardState, failedNext, todoCount, todoItems, emptyProcedure, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
+import { CARDS, PART_SCREENS, cardState, failedNext, todoItems, emptyProcedure, matchesQuery, LIST_STATES, filterRows, screenFromUrl, urlFor } from './board.js'
 import { blank as blankDraft } from './workshop.js'
 
 const full = { name: 'A', processingTime: 'P3D', offers: { price: 0 }, documentsRequired: ['x'], 'x:fields': [{}] }
@@ -110,7 +110,7 @@ test('giay-to: only the required papers count', () => {
 test('to-khai: a blocker is shown ahead of an open reader', () => {
   const o = { reading: 'form', blockers: [blocker('to-khai', 'Thiếu trường')] }
   assert.equal(st('to-khai', o).tone, 'warn')
-  assert.equal(todoCount(ctx(o)), 1)
+  assert.equal(todoItems(ctx(o)).length, 1)
 })
 
 test('every pending line of a part left to review is shown', () => {
@@ -162,13 +162,11 @@ test('chay-thu is optional until a trial matches', () => {
 })
 
 test('the trial run never counts as work left', () => {
-  assert.equal(todoCount(ctx()), 0)
   assert.deepEqual(todoItems(ctx()), [])
 })
 
 test('three todo items for the run of 25/11', () => {
   const c = ctx({ blockers: RUN_25_11.at(-1).data.todo })
-  assert.equal(todoCount(c), 3)
   assert.deepEqual(todoItems(c).map((i) => i.part), ['to-khai', 'quy-tac', 'quy-trinh'])
 })
 
@@ -184,7 +182,6 @@ test('a line without part comes first', () => {
 
 test('each part left to review adds one item after the blockers', () => {
   const c = ctx({ reading: 'form', rules: { has: true, count: 3, pending: 2 }, workflow: { has: true, count: 4, review: 2 }, blockers: [blocker('thong-tin', 'Lệ phí chưa có căn cứ.')] })
-  assert.equal(todoCount(c), 4)
   assert.deepEqual(todoItems(c), [
     { part: 'thong-tin', text: 'Lệ phí chưa có căn cứ.' },
     { part: 'to-khai', text: 'Tờ khai: AI đã điền, cần rà', review: true },
@@ -195,11 +192,11 @@ test('each part left to review adds one item after the blockers', () => {
 
 test('a part with a pending line is not counted twice', () => {
   const c = ctx({ rules: { has: true, count: 3, pending: 2 }, blockers: [blocker('quy-tac', 'Còn 2 đề xuất', { pending: true })] })
-  assert.equal(todoCount(c), 1)
+  assert.equal(todoItems(c).length, 1)
 })
 
 test('a busy or failed part is not an item of its own', () => {
-  assert.equal(todoCount(ctx({ busy: new Set(['quy-trinh']), failed: new Set(['quy-tac']) })), 0)
+  assert.equal(todoItems(ctx({ busy: new Set(['quy-trinh']), failed: new Set(['quy-tac']) })).length, 0)
 })
 
 // The server takes a procedure without rules, a workflow or papers, as it did before the board: a card that only lacks
@@ -207,7 +204,6 @@ test('a busy or failed part is not an item of its own', () => {
 test('a card that only lacks something is not work left', () => {
   const c = ctx({ service: { ...full, name: '', documentsRequired: [] }, rules: { has: false, count: 0, pending: 0 }, workflow: { has: false, count: 0, review: 0 } })
   assert.deepEqual(['thong-tin', 'to-khai', 'giay-to', 'quy-tac', 'quy-trinh'].map((id) => cardState(id, c).tone), ['todo', 'done', 'todo', 'todo', 'todo'])
-  assert.equal(todoCount(c), 0)
   assert.deepEqual(todoItems(c), [])
 })
 

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { coverOf, coverRings, RETURN_PARTS, approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
+import { coverOf, coverRings, RETURN_PARTS, approvalItems, canApprove, effectsFor, reasonProblem, ruleRows } from './approvals.js'
 
 const answers = [{ id: 'q1', code: 'HD-4F9K-2M', question: 'Hỏi gì?', draft: { title: 'Tiêu đề', text: 'x' }, checks: { citations: true }, draftedBy: 'an', dueAt: '2026-11-14T00:00:00Z' }]
 const drafts = [
@@ -120,19 +120,6 @@ test('answers come first by deadline, the most overdue first; drafts without one
     ],
   })
   assert.deepEqual(items.map((i) => i.id), ['soon', 'late', 'old', 'new'])
-})
-
-test('a procedure draft reads as name, code, fee, deadline and the day it takes effect', () => {
-  const body = { name: 'Đăng ký khai sinh', identifier: '1.001193', offers: { price: 0, priceCurrency: 'VND' }, processingTime: 'P1D' }
-  assert.deepEqual(procedureRows(body, '2027-03-01'), [
-    { label: 'Tên thủ tục', value: 'Đăng ký khai sinh' },
-    { label: 'Mã thủ tục', value: '1.001193' },
-    { label: 'Lệ phí', value: 'Miễn phí' },
-    { label: 'Thời hạn giải quyết', value: '1 ngày làm việc' },
-    { label: 'Hiệu lực từ', value: '01/03/2027' },
-  ])
-  const bare = procedureRows({}, null)
-  assert.deepEqual(bare.map((r) => r.value), ['Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Ngày duyệt'])
 })
 
 test('a sketched workflow draft is a workflow item titled by its procedure and filed under its own group', () => {
