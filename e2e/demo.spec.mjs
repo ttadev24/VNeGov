@@ -23,8 +23,9 @@ import { APP, SERVICE, authFile, publicApi } from './lib/stack.mjs'
 import { LLM_MS, ask, askMarriage, chat, openFold, sendToOfficer } from './lib/citizen.mjs'
 
 // The rehearsal of docs/demo/kich-ban-chung-ket.md, one test for each part, in the order of the talk. Run alone with
-// `E2E_DEMO=1 ./scripts/e2e-browser.sh demo.spec.mjs --project=desktop`; PW_VIDEO=1 films each part (the backup clips). Every question it
-// leaves in the database carries "(kiểm thử)", so scripts/clean-test-data.sh removes it after the rehearsal.
+// `E2E_DEMO=1 ./scripts/e2e-browser.sh demo.spec.mjs --project=desktop`; PW_VIDEO=1 films each part (the backup clips). The question
+// it sends to the Sở carries "(kiểm thử)", so scripts/clean-test-data.sh removes it and the item approved from it; the usage counts
+// and the saved pre-check file of a run stay (the file expires on its own).
 test.describe.configure({ mode: 'serial' })
 // A rehearsal, not a check of every run: it runs only when asked for, with E2E_DEMO=1.
 test.skip(process.env.E2E_DEMO !== '1', 'set E2E_DEMO=1 to rehearse the demo')
@@ -44,17 +45,24 @@ test('demo-1-chatbot: a question, the questions asked back from the rules, an an
   await expect(reply).toContainText('Nghị định 123/2015/NĐ-CP')
 })
 
-test('demo-2-doc-giay: two papers of one person read without their labels, a saved file that keeps no name', async ({ page }) => {
+test('demo-2-doc-giay: two papers of one person read without their labels, a saved file with no photo and no value outside the form', async ({ page }) => {
   await page.goto('/hoi-dap')
   const chooser = page.waitForEvent('filechooser')
   await page.locator('.composer').getByRole('button', { name: 'Tải giấy tờ' }).click()
   await (await chooser).setFiles([paper('can-cuoc.png'), paper('quyet-dinh-ly-hon-cung-nguoi.png')])
   await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
   const cards = chat(page).locator('.paper-card')
-  await expect(cards).toHaveCount(2, { timeout: READ_MS })
+  const confirm = cards.getByRole('button', { name: /^Xác nhận, thêm vào phiếu/ })
+  // Each card offers its button once its paper is read: wait for both before looking at the values.
+  await expect(confirm).toHaveCount(2, { timeout: READ_MS })
+  await expect(cards.getByText('TRẦN THỊ BÍCH PHƯỢNG').first()).toBeVisible()
   // No value repeats the label of its line ("Họ và tên: …"), the fault of the 2026-12-02 run.
-  await expect(cards.locator('.paper-field-value, dd').filter({ hasText: /^[^\d:]{2,40}:\s/ })).toHaveCount(0)
-  for (const button of await cards.getByRole('button', { name: /^Xác nhận, thêm vào phiếu/ }).all()) await button.click()
+  const values = cards.locator('.field-value')
+  expect(await values.count()).toBeGreaterThan(0)
+  await expect(values.filter({ hasText: /^[^\d:]{2,40}:\s/ })).toHaveCount(0)
+  await confirm.first().click()
+  await expect(confirm).toHaveCount(1)
+  await confirm.first().click()
   await expect(cards.getByText('Đã thêm vào phiếu')).toHaveCount(2)
 
   await page.goto(`/phieu?thu-tuc=${SERVICE}`)
