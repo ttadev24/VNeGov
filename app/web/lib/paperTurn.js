@@ -111,12 +111,6 @@ const toAsk = (items) => (Array.isArray(items) ? items : [])
   .map((item) => ({ docType: item.docType, ...titleOf(item), fields: filled(item.fields, isGeneric(item)).map(unchecked) }))
   .filter((paper) => paper.fields.length > 0)
 
-/**
- * The `papers` of POST /public/ask: type and filled fields of each paper read, no image. The body limit is 32 KB,
- * so a paper with no filled field is left out. `items` may be readings of this turn or papers kept in the session.
- */
-export const askPapers = (items) => toAsk(items).slice(0, MAX_READINGS)
-
 const pageItems = (messages) => (Array.isArray(messages) ? messages : []).filter((m) => m.kind === 'papers' && Array.isArray(m.items)).flatMap((m) => m.items)
 
 /**

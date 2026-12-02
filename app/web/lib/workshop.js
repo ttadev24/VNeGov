@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { papersOf } from './paperProcedures.js'
-
 // The keys of the draft the part «Giấy tờ và tờ khai» edits; «Các bước người dân thấy» sits in «Quy trình» and stays as typed.
 const PART_OF_KEY = { documentsRequired: 'giay-to', 'x:fields': 'to-khai' }
 const OWN_KEYS = ['x:steps']
@@ -109,18 +107,6 @@ export function renameDocument(doc, name) {
   return { ...rest, name }
 }
 
-/** The tab a key leads to in a tab row (Tabs pattern: arrows wrap, Home and End jump), or null for any other key. */
-export function tabAfter(tabs, tab, key) {
-  if (key === 'Home') return tabs[0]
-  if (key === 'End') return tabs.at(-1)
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[key]
-  if (!step) return null
-  return tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
-}
-
-/** The tab to show: the one picked while it is still in the row, else `fallback` (a closed trial run gives way to Thủ tục). */
-export const shownTab = (tabs, tab, fallback = 'thu-tuc') => (tabs.includes(tab) ? tab : fallback)
-
 const STILL_RUNNING = 'Còn việc AI đang chạy, kết quả của nó sẽ mất.'
 
 /** The question asked before leaving the workshop, naming what would be lost: unsaved edits, and jobs still running. */
@@ -140,60 +126,6 @@ export function lookupCode(text) {
   if (typeof text !== 'string') return null
   const code = text.normalize('NFC').replace(INVISIBLE, '').trim()
   return CODE.test(code) ? code : null
-}
-
-/** The draft with its code as the page sends it, so a reading is filed under the code the draft is saved with. */
-export function withCleanCode(s) {
-  const code = s ? lookupCode(s.identifier) : null
-  return code && code !== s.identifier ? { ...s, identifier: code } : s
-}
-
-/** A draft that is still the blank one, apart from the code typed into it: a lookup may fill it without losing typed work. */
-export const isUntouched = (s) => JSON.stringify(s) === JSON.stringify({ ...blank(), identifier: s.identifier })
-
-/**
- * The draft with the looked-up national values copied in unchanged (provinceFiles deep-compares the locked fields, so no
- * trimming). A locked key the answer lacks is removed, not left over from an earlier fill. The province part is kept.
- * Returns null for a code that already has a row: the page opens that row.
- */
-export function fillFromLookup(draft, lookup) {
-  // The national version read here may differ from the base an existing installation publishes on: open the row instead.
-  if (lookup.existing === true) return null
-  const { service } = lookup
-  const out = structuredClone(draft)
-  for (const f of lookup.nationalFields) {
-    if (f === 'identifier') continue
-    if (Object.hasOwn(service, f)) out[f] = structuredClone(service[f])
-    else delete out[f]
-  }
-  if (Object.hasOwn(service, 'identifier')) out.identifier = structuredClone(service.identifier)
-  // Reset rather than kept or deleted: an earlier fill's fee and citations must not ride on another code, and the
-  // fee field reads offers.price.
-  const empty = blank()
-  for (const f of ['offers', 'legislation']) out[f] = structuredClone(Object.hasOwn(service, f) ? service[f] : empty[f])
-  return out
-}
-
-const nameOf = (c) => ({ id: c.id, label: c.label ?? c.id })
-
-/** One plain sentence about a fill and the citations it brought; green only for a held national package with all of them in the store. */
-export function lookupSummary(lookup) {
-  const { source } = lookup
-  if (lookup.existing === true || (source !== 'national' && source !== 'snapshot')) {
-    return { tone: 'warn', text: 'Mã này đã có trong danh sách thủ tục, nên mở bản đó thay vì điền từ gói', missing: [], replaced: [], open: true }
-  }
-  // The server keeps a repeated id, so count each article once.
-  const citations = [...new Map((Array.isArray(lookup.citations) ? lookup.citations : []).map((c) => [c.id, c])).values()]
-  const missing = citations.filter((c) => c.status === 'missing').map(nameOf)
-  const replaced = citations.filter((c) => c.status === 'replaced').map((c) => ({ ...nameOf(c), replacedBy: c.replacedBy }))
-  const head = source === 'national' ? `Điền từ gói quốc gia ${lookup.ref}` : 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)'
-  const documents = papersOf(lookup.service?.documentsRequired).length
-  const fee = isRecord(lookup.service?.offers) ? 'lệ phí' : 'chưa có lệ phí'
-  let text = `${head}, ${documents} giấy tờ, ${fee}, ${citations.length > 0 ? `${citations.length} căn cứ` : 'không có căn cứ nào'}`
-  if (missing.length > 0) text += `; ${missing.length} căn cứ chưa có trong kho điều luật`
-  if (replaced.length > 0) text += `; ${replaced.length} căn cứ đã bị thay thế`
-  const allOk = citations.length > 0 && citations.every((c) => c.status === 'ok')
-  return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced, open: false }
 }
 
 // ISO day -> dd/mm/yyyy by its parts, so no time zone can move it; '' for anything that is not a plain ISO day.
@@ -247,49 +179,6 @@ export const linkedCode = (search) => lookupCode(new URLSearchParams(search).get
 const FROM = { national: (lookup) => `gói quốc gia ${lookup.ref}`, snapshot: () => 'ảnh chụp đi kèm (chưa thẩm định, không chữ ký)' }
 
 /**
- * The summary line of a fill and its slot state. lookupSummary's ok only knows the citations; the slot is done only
- * when the package was reviewed too, so an unreviewed package never shows a green tick.
- */
-export function lookupLine(lookup) {
-  const summary = lookupSummary(lookup)
-  const unreviewed = !summary.open && lookup.source === 'national' && lookup.reviewed !== true
-  return {
-    ...summary,
-    state: summary.tone === 'ok' && lookup.reviewed === true ? 'done' : 'warn',
-    text: unreviewed ? `${summary.text}; gói chưa thẩm định` : summary.text,
-  }
-}
-
-const STALE_LOOKUP = 'Kết quả tra mã theo ngày khác; bấm «Tra mã» lại'
-
-/**
- * The last lookup as the code slot may show it on the day viewed now (`day`, null for today): its line and the citations that
- * give warnings. A lookup made for another day has citation statuses that are no longer true, so its line is never done and
- * its citations give no warnings. A lookup that opened an existing procedure says nothing about citations and is left as it is.
- * Only reads `looked`: the undo record belongs to the draft, not to the day, and stays.
- */
-export function lookupOnDay(looked, day) {
-  const line = lookupLine(looked.lookup)
-  if (line.open) return { line, citations: [], stale: false }
-  if ((looked.day ?? null) !== day) return { line: { ...line, state: 'warn', tone: 'warn', text: STALE_LOOKUP, missing: [], replaced: [] }, citations: [], stale: true }
-  return { line, citations: Array.isArray(looked.lookup.citations) ? looked.lookup.citations : [], stale: false }
-}
-
-/**
- * Whether a lookup's answer still belongs to the draft on screen now, not the one it was asked from: not when that draft
- * is gone, saved, being read from, or carries another code.
- */
-export const lookupFor = ({ s, isNew, reading }, code) => Boolean(s) && isNew === true && reading === null && lookupCode(s.identifier) === code
-
-/** See lookupFor; then 'open' or 'fill' while the draft is still blank, 'ask-open' or 'ask-fill' once something was typed. */
-export function lookupNext(screen, code, lookup) {
-  if (!lookupFor(screen, code)) return 'drop'
-  const untouched = isUntouched(screen.s)
-  if (lookup.existing === true) return untouched ? 'open' : 'ask-open'
-  return untouched ? 'fill' : 'ask-fill'
-}
-
-/**
  * The question of the start screen before a lookup replaces typed work, before the sketch goes into a procedure that already
  * has the code (the dropped files stay), or before the sample starts over; null for any other question.
  */
@@ -304,28 +193,6 @@ export function lookupQuestion(asking, asked) {
       : { title: `Đã có bản nháp mẫu ${asked.code}.`, note: '', keep: 'Mở bản đang làm', go: 'Làm lại từ đầu' }
   }
   return null
-}
-
-/**
- * Whether an error may move focus: only when nobody is using it (the page itself, the procedure heading, or a part that
- * is hidden or inert now). Focus is never taken from a field or button the person has moved on to.
- */
-export const focusIsFree = (el) => !el || el.tagName === 'BODY' || el.id === 'h-procedure' || Boolean(el.closest?.('[hidden], [inert]'))
-
-/** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
-export const withoutLookupQuestion = (asking) => (['fill', 'open-existing', 'sketch-existing', 'sample-reset'].includes(asking) ? null : asking)
-
-/**
- * The sentence shown next to the code when a lookup fails. The server's own sentence is kept: a 404 is not always
- * "not found" (a held package whose file is gone) and a 503 says the key store is not ready.
- */
-export function lookupFailure(error) {
-  if (error?.name === 'TimeoutError') return 'Máy chủ trả lời quá lâu, thử lại.'
-  if (error?.superseded) return error.message
-  if (!error?.status) return 'Không kết nối được máy chủ, chưa tra được mã.'
-  const text = String(error.message ?? '').trim()
-  if (text && !/^Lỗi \d+$/.test(text)) return text
-  return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
 }
 
 // The deadline units the officer picks, the ones the server's hoursOf turns into working hours (server/designer.js).

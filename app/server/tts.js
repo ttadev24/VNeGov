@@ -51,12 +51,6 @@ export function compareSpeech(heard, expected) {
   return { sameNumbers: numbers(h) === numbers(e), wer: e.length ? editDistance(h, e) / e.length : 1, words: e.length }
 }
 
-/** True when asr heard the same number words and at most `maxWer` of the other words are wrong. */
-export function matchesSpeech(heard, expected, maxWer) {
-  const { sameNumbers, wer } = compareSpeech(heard, expected)
-  return sameNumbers && wer <= maxWer
-}
-
 /** 48 kHz 16-bit mono PCM down to 16 kHz for asr: the mean of every three samples (a low-pass as well). */
 export function pcm48to16(pcm) {
   const out = Buffer.alloc(Math.floor(pcm.length / 6) * 2)

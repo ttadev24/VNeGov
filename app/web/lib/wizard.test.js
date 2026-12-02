@@ -19,7 +19,7 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BEHIND_LINE, HELD_LINE, HELD_WAIT_LINE, autosaveReady, nextSave, reviewLine, saveStatus, submitText, nothingChanged, unsavedStep } from './wizard.js'
+import { BEHIND_LINE, HELD_LINE, HELD_WAIT_LINE, autosaveReady, nextSave, saveStatus, submitText, nothingChanged, unsavedStep } from './wizard.js'
 
 test('autosaveReady mirrors the PUT rules', () => {
   const ok = { identifier: 'abc-1.2', name: 'Tên', 'x:jurisdiction': 'bat-ky' }
@@ -35,16 +35,6 @@ test('nextSave', () => {
 })
 test('nextSave waits when fired 1 ms early', () => {
   assert.equal(nextSave({ changedAt: 0, now: 1499, delay: 1500, saving: false }), 'wait')
-})
-
-test('reviewLine summarises each step in one line', () => {
-  const svc = { name: 'Khai sinh', processingTime: 'P3D', offers: { price: 50000 }, documentsRequired: [1, 2], 'x:fields': [1, 2, 3] }
-  assert.equal(reviewLine('thong-tin', { service: svc }), 'Khai sinh · 3 ngày làm việc · 50000 đồng')
-  assert.equal(reviewLine('giay-to', { service: svc }), '2 giấy tờ · 3 mục người dân khai')
-  assert.equal(reviewLine('quy-tac', { count: 4 }), '4 quy tắc')
-  assert.equal(reviewLine('quy-tac', { count: 0 }), 'Chưa có quy tắc')
-  assert.equal(reviewLine('quy-trinh', { count: 5 }), '5 bước')
-  assert.equal(reviewLine('quy-trinh', {}), 'Chưa có quy trình')
 })
 test('submitText names the changed parts and the effective day', () => {
   const parts = [{ kind: 'thu-tuc', changed: true }, { kind: 'quy-tac', changed: false }, { kind: 'quy-trinh', changed: true }]

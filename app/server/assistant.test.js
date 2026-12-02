@@ -364,7 +364,6 @@ test('POST /public/ask reloads the law list when a chunk names a law it does not
   let clock = Date.parse('2027-03-01T08:00:00+07:00')
   const store = [{ slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật cũ', effective_from: '2015-01-01' }]
   let lawLoads = 0
-  const chunk = (id) => ({ source_kind: 'article', source_id: id, text: 'x' })
   const sees = []
   const app = await buildApp({
     logger: false,

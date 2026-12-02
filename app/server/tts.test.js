@@ -19,23 +19,23 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { matchesSpeech, pcm48to16, createTts } from './tts.js'
+import { compareSpeech, pcm48to16, createTts } from './tts.js'
 import { HttpError } from './forms.js'
 
-test('matchesSpeech fails when a number word differs, even if the rest is the same', () => {
-  assert.equal(matchesSpeech('lệ phí là năm trăm nghìn đồng', 'lệ phí là năm mươi nghìn đồng', 0.15), false)
-  assert.equal(matchesSpeech('lệ phí là năm mươi nghìn đồng', 'lệ phí là năm mươi nghìn đồng', 0.15), true)
+test('compareSpeech tells when a number word differs, even if the rest is the same', () => {
+  assert.equal(compareSpeech('lệ phí là năm trăm nghìn đồng', 'lệ phí là năm mươi nghìn đồng').sameNumbers, false)
+  assert.deepEqual(compareSpeech('lệ phí là năm mươi nghìn đồng', 'lệ phí là năm mươi nghìn đồng'), { sameNumbers: true, wer: 0, words: 7 })
 })
 
-test('matchesSpeech allows one wrong ordinary word in ten, not two', () => {
+test('compareSpeech counts wrong ordinary words against the words meant', () => {
   const expected = 'bạn cần nộp tờ khai tại phường nơi cư trú của mình'
-  assert.equal(matchesSpeech('bạn cần nộp tờ khai tại phường nơi cư trú của mày', expected, 0.15), true)
-  assert.equal(matchesSpeech('bạn cần nộp tờ khai tại phường nơi ở của mày', expected, 0.15), false)
+  assert.equal(compareSpeech('bạn cần nộp tờ khai tại phường nơi cư trú của mày', expected).wer, 1 / 12)
+  assert.equal(compareSpeech('bạn cần nộp tờ khai tại phường nơi ở của mày', expected).wer, 3 / 12)
 })
 
-test('matchesSpeech ignores case and punctuation, and fails on nothing heard', () => {
-  assert.equal(matchesSpeech('LỆ PHÍ, LÀ MỘT TRIỆU!', 'lệ phí là một triệu.', 0.15), true)
-  assert.equal(matchesSpeech('', 'một', 0.15), false)
+test('compareSpeech ignores case and punctuation, and nothing heard is all wrong', () => {
+  assert.deepEqual(compareSpeech('LỆ PHÍ, LÀ MỘT TRIỆU!', 'lệ phí là một triệu.'), { sameNumbers: true, wer: 0, words: 5 })
+  assert.deepEqual(compareSpeech('', 'một'), { sameNumbers: false, wer: 1, words: 1 })
 })
 
 test('pcm48to16 takes the mean of every three samples', () => {

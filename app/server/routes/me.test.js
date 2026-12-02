@@ -53,8 +53,6 @@ test('/api/me returns the name and the roles of the staff member, and needs a lo
   assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'chuyenvien.an', name: 'Phạm Quốc An', roles: ['chuyen-vien-so'] })
 })
 
-const filing = { serviceCode: SERVICE.code, wardCode: '26740', values: { kind: 'a', title: 'Hồ sơ thử' } }
-
 test('the public service list carries the summary and no form', async (t) => {
   const { app } = await fixture(t)
   const [pub] = (await app.inject({ method: 'GET', url: '/public/services' })).json()

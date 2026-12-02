@@ -35,8 +35,6 @@ const HALF = 30;
 const STEPS = 40;
 const DOME_RADIUS = 1.1;
 
-export const toUnit = (vx, vy) => [(vx - CENTRE[0]) / HALF, (vy - CENTRE[1]) / HALF];
-
 // Ray casting: a point is inside when a ray to its right crosses the outline an odd number of times.
 function isInside(px, py, points) {
   let inside = false;

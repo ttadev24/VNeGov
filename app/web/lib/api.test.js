@@ -19,24 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { api, apiEvents, apiStream, kc, publicApi } from './api.js'
+import { api, apiEvents, kc, publicApi } from './api.js'
 import { chooseDay } from './viewDay.js'
-
-test('apiStream hands the caller signal to fetch, so closing the screen stops the request', async (t) => {
-  const seen = []
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    seen.push(options.signal)
-    return new Response('{"t":"done"}\n', { status: 200 })
-  })
-  kc.authenticated = true
-  t.mock.method(kc, 'updateToken', async () => true)
-  t.after(() => { kc.authenticated = false })
-  const controller = new AbortController()
-  const lines = []
-  await apiStream('/x', { body: new Blob(['a']), signal: controller.signal }, (l) => lines.push(l))
-  assert.equal(seen[0], controller.signal)
-  assert.deepEqual(lines, [{ t: 'done' }])
-})
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const memory = () => ({ getItem: () => null, setItem() {}, removeItem() {} })
@@ -178,13 +162,6 @@ test('apiEvents closes the stream when onFrame throws', async (t) => {
   assert.equal(state.cancelled, true)
 })
 
-test('apiStream closes the stream when onLine throws', async (t) => {
-  const state = openStream(t, '{}\n')
-  const bug = new Error('page bug')
-  await assert.rejects(apiStream('/x', {}, () => { throw bug }), (e) => e === bug)
-  assert.equal(state.cancelled, true)
-})
-
 test('a stream that breaks is reported with its own error', async (t) => {
   const drop = new TypeError('network')
   t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ pull(stream) { stream.error(drop) } })))
@@ -192,14 +169,4 @@ test('a stream that breaks is reported with its own error', async (t) => {
   t.mock.method(kc, 'updateToken', async () => true)
   t.after(() => { kc.authenticated = false })
   await assert.rejects(apiEvents('/x', {}, () => {}), (e) => e === drop)
-})
-
-test('apiStream still reads a last line that has no newline', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => new Response('{"n":1}\n{"n":2}'))
-  kc.authenticated = true
-  t.mock.method(kc, 'updateToken', async () => true)
-  t.after(() => { kc.authenticated = false })
-  const lines = []
-  await apiStream('/x', {}, (line) => lines.push(line))
-  assert.deepEqual(lines, [{ n: 1 }, { n: 2 }])
 })

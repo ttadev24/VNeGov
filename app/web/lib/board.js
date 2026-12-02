@@ -104,8 +104,6 @@ export function todoItems(ctx) {
   return [...lines.filter((l) => l.part === null), ...lines.filter((l) => l.part !== null), ...reviews]
 }
 
-export const todoCount = (ctx) => todoItems(ctx).length
-
 /** A procedure with nothing in it yet: no name, no paper, no rule, no workflow. A part that has not reported holds none. */
 export const emptyProcedure = ({ service, rules, workflow }) =>
   blank(service?.name) && !service?.documentsRequired?.some((d) => d?.name) && !rules?.has && !workflow?.has
