@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+============================================================================
+VNeGov — Trợ Lý Thủ Tục Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 880" width="1440" height="880" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc VNeGov</title>
+  <desc id="desc">Sơ đồ container: người dân, cán bộ Sở và AI của đơn vị ngoài dùng Tầng 2 (app với web và BFF, ollama, asr và tts, ocr, mcp tuỳ chọn); Tầng 2 gọi Tầng 1 (Keycloak, APISIX, PostgREST, Flowable, PostgreSQL với pgvector, SeaweedFS, OpenBao) và tuỳ chọn máy chủ SMTP.</desc>
+  <style>
+    text { font-family: "Be Vietnam Pro", "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #1f2328; }
+    .h { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+    .sub { font-size: 13px; fill: #57606a; }
+    .n { font-size: 14.5px; font-weight: 700; }
+    .p { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; fill: #c81e1e; }
+    .t { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; fill: #57606a; }
+    .d { font-size: 12px; fill: #57606a; }
+    .b { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; }
+    .l { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; fill: #424a53; }
+    .halo { fill: none; stroke: #ffffff; stroke-width: 7; }
+    .e { fill: none; stroke: #57606a; stroke-width: 1.4; stroke-linejoin: round; }
+    .e.o { stroke-dasharray: 5 4; }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+  <rect width="1440" height="880" fill="#ffffff"/>
+  <g transform="translate(40 26) scale(.56)"><path d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" fill="#c81e1e"/><path d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" fill="#d9a521"/></g>
+  <text x="84" y="50" class="h">Kiến trúc VNeGov</text>
+  <text x="84" y="72" class="sub">Sơ đồ container (C4 mức 2): người dùng, hai tầng dịch vụ và hệ thống ngoài</text>
+  <rect x="40" y="205" width="1120" height="650" rx="12" fill="none" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="6 5"/><text x="56" y="846" class="b" fill="#8c959f" text-anchor="start">MÁY CHỦ · DOCKER COMPOSE</text>
+  <rect x="60" y="240" width="1080" height="236" rx="12" fill="none" stroke="#c81e1e" stroke-width="1.2" stroke-dasharray="6 5"/><text x="1124" y="467" class="b" fill="#c81e1e" text-anchor="end">TẦNG 2 · TRỢ LÝ CHUẨN BỊ HỒ SƠ (app/)</text>
+  <rect x="60" y="520" width="1080" height="315" rx="12" fill="none" stroke="#364152" stroke-width="1.2" stroke-dasharray="6 5"/><text x="76" y="540" class="b" fill="#364152">TẦNG 1 · NỀN TẢNG LÕI (headless)</text>
+  <text x="1190" y="205" class="b" fill="#8c959f">HỆ THỐNG NGOÀI</text>
+  <path class="halo" d="M195 176 V290"/><path class="e" d="M195 176 V290" marker-end="url(#a)"/>
+  <path class="halo" d="M80 143 H52 V611 H80"/><path class="e" d="M80 143 H52 V611 H80" marker-end="url(#a)"/>
+  <path class="halo" d="M545 176 V232 H290 V290"/><path class="e" d="M545 176 V232 H290 V290" marker-end="url(#a)"/>
+  <path class="halo" d="M1055 176 V290"/><path class="e" d="M1055 176 V290" marker-end="url(#a)"/>
+  <path class="halo" d="M1020 290 V264 H340 V290"/><path class="e o" d="M1020 290 V264 H340 V290" marker-end="url(#a)"/>
+  <path class="halo" d="M355 290 V248 H1190"/><path class="e o" d="M355 290 V248 H1190" marker-end="url(#a)"/>
+  <path class="halo" d="M360 346 H400"/><path class="e" d="M360 346 H400" marker-end="url(#a)"/>
+  <path class="halo" d="M360 392 H380 V440 H895 V402"/><path class="e" d="M360 392 H380 V440 H895 V402" marker-end="url(#a)"/>
+  <path class="halo" d="M705 440 V402"/><path class="e" d="M705 440 V402" marker-end="url(#a)"/>
+  <path class="halo" d="M200 402 V495 H465 V565"/><path class="e" d="M200 402 V495 H465 V565" marker-end="url(#a)"/>
+  <path class="halo" d="M350 402 V482 H1132 V690 H935 V720"/><path class="e" d="M350 402 V482 H1132 V690 H935 V720" marker-end="url(#a)"/>
+  <path class="halo" d="M1065 690 V720"/><path class="e" d="M1065 690 V720" marker-end="url(#a)"/>
+  <path class="halo" d="M350 611 H310"/><path class="e o" d="M350 611 H310" marker-end="url(#a)"/>
+  <path class="halo" d="M580 611 H620"/><path class="e" d="M580 611 H620" marker-end="url(#a)"/>
+  <path class="halo" d="M540 565 V545 H1000 V565"/><path class="e" d="M540 565 V545 H1000 V565" marker-end="url(#a)"/>
+  <path class="halo" d="M195 657 V720"/><path class="e" d="M195 657 V720" marker-end="url(#a)"/>
+  <path class="halo" d="M730 657 V720"/><path class="e" d="M730 657 V720" marker-end="url(#a)"/>
+  <path class="halo" d="M900 657 V675 H780 V720"/><path class="e" d="M900 657 V675 H780 V720" marker-end="url(#a)"/>
+  <g class="box"><rect x="80" y="110" width="230" height="66" rx="14" fill="#fffaf2" stroke="#ecd3a5" stroke-width="1.2"/><text x="94" y="134" class="n">Cán bộ Sở</text><text x="94" y="150" class="d">Chuyên viên, Lãnh đạo · trình duyệt</text></g>
+  <g class="box"><rect x="430" y="110" width="230" height="66" rx="14" fill="#fffaf2" stroke="#ecd3a5" stroke-width="1.2"/><text x="444" y="134" class="n">Người dân</text><text x="444" y="150" class="d">Trình duyệt, điện thoại · không cần tài khoản</text></g>
+  <g class="box"><rect x="930" y="110" width="230" height="66" rx="14" fill="#fffaf2" stroke="#ecd3a5" stroke-width="1.2"/><text x="944" y="134" class="n">AI của đơn vị ngoài</text><text x="944" y="150" class="d">Claude, ChatGPT · MCP client, OAuth</text></g>
+  <g class="box"><rect x="80" y="290" width="280" height="112" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M88 290.6 H352" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="94" y="314" class="n">app<tspan class="p" dx="6">:8000</tspan></text><text x="94" y="331" class="t">Node 22 · Next.js 16 · Fastify 5</text><text x="94" y="347" class="d">Web tĩnh và BFF: /public, /api, /id</text><text x="94" y="363" class="d">Tra địa danh, RAG, kiểm trích dẫn</text><text x="94" y="379" class="d">Đổ khối từ JSON-LD thủ tục</text></g>
+  <g class="box"><rect x="400" y="290" width="190" height="112" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M408 290.6 H582" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="414" y="314" class="n">ollama</text><text x="414" y="331" class="t">Ollama 0.12</text><text x="414" y="347" class="d">qwen3:4b-instruct</text><text x="414" y="363" class="d">bge-m3 (embedding)</text></g>
+  <g class="box"><rect x="610" y="290" width="190" height="112" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M618 290.6 H792" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="624" y="314" class="n">asr · tts</text><text x="624" y="331" class="t">Python 3.12 · ONNX</text><text x="624" y="347" class="d">Gipformer, VieNeu-TTS</text><text x="624" y="363" class="d">Chạy CPU tại chỗ</text></g>
+  <g class="box"><rect x="820" y="290" width="150" height="112" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M828 290.6 H962" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="834" y="314" class="n">ocr</text><text x="834" y="331" class="t">Tesseract 5.3</text><text x="834" y="347" class="d">Đọc chữ giấy tờ</text><text x="834" y="363" class="d">kèm toạ độ dòng</text></g>
+  <g class="box"><rect x="990" y="290" width="130" height="112" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2" stroke-dasharray="5 4"/><path d="M998 290.6 H1112" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="1004" y="314" class="n">mcp<tspan class="p" dx="6">:3100</tspan></text><text x="1004" y="331" class="t">FastMCP 4</text><text x="1004" y="347" class="d">5 công cụ chỉ đọc</text><text x="1004" y="363" class="d">Tuỳ chọn</text></g>
+  <g class="box"><rect x="80" y="565" width="230" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M88 565.6 H302" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="94" y="589" class="n">keycloak<tspan class="p" dx="6">:8080</tspan></text><text x="94" y="606" class="t">Keycloak 26.0</text><text x="94" y="622" class="d">Định danh, SSO, token</text></g>
+  <g class="box"><rect x="350" y="565" width="230" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M358 565.6 H572" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="364" y="589" class="n">apisix<tspan class="p" dx="6">:9080</tspan></text><text x="364" y="606" class="t">Apache APISIX 3.11</text><text x="364" y="622" class="d">Cổng API, kiểm JWT</text></g>
+  <g class="box"><rect x="620" y="565" width="220" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M628 565.6 H832" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="634" y="589" class="n">postgrest</text><text x="634" y="606" class="t">PostgREST 12.2</text><text x="634" y="622" class="d">REST trên schema api</text></g>
+  <g class="box"><rect x="880" y="565" width="240" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M888 565.6 H1112" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="894" y="589" class="n">flowable</text><text x="894" y="606" class="t">Flowable REST 7.1</text><text x="894" y="622" class="d">Vòng trả lời, duyệt bản thảo</text></g>
+  <g class="box"><rect x="80" y="720" width="760" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M88 720.6 H832" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="94" y="744" class="n">postgres</text><text x="94" y="761" class="t">PostgreSQL 17 · pgvector 0.8 · row-level security</text><text x="94" y="777" class="d">Dữ liệu nghiệp vụ, chunks vector, sổ duyệt; CSDL riêng của Keycloak và Flowable</text></g>
+  <g class="box"><rect x="880" y="720" width="110" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M888 720.6 H982" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="894" y="744" class="n">seaweedfs</text><text x="894" y="761" class="t">SeaweedFS 3.80</text><text x="894" y="777" class="d">S3, tệp gốc</text></g>
+  <g class="box"><rect x="1010" y="720" width="110" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/><path d="M1018 720.6 H1112" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="1024" y="744" class="n">openbao</text><text x="1024" y="761" class="t">OpenBao 2.7</text><text x="1024" y="777" class="d">Két bí mật</text></g>
+  <g class="box"><rect x="1190" y="220" width="220" height="64" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-width="1.2" stroke-dasharray="5 4"/><path d="M1198 220.60000000000002 H1402" stroke="#8c959f" stroke-width="3.5" stroke-linecap="round"/><text x="1204" y="244" class="n">Máy chủ SMTP</text><text x="1204" y="261" class="t">Gửi phiếu qua email</text></g>
+  <rect x="173.25" y="223" width="43.5" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="195" y="236" class="l" text-anchor="middle">HTTPS</text>
+  <rect x="11.350000000000001" y="461" width="81.3" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="52" y="474" class="l" text-anchor="middle">OIDC · PKCE</text>
+  <rect x="523.25" y="196" width="43.5" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="545" y="209" class="l" text-anchor="middle">HTTPS</text>
+  <rect x="976.55" y="196" width="156.9" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="1055" y="209" class="l" text-anchor="middle">HTTPS /mcp · qua APISIX</text>
+  <rect x="598.95" y="255" width="182.1" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="690" y="268" class="l" text-anchor="middle">REST /public, /internal/mcp</text>
+  <rect x="1054.15" y="239" width="131.7" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="1120" y="252" class="l" text-anchor="middle">SMTP · tuỳ chọn</text>
+  
+  
+  <rect x="599.35" y="431" width="81.3" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="640" y="444" class="l" text-anchor="middle">HTTP nội bộ</text>
+  
+  <rect x="202.65" y="486" width="194.7" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="300" y="499" class="l" text-anchor="middle">/data, /workflow · Bearer JWT</text>
+  <rect x="955.1" y="681" width="49.8" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="980" y="694" class="l" text-anchor="middle">S3 API</text>
+  <rect x="1075.6" y="591" width="112.8" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="1132" y="604" class="l" text-anchor="middle">AppRole · kv/app</text>
+  <rect x="311.4" y="588" width="37.2" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="330" y="601" class="l" text-anchor="middle">JWKS</text>
+  <rect x="581.4" y="588" width="37.2" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="600" y="601" class="l" text-anchor="middle">REST</text>
+  <rect x="755.65" y="536" width="68.69999999999999" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="790" y="549" class="l" text-anchor="middle">BPMN REST</text>
+  <rect x="176.4" y="681" width="37.2" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="195" y="694" class="l" text-anchor="middle">JDBC</text>
+  <rect x="695.65" y="681" width="68.69999999999999" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="730" y="694" class="l" text-anchor="middle">SQL · RLS</text>
+  <rect x="821.4" y="666" width="37.2" height="18" rx="4" fill="#ffffff" stroke="#e5e8ed"/><text x="840" y="679" class="l" text-anchor="middle">JDBC</text>
+  <g transform="translate(1190 430)"><text x="0" y="0" class="b" fill="#57606a">CHÚ GIẢI</text>
+<path d="M0 22 H34" stroke="#c81e1e" stroke-width="3.5" stroke-linecap="round"/><text x="44" y="26" class="d">Tầng 2 · ứng dụng</text>
+<path d="M0 46 H34" stroke="#364152" stroke-width="3.5" stroke-linecap="round"/><text x="44" y="50" class="d">Tầng 1 · nền tảng lõi</text>
+<rect x="0" y="62" width="34" height="18" rx="6" fill="#fffaf2" stroke="#ecd3a5"/><text x="44" y="75" class="d">Người dùng</text>
+<path d="M0 98 H34" stroke="#57606a" stroke-width="1.4" marker-end="url(#a)"/><text x="44" y="102" class="d">Gọi trực tiếp</text>
+<path d="M0 122 H34" stroke="#57606a" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a)"/><text x="44" y="126" class="d">Tuỳ chọn hoặc nạp khoá</text>
+<text x="0" y="158" class="d">Mọi dịch vụ chạy trong một</text><text x="0" y="174" class="d">Docker Compose; chỉ app :8000,</text><text x="0" y="190" class="d">keycloak :8080, apisix :9080</text><text x="0" y="206" class="d">mở ra ngoài.</text></g>
+</svg>
