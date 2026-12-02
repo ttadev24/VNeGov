@@ -134,6 +134,7 @@ const LD_LABELS = {
   'x:jurisdiction': 'Nơi nộp', 'x:fields': 'Thông tin cần khai', 'x:steps': 'Các bước người dân thấy',
   'x:certificateValidityMonths': 'Giá trị của giấy (tháng)', geo: 'Tọa độ', 'dcterms:valid': 'Hiệu lực', text: 'Nội dung',
   source: 'Nguồn', 'dcterms:source': 'Nguồn', validFrom: 'Có hiệu lực từ', validThrough: 'Còn hiệu lực đến hết ngày',
+  acceptedAnswer: 'Câu trả lời đã duyệt', citation: 'Căn cứ', dateCreated: 'Ngày tạo', 'x:approvedBy': 'Người duyệt',
 }
 // x:status is a machine word (con-hieu-luc); the law page says it in a chip with a glyph instead.
 const LD_SKIP = new Set(['@context', '@id', '@type', 'name', 'x:status'])
@@ -162,9 +163,14 @@ function ldValues(v, names) {
  * A linked-data node as rows for a readable card: [{ label, values: [{ text, href? }] }], in the node's key order.
  * /id/ URIs become in-app paths and http(s) sources links out (`external`); names maps a URI to a display name.
  */
+// A knowledge item's answer is an object of its own: its text and its basis are two lines of the page.
+const flatAnswer = ([k, v]) => (k === 'acceptedAnswer' && v && typeof v === 'object' ? [[k, v.text], ['citation', v.citation]] : [[k, v]])
+const dayOf = (k, v) => (LD_DAYS.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDay(v) : k === 'dateCreated' ? fmtDate(v) || null : null)
+
 export const entityRows = (node, names = new Map()) => Object.entries(node ?? {})
   .filter(([k]) => !LD_SKIP.has(k))
-  .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: LD_DAYS.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? [{ text: formatDay(v) }] : ldValues(v, names) }))
+  .flatMap(flatAnswer)
+  .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: dayOf(k, v) ? [{ text: dayOf(k, v) }] : ldValues(v, names) }))
   .filter((r) => r.values.length)
 
 // Weeks, days and hours only, as the server's hoursOf reads them; months have no fixed number of working days.

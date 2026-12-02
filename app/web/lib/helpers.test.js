@@ -170,6 +170,20 @@ test('a linked-data node becomes labelled rows; /id/ URIs become in-app links an
   ])
 })
 
+test('a knowledge item shows its approved answer, the answer\'s basis, the day and who approved it', () => {
+  const rows = entityRows({
+    '@type': 'Question', name: 'Nơi đăng ký kết hôn',
+    acceptedAnswer: { '@type': 'Answer', text: 'Ủy ban nhân dân cấp xã nơi cư trú.', citation: ['http://localhost:8000/id/law/luat-ho-tich-2014/dieu-17'] },
+    dateCreated: '2026-12-02T23:30:00.000Z', 'x:approvedBy': 'Lãnh đạo Sở Tư pháp',
+  }, new Map([['http://localhost:8000/id/law/luat-ho-tich-2014/dieu-17', 'Luật Hộ tịch 2014, Điều 17']]))
+  assert.deepEqual(rows, [
+    { label: 'Câu trả lời đã duyệt', values: [{ text: 'Ủy ban nhân dân cấp xã nơi cư trú.' }] },
+    { label: 'Căn cứ', values: [{ text: 'Luật Hộ tịch 2014, Điều 17', href: '/id/law/luat-ho-tich-2014/dieu-17' }] },
+    { label: 'Ngày tạo', values: [{ text: '03/12/2026' }] },
+    { label: 'Người duyệt', values: [{ text: 'Lãnh đạo Sở Tư pháp' }] },
+  ])
+})
+
 test('a law article lists its validity days as dd/mm/yyyy and leaves the status word to the chip', () => {
   const rows = entityRows({ '@type': 'Legislation', validFrom: '2016-01-01', validThrough: '2027-02-28', 'x:status': 'het-hieu-luc', legislationIdentifier: '60/2014/QH13 - Điều 5' })
   assert.deepEqual(rows, [
