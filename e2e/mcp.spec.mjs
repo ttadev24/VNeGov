@@ -172,7 +172,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await plugsIn(first.accessToken)
 
     // No LLM in this stack, so the BFF's answer path fails (as /public/ask does): the tool answers with a tool error the AI
-    // can read (mcp/bff.py: busy, or a BFF error), no JSON-RPC error, and the server keeps serving.
+    // can read (services/mcp/bff.py: busy, or a BFF error), no JSON-RPC error, and the server keeps serving.
     const ask = await callTool(MCP, first.accessToken, 'hoi_tro_ly', { cau_hoi: `Đăng ký kết hôn cần gì? ${ASK_MARK}` })
     expect(ask.status).toBe(200)
     expect(ask.error).toBeNull()

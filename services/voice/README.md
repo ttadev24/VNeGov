@@ -21,16 +21,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # voice — Nhận giọng nói và đọc to tiếng Việt, chạy tại chỗ
 
-Hai dịch vụ HTTP nhỏ viết bằng Python, chạy bằng CPU. `asr` (`voice/asr/`) đổi giọng nói thành chữ bằng Gipformer 1.5 trên sherpa-onnx. `tts` (`voice/tts/`) đọc to câu trả lời bằng VieNeu-TTS v3 Turbo, bản Nano là dự phòng, trên onnxruntime. Mô hình nằm sẵn trong ảnh, nên giọng nói của người dân không rời máy.
+Hai dịch vụ HTTP nhỏ viết bằng Python, chạy bằng CPU. `asr` (`services/voice/asr/`) đổi giọng nói thành chữ bằng Gipformer 1.5 trên sherpa-onnx. `tts` (`services/voice/tts/`) đọc to câu trả lời bằng VieNeu-TTS v3 Turbo, bản Nano là dự phòng, trên onnxruntime. Mô hình nằm sẵn trong ảnh, nên giọng nói của người dân không rời máy.
 
 ## Vị trí trong hệ thống
 
-- Tầng 2. Dịch vụ `asr` và `tts` khai trong [`app/compose.yml`](../app/compose.yml), bật sẵn, chỉ nghe trong mạng Docker ở cổng 8080. [`compose.no-voice.yml`](../compose.no-voice.yml) tắt cả hai.
+- Tầng 2. Dịch vụ `asr` và `tts` khai trong [`app/compose.yml`](../../app/compose.yml), bật sẵn, chỉ nghe trong mạng Docker ở cổng 8080. [`compose.no-voice.yml`](../../compose.no-voice.yml) tắt cả hai.
 - Chỉ BFF gọi hai dịch vụ: `app/server/voice.js` gọi `asr`, `app/server/tts.js` gọi `tts`. Mỗi bên có hàng đợi riêng, tách khỏi hàng LLM.
 - `app` không chờ hai dịch vụ này. Thiếu `asr` thì ô hỏi không có micro. Thiếu `tts` hoặc `asr` thì không đọc to, vì BFF cho `asr` nghe lại mỗi câu trước khi phát.
 - API của `asr`: `POST /transcribe`, thân là WAV 16 kHz mono 16-bit (tối đa 2 000 000 byte), trả `{"text": "..."}`; `GET /` trả 200.
 - API của `tts`: `POST /speak` với `{"text": "..."}` (tối đa 400 ký tự), trả PCM 16-bit mono 48 kHz (`audio/L16;rate=48000;channels=1`); `POST /normalize` trả chữ mà `sea-g2p` đọc ra; `GET /` trả mô hình và giọng khi mô hình đã nạp.
-- Quyết định: [ADR 0016: Nhận và đọc giọng nói tiếng Việt chạy tại chỗ](../docs/adr/0016-giong-noi-tai-cho.md).
+- Quyết định: [ADR 0016: Nhận và đọc giọng nói tiếng Việt chạy tại chỗ](../../docs/adr/0016-giong-noi-tai-cho.md).
 
 ## Cấu trúc
 
@@ -52,8 +52,8 @@ Trên stack đang chạy, `./scripts/smoke.sh` kiểm `asr` và `tts` báo `heal
 
 ```bash
 docker network create voice
-docker build -t voice-asr voice/asr
-docker build -t voice-tts voice/tts
+docker build -t voice-asr services/voice/asr
+docker build -t voice-tts services/voice/tts
 docker run -d --network voice --name voice-asr voice-asr
 docker run -d --network voice --name voice-tts voice-tts
 ```
@@ -67,10 +67,10 @@ Dịch vụ đọc:
 - `asr`: `ASR_THREADS` (số luồng CPU, `4`).
 - `tts`: `TTS_MODEL` (`turbo` hoặc `nano`), `TTS_VOICE` (trống thì dùng giọng mặc định của mô hình), `TTS_THREADS` (`4`). Giá trị không hợp lệ thì dịch vụ không khởi động.
 
-`ASR_MEM_LIMIT` (`1g`) và `TTS_MEM_LIMIT` (`3g`) là giới hạn bộ nhớ của container trong compose. Phía BFF: `ASR_URL`, `ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS`, `TTS_URL`, `TTS_CONCURRENCY`, `TTS_VERIFY_MAX_WER`, `TTS_RETRIES`, `VOICE_ENABLED`. Ý nghĩa và giá trị mặc định: mục [Cấu hình](../README.md#cấu-hình) của README.
+`ASR_MEM_LIMIT` (`1g`) và `TTS_MEM_LIMIT` (`3g`) là giới hạn bộ nhớ của container trong compose. Phía BFF: `ASR_URL`, `ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS`, `TTS_URL`, `TTS_CONCURRENCY`, `TTS_VERIFY_MAX_WER`, `TTS_RETRIES`, `VOICE_ENABLED`. Ý nghĩa và giá trị mặc định: mục [Cấu hình](../../README.md#cấu-hình) của README.
 
 ## Xem thêm
 
-- [Cài đặt và cấu hình: Mô hình AI](../docs/guides/cai-dat-va-cau-hinh.md#mô-hình-ai)
-- [Kiến trúc: Luồng một câu hỏi](../docs/architecture.md#luồng-một-câu-hỏi), đoạn Nhận giọng nói và Đọc to
-- [CONTRIBUTING.md](../CONTRIBUTING.md)
+- [Cài đặt và cấu hình: Mô hình AI](../../docs/guides/cai-dat-va-cau-hinh.md#mô-hình-ai)
+- [Kiến trúc: Luồng một câu hỏi](../../docs/architecture.md#luồng-một-câu-hỏi), đoạn Nhận giọng nói và Đọc to
+- [CONTRIBUTING.md](../../CONTRIBUTING.md)

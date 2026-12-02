@@ -56,7 +56,7 @@ services:
   # Speech recognition (ADR 0016): Gipformer on sherpa-onnx, CPU. Only the Docker network reaches it. The app does not wait
   # for it: without asr the question box simply has no microphone. compose.no-voice.yml turns it off.
   asr:
-    build: ./voice/asr
+    build: ./services/voice/asr
     environment:
       ASR_THREADS: ${ASR_THREADS:-4}
     mem_limit: ${ASR_MEM_LIMIT:-1g}
@@ -65,7 +65,7 @@ services:
   # reaches it, and the app does not wait for it: without tts (or asr, which hears each sentence back) answers are not read
   # aloud. compose.no-voice.yml turns it off. TTS_MODEL=nano is the lighter fallback; TTS_VOICE empty picks the model's default.
   tts:
-    build: ./voice/tts
+    build: ./services/voice/tts
     environment:
       TTS_MODEL: ${TTS_MODEL:-turbo}
       TTS_VOICE: ${TTS_VOICE:-}
@@ -74,7 +74,7 @@ services:
 
   # Document reading (OCR): lines of text with boxes from images and PDFs. Tesseract with Vietnamese data, CPU. Only the Docker network reaches it; compose.no-ocr.yml turns it off.
   ocr:
-    build: ./ocr
+    build: ./services/ocr
     environment:
       OCR_THREADS: ${OCR_THREADS:-4}
       OCR_MAX_BYTES: ${OCR_MAX_BYTES:-10485760}

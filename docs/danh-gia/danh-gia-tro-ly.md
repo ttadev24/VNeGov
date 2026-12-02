@@ -112,7 +112,7 @@ Mỗi dòng kết quả có trường `model`: tên mô hình quyết định k�
 
 ### Phác quy trình (18/11/2026)
 
-Bộ đo `app/eval/workflow-sketch.mjs` đo tính năng «Phác quy trình bằng một câu» ([ADR 0035](adr/0035-phac-quy-trinh.md)), không chạy trong CI. Năm quy trình của QĐ 3424 trong `app/data/qtnb/hcm-3424.json` (mã 2.000908, 1.002211, 1.001193, 1.000894, 2.000815; nhánh đầu của mỗi quy trình, 7 bước) được dựng lại thành các dòng chữ đúng như `extractText` trả cho một bảng Word (các ô nối bằng « | »), kèm câu «Tạo quy trình <tên thủ tục>». Đáp án chuẩn là chính các bước trong tệp JSON:
+Bộ đo `app/eval/workflow-sketch.mjs` đo tính năng «Phác quy trình bằng một câu» ([ADR 0035](../adr/0035-phac-quy-trinh.md)), không chạy trong CI. Năm quy trình của QĐ 3424 trong `app/data/qtnb/hcm-3424.json` (mã 2.000908, 1.002211, 1.001193, 1.000894, 2.000815; nhánh đầu của mỗi quy trình, 7 bước) được dựng lại thành các dòng chữ đúng như `extractText` trả cho một bảng Word (các ô nối bằng « | »), kèm câu «Tạo quy trình <tên thủ tục>». Đáp án chuẩn là chính các bước trong tệp JSON:
 
 - **Bước đúng tên:** bước đáp án có một bước AI trả về trùng ít nhất 70 % số từ (so từ ngắn hơn, bỏ hoa thường).
 - **Vai đúng:** trong các bước đã tìm thấy, tên làn của bước AI và vai trong đáp án chứa nhau.

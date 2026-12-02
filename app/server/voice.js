@@ -78,7 +78,7 @@ export function cleanTranscript(text) {
   return t.toLocaleLowerCase('vi').replace(/^./u, (c) => c.toLocaleUpperCase('vi'))
 }
 
-/** Client of the local speech recognition service (voice/asr/server.py); `enqueue` limits how many recognitions run at once. */
+/** Client of the local speech recognition service (services/voice/asr/server.py); `enqueue` limits how many recognitions run at once. */
 export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
   let health = { at: 0, ok: false }
   return {
