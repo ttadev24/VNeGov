@@ -66,7 +66,10 @@ export function Hero({ law, ward, serviceCode }) {
       </div>
       <div className="copy">
         <span className="pill">
-          <b>OLP 2026</b>Phần mềm Nguồn mở, HUTECH-FOSS
+          <b>OLP 2026</b>
+          <span>
+            Phần mềm Nguồn mở, <span className="nw">HUTECH-FOSS</span>
+          </span>
         </span>
         <h1>
           <Word i={0}>Hỏi</Word> <Word i={1}>một</Word> <Word i={2}>câu.</Word>

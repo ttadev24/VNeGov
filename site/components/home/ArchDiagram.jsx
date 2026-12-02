@@ -181,7 +181,10 @@ export function ArchDiagram({ adrs }) {
         <h2>
           Hai tầng, toàn công nghệ <em>nguồn mở</em>.
         </h2>
-        <p>Tầng 1 không biết gì về phường hay thủ tục. Mọi nghiệp vụ nằm trong ứng dụng Tầng 2. Rê chuột lên từng khối.</p>
+        <p>
+          Tầng 1 không biết gì về phường hay thủ tục. Mọi nghiệp vụ nằm trong ứng dụng Tầng 2.{' '}
+          <span className="hover-hint">Rê chuột lên từng khối.</span>
+        </p>
       </div>
       <div className="archband">
         <div className="arch" ref={archRef}>
