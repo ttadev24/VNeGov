@@ -120,6 +120,17 @@ const SCENARIO_PAPERS = [
     extra: ['Hình thức cư trú: Thường trú', 'Giấy này có giá trị 30 ngày kể từ ngày cấp.'],
   },
   {
+    // The demo's divorce decision: the same person as can-cuoc, so the declaration filled from both papers names one person.
+    // A short issuer keeps it on one line for the OCR.
+    file: 'quyet-dinh-ly-hon-cung-nguoi',
+    docType: 'quyet-dinh-ly-hon',
+    title: 'QUYẾT ĐỊNH CÔNG NHẬN THUẬN TÌNH LY HÔN (MẪU)',
+    issuer: 'Tòa án Nhân dân Mẫu',
+    fields: { issuer: 'Tòa án Nhân dân Quận Mẫu', number: '52/2024/QĐST-HNGĐ', issuedAt: '12/08/2024', partyName: 'TRẦN THỊ BÍCH PHƯỢNG' },
+    labels: { issuer: 'Cơ quan ban hành', number: 'Số', issuedAt: 'Ngày ban hành', partyName: 'Người yêu cầu' },
+    extra: ['Căn cứ vào các tài liệu mẫu có trong hồ sơ vụ việc.', 'Quyết định này có hiệu lực pháp luật ngay.'],
+  },
+  {
     // A school-leaving diploma, one of the types added to the catalogue after a real one was taken for no paper.
     file: 'van-bang',
     docType: 'van-bang',

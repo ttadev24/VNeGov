@@ -183,6 +183,17 @@
     }
   },
   {
+    "file": "quyet-dinh-ly-hon-cung-nguoi.png",
+    "docType": "quyet-dinh-ly-hon",
+    "kind": "paper",
+    "fields": {
+      "issuer": "Tòa án Nhân dân Quận Mẫu",
+      "number": "52/2024/QĐST-HNGĐ",
+      "issuedAt": "12/08/2024",
+      "partyName": "TRẦN THỊ BÍCH PHƯỢNG"
+    }
+  },
+  {
     "file": "van-bang.png",
     "docType": "van-bang",
     "kind": "paper",
