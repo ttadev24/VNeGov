@@ -33,7 +33,7 @@ export const DESK_TABS = [
  * What the desk shows: 'stage' while a run goes, or waits for its own officer, 'empty' for a new procedure without a run, else
  * the 'cover'. Another officer's waiting run (`mine` false) holds nothing, so they and the Lãnh đạo keep the cover.
  */
-export const deskMode = ({ isNew, hasRun, status, mine = false }) => (status === 'chay' || (status === 'cho' && mine) ? 'stage' : isNew && !hasRun ? 'empty' : 'cover')
+export const deskMode = ({ isNew, hasRun, status, mine = false, prefilled = false }) => (status === 'chay' || (status === 'cho' && mine) ? 'stage' : isNew && (!hasRun || prefilled) ? 'empty' : 'cover')
 
 const WORDS = { done: 'xong', now: 'đang làm', todo: 'chưa tới', error: 'lỗi', skip: 'bỏ qua', stopped: 'đã dừng' }
 const STATES = { xong: 'done', chay: 'now', loi: 'error', 'bo-qua': 'skip', dung: 'stopped' }

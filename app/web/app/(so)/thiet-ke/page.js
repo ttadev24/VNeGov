@@ -883,19 +883,20 @@ export default function DesignerPage() {
           {!s && notice && <p className="status" role="status">{notice}</p>}
           {!s && busy && <p className="status" role="status">{busy}</p>}
 
-          {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine }) === 'empty' ? (
+          {s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine, prefilled: Boolean(prefill) }) === 'empty' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
               {asking === 'discard' && <Question question={question} busy={busy} />}
               <EmptyDesk key={openings} onDirty={(d) => { deskDirty.current = d }} code={s.identifier} start={agent.start} prefill={prefill} readOnly={readOnly} busy={busy}
                 sampleAsk={sampleAsk} onSample={startSample}
                 onStarted={(code, files) => {
+                  setPrefill(null) // sent: from now on the desk follows the run
                   setDeskFiles({ code, files })
                   history.replaceState(null, '', urlFor({ code }))
                   takeCode(code)
                 }} />
             </div>
-          ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine }) === 'stage' ? (
+          ) : s && deskMode({ isNew, hasRun: Boolean(agent.run), status: agent.view.status, mine: agent.mine, prefilled: Boolean(prefill) }) === 'stage' ? (
             <div className="desk">
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={back}>← Danh sách thủ tục</button>
               {asking === 'discard' && <Question question={question} busy={busy} />}

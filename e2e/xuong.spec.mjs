@@ -1462,6 +1462,14 @@ test.describe('the sample', () => {
     expect(agent.calls.files).toEqual([])
   })
 
+  test('Thử với tài liệu mẫu fills the empty desk even when the sample ran before', async ({ page }) => {
+    // Demo 2026-12-02: a run of the sample from an earlier day opened the cover of that run, empty, instead of the filled desk.
+    await mockAgent(page, { code: SAMPLE, runs: [runRow('xong')] })
+    await page.goto('/thiet-ke')
+    await sampleButton(page).click()
+    await expectFilled(page)
+  })
+
   test('the sample asks before it starts over', async ({ page }) => {
     const row = (await staffApi('cv', '/designer/services')).find((r) => r.code === SAMPLE)
     await staffApi('cv', `/designer/services/${SAMPLE}`, { method: 'PUT', body: row?.draft ?? row?.jsonld ?? { ...SNAPSHOT, 'x:jurisdiction': 'noi-cu-tru' } })

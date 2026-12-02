@@ -198,3 +198,9 @@ test('the returned tab has a dot', () => {
   assert.equal(tabRing('quy-tac', ctx({ returnPart: 'quy-tac' })).dot, true)
   assert.equal(tabRing('giay-to', ctx({ returnPart: 'quy-tac' })).dot, false)
 })
+
+test('a sample with its files waiting in the chat opens the empty desk even when the sample ran before', () => {
+  assert.equal(deskMode({ isNew: true, hasRun: true, status: 'xong', prefilled: true }), 'empty')
+  assert.equal(deskMode({ isNew: true, hasRun: true, status: 'xong' }), 'cover', 'nothing waiting: the cover of the last run')
+  assert.equal(deskMode({ isNew: true, hasRun: true, status: 'chay', prefilled: true }), 'stage', 'a run going on is shown first')
+})

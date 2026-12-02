@@ -223,6 +223,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Xưởng: «Thử với tài liệu mẫu» mở ô chat có sẵn hai tệp mẫu cả khi thủ tục mẫu đã từng chạy, thay vì mở bìa trống của lượt chạy cũ.
 - Bảng điều hành: thẻ «Chuyển cán bộ» chỉ ghi số câu, kèm ghi chú «gồm cả câu đã có trả lời mà người dân vẫn hỏi Sở», không còn ghi phần trăm khiến tổng với «trả lời ngay» vượt 100%.
 - Trợ lý không còn trả lời một câu ngoài dữ liệu bằng điều luật nói về việc khác (lần thử 02/12: câu nhận cha cho con khi người cha ở nước ngoài được trả lời bằng Luật Hộ tịch 2014 Điều 48). Câu trả lời chỉ dựa trên điều luật được mô hình kiểm thêm một lượt xem điều luật có đúng việc được hỏi không (`ASSIST_TOPIC_CHECK`, mặc định bật); `ASSIST_MIN_SCORE` đặt được điểm truy xuất tối thiểu. Bộ đánh giá trợ lý thêm ca `o04`.
 - Hỏi đáp: sau «Cuộc hỏi mới», giấy tờ đã xác nhận ở cuộc hỏi trước vẫn nằm ở cột trái và vẫn vào phiếu nhưng không còn gửi kèm câu hỏi mới, nên trợ lý không còn suy ra hoàn cảnh từ giấy không liên quan (ví dụ tự thêm «đã có bản án ly hôn»); cột trái giữ đúng tên giấy thay vì «Giấy tờ đã xác nhận».
