@@ -72,6 +72,19 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .trust-rows svg { width: 24px; height: 24px; color: var(--ok); }
   .trust-rows b { font-size: 15px; font-weight: 700; }
   .trust-rows p { margin: 4px 0 0; max-width: 60ch; font-size: 15px; color: var(--ink-3); }
+  /* The trust rows and, beside them on a desktop, what a Sở officer finds behind "Cán bộ Sở". */
+  .trust-split { display: grid; gap: 16px; align-items: start; }
+  .home-staff { display: grid; gap: 12px; padding: 20px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+  .home-staff h3 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+  .home-staff > p { margin: 0; font-size: 15px; color: var(--ink-2); }
+  .home-staff ul { display: grid; gap: 8px; margin: 4px 0; padding: 0; list-style: none; }
+  .home-staff li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .home-staff li svg { width: 20px; height: 20px; margin-top: 1px; color: var(--ink-2); }
+  .home-staff li b { display: block; font-size: 14px; font-weight: 600; }
+  .home-staff li span { font-size: 13px; color: var(--ink-3); }
+  .home-staff .btn { justify-self: start; gap: 8px; border-color: var(--ink); background: var(--ink); color: var(--on-accent); }
+  .home-staff .btn:hover { border-color: var(--ink-2); background: var(--ink-2); }
+  .home-staff .btn svg { width: 18px; height: 18px; }
 
   @media (min-width: 640px) {
     .proc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -84,6 +97,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .home h1 { font-size: 52px; }
     .ticket { --tp: 24px; }
     .proc-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .trust-split { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; }
+    .home-staff { padding: 24px; }
   }
 
   /* The approved rules on the procedure page (screen 7): plain words, then the article and its quote. */
