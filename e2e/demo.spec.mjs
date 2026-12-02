@@ -19,8 +19,9 @@
 // ============================================================================
 import { test, expect } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { APP, SERVICE, authFile, publicApi } from './lib/stack.mjs'
+import { APP, authFile, publicApi } from './lib/stack.mjs'
 import { LLM_MS, ask, askMarriage, chat, openFold, sendToOfficer } from './lib/citizen.mjs'
+import { answer, heading, next, open } from './lib/precheck.mjs'
 
 // The rehearsal of docs/demo/kich-ban-chung-ket.md, one test for each part, in the order of the talk. Run alone with
 // `E2E_DEMO=1 ./scripts/e2e-browser.sh demo.spec.mjs --project=desktop`; PW_VIDEO=1 films each part (the backup clips). The question
@@ -65,14 +66,15 @@ test('demo-2-doc-giay: two papers of one person read without their labels, a sav
   await confirm.first().click()
   await expect(cards.getByText('Đã thêm vào phiếu')).toHaveCount(2)
 
-  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
-  const next = () => page.getByRole('button', { name: 'Tiếp tục', exact: true })
-  for (let step = 0; step < 8 && !(await page.getByRole('button', { name: /^Lưu hồ sơ, lấy mã/ }).isVisible()); step++) {
-    const question = page.locator('fieldset, [role="radiogroup"], [role="group"]').filter({ has: page.getByRole('radio') }).first()
-    if (await question.isVisible() && !(await question.getByRole('radio', { checked: true }).count())) await question.getByRole('radio').first().check()
-    if (await page.getByRole('button', { name: /^Giữ tất cả ô đã điền/ }).isVisible()) await page.getByRole('button', { name: /^Giữ tất cả ô đã điền/ }).click()
-    await next().click()
-  }
+  // The four steps of the pre-check, as in tien-kiem.spec.mjs: the three questions, the papers already there, the form, the result.
+  await open(page)
+  await answer(page, ['Đã ly hôn', 'Không, xin lần đầu cho mục đích này', 'Tự nộp'])
+  await next(page).click()
+  await expect(heading(page, 'Tờ khai')).toBeVisible()
+  const keepAll = page.getByRole('button', { name: /^Giữ tất cả ô đã điền/ })
+  if (await keepAll.count()) await keepAll.click()
+  await next(page).click()
+  await expect(heading(page, 'Kết quả')).toBeVisible()
   await page.getByRole('button', { name: /^Lưu hồ sơ, lấy mã/ }).click()
   const saved = page.getByText(/PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/).first()
   await expect(saved).toBeVisible()
@@ -148,7 +150,9 @@ test('demo-6-xuong: the sample procedure is drafted from its two files', async (
   // A sample drafted before asks first; the rehearsal starts it over.
   const over = officer.getByRole('button', { name: /Làm lại từ đầu/ })
   if (await over.isVisible({ timeout: 5_000 }).catch(() => false)) await over.click()
-  await officer.getByRole('button', { name: /^(Gửi|Dựng)$/ }).first().click()
-  await expect(officer.getByRole('button', { name: 'Dừng' })).toBeHidden({ timeout: 5 * 60_000 })
+  await officer.getByRole('button', { name: 'Dựng', exact: true }).click()
+  // The run starts (its «Dừng» shows), then ends.
+  await expect(officer.getByRole('button', { name: 'Dừng' }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(officer.getByRole('button', { name: 'Dừng' })).toHaveCount(0, { timeout: 5 * 60_000 })
   await expect(officer.getByRole('tab', { name: /Tờ khai/ })).not.toContainText(/^0 trên 0/)
 })
