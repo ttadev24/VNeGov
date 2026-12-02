@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { durationText, fmtDate } from './helpers.js'
+import { fmtDate } from './helpers.js'
 
 // Mirrors what PUT /api/designer/services/:code accepts (app/server/routes/designer.js).
 const CODE = /^[a-z0-9.\-]{3,40}$/
@@ -29,23 +29,6 @@ export const autosaveReady = (s) =>
 export const nextSave = ({ changedAt, now, delay, saving }) => (now - changedAt < delay ? 'wait' : saving ? 'queue' : 'save')
 
 const PART_WORDS = { 'thu-tuc': 'thủ tục', 'quy-tac': 'quy tắc', 'quy-trinh': 'quy trình' }
-
-/** The one line a card of the board shows once its part is done. `count` is the rules or the workflow steps the part holds. */
-export function reviewLine(id, { service, count = 0 } = {}) {
-  switch (id) {
-    case 'thong-tin':
-      return `${service?.name ?? ''} · ${durationText(service?.processingTime)} · ${service?.offers?.price ?? ''} đồng`
-    case 'to-khai':
-    case 'giay-to':
-      return `${service?.documentsRequired?.length ?? 0} giấy tờ · ${service?.['x:fields']?.length ?? 0} mục người dân khai`
-    case 'quy-tac':
-      return count > 0 ? `${count} quy tắc` : 'Chưa có quy tắc'
-    case 'quy-trinh':
-      return count > 0 ? `${count} bước` : 'Chưa có quy trình'
-    default:
-      return ''
-  }
-}
 
 /** The effective day of the whole bundle in words: 'từ ngày dd/mm/yyyy', or 'từ ngày duyệt' when left empty. */
 export const effectiveText = (day) => (day ? `từ ngày ${fmtDate(day)}` : 'từ ngày duyệt')

@@ -18,7 +18,6 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { formatDay } from './asOf.js'
-import { isNote } from './paperProcedures.js'
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 /** ISO date or datetime -> dd/mm/yyyy (the ward's calendar day); '' when missing or invalid. */
@@ -168,12 +167,6 @@ export const entityRows = (node, names = new Map()) => Object.entries(node ?? {}
   .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: LD_DAYS.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? [{ text: formatDay(v) }] : ldValues(v, names) }))
   .filter((r) => r.values.length)
 
-// The colour family of a procedure (style.css [data-domain]); Documents only knows the code, so known codes come first.
-const DOMAIN_CODES = { '1.000894': 'hon-nhan', '1.004873': 'hon-nhan', '1.001193': 'khai-sinh', '2.000815': 'chung-thuc', '2.000884': 'chung-thuc' }
-const DOMAIN_WORDS = [[/hôn nhân|kết hôn/i, 'hon-nhan'], [/khai sinh/i, 'khai-sinh'], [/chứng thực/i, 'chung-thuc']]
-/** Service code and/or name -> 'hon-nhan' | 'khai-sinh' | 'chung-thuc' | 'khac'. */
-export const domainOf = (code, name = '') => DOMAIN_CODES[code] ?? DOMAIN_WORDS.find(([re]) => re.test(name ?? ''))?.[1] ?? 'khac'
-
 // Weeks, days and hours only, as the server's hoursOf reads them; months have no fixed number of working days.
 const DURATION = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(\d+)H)?$/
 /** ISO 8601 working time in words, e.g. 'P1D' -> '1 ngày làm việc'; anything else is shown as it is. */
@@ -184,22 +177,4 @@ export function durationText(iso) {
   return `${parts.join(' ')} làm việc`
 }
 
-const JURISDICTION_TEXT = { 'bat-ky': 'Nộp ở phường, xã nào cũng được', 'noi-cu-tru': 'Nộp ở phường, xã nơi cư trú' }
-const list = (v) => (Array.isArray(v) ? v : null)
 export const FIELD_TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
-const FIELD_TEXT = {
-  processingTime: durationText,
-  offers: (v) => Number.isFinite(v?.price) && `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency === 'VND' ? 'đồng' : v.priceCurrency ?? ''}${v.description ? `: ${v.description}` : ''}`,
-  documentsRequired: (v) => list(v)?.map((d) => (isNote(d) ? `Lưu ý: ${d.name}` : d?.name)).join('; '),
-  legislation: (v) => list(v)?.join(', '),
-  'x:fields': (v) => list(v) && `${v.length} trường: ${v.map((f) => f?.label).join(', ')}`,
-  'x:certificateValidityMonths': (v) => `${v} tháng`,
-  'x:jurisdiction': (v) => JURISDICTION_TEXT[v],
-}
-/** A field of a composed service as a clerk reads it on the comparison screen; a value of an unexpected shape is shown raw. */
-export function valueText(field, value) {
-  if (value === undefined || value === null) return 'Không có'
-  const text = FIELD_TEXT[field]?.(value)
-  if (typeof text === 'string') return text
-  return typeof value === 'string' && !FIELD_TEXT[field] ? value : JSON.stringify(value)
-}

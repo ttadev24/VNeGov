@@ -25,7 +25,7 @@ Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: VNeGov kh�
 
 ## Bối cảnh
 
-Giấy kết quả cần chữ ký số của người có thẩm quyền và của cơ quan (Nghị định 30/2020/NĐ-CP, Điều 5 khoản 1), kiểm được ở tỉnh khác và bằng phần mềm ngoài (Foxit, Adobe, `pdfsig`). Khoá ký nằm trong `transit` của OpenBao ([ADR 0014](0014-openbao.md)) và không rời khỏi đó. Thiết kế: [docs/design/2026-11-07-chu-ky-so-openbao-design.md](../design/2026-11-07-chu-ky-so-openbao-design.md), mục 7 và 8.
+Giấy kết quả cần chữ ký số của người có thẩm quyền và của cơ quan (Nghị định 30/2020/NĐ-CP, Điều 5 khoản 1), kiểm được ở tỉnh khác và bằng phần mềm ngoài (Foxit, Adobe, `pdfsig`). Khoá ký nằm trong `transit` của OpenBao ([ADR 0014](0014-openbao.md)) và không rời khỏi đó.
 
 ## Quyết định
 

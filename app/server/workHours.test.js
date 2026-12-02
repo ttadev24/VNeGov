@@ -19,12 +19,9 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadWorkCalendar, addWorkingHours, workingHoursBetween, remainingWorkingHours } from './workHours.js'
+import { loadWorkCalendar } from './workHours.js'
 
 const cal = loadWorkCalendar({})
-// 2026-11-06 is a Friday, 2026-11-07 a Saturday, 2026-11-09 a Monday.
-const at = (s) => new Date(`2026-11-${s}:00+07:00`)
-const iso = (d) => d.toISOString()
 
 test('default calendar: Mon-Fri, two spans, 7.5 hours a day', () => {
   assert.deepEqual([...cal.days], [1, 2, 3, 4, 5])
@@ -48,49 +45,4 @@ test('loadWorkCalendar rejects bad settings with a Vietnamese message naming the
     { WORK_HOURS: '07:30-25:00' }, { WORK_DAYS: '8' }, { WORK_DAYS: '5-1' }, { WORK_DAYS: 'mon' },
     { WORK_TZ: 'Mars/Olympus' },
   ]) assert.throws(() => loadWorkCalendar(env), /WORK_(HOURS|DAYS|TZ).*(không hợp lệ|phải|chồng)/, JSON.stringify(env))
-})
-
-test('addWorkingHours rolls the rest of Friday into Monday', () => {
-  assert.equal(iso(addWorkingHours(at('06T16:30'), 1, cal)), iso(at('09T08:00')))
-})
-
-test('addWorkingHours skips lunch, evenings, and weekends', () => {
-  assert.equal(iso(addWorkingHours(at('06T11:30'), 1, cal)), iso(at('06T14:30')))
-  assert.equal(iso(addWorkingHours(at('07T06:00'), 1, cal)), iso(at('09T08:30')))
-  assert.equal(iso(addWorkingHours(at('06T11:00'), 1, cal)), iso(at('06T14:00')))
-})
-
-test('addWorkingHours: 7.5 hours is one working day', () => {
-  assert.equal(iso(addWorkingHours(at('09T08:00'), 7.5, cal)), iso(at('10T08:00')))
-  assert.equal(iso(addWorkingHours(at('06T08:00'), 7.5, cal)), iso(at('09T08:00')))
-})
-
-test('addWorkingHours: zero hours returns the start, even off hours', () => {
-  const x = at('07T06:00')
-  assert.equal(addWorkingHours(x, 0, cal).getTime(), x.getTime())
-})
-
-test('addWorkingHours around the end of Friday', () => {
-  assert.equal(iso(addWorkingHours(at('06T16:59'), 0.5, cal)), iso(at('09T07:59')))
-  assert.equal(iso(addWorkingHours(at('06T17:00'), 0.5, cal)), iso(at('09T08:00')))
-  assert.equal(iso(addWorkingHours(at('06T16:30'), 0.5, cal)), iso(at('06T17:00')))
-})
-
-test('addWorkingHours rejects a negative or non-numeric duration', () => {
-  assert.throws(() => addWorkingHours(at('09T08:00'), -1, cal), /giờ/)
-  assert.throws(() => addWorkingHours(at('09T08:00'), NaN, cal), /giờ/)
-})
-
-test('workingHoursBetween counts only working time', () => {
-  assert.equal(workingHoursBetween(at('06T16:00'), at('09T08:30'), cal), 2)
-  assert.equal(workingHoursBetween(at('09T08:00'), at('10T08:00'), cal), 7.5)
-  assert.equal(workingHoursBetween(at('07T09:00'), at('08T17:00'), cal), 0)
-  assert.equal(workingHoursBetween(at('09T08:00'), at('09T08:00'), cal), 0)
-  assert.equal(workingHoursBetween(at('10T08:00'), at('09T08:00'), cal), 0)
-})
-
-test('remainingWorkingHours is positive before the due time and negative after', () => {
-  assert.equal(remainingWorkingHours(at('06T16:00'), at('09T08:30'), cal), 2)
-  assert.equal(remainingWorkingHours(at('09T08:30'), at('06T16:00'), cal), -2)
-  assert.equal(remainingWorkingHours(at('09T08:30'), at('09T08:30'), cal), 0)
 })

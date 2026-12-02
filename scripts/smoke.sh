@@ -146,7 +146,7 @@ fi
 ocr_status_url=http://localhost:${APP_PORT:-8000}/public/status
 if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx ocr; then
   health() { docker compose --env-file "$ENV_FILE" ps ocr --format '{{.Health}}'; }
-  for _ in $(seq 20); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh ocr container loads its models first
+  for _ in $(seq 20); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh ocr container takes a few seconds to start
   check "ocr: document reading is healthy" healthy "$(health)"
   if [ "$app_running" = true ]; then
     ocr_state() { curl -s "$ocr_status_url" | jq -r '.services[] | select(.id == "ocr") | .state'; }

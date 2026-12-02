@@ -19,27 +19,20 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { serviceLine, documentsLine, fee, days } from './serviceRow.js'
+import { serviceTail, fee, days } from './serviceRow.js'
 
 // These strings are what /thu-tuc showed before the helpers moved out of its page: they must not change.
-const LINE_CASES = [
-  [{ code: '1.001193', price: 0, processingTime: 'P5D' }, 'Mã 1.001193 · Miễn phí · giải quyết trong 5 ngày'],
-  [{ code: '1.001193', price: null, processingTime: 'PT8H' }, 'Mã 1.001193 · Chưa rõ lệ phí'],
-  [{ code: '1.001193', price: 1500000, processingTime: null }, 'Mã 1.001193 · 1.500.000 đồng'],
-  [{ code: '1.001193', price: 0, processingTime: undefined }, 'Mã 1.001193 · Miễn phí'],
-  [{ code: '1.001193', price: 50000, processingTime: 'P30D' }, 'Mã 1.001193 · 50.000 đồng · giải quyết trong 30 ngày'],
-  [{ code: '1.001193', price: 0, processingTime: 'P1M' }, 'Mã 1.001193 · Miễn phí'],
+const TAIL_CASES = [
+  [{ price: 0, processingTime: 'P5D' }, 'Miễn phí · giải quyết trong 5 ngày'],
+  [{ price: null, processingTime: 'PT8H' }, 'Chưa rõ lệ phí'],
+  [{ price: 1500000, processingTime: null }, '1.500.000 đồng'],
+  [{ price: 0, processingTime: undefined }, 'Miễn phí'],
+  [{ price: 50000, processingTime: 'P30D' }, '50.000 đồng · giải quyết trong 30 ngày'],
+  [{ price: 0, processingTime: 'P1M' }, 'Miễn phí'],
 ]
 
-test('serviceLine: the code, the fee and the days, as the citizen page has always shown them', () => {
-  for (const [summary, expected] of LINE_CASES) assert.equal(serviceLine(summary), expected)
-})
-
-test('documentsLine: the names joined by a semicolon, or null with none', () => {
-  assert.equal(documentsLine({ documentsRequired: [{ name: 'Tờ khai' }, { name: 'CCCD' }] }), 'Giấy tờ: Tờ khai; CCCD')
-  assert.equal(documentsLine({ documentsRequired: [] }), null)
-  assert.equal(documentsLine({ documentsRequired: [{ name: 'Tờ khai' }, { name: 'Không được ủy quyền', 'x:kind': 'note' }] }), 'Giấy tờ: Tờ khai')
-  assert.equal(documentsLine({ documentsRequired: [{ name: 'Không được ủy quyền', 'x:kind': 'note' }] }), null)
+test('serviceTail: the fee and the days, as the citizen page has always shown them', () => {
+  for (const [summary, expected] of TAIL_CASES) assert.equal(serviceTail(summary), expected)
 })
 
 test('fee and days: the older-user list reads them directly', () => {

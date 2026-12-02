@@ -34,8 +34,8 @@ from events import EventLog
 from limits import AccountLimits
 
 INSTRUCTIONS = (
-    'Máy chủ chỉ đọc của VNeGov – Trợ Lý Thủ Tục Số: tra phường/xã, thủ tục hành chính, điều luật và kiểm chứng giấy tờ '
-    'do VNeGov cấp. Mỗi kết quả có trường "nguon" là địa chỉ công khai; hãy trích dẫn địa chỉ đó khi trả lời người dùng. '
+    'Máy chủ chỉ đọc của VNeGov – Trợ Lý Thủ Tục Số: tra phường/xã, thủ tục hành chính, điều luật và hỏi trợ lý '
+    'có trích dẫn. Mỗi kết quả có trường "nguon" là địa chỉ công khai; hãy trích dẫn địa chỉ đó khi trả lời người dùng. '
     'Không có công cụ ghi và không trả dữ liệu cá nhân.'
 )
 

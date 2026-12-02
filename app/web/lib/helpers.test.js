@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, moved, FIELD_TYPES, wardView, entityRows, domainOf, durationText, valueText } from './helpers.js'
+import { fmtDate, citationHref, askHistory, moved, FIELD_TYPES, wardView, entityRows, durationText } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -180,15 +180,6 @@ test('a law article lists its validity days as dd/mm/yyyy and leaves the status 
   assert.deepEqual(entityRows({ validFrom: 'không rõ' }), [{ label: 'Có hiệu lực từ', values: [{ text: 'không rõ' }] }])
 })
 
-test('domainOf colours a service by its code, then by words in its name', () => {
-  assert.equal(domainOf('1.000894'), 'hon-nhan')
-  assert.equal(domainOf('1.001193'), 'khai-sinh')
-  assert.equal(domainOf('9.999999', 'Chứng thực chữ ký trong giấy tờ'), 'chung-thuc')
-  assert.equal(domainOf('', 'CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN'), 'hon-nhan')
-  assert.equal(domainOf('x', 'Đăng ký thường trú'), 'khac')
-  assert.equal(domainOf(undefined, undefined), 'khac')
-})
-
 test('durationText reads an ISO 8601 working time in words and leaves anything else as it is', () => {
   assert.equal(durationText('P1D'), '1 ngày làm việc')
   assert.equal(durationText('PT4H'), '4 giờ làm việc')
@@ -196,21 +187,4 @@ test('durationText reads an ISO 8601 working time in words and leaves anything e
   assert.equal(durationText('P1M'), 'P1M')
   assert.equal(durationText('P'), 'P')
   assert.equal(durationText(undefined), '')
-})
-
-test('valueText shows each compared field the way a clerk reads it', () => {
-  assert.equal(valueText('processingTime', 'PT4H'), '4 giờ làm việc')
-  assert.equal(valueText('offers', { price: 2000, priceCurrency: 'VND', description: 'Một trang' }), '2.000 đồng: Một trang')
-  assert.equal(valueText('offers', { price: 0, priceCurrency: 'VND' }), '0 đồng')
-  assert.equal(valueText('documentsRequired', [{ name: 'Bản chính' }, { name: 'Bản sao' }]), 'Bản chính; Bản sao')
-  // A note is shown as one, so marking a row as a note shows up as a change on the comparison screen.
-  assert.equal(valueText('documentsRequired', [{ name: 'Tờ khai' }, { name: 'Không được ủy quyền', 'x:kind': 'note' }]), 'Tờ khai; Lưu ý: Không được ủy quyền')
-  assert.equal(valueText('legislation', ['a/dieu-1', 'b/dieu-2']), 'a/dieu-1, b/dieu-2')
-  assert.equal(valueText('x:fields', [{ label: 'Họ tên' }, { label: 'Số trang' }]), '2 trường: Họ tên, Số trang')
-  assert.equal(valueText('x:certificateValidityMonths', 12), '12 tháng')
-  assert.equal(valueText('x:jurisdiction', 'bat-ky'), 'Nộp ở phường, xã nào cũng được')
-  assert.equal(valueText('name', 'Chứng thực'), 'Chứng thực')
-  assert.equal(valueText('provider', { name: 'UBND' }), '{"name":"UBND"}')
-  assert.equal(valueText('offers', undefined), 'Không có')
-  assert.equal(valueText('offers', { price: 'hai nghìn' }), '{"price":"hai nghìn"}')
 })

@@ -27,14 +27,12 @@ Trạng thái: chấp nhận
 
 M08 cho người dân nói câu hỏi và nghe câu trả lời. Giọng nói của dân không được gửi ra dịch vụ nước ngoài, nên nhận giọng nói (ASR) và đọc chữ (TTS) phải chạy trên máy của đội. Mô hình, mã chạy **và dữ liệu huấn luyện** phải được kiểm giấy phép từ nguồn gốc. Lệnh cài README (`./scripts/init-env.sh && docker compose up -d`) phải vẫn chạy trên máy sạch amd64 không GPU, và trên máy chủ arm64.
 
-Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md](../design/2026-11-08-nguoi-dan-giong-noi-design.md).
-
 ## Quyết định
 
 - **ASR: Gipformer 1.5** (g-group-ai-lab, MIT), một mô hình Zipformer transducer 68 triệu tham số cho tiếng Việt, bản int8 (73 MB). Chạy bằng **sherpa-onnx** (Apache-2.0) trong một dịch vụ Python nhỏ (`voice/asr/server.py`, `POST /transcribe` nhận WAV 16 kHz mono). Mô hình đứng đầu bảng so sánh của chính tác giả trên bộ thử hành chính công (lỗi từ 14,8% so với 41,5% của PhoWhisper-small và 34,8% của PhoWhisper-medium) và trên ba bộ thử tổng đài. Giải mã 2,4 giây âm thanh mất 19 ms trên CPU Mac arm64 (PhoWhisper-small qua whisper.cpp mất 2.800 ms cho cùng tệp), nên BFF giải mã lại toàn bộ âm thanh đã nghe mỗi nửa giây và người dùng thấy chữ hiện dần lúc nói.
 - **Nhận trực tiếp qua WebSocket** (`GET /public/transcribe/live`, thư viện `@fastify/websocket`, MIT): trình duyệt gửi khung PCM 16 kHz; BFF gom lại và cứ 0,5 giây gửi về chữ của toàn bộ phần đã nghe (`partial`), rồi chữ cuối (`final`) khi người dùng dừng. Không dùng mô hình streaming thật vì mô hình streaming tiếng Việt tốt nhất (Zipformer-30M-RNNT-Streaming-6000h của hynt) mang giấy phép CC-BY-NC-ND, không thuộc OSI.
 - **TTS: VieNeu-TTS v3 Turbo fp32** (Apache-2.0 cho cả mã và trọng số), chạy ONNX Runtime trên **CPU** trong dịch vụ `voice/tts/server.py` của dự án. Bản **Nano** là dự phòng cho máy yếu, chọn qua `TTS_MODEL`. Giọng có sẵn "Adam bựa" mặc định, đổi qua `TTS_VOICE`. Không dùng server có sẵn của `vieneu` (có `POST /v1/voices` để nhân bản giọng); không mở tính năng nhân bản giọng ra người dùng. *Sửa 08/11 sau spike: bản đầu của ADR này chọn Nano mặc định và cho rằng Turbo cần GPU, nhưng upstream nay chạy Turbo trên CPU và số đo bên dưới xác nhận.*
-- **Mỗi câu đọc được Gipformer nghe lại trước khi phát**: dãy từ chỉ số phải khớp đúng và tỉ lệ lỗi từ ≤ 15%, nếu không thì sinh lại; vẫn sai thì không phát câu đó. Vắng `asr` thì tắt đọc to. Chi tiết: [thiết kế lát 3](../design/2026-11-08-doc-to-design.md).
+- **Mỗi câu đọc được Gipformer nghe lại trước khi phát**: dãy từ chỉ số phải khớp đúng và tỉ lệ lỗi từ ≤ 15%, nếu không thì sinh lại; vẫn sai thì không phát câu đó. Vắng `asr` thì tắt đọc to.
 - Hai dịch vụ `asr`, `tts` **bật sẵn**, chỉ nghe trong mạng Docker, không mở cổng ra máy chủ. GPU là overlay; `compose.no-voice.yml` tắt cả hai. Ảnh build từ Dockerfile trong repo, phiên bản ghim.
 - BFF gọi hai dịch vụ qua hai hàng đợi riêng (`createQueue` của `app/server/llmQueue.js`), tách khỏi hàng LLM. TTS chỉ đọc văn bản server đã giữ sau kiểm tra trích dẫn và con số (spec mục 4); không có endpoint đọc chữ tùy ý.
 

@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0037: Bước AI và cổng người chốt trong quy trình
 
-Trạng thái: chấp nhận. Bổ sung cho [ADR 0035](0035-phac-quy-trinh.md) (đổi cách vẽ: bậc thang thay cho làn). Thiết kế: [docs/design/2026-11-20-xuong-thu-tuc-design.md](../design/2026-11-20-xuong-thu-tuc-design.md), mục 6 và 7.
+Trạng thái: chấp nhận. Bổ sung cho [ADR 0035](0035-phac-quy-trinh.md) (đổi cách vẽ: bậc thang thay cho làn).
 
 ## Bối cảnh
 

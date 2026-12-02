@@ -73,12 +73,6 @@ export function addPaper({ docType, source, fields = [], form, name }, storage =
   save([...kept, { docType, source, ...code, ...title, fields: cleanFields(fields, generic) }].slice(-MAX_PAPERS), storage)
 }
 
-/**
- * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields, and a generic paper's title): a form goes back under the type it was
- * read as (to-khai-<code>), which is the type /public/ask knows; a form kept without its code is left out.
- */
-export const followUpPapers = (storage = globalThis.sessionStorage) => earlierPapers(storage).map(({ source, ...paper }) => paper)
-
 // The type a confirmed paper was read as; null for a form kept without its code.
 const readAs = (p) => (p.docType !== 'to-khai' ? p.docType : SERVICE_CODE.test(p.form ?? '') ? `to-khai-${p.form}` : null)
 
@@ -118,6 +112,8 @@ const rank = (p) => (IDENTITY_FIRST.includes(p.docType) ? IDENTITY_FIRST.indexOf
 /** The papers whose fields can fill a declaration, in the order they are asked for a value: identity papers first, no generic paper. */
 export const formPapers = (papers) => papers.filter((p) => !isGeneric(p)).sort((a, b) => rank(a) - rank(b))
 
+// A requested field id takes the value of the căn cước, then the passport, then the first other paper that has that id, and
+// every field is also offered as `docType.field` for layouts that name the paper (can-cuoc.holderName).
 function allValues(ids, storage) {
   const papers = fillable(storage)
   const ordered = formPapers(papers)
@@ -129,16 +125,6 @@ function allValues(ids, storage) {
   for (const p of papers) for (const f of p.fields) values[`${p.docType}.${f.id}`] = f.value
   return values
 }
-
-/**
- * The values for the declaration form: a requested field id takes the value of the căn cước, then the passport, then the first
- * other paper that has that id, and every field is also offered as `docType.field` for layouts that name the paper
- * (can-cuoc.holderName). At most MAX_KEYS keys.
- */
-export const valuesFor = (ids, storage = globalThis.sessionStorage) => Object.fromEntries(Object.entries(allValues(ids, storage)).slice(0, MAX_KEYS))
-
-/** What the declaration form would be prefilled with now; empty when no confirmed paper holds a value, so the form is blank. */
-export const formValues = (storage = globalThis.sessionStorage) => valuesFor(fieldIds(storage), storage)
 
 /**
  * Whether a confirmed value lands in the form: `formFields` are the field ids of the sheet's form (the checklist's formFields).

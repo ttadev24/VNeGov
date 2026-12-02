@@ -48,7 +48,7 @@ function documentNumber(match, prefix, number, year, code, offset, text) {
 /**
  * What to read aloud for a checked answer sentence: the text on screen with the parts sea-g2p misreads rewritten.
  * sea-g2p turns document numbers ("04/2020/TT-BTP") into dates and cannot say form codes or URLs; money, full dates, times,
- * UBND, CCCD and "Điều 16, khoản 1" it reads well and are left alone. design/2026-11-08-doc-to-design.md section 7.
+ * UBND, CCCD and "Điều 16, khoản 1" it reads well and are left alone.
  */
 export function spokenText(text) {
   return String(text)

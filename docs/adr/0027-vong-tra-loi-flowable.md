@@ -25,7 +25,7 @@ Trạng thái: chấp nhận. Giữ nguyên lựa chọn Flowable của [ADR 000
 
 ## Bối cảnh
 
-Câu hỏi trợ lý không trả lời được phải đến tay người có thẩm quyền, được soạn, được duyệt bởi người khác, rồi trả về cho người hỏi và thành tri thức dùng lại. Bản cũ chỉ có hàng đợi "câu hỏi chuyển đến" mà một vai đọc, không ai bắt buộc trả lời. Cần: hai vai, kiểm bốn mắt (người duyệt khác người soạn) chặn ở cả máy chủ lẫn cơ sở dữ liệu, hạn trả lời, và vết để đối soát. Thiết kế: [docs/design/2026-11-13-luong-moi-design.md](../design/2026-11-13-luong-moi-design.md), mục 7.
+Câu hỏi trợ lý không trả lời được phải đến tay người có thẩm quyền, được soạn, được duyệt bởi người khác, rồi trả về cho người hỏi và thành tri thức dùng lại. Bản cũ chỉ có hàng đợi "câu hỏi chuyển đến" mà một vai đọc, không ai bắt buộc trả lời. Cần: hai vai, kiểm bốn mắt (người duyệt khác người soạn) chặn ở cả máy chủ lẫn cơ sở dữ liệu, hạn trả lời, và vết để đối soát.
 
 ## Quyết định
 

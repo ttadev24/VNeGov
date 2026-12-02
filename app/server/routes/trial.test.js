@@ -19,7 +19,6 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HttpError } from '../forms.js'
 import { contentHash } from '../knowledge.js'
 import { AI_LANE } from '../luong.js'
 import { buildApp } from '../index.js'

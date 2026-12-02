@@ -27,8 +27,6 @@ Trạng thái: chấp nhận, đã thu hẹp bởi [ADR 0025](0025-luong-moi.md)
 
 M03 cần ký số giấy tờ và gói thủ tục bằng khoá mà không ai, kể cả mã của ứng dụng, đọc được. Cần một cây chứng thư (gốc, CA tỉnh, nhà phát hành) kiểm được bằng công cụ mở, thu hồi được, và một chỗ cất bí mật nhỏ của ứng dụng. Cả bộ vẫn phải dựng được bằng `./scripts/init-env.sh && docker compose up -d` trên máy sạch, không thao tác tay.
 
-Thiết kế đầy đủ: [docs/design/2026-11-07-chu-ky-so-openbao-design.md](../design/2026-11-07-chu-ky-so-openbao-design.md).
-
 ## Quyết định
 
 - **OpenBao 2.7.2 (MPL-2.0) trong Tầng 1**, dịch vụ `openbao`, chỉ nghe trong mạng Docker (không mở cổng ra máy chủ). Engine `transit` giữ khoá ECDSA P-256 không xuất ra được và ký tại chỗ, `pki` làm CA, `kv` v2 giữ bí mật của ứng dụng.

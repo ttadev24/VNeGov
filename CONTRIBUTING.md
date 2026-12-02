@@ -37,11 +37,41 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 ## Quy ước
 
 - **Định danh** (biến, hàm, bảng, cột, mã trường, id BPMN) viết bằng tiếng Anh; **nội dung hiển thị** cho người dùng và tài liệu viết bằng tiếng Việt, văn phong trang trọng, ngắn gọn.
-- **Giấy phép:** mỗi tệp mã nguồn mở đầu bằng header dài của dự án; mẫu đầy đủ, kiểu chú thích theo từng loại tệp và vị trí sau shebang nằm ở mục 2 của `CLAUDE.md` (một dòng SPDX ngắn không đủ). Tệp JSON, JSON-LD, CSV khai báo trong `REUSE.toml`; dữ liệu của bên thứ ba khai báo kèm giấy phép riêng và văn bản giấy phép trong `LICENSES/`. Kiểm tra bằng `pipx run reuse lint`; nếu CI báo lỗi `reuse` mà máy bạn vẫn qua, tái hiện bằng `uvx --from reuse==5.1.1 reuse lint` (bản `reuse` mới hơn có thể bỏ qua lỗi mà CI bắt). Thành phần mới phải có giấy phép được OSI phê duyệt; không đưa mã nguồn của dự án khác vào kho.
+- **Giấy phép:** mỗi tệp mã nguồn mở đầu bằng header dài của dự án; mẫu đầy đủ, kiểu chú thích theo từng loại tệp và vị trí sau shebang nằm ở mục [Header giấy phép](#header-giấy-phép) (một dòng SPDX ngắn không đủ). Tệp JSON, JSON-LD, CSV khai báo trong `REUSE.toml`; dữ liệu của bên thứ ba khai báo kèm giấy phép riêng và văn bản giấy phép trong `LICENSES/`. Kiểm tra bằng `pipx run reuse lint`; nếu CI báo lỗi `reuse` mà máy bạn vẫn qua, tái hiện bằng `uvx --from reuse==5.1.1 reuse lint` (bản `reuse` mới hơn có thể bỏ qua lỗi mà CI bắt). Thành phần mới phải có giấy phép được OSI phê duyệt; không đưa mã nguồn của dự án khác vào kho.
 - **Kiểu mã:** JavaScript ESM (Node 22), thụt lề 2 khoảng trắng, không dấu chấm phẩy, nháy đơn. Ưu tiên tạo đối tượng mới thay vì sửa tại chỗ. Hàm ngắn, xử lý lỗi rõ ràng, kiểm tra dữ liệu ở biên hệ thống.
 - **SQL:** migration trong `app/sql/NNN_*.sql` phải chạy lại được nhiều lần và kết thúc bằng `NOTIFY pgrst, 'reload schema';`. Kiểm thử SQL đặt ở `app/sql/tests/`.
 - **Ràng buộc sản phẩm:** AI không bao giờ tự duyệt câu trả lời hay quy tắc, chỉ trả lời có trích dẫn hoặc nhận là chưa có căn cứ; người duyệt phải khác người soạn, chặn ở cả BFF và cơ sở dữ liệu; mọi khẳng định về giấy tờ, lệ phí, thời hạn, điều kiện phải có trích dẫn trong tập truy xuất và con số trong khối trả lời do máy chủ đổ từ dữ liệu thủ tục, AI không viết số; phường cũ bị chia thì người dân tự chọn, không chọn thay; ảnh giấy tờ của người dân và bản đọc thô không bao giờ được ghi xuống cơ sở dữ liệu, SeaweedFS, đĩa, nhật ký hay chỉ mục RAG; giá trị đọc từ ảnh duy nhất được ghi là ô tờ khai người dân đã xác nhận trong hồ sơ tiền kiểm họ chủ động lưu ([ADR 0041](docs/adr/0041-tien-kiem-ho-so.md)); hồ sơ tiền kiểm và phiếu chuẩn bị không được trình bày như hồ sơ đã nộp. Thay đổi làm trái các điều này sẽ không được nhận.
 - Không commit `.env`, bí mật hay dữ liệu thật của người dân.
+
+## Header giấy phép
+
+Mọi tệp mã nguồn mở đầu bằng khối dưới đây, viết theo kiểu chú thích của tệp: `//` cho js/mjs, `#` cho sh/yml/yaml/toml/Dockerfile, `--` cho sql, khối `<!-- ... -->` cho html/xml/md, khối `/* ... */` cho css. Tệp có dòng shebang, `<!doctype>` hay `<?xml ?>` thì khối nằm ngay sau dòng đó. Mã nằm ngay sau khối, không thêm chú thích mô tả tệp.
+
+```
+# ============================================================================
+# VNeGov — Trợ Lý Thủ Tục Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+```
+
+- Tệp không chứa được chú thích (JSON, JSON-LD, CSV) khai báo trong `REUSE.toml`.
+- `scripts/check-header.sh <tệp>` kiểm một tệp có đủ khối này; `reuse lint` là phép kiểm cuối cùng.
+- Không viết nguyên văn thẻ SPDX ở chỗ khác ngoài header (ví dụ trong một chuỗi mà script tìm kiếm): `reuse` đọc nó như một biểu thức giấy phép và bỏ qua tệp. Cần chuỗi đó thì ghép từ hai phần, như `scripts/check-header.sh`.
 
 ## Kiểm thử trước khi gửi
 

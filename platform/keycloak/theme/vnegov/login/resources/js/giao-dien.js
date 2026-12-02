@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// The look of the sign-in pages that CSS alone cannot give (docs/design/2026-11-12-sa-ban-do-son-design.md, S14).
+// The look of the sign-in pages that CSS alone cannot give.
 
 // keycloak.v2 adds PatternFly's dark class whenever the device is in dark mode, but this theme only has light colours
 // (vnegov.css), so dark fields would show dark text on a dark ground. Keep the page light.

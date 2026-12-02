@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { serviceFacts } from './blocks.js'
-import { fmtDate } from './helpers.js'
 import { ruleOrigin } from './ruleEdit.js'
 
 // What the approval box holds: answers to citizens (and revisions of a knowledge item, which are answers too), rule sets and procedures.
@@ -52,8 +50,6 @@ export function coverOf(item, current = {}) {
 
 /** The ring of each tab of the read-only cover: all of it seen (1 of 1), in words whether this item changes the tab. */
 export const coverRings = (changed) => Object.fromEntries(Object.entries(changed).map(([id, on]) => [id, { done: 1, total: 1, tone: 'done', text: on ? 'Có thay đổi' : 'Không đổi', dot: false }]))
-
-export const partKind = (draftKind) => DRAFT_KIND[draftKind]
 
 function draftTitle(d) {
   if (d.kind === 'quy-tac') return `Bộ quy tắc của thủ tục ${d.ref}`
@@ -210,18 +206,3 @@ export const ruleRows = (body, origins = {}) => list(body?.rules).map((r) => ({
   quote: r?.basis?.quote ?? '',
   from: ruleOrigin({ when: { any: list(r?.when?.any), all: list(r?.when?.all) } }, list(body?.facts), origins),
 }))
-
-const NONE = 'Chưa ghi'
-
-/** A procedure draft as the leader reads it: [{ label, value }] for name, code, fee, deadline and the day it takes effect. */
-export function procedureRows(body, effectiveFrom) {
-  const facts = serviceFacts(body)
-  const fact = (key) => facts.find((f) => f.key === key)?.value || NONE
-  return [
-    { label: 'Tên thủ tục', value: body?.name || NONE },
-    { label: 'Mã thủ tục', value: body?.identifier || NONE },
-    { label: 'Lệ phí', value: fact('fee') },
-    { label: 'Thời hạn giải quyết', value: fact('time') },
-    { label: 'Hiệu lực từ', value: fmtDate(effectiveFrom) || 'Ngày duyệt' },
-  ]
-}

@@ -2,8 +2,6 @@
 .env.*
 !.env.example
 .omc/
-.claude/worktrees/
-.claude/scheduled_tasks.lock
 node_modules/
 app/web/.next/
 app/web/out/
@@ -23,6 +21,15 @@ docs/notes/
 .connect-deploy
 idea/
 .DS_Store
-# Certificate requests and signed certificates of a province CA (docs/guides/thay-goc-tin-cay.md)
-tinh-*.csr
-tinh-*.pem
+# Working notes for AI coding agents: kept on the developer's machine, not in the repository
+CLAUDE.md
+AGENTS.md
+.claude/
+.agents/
+skills-lock.json
+docs/design/
+docs/bao-cao-y-tuong.html
+docs/bao-cao-nghiep-vu-va-phan-bien.md
+docs/quy-trinh.html
+research_notes/
+reports/

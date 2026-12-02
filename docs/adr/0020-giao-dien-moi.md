@@ -25,7 +25,7 @@ Trạng thái: chấp nhận
 
 ## Bối cảnh
 
-M11 làm lại toàn bộ giao diện `app/web` theo hướng "công nghệ công sản cao cấp" ([thiết kế](../design/2026-11-10-giao-dien-moi-design.md), [DESIGN.md](../../DESIGN.md)). Giao diện cũ có hai bộ token chồng nhau trong một tệp CSS 1.133 dòng, font serif Fraunces và không có component dùng chung cho hộp thoại, menu, tab. Cần chọn cách dựng sao cho đồng bộ được mọi màn, đúng WCAG 2.2 AA, chạy được dưới dạng trang tĩnh (`next export`), và chỉ dùng thư viện có giấy phép OSI tương thích Apache-2.0.
+M11 làm lại toàn bộ giao diện `app/web` theo hướng "công nghệ công sản cao cấp" ([DESIGN.md](../../DESIGN.md)). Giao diện cũ có hai bộ token chồng nhau trong một tệp CSS 1.133 dòng, font serif Fraunces và không có component dùng chung cho hộp thoại, menu, tab. Cần chọn cách dựng sao cho đồng bộ được mọi màn, đúng WCAG 2.2 AA, chạy được dưới dạng trang tĩnh (`next export`), và chỉ dùng thư viện có giấy phép OSI tương thích Apache-2.0.
 
 ## Quyết định
 

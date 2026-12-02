@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0036: Duyệt một thủ tục cùng quy tắc và quy trình như một gói
 
-Trạng thái: chấp nhận. Bổ sung cho [ADR 0010](0010-thiet-ke-thu-tuc.md) và [ADR 0035](0035-phac-quy-trinh.md). Thiết kế: [docs/design/2026-11-20-xuong-thu-tuc-design.md](../design/2026-11-20-xuong-thu-tuc-design.md).
+Trạng thái: chấp nhận. Bổ sung cho [ADR 0010](0010-thiet-ke-thu-tuc.md) và [ADR 0035](0035-phac-quy-trinh.md).
 
 ## Bối cảnh
 
