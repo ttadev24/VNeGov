@@ -35,6 +35,10 @@ for (const role of ['ld', 'cv']) {
         await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
       }
       await expect(page.getByRole('link', { name: /^\d[\d.]*$/ }).first()).toBeVisible() // each figure opens the list it counts
+      // A forwarded question may already have had an answer, so the forwarded count is no share of the questions asked.
+      const forwarded = page.locator('.kpi, [class*="kpi"]').filter({ hasText: 'Chuyển cán bộ' }).first()
+      await expect(forwarded).toContainText('gồm cả câu đã có trả lời')
+      await expect(forwarded).not.toContainText('%')
 
       const chart = page.getByRole('region', { name: 'Câu hỏi mỗi ngày' })
       // A window without questions shows the empty state instead of a flat chart.

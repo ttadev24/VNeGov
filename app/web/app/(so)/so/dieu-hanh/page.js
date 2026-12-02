@@ -110,7 +110,8 @@ export default function DieuHanhPage() {
 
       <div className="so-grid">
         <Kpi label={`Câu hỏi ${days} ngày`} value={num(stats.asked)} note={pct(out['tra-loi-ngay'].rate) ? `trả lời ngay ${pct(out['tra-loi-ngay'].rate)}` : 'chưa có câu hỏi'} tone="ok" />
-        <Kpi label="Chuyển cán bộ" value={num(out['gui-can-bo'].count)} note={pct(out['gui-can-bo'].rate) ? `${pct(out['gui-can-bo'].rate)} câu hỏi` : undefined} />
+        {/* A forwarded question may already have had an answer the citizen still took to the Sở: a count, no share of the questions. */}
+        <Kpi label="Chuyển cán bộ" value={num(out['gui-can-bo'].count)} note="gồm cả câu đã có trả lời mà người dân vẫn hỏi Sở" />
         <Kpi label="Đang chờ Sở" value={num(stats.pending.count)} href="/so/hang-viec" note={`${num(stats.pending.overdue)} quá hạn`} tone={stats.pending.overdue ? 'bad' : undefined} />
         <Kpi label="Phiếu chuẩn bị đã lập" value={num(stats.checklists.count)} note={pct(stats.checklists.rate) ? `có dùng ảnh: ${pct(stats.checklists.rate)} (ước lượng, ghép theo thủ tục trong vòng 1 giờ)` : undefined} />
 
