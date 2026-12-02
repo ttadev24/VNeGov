@@ -130,6 +130,13 @@ export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = []
     }
     if (rule.basis?.article && !citations.includes(rule.basis.article)) citations.push(rule.basis.article)
   }
+  // An optional paper only rules can ask for is left out once every such rule is known not to apply: the citizen who said
+  // "no" is not shown it as "may be needed".
+  const asking = (key) => (ruleSet?.rules ?? []).filter((r) => r.then.some((op) => (op.op === 'require-doc' && op.key === key) || (op.op === 'add-doc' && op.doc?.key === key)))
+  for (let at = items.length - 1; at >= 0; at--) {
+    const rules = items[at].required === 'maybe' ? asking(items[at].key) : []
+    if (rules.length && rules.every((r) => whenTruth(r.when, facts) === false)) items.splice(at, 1)
+  }
 
   for (const item of items) {
     const hit = item.docType && confirmed.find((c) => c.docType === item.docType)

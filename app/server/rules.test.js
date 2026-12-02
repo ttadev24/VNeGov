@@ -256,3 +256,20 @@ test('a tick for a paper the procedure does not ask for is ignored', () => {
   assert.deepEqual(c.items, before.items)
   assert.equal(c.requiredDone, before.requiredDone)
 })
+
+test('an optional paper whose rule is known not to apply is not listed', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced }) // cap-lai: khong, uy-quyen: tu-nop
+  assert.ok(!c.items.some((i) => i.key === 'xac-nhan-hon-nhan-cu'))
+  assert.ok(!c.items.some((i) => i.key === 'van-ban-uy-quyen'))
+})
+
+test('an optional paper stays while the fact of its rule is unknown', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: { 'tinh-trang-truoc': 'ly-hon' } })
+  assert.ok(c.items.some((i) => i.key === 'xac-nhan-hon-nhan-cu' && i.required === 'maybe'))
+  assert.ok(c.items.some((i) => i.key === 'van-ban-uy-quyen' && i.required === 'maybe'))
+})
+
+test('an optional paper no rule names stays', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced })
+  assert.ok(c.items.some((i) => i.required === 'maybe'), 'the residence paper is asked by no rule')
+})

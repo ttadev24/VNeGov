@@ -122,6 +122,18 @@ function loaded(state, { precheck, checklist, code }) {
   return Object.entries(precheck.form).reduce((s, [id, value]) => setCell(s, id, { state: 'kept', value, from: 'tu-go' }), withOthers)
 }
 
+/** The declaration cells the AI filled that the citizen has not confirmed yet. */
+export const waitingCells = (state) => Object.entries(state.marks.form).filter(([, m]) => m?.state === 'ai').map(([id]) => id)
+
+const EMPTY_CELL = 'Tờ khai còn trống ô: '
+/** A result line about an empty cell, said of a cell that holds a value waiting for the citizen: it is not empty, it waits. */
+export const relabelPending = (issues, pendingIds) => issues.map((i) => (i.kind === 'field' && pendingIds.includes(i.key) && i.text.startsWith(EMPTY_CELL)
+  ? { ...i, text: `Tờ khai: ô ${i.text.slice(EMPTY_CELL.length)} đang chờ bạn xác nhận` }
+  : i))
+
+/** The check a save leaves on screen: a save answers with the sheet's own read-aloud, so the result's is kept when the body is the one just checked. */
+export const afterSave = (res, checked, key) => (res.speech?.result || key !== checked.key ? res : { ...res, speech: checked.res.speech })
+
 export function reduce(state, action) {
   const { type, fact, field } = action
   switch (type) {
@@ -145,6 +157,8 @@ export function reduce(state, action) {
       const mark = own(state.marks.form, field)
       return mark?.state === 'ai' ? setCell(state, field, { ...mark, state: 'kept' }) : state
     }
+    case 'confirmAll':
+      return waitingCells(state).reduce((s, id) => setCell(s, id, { ...own(s.marks.form, id), state: 'kept' }), state)
     case 'editField':
       return edited(state, field, action.value)
     case 'clearField':

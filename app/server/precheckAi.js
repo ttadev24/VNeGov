@@ -140,8 +140,19 @@ const folded = (text) => plain(text).toLowerCase()
 
 // A text must be written in its own quote, or a real quote could carry an invented name or number. A date or a choice is
 // held by its format or its options instead. Then the check a saved cell passes, so a filled value is one saving accepts.
+// Words a person calls themself or another by: "Tôi ở phường…" gives no name.
+const PRONOUNS = new Set(['tôi', 'mình', 'em', 'anh', 'chị', 'con', 'cháu', 'bác', 'cô', 'chú', 'ông', 'bà', 'cậu', 'dì', 'ba', 'mẹ', 'bố', 'tui', 'tao'])
+const isNameCell = (field) => /Name$/.test(field.id) || /họ.*tên/iu.test(field.label ?? '')
+
+/** A person's full name has at least two words, none of them alone a pronoun. */
+export function plausibleName(value) {
+  const words = String(value).normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean)
+  return words.length >= 2 && !words.every((w) => PRONOUNS.has(w))
+}
+
 function fillParts({ value, quote }, field) {
   if (typeof value !== 'string' || hidden(value)) return null
+  if (isNameCell(field) && !plausibleName(value)) return null
   if (field.type === 'text' && !folded(quote).includes(folded(value))) return null
   try {
     const kept = cleanForm({ [field.id]: plain(value) }, [field])[field.id]
