@@ -1367,3 +1367,18 @@ test('answerGuards reads the floor and the topic check from the environment', ()
   assert.equal(answerGuards({ ASSIST_MIN_SCORE: 'abc' }).minScore, answerGuards({}).minScore, 'a bad value falls back to the default')
   assert.equal(answerGuards({ ASSIST_MIN_SCORE: '0' }).minScore, null, '0 turns the floor off')
 })
+
+test('the topic check of a follow-up reads the follow-up together with the question before it', async () => {
+  const seen = []
+  let n = 0
+  const d = { ...deps(), checkTopic: true, chat: async (messages, tools) => {
+    n += 1
+    if (n === 1) return toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] })
+    seen.push(messages.find((m) => m.role === 'user').content)
+    return topicReply(true)
+  } }
+  const r = await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'Làm khai sinh cho con cần gì?' }, { role: 'assistant', content: 'Cần tờ khai.' }] }, d)
+  assert.equal(r.kind, 'answer')
+  assert.match(seen[0], /Làm khai sinh cho con cần gì\?/, 'the earlier question goes with the follow-up')
+  assert.match(seen[0], /còn lệ phí\?/)
+})

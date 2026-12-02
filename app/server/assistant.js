@@ -709,7 +709,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   if (!checked) return noBasis(retrieved, model)
   const { result, text, ids } = checked
   if (!strongEnough(ids, byId, minScore)) return noBasis(retrieved, model)
-  if (checkTopic && ids.every((id) => byId.get(id).source_kind === 'article') && !(await onTopic({ chat, question: asked, articles: ids.map((id) => byId.get(id)) }))) {
+  if (checkTopic && ids.every((id) => byId.get(id).source_kind === 'article') && !(await onTopic({ chat, question: followUp ? `${before}\n${asked}` : asked, articles: ids.map((id) => byId.get(id)) }))) {
     return noBasis(retrieved, model)
   }
   // A procedure reached only by a link is context, never the procedure the answer is about.
