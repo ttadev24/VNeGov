@@ -68,7 +68,7 @@ Câu trợ lý không có căn cứ thì đi vào vòng trả lời của Sở; 
 ## Hệ quả
 
 - Các ADR 0013, 0015, 0017, 0019, 0022 và phần luồng của 0010 giữ tệp, đổi trạng thái thành "Đã thay bởi ADR 0025" kèm một dòng lý do; ADR 0014 và 0011 chỉ ghi phần bị thu hẹp.
-- Không viết migration dữ liệu cũ: cơ sở dữ liệu và realm Keycloak dựng lại từ đầu. Bản đang chạy trên GX10 phải xoá volume cơ sở dữ liệu và Keycloak khi triển khai; quyền MCP đã cấp, tài khoản cũ và chỉnh sửa Xưởng cũ mất, quyền MCP cấp lại bằng tay.
+- Không viết migration dữ liệu cũ: cơ sở dữ liệu và realm Keycloak dựng lại từ đầu. Bản đang chạy trên máy trình diễn phải xoá volume cơ sở dữ liệu và Keycloak khi triển khai; quyền MCP đã cấp, tài khoản cũ và chỉnh sửa Xưởng cũ mất, quyền MCP cấp lại bằng tay.
 - Phiếu chuẩn bị không phải hồ sơ nộp, và giao diện ghi rõ điều đó. Không có giấy kết quả có giá trị pháp lý ở bất kỳ đâu trong hệ thống.
 - Tờ khai điền sẵn là bản nháp (`app/data/forms/1.004873.json` cho thủ tục 1.004873, danh sách `x:fields` cho thủ tục khác), ghi "Bản nháp, chép sang mẫu chính thức khi nộp": không tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn (xem mục "Hạn chế đã biết" của README).
 - Không gửi SMS hay email báo có câu trả lời; người hỏi tự mở bằng mã.

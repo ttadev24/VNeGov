@@ -124,9 +124,9 @@ docker compose up -d --remove-orphans
 
 `smoke.sh` có `ok   mcp: off, the gateway answers /mcp with 503` và `ok   mcp: off, /data still answers through the gateway`; trang `/` ghi MCP «Không bật». Tài khoản, nhóm và client trong Keycloak còn nguyên, bật lại là dùng tiếp. Chỉ dừng container (`docker compose stop mcp`) thì `/mcp` trả 504 trong tối đa khoảng 12 giây rồi 503, trang `/` ghi «Ngừng», mọi phần khác vẫn chạy.
 
-## 7. Đường vào công khai qua Traefik (máy GX10)
+## 7. Đường vào công khai qua reverse proxy (ví dụ Traefik)
 
-Trên GX10, Traefik (ngoài kho mã) đưa mọi đường của tên miền vào ứng dụng bằng một router bắt-hết, nên `/mcp` chỉ ra 404 cho tới khi có router riêng tới APISIX. Đoạn dưới là **mẫu, chưa chạy trên GX10**: thay `<tên-miền>`, `<entrypoint>` và phần `tls` bằng đúng giá trị của router bắt-hết đang có, và gộp vào khoá `http.routers` và `http.services` sẵn có của tệp (không thêm khoá `http:` thứ hai).
+Nếu reverse proxy đặt trước (ngoài kho mã) đưa mọi đường của tên miền vào ứng dụng bằng một router bắt-hết, `/mcp` chỉ ra 404 cho tới khi có router riêng tới APISIX. Đoạn dưới là **mẫu cho Traefik, chưa chạy thật**: thay `<tên-miền>`, `<entrypoint>` và phần `tls` bằng đúng giá trị của router bắt-hết đang có, và gộp vào khoá `http.routers` và `http.services` sẵn có của tệp (không thêm khoá `http:` thứ hai).
 
 ```yaml
 http:
@@ -179,6 +179,6 @@ Script dựng một stack riêng (không mô hình AI, không giọng nói, cổ
 ## Chưa kiểm
 
 - **Claude và ChatGPT thật**: chưa thêm connector trên tài khoản claude.ai hay ChatGPT thật. Luồng OAuth chỉ được kiểm bằng client viết bằng script với đúng client `mcp-claude` và một client tự đăng ký.
-- **Cổng 8443**: chưa biết Claude có nhận địa chỉ MCP có cổng (`https://<tên-miền>:8443/mcp`) không.
+- **Địa chỉ có cổng**: chưa biết Claude có nhận địa chỉ MCP có cổng khác 443 (`https://<tên-miền>:<cổng>/mcp`) không.
 - **`hoi_tro_ly` với LLM thật qua cổng**: stack thử không có mô hình, công cụ trả lỗi «VNeGov trả lỗi, vui lòng thử lại sau.» đúng thiết kế; câu trả lời có trích dẫn qua MCP chưa được xem với mô hình thật.
-- **Đoạn Traefik ở mục 7** chưa chạy trên GX10.
+- **Đoạn Traefik ở mục 7** chưa chạy thật.
