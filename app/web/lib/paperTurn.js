@@ -255,7 +255,9 @@ export function confirmedPaper(item) {
   const form = paper.docType.startsWith(FORM_PREFIX) ? { form: paper.docType.slice(FORM_PREFIX.length) } : {}
   const generic = isGeneric(paper)
   const fields = paper.fields.map(({ id, label, value }) => ({ id, ...(generic && { label }), value }))
-  return { docType: storedType(paper.docType), ...form, ...titleOf(paper), source: item.source, fields }
+  // The tab keeps the printed name of every paper, so the side panel can name it after the chat that read it is gone.
+  const name = generic ? titleOf(paper) : printed(paper.name, MAX_NAME) ? { name: printed(paper.name, MAX_NAME) } : {}
+  return { docType: storedType(paper.docType), ...form, ...name, source: item.source, fields }
 }
 
 const READ_DOWN = 'Chưa đọc được ảnh lúc này vì dịch vụ đọc ảnh đang tắt.'

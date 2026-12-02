@@ -501,7 +501,7 @@ export async function ask(params, deps) {
 function paperContext(papers) {
   if (!papers.length) return ''
   const lines = papers.flatMap((p) => [`- ${p.name}`, ...p.fields.map((f) => `  ${f.label}: ${f.value}`)])
-  return `\n\nGiấy tờ người dân đã gửi:\n${lines.join('\n')}`
+  return `\n\nGiấy tờ người dân đã gửi:\n${lines.join('\n')}\nKhông suy ra hoàn cảnh của người hỏi từ các giấy này khi câu hỏi không nói tới giấy.`
 }
 
 const PLACE_LEAD = /^(ở|o|tại|tai|thuộc|thuoc|là|la)\s+/iu

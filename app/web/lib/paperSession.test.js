@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { FILE_KEY, GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, formBody, genericName, hasConversations, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody } from './paperSession.js'
+import { FILE_KEY, GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, formBody, genericName, hasConversations, markNewConversation, paperTitle, papersForAsk, namedExtras, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, rememberedSheets, sheetBody } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -328,4 +328,29 @@ test('hasConversations tells whether the conversation memo holds a procedure', (
   s.setItem(HOI_KEY, '{}')
   assert.equal(hasConversations(s), false)
   assert.equal(hasConversations(null), false, 'blocked storage counts as empty')
+})
+
+test('papers confirmed before a new conversation are not sent with its questions', () => {
+  const s = memory()
+  addPaper({ docType: 'quyet-dinh-ly-hon', source: 'anh-1', fields: [{ id: 'number', value: '47/2024' }] }, s)
+  markNewConversation(s)
+  addPaper({ docType: 'can-cuoc', source: 'anh-2', fields: [{ id: 'holderName', value: 'Lê Văn An' }] }, s)
+  assert.deepEqual(papersForAsk(s).map((p) => p.source), ['anh-2'])
+  assert.deepEqual(earlierPapers(s).map((p) => p.source), ['anh-1', 'anh-2'], 'the reply and the sheet still see every paper')
+})
+
+test('a second new conversation also leaves out the papers of the one before it', () => {
+  const s = memory()
+  addPaper({ docType: 'quyet-dinh-ly-hon', source: 'anh-1', fields: [{ id: 'number', value: '47/2024' }] }, s)
+  markNewConversation(s)
+  addPaper({ ...cccd, source: 'anh-2' }, s)
+  markNewConversation(s)
+  assert.deepEqual(papersForAsk(s), [])
+})
+
+test('every confirmed paper keeps its printed title', () => {
+  const s = memory()
+  addPaper({ docType: 'quyet-dinh-ly-hon', source: 'anh-1', name: 'Bản án/Quyết định ly hôn', fields: [] }, s)
+  assert.equal(paperTitle('anh-1', s), 'Bản án/Quyết định ly hôn')
+  assert.equal(paperTitle('anh-9', s), null)
 })

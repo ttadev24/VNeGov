@@ -524,9 +524,20 @@ test('a new conversation empties the chat and keeps the papers', async ({ page }
   expect(await sessionKey(page, 'vnegov.giay'), 'the confirmed paper stays on the device').not.toBeNull()
   if (wide(page)) {
     await expect(sideSession(page).getByRole('heading', { name: 'Giấy tờ đã đọc' })).toBeVisible()
-    // The card that carried its name left with the chat, so the panel falls back to its general name.
-    await expect(sideSession(page).getByRole('listitem').filter({ hasText: 'Đã xác nhận' })).toHaveCount(1)
+    // The tab kept the paper's printed name, so the panel still names it after the chat that read it is gone.
+    await expect(sideSession(page).getByRole('listitem').filter({ hasText: PAPER_READING.name })).toHaveCount(1)
   }
+
+  // The question of the new chat goes without the paper of the earlier one, so the model cannot read that paper into it.
+  let sent = null
+  await page.route('**/public/ask', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent = route.request().postDataJSON()
+    await route.fulfill({ json: { ...NO_BASIS, asOf: todayVN() } })
+  }, { times: 1 })
+  await ask(page, `Đăng ký khai tử cần giấy gì? (kiểm thử ${Date.now()})`)
+  await expect.poll(() => sent).not.toBeNull()
+  expect(sent.papers ?? [], 'no paper of the earlier chat').toHaveLength(0)
 })
 
 test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandons the edit', async ({ page }) => {

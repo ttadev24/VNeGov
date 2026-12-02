@@ -181,3 +181,8 @@ test('emptying the box drops the edit, so the next words are a new question', ()
   const messages = [{ id: 1 }, { id: 2 }, { id: 3 }]
   assert.deepEqual(editSend(messages, stillEditing(2, ''), 'Câu khác'), { messages, ask: true }, 'nothing is deleted')
 })
+
+test('"Kết thúc phiên" also forgets which papers belonged to an earlier chat, "Cuộc hỏi mới" keeps that mark', () => {
+  assert.ok(END_SESSION_KEYS.includes('vnegov.giay-truoc'))
+  assert.ok(!NEW_CONVERSATION_KEYS.includes('vnegov.giay-truoc'))
+})

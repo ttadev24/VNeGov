@@ -356,9 +356,9 @@ test('expectedTypes lists the procedure\'s kinds of paper once, without its own 
 
 test('confirmedPaper keeps the corrected values and files a form as to-khai with its procedure code', () => {
   const item = { source: 'anh-1', reading: { ...reading([{ id: 'purpose', value: 'Kết hôn', checked: false }, { id: 'holderName', value: '', checked: false }]), docType: 'to-khai-1.004873' }, values: { purpose: 'Kết hôn lần đầu', holderName: '' } }
-  assert.deepEqual(confirmedPaper(item), { docType: 'to-khai', form: '1.004873', source: 'anh-1', fields: [{ id: 'purpose', value: 'Kết hôn lần đầu' }, { id: 'holderName', value: '' }] })
+  assert.deepEqual(confirmedPaper(item), { docType: 'to-khai', form: '1.004873', name: 'Căn cước', source: 'anh-1', fields: [{ id: 'purpose', value: 'Kết hôn lần đầu' }, { id: 'holderName', value: '' }] })
   const card = { source: 'anh-2', reading: reading([{ id: 'holderName', value: 'An', checked: true }]), values: { holderName: 'An' } }
-  assert.deepEqual(confirmedPaper(card), { docType: 'can-cuoc', source: 'anh-2', fields: [{ id: 'holderName', value: 'An' }] })
+  assert.deepEqual(confirmedPaper(card), { docType: 'can-cuoc', name: 'Căn cước', source: 'anh-2', fields: [{ id: 'holderName', value: 'An' }] })
 })
 
 const diploma = (source = 'anh-1', over = {}) => ({ kind: 'paper', source, docType: 'giay-to-khac', name: ' Bằng tốt nghiệp trung học phổ thông ', pages: [], fields: [
@@ -380,4 +380,9 @@ test('a generic paper goes to the reply and to a question with its printed title
 test('confirmedPaper keeps a generic paper\'s title and labels with the corrected values', () => {
   const item = { source: 'anh-3', reading: diploma('anh-3'), values: { f1: 'Trần Thị Bính', f2: '' } }
   assert.deepEqual(confirmedPaper(item), { docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', source: 'anh-3', fields: [{ id: 'f1', label: 'Họ và tên', value: 'Trần Thị Bính' }, { id: 'f2', label: 'Xếp loại', value: '' }] })
+})
+
+test('confirmedPaper keeps the printed name of a catalogue paper for the side panel', () => {
+  const item = { source: 'anh-1', reading: { docType: 'quyet-dinh-ly-hon', name: 'Bản án/Quyết định ly hôn', fields: [{ id: 'number', value: '47/2024', checked: true }] }, values: {} }
+  assert.equal(confirmedPaper(item).name, 'Bản án/Quyết định ly hôn')
 })

@@ -21,6 +21,8 @@ export const GIAY_KEY = 'vnegov.giay'
 export const PHIEU_KEY = 'vnegov.phieu'
 export const HOI_KEY = 'vnegov.hoi'
 export const FILE_KEY = 'vnegov.ho-so'
+// The sources of the papers confirmed before the last «Cuộc hỏi mới»: they stay for the sheet, not for the new chat's questions.
+export const BEFORE_KEY = 'vnegov.giay-truoc'
 
 const MAX_PAPERS = 10
 const MAX_VALUE = 200
@@ -69,7 +71,7 @@ export function addPaper({ docType, source, fields = [], form, name }, storage =
   const generic = docType === GENERIC
   const kept = load(storage).filter((p) => (generic ? !(isGeneric(p) && p.source === source) : p.docType !== docType))
   const code = docType === 'to-khai' && SERVICE_CODE.test(form ?? '') ? { form } : {}
-  const title = generic ? { name: printed(name, MAX_NAME) || 'Giấy tờ khác' } : {}
+  const title = generic ? { name: printed(name, MAX_NAME) || 'Giấy tờ khác' } : printed(name, MAX_NAME) ? { name: printed(name, MAX_NAME) } : {}
   save([...kept, { docType, source, ...code, ...title, fields: cleanFields(fields, generic) }].slice(-MAX_PAPERS), storage)
 }
 
@@ -84,6 +86,31 @@ export const earlierPapers = (storage = globalThis.sessionStorage) => load(stora
   const docType = readAs(p)
   return docType ? [{ source: p.source, docType, ...(isGeneric(p) && { name: p.name }), fields: p.fields }] : []
 })
+
+/** Marks every paper confirmed so far as belonging to an earlier chat: «Cuộc hỏi mới» calls it. */
+export function markNewConversation(storage = globalThis.sessionStorage) {
+  try {
+    storage?.setItem(BEFORE_KEY, JSON.stringify(load(storage).map((p) => p.source)))
+  } catch { /* blocked storage: the new chat simply sees the earlier papers */ }
+}
+
+function before(storage) {
+  try {
+    const sources = JSON.parse(storage?.getItem(BEFORE_KEY))
+    return new Set(Array.isArray(sources) ? sources : [])
+  } catch {
+    return new Set()
+  }
+}
+
+/** The confirmed papers a question of this chat carries: those of earlier chats stay out, so the model never reads them into a new matter. */
+export const papersForAsk = (storage = globalThis.sessionStorage) => {
+  const old = before(storage)
+  return earlierPapers(storage).filter((p) => !old.has(p.source))
+}
+
+/** The printed title kept for a confirmed paper of any type, or null. */
+export const paperTitle = (source, storage = globalThis.sessionStorage) => load(storage).find((p) => p.source === source)?.name ?? null
 
 /** The printed title of the generic paper confirmed from `source`, for the sheet, which knows only its type; null for any other. */
 export const genericName = (source, storage = globalThis.sessionStorage) => load(storage).find((p) => isGeneric(p) && p.source === source)?.name ?? null

@@ -223,6 +223,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Hỏi đáp: sau «Cuộc hỏi mới», giấy tờ đã xác nhận ở cuộc hỏi trước vẫn nằm ở cột trái và vẫn vào phiếu nhưng không còn gửi kèm câu hỏi mới, nên trợ lý không còn suy ra hoàn cảnh từ giấy không liên quan (ví dụ tự thêm «đã có bản án ly hôn»); cột trái giữ đúng tên giấy thay vì «Giấy tờ đã xác nhận».
 - Tiền kiểm: ô tờ khai có giá trị AI điền mà người dân chưa xác nhận hiện «đang chờ bạn xác nhận» ở bước Kết quả, không còn bị gọi là «còn trống»; bước Tờ khai có nút «Giữ tất cả ô đã điền»; nút «Đọc to» không còn biến mất sau «Lưu hồ sơ, lấy mã».
 - Phiếu và tiền kiểm không còn liệt kê giấy «Có thể cần» khi người dân đã trả lời câu hỏi làm giấy đó không cần (ví dụ chọn «Không, xin lần đầu» thì không còn «Giấy xác nhận tình trạng hôn nhân đã cấp trước đó», chọn «Tự nộp» thì không còn «Văn bản ủy quyền»).
 - Tiền kiểm: ô «Họ, chữ đệm và tên» không còn được AI điền bằng đại từ hay một chữ đơn lẻ (ví dụ «Tôi» lấy từ câu «Tôi ở phường…»).

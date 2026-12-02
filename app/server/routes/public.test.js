@@ -217,7 +217,7 @@ test('ask names a declaration form from its published procedure, and leaves out 
   const { ask } = await start(t, { ruleBody: null, form, chat: async (messages) => { seen.push(messages); return answerCall } })
   assert.equal((await ask({ question: 'cần gì?', papers: [paper] })).statusCode, 200)
   const user = seen[0].find((m) => m.role === 'user').content
-  assert.match(user, /- Tờ khai cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN$/)
+  assert.match(user, /- Tờ khai cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN\nKhông suy ra hoàn cảnh của người hỏi từ các giấy này khi câu hỏi không nói tới giấy\.$/)
   assert.ok(!user.includes('bị bỏ'))
   // A form kept in the tab while its procedure was withdrawn: the question is still answered, with the other papers.
   const later = []
@@ -234,7 +234,7 @@ test('ask names a generic paper by the title and labels the browser kept, as use
   const { ask } = await start(t, { ruleBody: null, chat: async (messages) => { seen.push(messages); return answerCall } })
   assert.equal((await ask({ question: 'bằng này cần kèm giấy gì nữa?', papers: [diploma] })).statusCode, 200)
   const user = seen[0].find((m) => m.role === 'user').content
-  assert.match(user, /- Bằng tốt nghiệp trung học phổ thông\n {2}Họ và tên: TRẦN THỊ BÍCH PHƯỢNG$/)
+  assert.match(user, /- Bằng tốt nghiệp trung học phổ thông\n {2}Họ và tên: TRẦN THỊ BÍCH PHƯỢNG\nKhông suy ra hoàn cảnh của người hỏi từ các giấy này khi câu hỏi không nói tới giấy\.$/)
   assert.ok(!user.includes('Xếp loại') && !user.includes('Giấy tờ khác'))
   assert.ok(!seen[0].find((m) => m.role === 'system').content.includes('Bằng tốt nghiệp'))
 })

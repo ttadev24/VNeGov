@@ -24,7 +24,7 @@ import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, earlierPapers, genericName, hasConversations, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
+import { addPaper, confirmed, earlierPapers, hasConversations, markNewConversation, paperTitle, papersForAsk, rememberConversation, rememberedSheets } from '../../../lib/paperSession.js'
 import { asksSomething, asksWhatItIs, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { END_SESSION_KEYS, NEW_CONVERSATION_KEYS, askedTurns, canEdit, clearKeys, copyText, editSend, nextStepService, paperCount, requestOf, sessionCountText, sessionStart, splitCodes, stillEditing } from '../../../lib/askSession.js'
@@ -78,7 +78,7 @@ const tabStorage = () => {
     return null
   }
 }
-// A confirmed paper's name: the printed title the tab kept for a generic paper, else the name its card in the chat carries.
+// A confirmed paper's name: the printed title the tab kept for it, else the name its card in the chat carries.
 const PAPER_FALLBACK = 'Giấy tờ đã xác nhận'
 const paperName = (messages, { source, stored }) => stored
   ?? messages.flatMap((m) => (m.kind === 'papers' ? m.items : [])).find((i) => i.source === source && i.reading?.name)?.reading.name
@@ -245,7 +245,7 @@ export default function AskPage() {
   useEffect(() => {
     if (receipt) return
     const tab = tabStorage()
-    setKept({ papers: confirmed(tab).map((p) => ({ ...p, stored: genericName(p.source, tab) })), sheets: rememberedSheets(tab), recent: recentCodes(), since: sessionStart(tab) })
+    setKept({ papers: confirmed(tab).map((p) => ({ ...p, stored: paperTitle(p.source, tab) })), sheets: rememberedSheets(tab), recent: recentCodes(), since: sessionStart(tab) })
   }, [messages, marks, receipt])
 
   // The procedure list is asked for once and shared with `loai`, and only when a name from it can be drawn.
@@ -397,7 +397,7 @@ export default function AskPage() {
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
     // Every paper read on the page rides along as corrected, confirmed or not, and the confirmed ones from before (spec 6.4, 6.6),
     // the newest that keep the body within the limit of /public/ask.
-    const papers = fitPapers(body, pagePapers(messages, earlierPapers()))
+    const papers = fitPapers(body, pagePapers(messages, papersForAsk()))
     if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     const call = new AbortController()
@@ -456,6 +456,7 @@ export default function AskPage() {
   // "Cuộc hỏi mới": a clean chat for a different matter. The papers read (vnegov.giay), the sheet codes and the codes sent to the Sở
   // stay: the same person still needs them. Only "Kết thúc phiên" clears those.
   function newConversation() {
+    markNewConversation(tabStorage())
     resetChat(NEW_CONVERSATION_KEYS)
     if (!large) scrollBox().el.scrollTo({ top: 0 }) // Chữ lớn has no conversation box and keeps its own place (spec 4.8)
     inputRef.current?.focus()

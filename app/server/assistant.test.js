@@ -1315,3 +1315,10 @@ test('with the procedure list unreadable, "what is it for" says so rather than t
   const r = await ask({ question: 'giấy này để làm gì', papers: [DIPLOMA] }, { ...paperDeps(), paperServices: async () => null })
   assert.match(r.text, /chưa đọc được danh sách thủ tục/)
 })
+
+test('the papers come with a warning not to read the asker\'s situation from them', async () => {
+  const d = deps()
+  await ask({ question: 'đăng ký khai tử cần giấy gì?', papers: [{ name: 'Bản án/Quyết định ly hôn', fields: [{ label: 'Số', value: '47/2024' }] }] }, d)
+  const user = d.calls.chat[0].messages.find((m) => m.role === 'user').content
+  assert.match(user, /Không suy ra hoàn cảnh của người hỏi từ các giấy này khi câu hỏi không nói tới giấy\./)
+})

@@ -22,7 +22,7 @@ import { deadlineText } from './checklistView.js'
 
 export const SESSION_START_KEY = 'vnegov.phien'
 export const NEW_CONVERSATION_KEYS = ['chat', 'officer-marks']
-export const END_SESSION_KEYS = [...NEW_CONVERSATION_KEYS, 'vnegov.giay', 'vnegov.phieu', 'vnegov.hoi', 'vnegov.ho-so', SESSION_START_KEY]
+export const END_SESSION_KEYS = [...NEW_CONVERSATION_KEYS, 'vnegov.giay', 'vnegov.giay-truoc', 'vnegov.phieu', 'vnegov.hoi', 'vnegov.ho-so', SESSION_START_KEY]
 
 /** Removes each key on its own, so one that cannot be removed (blocked storage) does not stop the others. */
 export function clearKeys(keys, storage = globalThis.sessionStorage) {
