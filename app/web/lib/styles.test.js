@@ -405,8 +405,9 @@ test('in Chữ lớn the public bar drops sign-out and keeps the menu words on o
   assert.match(rules(shell, '.large-text .head-link').join(' '), /white-space:\s*nowrap/)
 })
 
-test('in Chữ lớn scroll-padding-top is the 65px bar plus 8px', () => {
-  assert.match(rules(shell, 'html:has(.large-text)').join(' '), /scroll-padding-top:\s*73px/)
+test('in Chữ lớn scroll-padding-top is the 81px bar (64px buttons, 8px above and below, 1px line) plus 8px', () => {
+  assert.match(rules(shell, 'html:has(.large-text)').join(' '), /scroll-padding-top:\s*89px/)
+  assert.match(rules(shell, '.large-text .top-bar').join(' '), /padding-block:\s*8px/)
 })
 
 // A visually hidden span is placed against its nearest positioned box. Inside a box that scrolls and is not positioned it
