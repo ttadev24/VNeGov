@@ -23,7 +23,13 @@ const MAX_TITLE = 200
  * The title a new draft starts with. The question of a pre-check is "<procedure>: <the citizen's own lines>" and the title
  * of an approved entry is shown to others, so only the procedure is taken; without one the officer writes the title.
  */
+// How a citizen opens a question: the title of an entry others will read starts after it.
+const OPENING = /^\s*(?:(?:cho\s+)?(?:tôi|em|mình)\s+(?:muốn\s+hỏi|xin\s+hỏi|hỏi|muốn|cần|định|đang\s+muốn)|xin\s+hỏi|cho\s+hỏi)\s*[,:]?\s*/iu
+
 export function draftTitle({ question, context }) {
   const end = context?.precheck ? Math.max(question.indexOf(': '), 0) : question.length
-  return question.slice(0, Math.min(end, MAX_TITLE))
+  const title = question.slice(0, Math.min(end, MAX_TITLE))
+  if (context?.precheck) return title
+  const rest = title.replace(OPENING, '')
+  return rest && rest !== title ? rest[0].toLocaleUpperCase('vi') + rest.slice(1) : title
 }

@@ -37,3 +37,10 @@ test('any other question starts with its own words, at most 200 characters', () 
   assert.equal(draftTitle({ question: 'a'.repeat(300) }), 'a'.repeat(200))
   assert.equal(draftTitle({ question: `${'b'.repeat(250)}: x`, context: { precheck } }), 'b'.repeat(200))
 })
+
+test('a title starts without the citizen\'s own "tôi"', () => {
+  assert.equal(draftTitle({ question: 'Tôi muốn đăng ký nhận cha cho con, người cha đang ở nước ngoài thì làm thế nào?' }), 'Đăng ký nhận cha cho con, người cha đang ở nước ngoài thì làm thế nào?')
+  assert.equal(draftTitle({ question: 'Cho tôi hỏi chứng thực bản sao ở đâu?' }), 'Chứng thực bản sao ở đâu?')
+  assert.equal(draftTitle({ question: 'Xin hỏi, làm khai sinh cần gì?' }), 'Làm khai sinh cần gì?')
+  assert.equal(draftTitle({ question: 'Khai sinh cần gì?' }), 'Khai sinh cần gì?')
+})
