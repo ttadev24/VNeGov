@@ -371,3 +371,8 @@ test('answerView: the note that figures were checked stands only under an answer
   assert.equal(answerView({ text: 'Lệ phí là 4.000 đồng.', blocks: [] }).figures, true)
   assert.equal(answerView({ text: 'Bạn cần tờ khai.', serviceCode: '1.004873', blocks: [{ type: 'facts', items: [{ key: 'fee', label: 'Lệ phí', value: '4.000 đồng' }] }] }).figures, true)
 })
+
+test('answerView: a citation marker is no figure', () => {
+  assert.equal(answerView({ text: 'Bạn nộp hồ sơ tại cơ quan đăng ký hộ tịch nơi cư trú của con [1].', blocks: [] }).figures, false)
+  assert.equal(answerView({ text: 'Lệ phí là 4.000 đồng [1].', blocks: [] }).figures, true)
+})

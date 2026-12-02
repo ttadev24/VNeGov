@@ -144,7 +144,7 @@ export function answerView(result) {
   return {
     path,
     // The note that every figure was checked against its basis is said only of an answer that has a figure.
-    figures: /\d/.test(result?.text ?? '') || line.some((f) => f.key !== 'papers' && /\d/.test(f.value)),
+    figures: /\d/.test((result?.text ?? '').replace(MARKER, '')) || line.some((f) => f.key !== 'papers' && /\d/.test(f.value)),
     viaOffice: path.some((s) => s.kind === 'knowledge'),
     basis,
     chips,
