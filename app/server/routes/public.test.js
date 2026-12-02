@@ -28,7 +28,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, linked = [], linkedDown = false, now, signer } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [], chunks = [CHUNK], entries = [], entriesDown = false, linked = [], linkedDown = false, now, signer, env } = {}) {
   const usage = []
   const entryReads = []
   const app = await buildApp({
@@ -65,6 +65,7 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
     ...(now && { now }),
     ...(turnSigner && { turnSigner }),
     ...(signer && { signer }),
+    ...(env && { env }),
   })
   t.after(() => app.close())
   return { app, usage, entryReads, ask: (payload) => app.inject({ method: 'POST', url: '/public/ask', payload }) }
@@ -432,4 +433,24 @@ test('an entry titled in another person\'s words, or that cannot be checked, is 
     assert.equal(body.viaOffice, true)
     assert.ok(!JSON.stringify(body.path).includes('rồi cần gì'))
   }
+})
+
+const ARTICLE = { source_kind: 'article', source_id: 'x/dieu-1', text: '1/2000/QH10 Điều 1. Một việc khác\n1. ...' }
+const articleAnswer = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Theo Điều 1 [1].', citations: ['article:x/dieu-1'] }) } }] }
+const offTopic = { tool_calls: [{ function: { name: 'dung_chu_de', arguments: JSON.stringify({ dung: false }) } }] }
+
+test('an answer resting on an article about another matter is no basis', async (t) => {
+  let n = 0
+  const { ask } = await start(t, { chunks: [ARTICLE], chat: async () => (++n === 1 ? articleAnswer : offTopic) })
+  const res = await ask({ question: 'Đăng ký nhận cha cho con thế nào?' })
+  assert.equal(res.json().kind, 'no-basis')
+  assert.equal(n, 2)
+})
+
+test('ASSIST_TOPIC_CHECK=false leaves the topic check out', async (t) => {
+  let n = 0
+  const { ask } = await start(t, { chunks: [ARTICLE], env: { ...process.env, ASSIST_TOPIC_CHECK: 'false' }, chat: async () => (++n === 1 ? articleAnswer : offTopic) })
+  const res = await ask({ question: 'Điều 1 nói gì?' })
+  assert.equal(res.json().kind, 'answer')
+  assert.equal(n, 1)
 })

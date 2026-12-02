@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { ask, lawLabel } from '../assistant.js'
+import { ask, lawLabel, answerGuards } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
@@ -111,7 +111,8 @@ function withTexts(chunks, texts) {
 
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
-export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigner, log, now = () => new Date() }) {
+export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigner, log, now = () => new Date(), env = process.env }) {
+  const guards = answerGuards(env)
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
   // The lists (areas, laws, knowledge items, service links) are reloaded on a later question at most once per RELOAD_MS, so a law
@@ -300,6 +301,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
         catalog: () => catalog(svc),
         paperServices: () => paperServices(svc),
         now: () => at,
+        ...guards,
       })
       const result = asked
       // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.

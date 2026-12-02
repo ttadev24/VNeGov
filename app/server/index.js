@@ -133,7 +133,7 @@ export async function buildApp(deps = {}) {
   const retrieveChunks = deps.retrieve ?? retrieve
   // Signs the assistant's answers so they can come back as history: a different key from the speech one, and tokens long enough for a whole answer.
   const turnSigner = deps.turnSigner ?? createSigner({ maxToken: 8000 })
-  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, turnSigner, log: app.log, now: deps.now })
+  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, turnSigner, log: app.log, now: deps.now, env: deps.env ?? process.env })
   // One mailer and one count of the day's mails for the checklist and the question routes: MAIL_DAILY_MAX is for both together.
   const env = deps.env ?? process.env
   const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }

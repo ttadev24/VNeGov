@@ -463,6 +463,49 @@ const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
 
 // The model's answer when it is one answer call whose text is short enough, cites only retrieved chunks and states no
 // number those chunks lack; otherwise null.
+// The floor under the retrieval score of the best cited source (cosine similarity, 0 to 1). null: no floor.
+// ponytail: one floor for every kind of source, measured with scripts/eval-assistant.sh; per-kind floors if one kind drifts.
+const DEFAULT_MIN_SCORE = null
+
+/** The answer guards from the environment: ASSIST_MIN_SCORE (0 or empty turns the floor off) and ASSIST_TOPIC_CHECK (on unless "false"). */
+export function answerGuards(env = process.env) {
+  const raw = env.ASSIST_MIN_SCORE
+  const value = raw === undefined || raw === '' ? NaN : Number(raw)
+  const minScore = Number.isFinite(value) && value >= 0 && value <= 1 ? (value === 0 ? null : value) : DEFAULT_MIN_SCORE
+  return { minScore, checkTopic: env.ASSIST_TOPIC_CHECK !== 'false' }
+}
+
+/** Whether one cited source, found by the search itself (not by a link), scored at least the floor. */
+export function strongEnough(ids, byId, minScore) {
+  if (minScore === null || minScore === undefined) return true
+  return ids.some((id) => { const c = byId.get(id); return c && !c.linked && typeof c.score === 'number' && c.score >= minScore })
+}
+
+export const TOPIC_TOOL = {
+  type: 'function',
+  function: {
+    name: 'dung_chu_de',
+    description: 'Cho biết các điều luật được trích có quy định đúng việc người dân hỏi hay không.',
+    parameters: { type: 'object', properties: { dung: { type: 'boolean', description: 'true nếu điều luật quy định trực tiếp việc được hỏi' } }, required: ['dung'] },
+  },
+}
+
+const TOPIC_PROMPT = 'Bạn kiểm một câu trả lời về thủ tục hành chính. Đọc câu hỏi và nguyên văn các điều luật được trích. ' +
+  'Trả dung = true chỉ khi các điều luật này quy định trực tiếp đúng việc người dân hỏi; nói về một việc khác (dù gần giống) thì dung = false. Gọi công cụ dung_chu_de.'
+
+// A second look, only for an answer that rests on articles alone: a citation can be real and its numbers right while the article
+// is about another matter. Any failure of the model counts as off topic, so the doubt goes to the Sở, never to the citizen.
+async function onTopic({ chat, question, articles }) {
+  try {
+    const content = `Câu hỏi: ${question}\n\nĐiều luật được trích:\n${articles.map((a) => a.text).join('\n\n')}`
+    const message = await chat([{ role: 'system', content: TOPIC_PROMPT }, { role: 'user', content }], [TOPIC_TOOL])
+    return calledTool(message) === 'dung_chu_de' && toolArgs(message, 'dung_chu_de').dung === true
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    return false
+  }
+}
+
 function checkedAnswer(message, retrieved, byId) {
   if (calledTool(message) !== 'answer') return null
   let result
@@ -567,7 +610,7 @@ async function paperAnswer(question, papers, facts, deps) {
 const paperNames = (papers) => [...new Set(papers.filter((p) => p.docType !== GENERIC.code).map((p) => p.name))]
 
 async function reply({ question, history = [], wardCode, serviceCode: knownService, prevServiceCode, facts = {}, clarifyRounds = 0, replyTo, wardReply, papers = [], withPhotos = false }, deps) {
-  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
+  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [], minScore = null, checkTopic = false } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
   if (replyTo === 'ward' && isDontKnow(question)) return WARD_HELP_REPLY
@@ -665,6 +708,10 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   }
   if (!checked) return noBasis(retrieved, model)
   const { result, text, ids } = checked
+  if (!strongEnough(ids, byId, minScore)) return noBasis(retrieved, model)
+  if (checkTopic && ids.every((id) => byId.get(id).source_kind === 'article') && !(await onTopic({ chat, question: asked, articles: ids.map((id) => byId.get(id)) }))) {
+    return noBasis(retrieved, model)
+  }
   // A procedure reached only by a link is context, never the procedure the answer is about.
   // The procedure is decided by what was cited, not by the model's word.
   const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service' && !byId.get(id).linked).map((id) => sourceIdOf(byId.get(id).source_id))

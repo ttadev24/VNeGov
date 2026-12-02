@@ -116,6 +116,8 @@ services:
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
       # Seconds a call may wait for its turn before the user gets "Hệ thống đang bận" (ai-notes: within the 2-minute BPMN timer).
       LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
+      ASSIST_MIN_SCORE: ${ASSIST_MIN_SCORE:-}
+      ASSIST_TOPIC_CHECK: ${ASSIST_TOPIC_CHECK:-true}
       # Document reader (ADR 0018) model, context window and per-read time limit; a larger window or model costs memory, so the defaults match the chat model.
       READER_MODEL: ${READER_MODEL:-${LLM_MODEL:-qwen3:4b-instruct}}
       READER_CONTEXT: ${READER_CONTEXT:-8192}

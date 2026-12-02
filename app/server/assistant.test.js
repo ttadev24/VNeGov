@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, citation, checkNote, renumberMarkers, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS, THAM_KHAO_TOOL } from './assistant.js'
+import { answerGuards, ask, strongEnough, validateCitations, citation, checkNote, renumberMarkers, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS, THAM_KHAO_TOOL } from './assistant.js'
 import { sampleQuestions, suggestFrom } from './suggestions.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
@@ -1321,4 +1321,49 @@ test('the papers come with a warning not to read the asker\'s situation from the
   await ask({ question: 'đăng ký khai tử cần giấy gì?', papers: [{ name: 'Bản án/Quyết định ly hôn', fields: [{ label: 'Số', value: '47/2024' }] }] }, d)
   const user = d.calls.chat[0].messages.find((m) => m.role === 'user').content
   assert.match(user, /Không suy ra hoàn cảnh của người hỏi từ các giấy này khi câu hỏi không nói tới giấy\./)
+})
+
+const scored = (score) => chunks.map((c) => ({ ...c, score }))
+const topicReply = (dung) => ({ tool_calls: [{ function: { name: 'dung_chu_de', arguments: JSON.stringify({ dung }) } }] })
+
+test('strongEnough wants one cited source, not reached by a link, at or above the floor', () => {
+  const byId = new Map([['a', { score: 0.62 }], ['b', { score: 0.4 }], ['c', { score: 0.9, linked: true }]])
+  assert.equal(strongEnough(['a', 'b'], byId, 0.5), true)
+  assert.equal(strongEnough(['b', 'c'], byId, 0.5), false)
+  assert.equal(strongEnough(['b'], byId, null), true, 'no floor set: every answer passes')
+})
+
+test('an answer whose cited sources all scored under the floor is no basis', async () => {
+  const d = { ...deps(), retrieve: async () => scored(0.31), minScore: 0.5 }
+  const r = await ask({ question: 'Khai sinh cần gì?' }, d)
+  assert.equal(r.kind, 'no-basis')
+})
+
+test('an answer citing only articles is checked for its topic', async () => {
+  const off = []
+  const d = { ...deps(), checkTopic: true, chat: async (messages, tools) => { off.push(tools[0].function.name); return off.length === 1 ? toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) : topicReply(false) } }
+  assert.equal((await ask({ question: 'Đăng ký nhận cha cho con thế nào?' }, d)).kind, 'no-basis')
+  assert.deepEqual(off, ['answer', 'dung_chu_de'])
+  let n = 0
+  const yes = { ...deps(), checkTopic: true, chat: async () => (++n === 1 ? toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) : topicReply(true)) }
+  assert.equal((await ask({ question: 'Khai sinh cần gì?' }, yes)).kind, 'answer')
+})
+
+test('the topic check failing to answer counts as off topic', async () => {
+  let n = 0
+  const d = { ...deps(), checkTopic: true, chat: async () => { if (++n === 1) return toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }); throw new Error('down') } }
+  assert.equal((await ask({ question: 'Khai sinh cần gì?' }, d)).kind, 'no-basis')
+})
+
+test('an answer that cites a procedure goes without the topic check', async () => {
+  const d = deps({ reply: toolCall({ text: 'Lệ phí khai sinh quá hạn là 8.000 đồng [1].', citations: ['service:1.001193'], serviceCode: '1.001193' }) })
+  await ask({ question: 'Khai sinh quá hạn lệ phí bao nhiêu?' }, { ...d, checkTopic: true })
+  assert.equal(d.calls.chat.length, 1)
+})
+
+test('answerGuards reads the floor and the topic check from the environment', () => {
+  assert.deepEqual(answerGuards({ ASSIST_MIN_SCORE: '0.5', ASSIST_TOPIC_CHECK: 'false' }), { minScore: 0.5, checkTopic: false })
+  assert.equal(answerGuards({}).checkTopic, true)
+  assert.equal(answerGuards({ ASSIST_MIN_SCORE: 'abc' }).minScore, answerGuards({}).minScore, 'a bad value falls back to the default')
+  assert.equal(answerGuards({ ASSIST_MIN_SCORE: '0' }).minScore, null, '0 turns the floor off')
 })

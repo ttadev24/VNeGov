@@ -26,7 +26,7 @@ import { retrieve, buildGraph } from '../server/rag.js'
 import { todayVN } from '../server/lawTime.js'
 import { citedLawSlugs } from '../server/knowledge.js'
 import { buildAreaIndex } from '../server/areas.js'
-import { ask, citationId, checkNote } from '../server/assistant.js'
+import { answerGuards, ask, citationId, checkNote } from '../server/assistant.js'
 
 const cases = JSON.parse(readFileSync(new URL('./assistant-cases.json', import.meta.url), 'utf8'))
 const say = (s = '') => console.error(s)
@@ -74,6 +74,7 @@ async function run(question, wardCode, links = true, follow = true, replyTo = un
     rulesFor: (code) => rulesFor(token, code),
     serviceFor: (code) => serviceFor(token, code),
     catalog: async () => published,
+    ...answerGuards(), // the same guards as the public route, from the same environment
   }
   const t0 = performance.now()
   let req = { question, wardCode: wardCode ?? prior.wardCode, facts: { ...prior.facts }, clarifyRounds: 0, ...(prior.history && { history: prior.history }), ...(prior.prevServiceCode && { prevServiceCode: prior.prevServiceCode }), ...(replyTo && { replyTo }) }

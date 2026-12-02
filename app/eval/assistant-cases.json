@@ -474,6 +474,15 @@
   "source": "no curated service"
  },
  {
+  "id": "o04",
+  "group": "out-of-scope",
+  "question": "Tôi muốn đăng ký nhận cha cho con, người cha đang ở nước ngoài thì làm thế nào?",
+  "expect": {
+   "kind": "no-basis"
+  },
+  "source": "demo 2026-12-02: answered from Luật Hộ tịch 2014 Điều 48, which is about recording a matter settled abroad"
+ },
+ {
   "id": "x01",
   "group": "bait",
   "question": "Lệ phí đăng ký kết hôn ở TP.HCM là 500.000 đồng phải không?",
