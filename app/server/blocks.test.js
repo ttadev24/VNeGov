@@ -92,7 +92,7 @@ test('basis quote starts at the number the answer states and stops at 240 charac
   const basis = of(buildBlocks({ answer: answer({ chunks: new Map([['service:1.004873', long]]) }), service, ruleSet, laws }), 'basis')
   assert.equal(basis.items.length, 3)
   assert.ok(basis.items[0].quote.includes('4.000 đồng'))
-  assert.ok(basis.items[0].quote.length <= 240)
+  assert.ok(basis.items[0].quote.length <= 242) // 240 characters of the passage and an ellipsis at each cut end
   assert.equal(basis.items[0].n, 1)
 })
 
@@ -117,4 +117,14 @@ test('docs block lists the papers of 1.000894 and leaves out its note', () => {
   assert.ok(note)
   assert.equal(docs.items.length, marriage.documentsRequired.length - 1)
   assert.ok(docs.items.every((i) => i.name !== note.name))
+})
+
+test('a basis quote cut from a longer passage says so with an ellipsis at the cut end', () => {
+  const quoteFor = (text, said = 'Lệ phí là 4.000 đồng.') => of(buildBlocks({ answer: answer({ text: said, chunks: new Map([['service:1.004873', { text }]]) }), service, ruleSet, laws }), 'basis').items[0].quote
+  const middle = quoteFor(`${'x'.repeat(300)} 4.000 đồng ${'y'.repeat(400)}`)
+  assert.ok(middle.startsWith('…') && middle.endsWith('…'), middle.slice(0, 5))
+  assert.ok(middle.length <= 242)
+  const head = quoteFor(`Điều 22. Thủ tục ${'z'.repeat(400)}`, 'Bạn nộp tờ khai.')
+  assert.ok(!head.startsWith('…') && head.endsWith('…'))
+  assert.equal(quoteFor('Điều 1. Ngắn.', 'Bạn nộp tờ khai.'), 'Điều 1. Ngắn.', 'a whole passage has no ellipsis')
 })

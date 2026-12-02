@@ -69,11 +69,14 @@ const docsBlock = (checklist) => ({
 // The part of the chunk around the first number the answer states, so the citizen sees where the figure comes from.
 function quoteOf(chunk, text) {
   const body = chunk?.text ?? ''
+  let from = 0
   for (const [token] of text.matchAll(/\d[\d.,]*/g)) {
     const at = body.indexOf(token)
-    if (at >= 0) return body.slice(Math.max(0, at - 80)).slice(0, QUOTE_MAX)
+    if (at >= 0) { from = Math.max(0, at - 80); break }
   }
-  return body.slice(0, QUOTE_MAX)
+  // A passage cut at either end says so, so the citizen never takes a cut sentence for the whole rule.
+  const piece = body.slice(from, from + QUOTE_MAX)
+  return `${from > 0 ? '…' : ''}${piece}${from + QUOTE_MAX < body.length ? '…' : ''}`
 }
 
 export function portalHref(service) {
