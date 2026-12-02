@@ -355,6 +355,17 @@ async function attach(page, ...files) {
   await (await chooser).setFiles(files.map(paper))
 }
 
+test('an attached photo stays inside its tile and above the first line of the box', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await page.goto('/hoi-dap')
+  await attach(page, 'can-cuoc.png')
+  const tile = await attached(page).getByRole('listitem').first().boundingBox()
+  const photo = await attached(page).locator('img').first().boundingBox()
+  const box = await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).boundingBox()
+  expect(photo.height).toBeLessThanOrEqual(tile.height)
+  expect(photo.y + photo.height).toBeLessThanOrEqual(box.y)
+})
+
 // Fix of 2026-11-16 (ADR 0031): a question sent with photos is answered after the paper reply, every paper read on the page rides
 // with the questions after it whether confirmed or not, and the turn of photos survives a reload of the tab.
 const ANSWER_MS = READ_MS + REPLY_MS + LLM_MS
