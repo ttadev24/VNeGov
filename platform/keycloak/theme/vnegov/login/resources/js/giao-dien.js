@@ -37,15 +37,15 @@ const panel = () => {
   brand.append(el('small', 'vn-sub', 'Trợ lý thủ tục số'))
   const roles = el('ul', 'vn-roles', '')
   for (const [who, what] of [
-    ['Người dân', 'nộp hồ sơ và theo dõi hồ sơ của mình.'],
-    ['Cán bộ xã, phường', 'tiếp nhận, thẩm định và ký giấy.'],
-    ['Sở và Bộ', 'soạn, ký số và cập nhật gói thủ tục.'],
+    ['Người dân', 'hỏi thủ tục và chuẩn bị hồ sơ, không cần tài khoản.'],
+    ['Chuyên viên Sở', 'soạn câu trả lời, thủ tục và quy tắc.'],
+    ['Lãnh đạo Sở', 'duyệt và phát hành; người duyệt khác người soạn.'],
   ]) {
     const li = document.createElement('li')
     li.append(el('b', '', who), ` ${what}`)
     roles.append(li)
   }
-  header.append(el('p', 'vn-lead', 'Một tài khoản cho người dân, cán bộ xã, phường và Sở, Bộ.'), roles,
+  header.append(el('p', 'vn-lead', 'Đăng nhập dành cho cán bộ Sở Tư pháp.'), roles,
     el('p', 'vn-foot', 'VNeGov là phần mềm nguồn mở, giấy phép Apache-2.0.'))
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', panel)

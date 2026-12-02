@@ -76,3 +76,10 @@ test('each account group is named once, then its count in brackets, with no brac
 test('the main theme loads the list before the script', { skip: !inCheckout }, () => {
   assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/giao-dien\.js js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)
 })
+
+test('the sign-in panel describes the flow as it is: citizens without an account, the Sở drafts and approves', { skip: !inCheckout }, () => {
+  const panel = read('theme/vnegov/login/resources/js/giao-dien.js')
+  for (const gone of ['nộp hồ sơ và theo dõi', 'ký giấy', 'ký số', 'cán bộ xã, phường']) assert.ok(!panel.includes(gone), gone)
+  assert.match(panel, /Người dân', 'hỏi thủ tục và chuẩn bị hồ sơ, không cần tài khoản\.'/)
+  assert.match(panel, /Lãnh đạo Sở', 'duyệt và phát hành; người duyệt khác người soạn\.'/)
+})
