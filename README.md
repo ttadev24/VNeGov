@@ -171,12 +171,6 @@ Bảng đầy đủ hơn 40 biến: [docs/guides/cai-dat-va-cau-hinh.md](docs/gu
 
 Hệ thống có hai tầng. **Tầng 1** là nền tảng lõi headless, không biết "phường" hay "thủ tục" là gì: Keycloak, APISIX, PostgreSQL với pgvector và PostgREST, Flowable, SeaweedFS, OpenBao. **Tầng 2** là trợ lý chuẩn bị hồ sơ: web Next.js, BFF Fastify, AI trả lời, giọng nói và đọc giấy tờ chạy tại chỗ. Luồng token, hai luồng dữ liệu từ đầu đến cuối và vai trò từng dịch vụ: [docs/architecture.md](docs/architecture.md).
 
-| Kỳ OLP | Công nghệ | Ở đâu trong VNeGov |
-|---|---|---|
-| 2023 | LLM + RAG | Trợ lý hỏi đáp: pgvector, embedding `bge-m3`, trích dẫn bắt buộc, truy xuất theo liên kết JSON-LD ([ADR 0009](docs/adr/0009-rag-trich-dan.md), [ADR 0029](docs/adr/0029-rag-theo-lien-ket.md)) |
-| 2024 | Low-code | Xưởng thủ tục và quy tắc, phác quy trình, chạy thử trên Flowable ([ADR 0010](docs/adr/0010-thiet-ke-thu-tuc.md), [ADR 0035](docs/adr/0035-phac-quy-trinh.md)) |
-| 2025 | Dữ liệu mở liên kết | URI ổn định cho phường, thủ tục, điều luật và mục tri thức, từ vựng schema.org và Dublin Core ([ADR 0008](docs/adr/0008-json-ld.md), [ADR 0028](docs/adr/0028-tri-thuc-json-ld.md)) |
-
 Mã nguồn chia theo thư mục:
 
 | Thư mục | Nội dung |
