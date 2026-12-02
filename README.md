@@ -188,7 +188,7 @@ Nhóm ghi cả kết quả chưa đạt, không chỉ phần tốt. Đây là s�
 
 | Phép đo | Kết quả | Chi tiết |
 |---|---|---|
-| Trợ lý hỏi đáp, 55 ca (14/11/2026) | Claude Haiku 5.5 đúng **46/55**, `qwen3:4b-instruct` chạy trên máy đúng 41/55 | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
+| Trợ lý hỏi đáp, 55 ca (14/11/2026) | `qwen3:4b-instruct` chạy trên máy đúng **41/55** | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
 | Trích dẫn và từ chối | Trích dẫn hợp lệ 36/36, từ chối đúng câu ngoài phạm vi 6/6 (lần đo 13/11/2026) | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
 | Đọc giấy tờ bằng Tesseract | Đúng 85% trường trên giấy mẫu giả; chưa thử trên giấy tờ thật | [ADR 0023](docs/adr/0023-ocr-khoanh-vung.md) |
 | Tiền kiểm hồ sơ (27/11/2026) | Đoán hoàn cảnh đúng 66,7%, điền tờ khai 85,8% | [Đánh giá tiền kiểm](docs/danh-gia-tien-kiem.md) |
