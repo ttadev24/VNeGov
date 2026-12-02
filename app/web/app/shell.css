@@ -192,8 +192,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   /* Chữ lớn (DESIGN.md section 7): every control of the frame is 64px high, on the top bar and on the phone's bottom bar; the bar
      is 65px with its 1px line, so scroll-padding-top is that plus 8px. */
-  html:has(.large-text) { scroll-padding-top: 73px; }
-  .large-text .top-bar { height: auto; min-height: 64px; }
+  html:has(.large-text) { scroll-padding-top: 89px; }
+  /* The 64px buttons sit inside the bar with room above and below, not flush against its edges. */
+  .large-text .top-bar { height: auto; min-height: 80px; padding-block: 8px; }
   /* At 64px the signed-in row ("Chữ lớn", "Vào khu Sở", "Đăng xuất") does not fit one line at 640 or 1024px: sign-out stays in the
      Department area, and the menu words never break. */
   .large-text .head-logout { display: none; }
