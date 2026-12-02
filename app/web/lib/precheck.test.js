@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, afterSave, answerRows, relabelPending, waitingCells, issuesByCard, confirmedBody, fromPapers, initial, leftCount, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, afterSave, answerRows, relabelPending, waitingCells, issuesByCard, confirmedBody, fromPapers, initial, leftCount, startFile, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -330,6 +330,28 @@ test('fromPapers leaves out a value that is not one of the choices, and names a 
   const held = (value) => [{ docType: 'to-khai-1.004873', source: 'anh-1', fields: [{ id: 'purpose', value }] }]
   assert.deepEqual(fromPapers(fields, held('Đi du lịch'), new Map()), [])
   assert.deepEqual(fromPapers(fields, held('Mục đích khác'), new Map()), [{ field: 'purpose', value: 'Mục đích khác', source: 'giấy đã đọc' }])
+})
+
+// Papers confirmed in Hỏi đáp («Xác nhận, thêm vào phiếu») fill the declaration as soon as the file opens, as a photo of step 2 does.
+const opening = {
+  checklist: { items: [{ docType: 'can-cuoc', title: 'Căn cước của người yêu cầu (bản chính)' }, { docType: 'to-khai' }] },
+  precheck: { questions: [{ id: FACT, options: [{ value: 'ly-hon' }, { value: 'chua' }] }], fields },
+}
+const idCard = [{ docType: 'can-cuoc', source: 'anh-1', fields: [{ id: 'holderName', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { id: 'id_number', value: '099900123456' }] }]
+
+test('startFile opens a new file with the answers of Hỏi đáp and the cells of the papers confirmed there', () => {
+  const s = startFile(SERVICE, { first: opening, said: { [FACT]: 'ly-hon' }, papers: idCard })
+  assert.equal(s.facts[FACT], 'ly-hon')
+  assert.deepEqual(s.marks.form.holderName, { state: 'ai', value: 'TRẦN THỊ BÍCH PHƯỢNG', from: 'giay', source: 'Căn cước của người yêu cầu (bản chính)' })
+  assert.equal(s.marks.form.id_number.value, '099900123456')
+  assert.equal(leftCount(fields, s), 3, 'a filled cell waits for the citizen before it counts')
+})
+
+test('startFile keeps what the tab remembers over a paper: a typed cell stays, an empty one is filled', () => {
+  const recalled = play(initial(SERVICE), { type: 'editField', field: 'holderName', value: 'Tên tự gõ' })
+  const s = startFile(SERVICE, { first: opening, recalled, said: {}, papers: idCard })
+  assert.equal(s.marks.form.holderName.value, 'Tên tự gõ')
+  assert.equal(s.marks.form.id_number.from, 'giay')
 })
 
 test('leftCount counts required fields only', () => {

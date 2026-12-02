@@ -43,6 +43,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ### Đã bỏ
 - Trang Theo dõi bỏ thẻ «Không cần tài khoản» ở cột bên.
 
+### Đã sửa
+- Phiếu chuẩn bị: giấy đã bấm «Xác nhận, thêm vào phiếu» trong Hỏi đáp điền ngay các ô tờ khai khi mở phiếu (trước đây chỉ ảnh chụp ở bước Giấy tờ mới điền), vẫn chờ người dân xác nhận; ô người dân đã gõ giữ nguyên.
+
 **Nâng cấp:** chạy `docker compose up -d --build` rồi `./scripts/upgrade-mcp.sh` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
 
 ## [2.0.0] - 2026-12-04
