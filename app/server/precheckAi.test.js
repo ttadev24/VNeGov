@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
-import { FILL_TOOL, GUESS_TOOL, NAME_TOOL, fillForm, guessFacts, maskNames, officePreview, saidVerbatim } from './precheckAi.js'
+import { FILL_TOOL, GUESS_TOOL, NAME_TOOL, fillForm, guessFacts, maskNames, officePreview, plausibleName, saidVerbatim } from './precheckAi.js'
 
 const SAID = ['tôi ly hôn ở Hàn Quốc năm 2019', 'tôi sinh ngày 5/3/1985, xin giấy để đăng ký kết hôn']
 const QUOTE = SAID[0]
@@ -317,4 +317,24 @@ test('named is false when the model is down, and the text still has no number', 
   const res = await officePreview({ chat: model(new Error('LLM HTTP 500')).chat, ruleSet: RULES, others: { 'cap-lai': 'Số 079123456789 của Lan' } })
   assert.equal(res.named, false)
   assert.equal(res.lines[0].text, 'Số [đã ẩn] của Lan')
+})
+
+test('a pronoun or a one-word value is not a name', () => {
+  assert.equal(plausibleName('Tôi'), false)
+  assert.equal(plausibleName('chị'), false)
+  assert.equal(plausibleName('Phượng'), false)
+  assert.equal(plausibleName('nguyễn văn an'), true)
+  assert.equal(plausibleName('TRẦN THỊ BÍCH PHƯỢNG'), true)
+})
+
+test('fillForm drops a name the citizen never gave', async () => {
+  const said = ['Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân để kết hôn']
+  const r = await fill([{ field: 'holderName', value: 'Tôi', quote: said[0] }], said)
+  assert.deepEqual(r.values.filter((v) => v.field === 'holderName'), [])
+})
+
+test('fillForm keeps a full name the citizen said', async () => {
+  const said = ['tôi tên là nguyễn văn an, sinh năm 1985']
+  const r = await fill([{ field: 'holderName', value: 'nguyễn văn an', quote: said[0] }], said)
+  assert.deepEqual(r.values.map((v) => v.field), ['holderName'])
 })
