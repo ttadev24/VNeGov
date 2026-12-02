@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -101,6 +101,9 @@ export function cleanUnknownPapers(list) {
 export function ruleFacts(facts = {}, others = {}) {
   return { ...facts, ...Object.fromEntries(Object.keys(others).map((id) => [id, OTHER])) }
 }
+
+/** The lines the citizen wrote on a pre-check question: one for each other case, then each paper the machine did not know. */
+export const precheckLines = (precheck) => [...Object.values(precheck?.others ?? {}), ...(precheck?.papers ?? [])]
 
 export function resultText({ outcome, missing }) {
   if (outcome === 'du') return 'Đủ điều kiện theo căn cứ hiện có'

@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -76,7 +76,7 @@ export function writeStored(storage, day) {
 }
 
 // The calls whose answer depends on the day. Anything else is left alone: a day on a write or on an unrelated read means nothing.
-const DATED_GETS = [/^\/designer\/articles(\?|$)/, /^\/designer\/lookup\//]
+const DATED_GETS = [/^\/designer\/articles(\?|$)/, /^\/designer\/lookup\//, /^\/knowledge\/graph(\?|$)/]
 
 /**
  * What to send for a call made while the day is `day`: the path or body carrying it, and whether the call depends on the day.

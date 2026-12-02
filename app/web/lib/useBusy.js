@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -44,5 +44,5 @@ export function useBusy(onError) {
       setTasks((t) => ended(t, task))
     }
   }
-  return { busy: busyLabel(tasks), error, run }
+  return { busy: busyLabel(tasks), error, run, clearError: () => setError('') }
 }

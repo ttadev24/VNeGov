@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,7 +19,8 @@
 // ============================================================================
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { gotoLimited, LLM_MS, MARRIAGE, MARRIED_BEFORE } from './lib/citizen.mjs'
+import { answerPath, fakeAsk, fakeCheck, fits, holdSpeech, speakOn, taught } from './lib/basis.mjs'
+import { gotoLimited, LLM_MS, MARRIAGE, MARRIED_BEFORE, openFold } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.5 and DESIGN.md section 7: one task per screen, every control at least 64 px high,
@@ -184,4 +185,59 @@ test('Chữ lớn offers "Xong, xoá khỏi máy" on the papers screen once the 
   await end.click()
   await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
   await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
+})
+
+test('at 360px and in Chữ lớn nothing overflows and buttons are 64px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  await page.goto('/?chu-lon=1')
+  await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+  await gotoLimited(page, `/phieu?thu-tuc=${SERVICE}`)
+  const next = page.getByRole('button', { name: 'Tiếp tục', exact: true })
+  await expect(page.getByRole('heading', { level: 2, name: 'Hoàn cảnh' })).toBeVisible()
+  for (const label of ['Chưa từng', 'Không, xin lần đầu cho mục đích này', 'Tự nộp']) {
+    await page.getByRole('radio', { name: label, exact: true }).check()
+    await next.click()
+  }
+  await next.click()
+  await next.click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Kết quả' })).toBeFocused()
+  // The result is drawn once its check has answered, which waits for the limit of the check when earlier tests used it up.
+  await expect(page.getByRole('img', { name: /^Kết quả kiểm trước: Còn thiếu \d+ việc$/ })).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Dấu và danh sách dưới đây là của lần kiểm trước')).toHaveCount(0)
+  const why = page.locator('.basis-why')
+  await expect(why.locator('details')).toHaveAttribute('open', '')
+  await why.getByRole('button', { name: /Điều 22/ }).click()
+  await expect(why.locator('.cite-quote q')).toBeVisible()
+  await expect(why.getByRole('button', { name: 'Nghe', exact: true })).toBeVisible()
+  await fits(why, TARGET)
+
+  await fakeAsk(page, answerPath())
+  await page.goto('/hoi-dap')
+  await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill(`Một câu có đường căn cứ (kiểm thử ${Date.now()})`)
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+  const card = page.getByRole('region', { name: 'Câu trả lời' }).locator('.answer-card')
+  await expect(card.getByText('Theo câu trả lời Sở đã duyệt')).toBeVisible()
+  const path = await openFold(card, 'Đường căn cứ')
+  await path.getByRole('button', { name: /Điều 22/ }).click()
+  await expect(path.locator('.cite-quote q')).toBeVisible()
+  await expect(path.getByRole('button', { name: 'Nghe', exact: true })).toBeVisible()
+  await fits(path, TARGET)
+})
+
+test('leaving the answer in Chữ lớn stops the reading of its path', async ({ page }) => {
+  await speakOn(page)
+  const asked = await holdSpeech(page)
+  await fakeAsk(page, answerPath())
+  await page.goto('/?chu-lon=1')
+  await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill(`Đường đang đọc thì hỏi tiếp (kiểm thử ${Date.now()})`)
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+  const card = page.getByRole('region', { name: 'Câu trả lời' }).locator('.answer-card')
+  const path = await openFold(card, 'Đường căn cứ')
+  await path.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect(path.getByRole('button', { name: 'Dừng', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Hỏi tiếp', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+  await expect.poll(asked).toEqual(['stopped'])
 })

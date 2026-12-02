@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -68,7 +68,7 @@ Chỉ dùng khi build ảnh để chạy test (không có trong ảnh chạy): p
 - Mỗi token tốn một lượt introspection tới Keycloak mỗi 5 giây; Keycloak ngừng thì MCP từ chối mọi lệnh gọi (503). Trước lần đọc JWKS thành công đầu tiên, Keycloak ngừng cho 401 thay vì 503.
 - Máy đang chạy phải chạy `scripts/upgrade-mcp.sh` khi bật; `scripts/deploy-prod.sh` tự chạy nó khi `COMPOSE_FILE` có `compose.mcp.yml`. Đổi `MCP_PUBLIC_URL` phải chạy lại script (audience nằm trong mapper).
 - Giới hạn chặn lạm dụng nằm trong MCP server, theo tài khoản (`sub`, thiếu thì `preferred_username`): 30 lệnh mỗi phút, `hoi_tro_ly` 6 mỗi phút, tổng 50 lệnh mỗi phút tới BFF cho mọi tài khoản. `tools/list` không bị giới hạn theo tài khoản (chỉ giới hạn theo địa chỉ của APISIX).
-- Trên GX10 mọi đường của BFF ra Internet qua router bắt-hết của Traefik, nên `/internal/mcp/*` cũng ra được; chốt duy nhất là BFF kiểm `azp = vnegov-mcp` bằng JWKS. `/mcp` cần một router Traefik riêng tới APISIX (ngoài repo; hướng dẫn có đoạn mẫu).
+- Khi reverse proxy đặt trước đưa mọi đường của BFF ra Internet bằng một router bắt-hết, `/internal/mcp/*` cũng ra được; chốt duy nhất là BFF kiểm `azp = vnegov-mcp` bằng JWKS. `/mcp` cần một router riêng tới APISIX (ngoài repo; hướng dẫn có đoạn mẫu).
 - Câu hỏi qua `hoi_tro_ly` (`/internal/mcp/ask`) không được lưu và không chuyển cán bộ: khi trợ lý không trả lời được, công cụ vẫn trả loại `referred` nhưng với câu «Tôi chưa có căn cứ để trả lời câu hỏi này.» thay cho `REFERRAL` của web (câu đó nói đã chuyển cán bộ, với MCP thì không đúng), và BFF không ghi vào `referred_questions`, vì sau câu hỏi không có người dân nào để cán bộ liên hệ lại.
 - Nhật ký `api.mcp_events` tăng không giới hạn (chưa có dọn nền) và có thể thiếu dòng khi BFF ngừng (gửi kiểu «bắn rồi quên», hạn 2 giây).
 - Claude dùng client cố định `mcp-claude`. ChatGPT phụ thuộc DCR, và Keycloak 26.0.8 không hỗ trợ Client ID Metadata Document, nên ChatGPT là mục tiêu phụ.
@@ -94,7 +94,7 @@ Trên Keycloak 26.0.8 thật (stack cục bộ dựng với `compose.mcp.yml`, v
 
 Cửa sổ 504 khi rút: Docker ngừng phân giải tên `mcp` trong 0,6 giây, nhưng APISIX 3.11 giữ bản ghi DNS `dns_resolver_valid` = 5 giây (`platform/apisix/config.yaml`) cộng 4 giây bản cũ (`staleTtl` cố định trong `resty.dns.client`, không có cấu hình), và một yêu cầu trong cửa sổ đó chờ hết thời hạn kết nối 3 giây: tối đa 5 + 4 + 3 = 12 giây. Không có hai thiết lập này thì yêu cầu đầu tiên sau khi rút treo 60 giây rồi 504.
 
-Chưa kiểm: Claude và ChatGPT thật; Claude có chấp nhận cổng `8443` không; `hoi_tro_ly` với LLM thật qua cổng (stack thử không có mô hình, công cụ trả lỗi «VNeGov trả lỗi, vui lòng thử lại sau.» đúng thiết kế).
+Chưa kiểm: Claude và ChatGPT thật; Claude có chấp nhận địa chỉ có cổng khác 443 không; `hoi_tro_ly` với LLM thật qua cổng (stack thử không có mô hình, công cụ trả lỗi «VNeGov trả lỗi, vui lòng thử lại sau.» đúng thiết kế).
 
 ## Phương án đã cân nhắc
 

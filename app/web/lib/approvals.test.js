@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -218,7 +218,18 @@ test('a rule row names the answer its option came from, and none for the other r
     { id: 'bare', then: [] },
     null,
   ]
-  assert.deepEqual(ruleRows({ facts, rules }).map((r) => r.from), ['HD-4873', 'HD-4873', null, null, null])
+  assert.deepEqual(ruleRows({ facts, rules }, { 'HD-4873': 'HD-4873' }).map((r) => r.from), ['HD-4873', 'HD-4873', null, null, null])
+})
+
+test('the leader sees the HD code, never a uuid', () => {
+  const id = '3f2c1b8e-0000-4000-8000-000000000001'
+  const body = { facts: [{ id: 'f', question: 'Tình trạng', options: [{ value: 'b', label: 'Hoàn cảnh mới', from: id }] }], rules: [{ id: 'r', when: { any: [{ fact: 'f', in: ['b'] }] }, then: [], basis: {} }] }
+  const named = ruleRows(body, { [id]: 'HD-4873' })
+  assert.equal(named[0].from, 'HD-4873')
+  assert.equal(JSON.stringify(named).includes(id), false)
+  // Before the names have loaded, or when they cannot be read, the card has no chip.
+  assert.equal(ruleRows(body)[0].from, null)
+  assert.equal(JSON.stringify(ruleRows(body)).includes(id), false)
 })
 
 test('coverRings marks a tab the item changes and says the others stay', () => {

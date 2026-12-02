@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +28,9 @@ export function pcmToFloat(buf) {
   for (let i = 0; i < out.length; i++) out[i] = view.getInt16(i * 2, true) / 32768
   return out
 }
+
+/** Whether a reading is under way: it has a «Dừng», which must stay within reach. */
+export const underWay = (reading) => ['preparing', 'playing', 'paused'].includes(reading?.state)
 
 /**
  * Plays checked sentences one after another: asks the server for sentence i + 1 while i is playing. Calls

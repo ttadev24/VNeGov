@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,6 +20,7 @@
 import { HttpError } from './forms.js'
 import { newCode, normalizeCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
+import { withPaths } from './basisSources.js'
 import { issueText, mergeIssues, nextStep, sheetIssues } from './sheetState.js'
 import { portalHref } from './blocks.js'
 import { formFieldIds, layoutFor } from './toKhai.js'
@@ -255,7 +256,7 @@ async function draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed
   // Answering a question differently takes papers off the list, so a tick sent for one is dropped rather than refused.
   const keys = keysOnSheet(evaluated.checklist)
   row.ticked = row.ticked.filter((key) => keys.has(key))
-  return { row, ...evaluated }
+  return { row, loaded, ...evaluated }
 }
 
 /**
@@ -263,8 +264,8 @@ async function draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed
  * stored there are kept as an update would keep them. 404 when there is no such published procedure.
  */
 export async function checkPrecheck({ gw, svc, serviceCode, code, wardCode, facts = {}, others = {}, confirmed = [], papers = [], ticked = [], form = {}, unknownPapers = [], catalog = [], now = () => new Date(), layoutOf, log }) {
-  const { checklist, precheck } = await draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
-  return { checklist, precheck }
+  const { loaded, checklist, precheck } = await draftRow({ gw, svc, serviceCode, code, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
+  return { checklist, precheck: await withPaths({ gw, svc, loaded, checklist, precheck, now: now(), log }) }
 }
 
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.
@@ -276,11 +277,13 @@ export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, c
   const draft = await draftRow({ gw, svc, serviceCode, wardCode, facts, confirmed, papers, ticked, others, form, unknownPapers, catalog, now, layoutOf, log })
   const { columns, precheck } = stamp(draft.precheck, now)
   const row = { ...draft.row, ...columns, ...address }
+  // Shown on the page only: a path is worked out at each reading and never stored.
+  const explained = await withPaths({ gw, svc, loaded: draft.loaded, checklist: draft.checklist, precheck, now: now(), log })
   for (let attempt = 1; ; attempt++) {
     const code = newCode('PCB', [4, 2])
     try {
       await gw(svc, '/data/checklists', { method: 'POST', body: { code, ...row } })
-      return { code, checklist: draft.checklist, precheck, expiresAt: expiryOf({ updated_at: now() }, ttlDays) }
+      return { code, checklist: draft.checklist, precheck: explained, expiresAt: expiryOf({ updated_at: now() }, ttlDays) }
     } catch (err) {
       if (!isDuplicate(err) || attempt === ATTEMPTS) throw err
     }
@@ -301,13 +304,16 @@ async function loadOrNull(args) {
 export const checklistRow = async ({ gw, svc, code }) => (await gw(svc, `/data/checklists?code=eq.${enc(code)}&select=${SHEET_COLUMNS}`))[0]
 
 // Recomputed from the procedure and rules in force now, so a stored sheet never shows an out-of-date list.
-export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = checklistTtlDays(), layoutOf, log }) {
+export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), withBasis = true, layoutOf, log }) {
   const row = await checklistRow({ gw, svc, code })
   if (!row) return null
   const loaded = await loadOrNull({ gw, svc, serviceCode: row.service_code })
   if (!loaded) return null
   const gathered = await gather({ gw, svc, serviceCode: row.service_code, wardCode: row.ward_code, loaded, layoutOf, log })
-  return { code, ...evaluate({ gathered, row, catalog }), expiresAt: expiryOf(row, ttlDays) }
+  const { checklist, precheck } = evaluate({ gathered, row, catalog })
+  // Only a page shows the basis paths: a caller that prints or mails the sheet does without reading them.
+  const explained = withBasis ? await withPaths({ gw, svc, loaded, checklist, precheck, now: now(), log }) : precheck
+  return { code, checklist, precheck: explained, expiresAt: expiryOf(row, ttlDays) }
 }
 
 // A paper of a catalogue type is one per type (the new photo replaces the old); generic papers are one per photo, since each is its own paper.
@@ -348,7 +354,8 @@ export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, con
   const { columns, precheck } = stamp(evaluated.precheck, now)
   const updatedAt = now()
   await gw(svc, `/data/checklists?code=eq.${enc(code)}`, { method: 'PATCH', body: { ...changed, ...columns, ...address, updated_at: updatedAt.toISOString() } })
-  return { code, checklist: evaluated.checklist, precheck, expiresAt: expiryOf({ updated_at: updatedAt }, ttlDays) }
+  const explained = await withPaths({ gw, svc, loaded, checklist: evaluated.checklist, precheck, now: updatedAt, log })
+  return { code, checklist: evaluated.checklist, precheck: explained, expiresAt: expiryOf({ updated_at: updatedAt }, ttlDays) }
 }
 
 export async function purgeChecklists({ gw, svc, ttlDays, now = () => new Date() }) {

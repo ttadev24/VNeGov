@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from './forms.js'
+import { forGood, HttpError } from './forms.js'
 import { newCode, normalizeCode } from './codes.js'
 import { startProcess, findTask, completeTask } from './workflow.js'
 import { ANSWER_TOOL, byNumber, citation, citationId, grounded } from './assistant.js'
@@ -30,6 +30,8 @@ import { redact } from './redact.js'
 import { mailOn, validAddress } from './mail.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 import { cleanHistory } from './officerHistory.js'
+import { precheckLines } from './precheck.js'
+import { SIMILAR_MIN, clusterQuestions, clusterText, cosine } from './questionClusters.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
@@ -81,6 +83,9 @@ export function cleanContext(context, ruleSet) {
 const MAX_LINE = 200
 const MAX_LINES = 5
 const lineOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_LINE) : null)
+const MAX_SHOWN_FACTS = 50
+// The ids of the answers the preview showed: anything but a short list of strings names none.
+const shownFacts = (v) => (Array.isArray(v) && v.length <= MAX_SHOWN_FACTS && v.every((id) => typeof id === 'string') ? v : [])
 
 // What the citizen told the department about a file: a line for each other case and each paper the machine could not place.
 function cleanPrecheck(precheck) {
@@ -308,16 +313,16 @@ const MAX_ANSWER = 2000
 const MAX_TITLE = 200
 const MAX_CITATIONS = 20
 const MAX_SIMILAR_ROWS = 100
-// Cosine similarity at which two open questions are shown as asking the same thing; a starting point to tune on real questions.
-const SIMILAR_MIN = 0.8
 const NOT_FOUND = 'Không tìm thấy câu hỏi'
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
 const FILE_NOT_FOUND = 'Không tìm thấy phiếu, có thể phiếu đã hết hạn'
 
 /**
  * A question made from a saved pre-check file that lacks grounds: the situation the citizen wrote (hidden of numbers and
- * addresses here, whatever the page did), the procedure and the facts, never a form value, a paper value or the file code.
- * The file keeps the question code, so the link runs one way. Sending a file again gives its code back.
+ * addresses here, whatever the page did), the procedure and the answers `lines.facts` names as shown to them, never a form
+ * value, a paper value, the ward or the file code. Without `lines` the unknown papers are asked about by name; with lines of
+ * which none is left it is refused. The file keeps the question code, so the link runs one way. Sending a file again gives its
+ * code back.
  */
 export async function submitPrecheckQuestion({ gw, token, code, lines, catalog = [], now = () => new Date(), log, env = process.env, mailer, budget }) {
   const saved = normalizeCode(code)
@@ -335,12 +340,18 @@ export async function submitPrecheckQuestion({ gw, token, code, lines, catalog =
     if (text) others[id] = redact(text)
   }
   const papers = (Array.isArray(sent.papers) ? sent.papers : []).map(lineOf).filter(Boolean).slice(0, precheck.unknownPapers.length).map(redact)
-  const described = [...Object.values(others), ...papers]
-  const asked = described.length ? described : precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`)
+  const described = precheckLines({ others, papers })
+  // Lines that were sent say what the citizen read: words of the file are never put in their place.
+  const asked = lines === undefined && !described.length ? precheck.unknownPapers.map((p) => `giấy «${redact(p.name)}» có dùng được không?`) : described
   if (!asked.length) throw new HttpError(400, 'Hãy mô tả điều bạn muốn hỏi cán bộ')
+  // The file keeps an answer the citizen has since withdrawn (an update merges answers), so only those shown to them go. One
+  // for a question now marked as another case never does, or a case whose line was left out would read as that answer.
+  const shown = shownFacts(sent.facts)
+  const facts = Object.fromEntries(Object.entries(row.facts ?? {}).filter(([id]) => shown.includes(id) && !Object.hasOwn(row.others ?? {}, id)))
   const made = await submitQuestion({
     gw, token, question: `${precheck.name}: ${asked.join('; ')}`.slice(0, MAX_QUESTION),
-    context: { serviceCode: row.service_code, wardCode: row.ward_code ?? undefined, facts: row.facts, precheck: { others, papers } },
+    // No ward: the preview does not show it, and the re-check reads it from the file.
+    context: { serviceCode: row.service_code, facts, precheck: { others, papers } },
     email: row.notify_email ?? undefined, now, log, env, mailer, budget,
   })
   // The link is written only while the file has none, so a concurrent or repeated send cannot overwrite it.
@@ -380,9 +391,9 @@ export async function lastAskedAt(gw, token, rows) {
 }
 
 export async function loadQuestion(gw, token, id) {
-  if (!UUID.test(id)) throw new HttpError(404, NOT_FOUND)
+  if (!UUID.test(id)) throw forGood(404, NOT_FOUND)
   const [row] = await gw(token, `/data/questions?id=eq.${enc(id)}&select=*`)
-  if (!row) throw new HttpError(404, NOT_FOUND)
+  if (!row) throw forGood(404, NOT_FOUND)
   return row
 }
 
@@ -395,7 +406,7 @@ const QUESTION_NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
 export async function claim(gw, token, row, from, patch, extra = '', { table = 'questions', busy = QUESTION_BUSY } = {}) {
   const instance = row.process_instance_id ? `&process_instance_id=eq.${enc(row.process_instance_id)}` : ''
   const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${instance}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
-  if (!changed.length) throw new HttpError(409, busy)
+  if (!changed.length) throw forGood(409, busy)
   return changed[0]
 }
 
@@ -419,14 +430,6 @@ export async function moveAndComplete({ gw, token, row, from, patch, taskKey, va
   }
 }
 
-const cosine = (a, b) => {
-  let dot = 0
-  let na = 0
-  let nb = 0
-  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0
-}
-
 /**
  * Open questions that ask nearly the same thing, worked out here from embeddings of their text (nothing is stored).
  * An embedding that cannot be made means no suggestion, never a failed page.
@@ -444,6 +447,20 @@ export function createSimilar({ embed, log }) {
   }
   return {
     vectors: (texts) => safely(() => vectors(texts), null),
+    /**
+     * Clusters the first MAX_SIMILAR_ROWS of `rows`, which the queue orders by deadline; the others are `singles`, one card
+     * each. Without embeddings every question stays alone and `grouped` is false.
+     */
+    clusters: async (rows) => {
+      const head = rows.slice(0, MAX_SIMILAR_ROWS)
+      const vs = await safely(() => vectors(head.map(clusterText)), null)
+      return {
+        clusters: clusterQuestions(head, vs && new Map(head.map((r, i) => [r.id, vs[i]]))),
+        singles: rows.slice(MAX_SIMILAR_ROWS).map((r) => ({ id: r.id, rows: [r] })),
+        grouped: vs !== null,
+        capped: rows.length > MAX_SIMILAR_ROWS,
+      }
+    },
     /** Map question id -> how many other questions of `rows` are close to it. */
     counts: (rows) => safely(async () => {
       const list = rows.slice(0, MAX_SIMILAR_ROWS)
@@ -460,13 +477,20 @@ export function createSimilar({ embed, log }) {
   }
 }
 
-/** { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs }, read on demand: staff screens are not a hot path. */
+/**
+ * { laws: Map slug -> law, itemLaws: Map item id -> cited law slugs, itemTitles: Map item id -> title } of the entries not
+ * replaced, read on demand: staff screens are not a hot path.
+ */
 export async function loadLawMaps(gw, token) {
   const [laws, items] = await Promise.all([
     gw(token, '/data/laws?select=slug,number,title,effective_from,effective_to'),
-    gw(token, '/data/knowledge_items?select=id,citations&replaced_by=is.null'),
+    gw(token, '/data/knowledge_items?select=id,title,citations&replaced_by=is.null'),
   ])
-  return { laws: new Map(laws.map((l) => [l.slug, l])), itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])) }
+  return {
+    laws: new Map(laws.map((l) => [l.slug, l])),
+    itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])),
+    itemTitles: new Map(items.map((i) => [i.id, i.title])),
+  }
 }
 
 const splitId = (id) => {

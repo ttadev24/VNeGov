@@ -1,0 +1,84 @@
+# ============================================================================
+# VNeGov — Trợ Lý Thủ Tục Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+name: pages
+# Publishes the docs site (site/) to https://ttadev24.github.io/VNeGov/ after a
+# merge into main. Needs Settings > Pages > Source set to "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    # Only what the site is built from (site/scripts/sync.mjs, site/scripts/lib/home-data.mjs) or checked against
+    # (README.md in site/test/build.test.mjs); a merge that touches nothing here leaves the published site as it is.
+    paths:
+      - site/**
+      - docs/adr/**
+      - docs/guides/**
+      - docs/demo/**
+      - docs/architecture.md
+      - docs/danh-gia-tro-ly.md
+      - docs/danh-gia-tien-kiem.md
+      - docs/qa-jsonld-va-rag.md
+      - docs/du-lieu-can-xac-minh.md
+      - app/data/README.md
+      - app/data/areas-hcm.csv
+      - app/data/laws/**
+      - app/data/services/**
+      - CONTRIBUTING.md
+      - README.md
+      - .github/ISSUE_TEMPLATE/**
+      - .github/workflows/**
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      # BASE_PATH must match the repository name: the site lives under /VNeGov/. The tests run with the
+      # same BASE_PATH, so the links they check are the ones that are uploaded.
+      - run: cd site && npm ci && BASE_PATH=/VNeGov npm run build && BASE_PATH=/VNeGov npm test
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/out
+          # Ships site/out/.nojekyll, which upload-pages-artifact v4 and later skip by default.
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

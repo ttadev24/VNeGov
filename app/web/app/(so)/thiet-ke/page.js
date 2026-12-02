@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -45,7 +45,7 @@ import WorkflowTab from './WorkflowTab.js'
 import TrialStep from './TrialStep.js'
 import EmptyDesk from './desk/EmptyDesk.js'
 import RunDesk from './desk/RunDesk.js'
-import Cover from './desk/Cover.js'
+import Cover, { foldCover } from './desk/Cover.js'
 import { Question } from './desk/Question.js'
 import CoverTabs from './desk/CoverTabs.js'
 import { DESK_TABS, coverPart, coverTab, deskMode, firstTodoTab, tabRing } from '../../../lib/desk.js'
@@ -464,15 +464,28 @@ export default function DesignerPage() {
     await loadCheck()
     setAsking('submit')
   }
+  // After a submit the focus goes to the notice «Đã trình», once the save status shows it in place of the running label.
+  const toNotice = useRef(false)
+  useEffect(() => {
+    if (!toNotice.current || busy) return
+    toNotice.current = false
+    document.getElementById('xs-notice')?.focus()
+  }, [busy])
+  // The copy in flight goes with the page, or with the procedure it was taken from (close).
+  const flight = useRef(null)
+  useEffect(() => () => flight.current?.(), [])
   const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
     // The parts stay open while the question is: an edit made since is flushed, or the bundle is not sent.
     if (await refuseUnsaved()) return
     const code = s.identifier.trim()
     await api(`/designer/services/${code}/submit`, { method: 'POST', body: { effectiveFrom: effective || null } })
+    // The server has the bundle: a copy of the cover flies to the tray while the page goes on underneath.
+    flight.current = foldCover()
     setSubmits((n) => n + 1) // the parts reload, so they see the draft as waiting for approval
     setNotice(`Đã trình gói thủ tục ${code}. Lãnh đạo Sở duyệt xong, cả gói có hiệu lực ${effectiveText(effective)}.`)
     await Promise.all([refreshRows(), loadCheck()])
+    toNotice.current = true
   }, 'submit')
 
   /**
@@ -575,6 +588,8 @@ export default function DesignerPage() {
   const heading = useRef(null)
   const listFocus = useRef(null)
   function close() {
+    flight.current?.()
+    toNotice.current = false
     reads.current.draft.drop()
     unread.current.clear()
     after.current = NO_AFTER

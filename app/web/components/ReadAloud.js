@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { underWay } from '../lib/player.js'
 
 const NOTE_DEFAULT = 'Câu này mời bạn đọc trên màn hình'
 
@@ -47,19 +48,20 @@ const STOP = <Icon><rect x="6" y="6" width="12" height="12" rx="1" /></Icon>
 /**
  * The buttons that read an answer aloud and the state of the reading; `reading` and the handlers are those of ReadAloud.
  * A screen that keeps the text and its buttons apart (the answer card puts them in its actions row) draws this on its own.
+ * `label` names the button that starts it.
  */
-export function ReadBar({ total, reading, onRead, onPause, onResume, onStop }) {
+export function ReadBar({ total, reading, label = 'Đọc to', onRead, onPause, onResume, onStop }) {
   const state = reading?.state ?? 'idle'
   if (!total) return null
   return (
     <div className="read-bar">
-      {(state === 'idle' || state === 'blocked') && <button type="button" className="btn" onClick={onRead}>{SPEAKER} Đọc to</button>}
+      {(state === 'idle' || state === 'blocked') && <button type="button" className="btn" onClick={onRead}>{SPEAKER} {label}</button>}
       {state === 'playing' && <button type="button" className="btn" onClick={onPause}>{PAUSE} Tạm dừng</button>}
       {state === 'paused' && <button type="button" className="btn" onClick={onResume}>{PLAY} Tiếp tục</button>}
-      {(state === 'preparing' || state === 'playing' || state === 'paused') && <button type="button" className="btn" onClick={onStop}>{STOP} Dừng</button>}
+      {underWay(reading) && <button type="button" className="btn" onClick={onStop}>{STOP} Dừng</button>}
       {state === 'preparing' && <span className="read-state">Đang chuẩn bị giọng đọc…</span>}
       {(state === 'playing' || state === 'paused') && <span className="read-state">{state === 'paused' ? 'Tạm dừng, ' : ''}Đang đọc câu {(reading.index ?? 0) + 1}/{total}</span>}
-      {state === 'blocked' && <span className="read-state">Bấm Đọc to để nghe</span>}
+      {state === 'blocked' && <span className="read-state">{`Bấm ${label} để nghe`}</span>}
     </div>
   )
 }

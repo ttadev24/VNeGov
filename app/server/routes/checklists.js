@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -146,7 +146,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   app.get('/public/checklists/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
-    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), now, log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(await withQuestion(found, svc))
@@ -155,7 +155,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   app.get('/public/checklists/:code/pdf', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
-    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), withBasis: false, log: req.log })
     if (!found?.precheck) throw new HttpError(404, NOT_FOUND)
     let pdf
     try {
@@ -193,7 +193,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     if (!validAddress(to)) throw new HttpError(400, BAD_ADDRESS)
     const code = checklistCode(req.params.code)
     const svc = await bffToken()
-    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
+    const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), withBasis: false, log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
     const { serviceCode } = found.checklist
     const [service] = await catalog.publishedServices(svc, `&code=eq.${encodeURIComponent(serviceCode)}`)

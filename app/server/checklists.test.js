@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -39,13 +39,16 @@ const readings = () => [
 const base = { svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [], catalog }
 
 // An in-memory stand-in for the platform gateway, with the few tables the module touches.
-function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0, service = jsonld } = {}) {
+function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0, service = jsonld, questions = [], items = [] } = {}) {
   const db = { checklists: [], calls: [], rules, duplicates, service }
   const gw = async (_svc, path, { method = 'GET', body } = {}) => {
     db.calls.push({ method, path, body })
     if (path.startsWith('/data/services')) return db.service ? [{ jsonld: db.service }] : []
     if (path.startsWith('/data/service_rules')) return db.rules ? [{ body: db.rules }] : []
     if (path.startsWith('/data/areas')) return [{ name: 'Phường Test' }]
+    if (path.startsWith('/data/questions')) return questions
+    if (path.startsWith('/data/knowledge_items')) return items
+    if (path.startsWith('/data/approval_events') || path.startsWith('/data/service_rule_versions')) return []
     if (path.startsWith('/data/checklists') && method === 'POST') {
       if (db.duplicates > 0) {
         db.duplicates--
@@ -678,4 +681,22 @@ test('a stored row can be read raw and worked out again without writing', async 
   assert.equal(worked.precheck.result.outcome, 'chua-du-can-cu')
   assert.deepEqual([worked.precheck.questionCode, worked.precheck.recheckedAt], ['HD-4F9K-2M7Q', '2026-12-02T00:00:00.000Z'])
   assert.deepEqual(worked.checklist.items, made.checklist.items)
+})
+
+test('check, save and reopen give the same paths', async () => {
+  const ruleSet = read('rules/1.004873.json')
+  const from = '3f2c1b8e-0000-4000-8000-000000000001'
+  ruleSet.facts[0].options.find((o) => o.value === 'ly-hon').from = from
+  const questions = [{ id: from, code: 'HD-0001-AAAA', merged_into: null, knowledge_id: 'KT-0007' }]
+  const items = [{ id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approved_at: '2027-03-01T01:00:00Z', replaced_by: null }]
+  const { gw } = fakeGw({ rules: ruleSet, questions, items })
+  // A day far from the real one: every way to the sheet must count "today" from the clock it is given.
+  const now = () => new Date('2027-03-01T05:00:00Z')
+  const checked = await checkPrecheck({ gw, ...base, facts: divorced, now })
+  assert.deepEqual(checked.precheck.paths.map((p) => p.key), ['thong-tin-ly-hon'])
+  assert.deepEqual(checked.precheck.paths[0].steps.at(-1), { kind: 'knowledge', id: 'KT-0007', title: 'Ly hôn rồi cần gì?', approvedOn: '2027-03-01', today: true })
+  const made = await createChecklist({ gw, ...base, facts: divorced, now })
+  const opened = await loadChecklist({ gw, ...base, code: made.code, now })
+  const updated = await updateChecklist({ gw, ...base, code: made.code, now })
+  for (const sheet of [made, opened, updated]) assert.deepEqual(sheet.precheck.paths, checked.precheck.paths)
 })

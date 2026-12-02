@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
+import { updateChecklist } from './checklists.js'
 import { HttpError } from './forms.js'
 import { createMailer, mailBudget } from './mail.js'
 import { submitQuestion, submitPrecheckQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete, fitExchange } from './questions.js'
@@ -499,9 +500,45 @@ test('a pre-check question carries the situation and no form value', async () =>
   for (const bad of ['123456789', 'Trần Văn H', 'PCB-', MAIL]) assert.ok(!JSON.stringify(stored).includes(bad), bad)
   assert.equal(row.notify_email, MAIL)
   assert.ok(state.calls.some((c) => c.path === '/data/areas?code=eq.26740&select=name'), 'the ward of the file is looked up')
+  // The re-check reads the ward from the file: the preview does not show it, so the question does not hold it.
+  assert.ok(!('wardCode' in row.context) && !JSON.stringify(stored).includes('26740'))
   assert.deepEqual(state.patches, [{ question_code: made.code }])
   assert.equal(file.question_code, made.code)
   assert.ok(state.patchPaths[0].endsWith('&question_code=is.null'), 'a repeated or concurrent send cannot overwrite a link')
+})
+
+test('an answer saved before another case never travels with the question', async () => {
+  const { gw, state } = filed({ facts: { 'tinh-trang-truoc': 'co', 'khac-hoan-toan': 'a' } })
+  // Even a list that names it: the file marks that question as another case.
+  await send(gw, { ...LINES, facts: ['tinh-trang-truoc', 'khac-hoan-toan'] })
+  const { notify_email: _address, ...stored } = state.rows[0]
+  assert.deepEqual(stored.context.facts, { 'khac-hoan-toan': 'a' })
+  for (const bad of ['123456789', 'Trần Văn H', 'PCB-', MAIL]) assert.ok(!JSON.stringify(stored).includes(bad), bad)
+})
+
+test('an answer withdrawn after a save stays in the file and is not sent', async () => {
+  const { gw, state, file } = filed({ facts: { 'khac-hoan-toan': 'a' }, others: {} })
+  // The citizen withdraws that answer (another case with nothing written yet) and describes another one: the update names no
+  // answer for it, and answers merge, so the old one stays stored.
+  const others = { 'tinh-trang-truoc': 'đang ở nước ngoài' }
+  await updateChecklist({ gw, svc: 't', code: FILE, facts: {}, others, env: {}, catalog: [], now: () => NOW })
+  assert.deepEqual(file.facts, { 'khac-hoan-toan': 'a' })
+  await send(gw, { facts: [], others, papers: [] })
+  assert.deepEqual(state.rows[0].context.precheck.others, others)
+  assert.deepEqual(state.rows[0].context.facts ?? {}, {})
+})
+
+test('only the answers listed as shown are sent, and anything but a short list of ids sends none', async () => {
+  const facts = { 'tinh-trang-truoc': 'co', 'khac-hoan-toan': 'a' }
+  const sentWith = async (listed) => {
+    const { gw, state } = filed({ facts, others: {} })
+    await send(gw, { ...(listed !== undefined && { facts: listed }), others: {}, papers: ['Bản án'] })
+    return state.rows[0].context.facts ?? {}
+  }
+  assert.deepEqual(await sentWith(['khac-hoan-toan', 'khong-co']), { 'khac-hoan-toan': 'a' })
+  for (const listed of [undefined, 'khac-hoan-toan', { 'khac-hoan-toan': 'a' }, ['khac-hoan-toan', 5], Array.from({ length: 51 }, () => 'khac-hoan-toan')]) {
+    assert.deepEqual(await sentWith(listed), {}, JSON.stringify(listed)?.slice(0, 60))
+  }
 })
 
 test('sending twice gives the same code and one question', async () => {
@@ -539,10 +576,18 @@ test('a question that did not start in Flowable leaves the file unlinked', async
   assert.equal(file.question_code, null)
 })
 
-test('a paper without a description is asked about by its name', async () => {
+test('with no lines at all a paper is asked about by its name', async () => {
   const { gw, state } = filed({ others: { 'tinh-trang-truoc': 'x' } })
-  await send(gw, { others: {}, papers: [] })
+  await send(gw, undefined)
   assert.match(state.rows[0].question, /giấy «Bản án nước ngoài» có dùng được không\?/)
+})
+
+test('lines of which none is left are refused, never replaced by words the citizen did not see', async () => {
+  for (const lines of [{ others: {}, papers: [] }, { others: { 'khac-hoan-toan': 'không hỏi' }, papers: ['  '] }, {}, null]) {
+    const { gw, state } = filed()
+    await assert.rejects(send(gw, lines), (e) => e.status === 400 && e.message === 'Hãy mô tả điều bạn muốn hỏi cán bộ', JSON.stringify(lines))
+    assert.equal(state.rows.length, 0)
+  }
 })
 
 test('cleanContext keeps the pre-check lines and nothing else under it', () => {

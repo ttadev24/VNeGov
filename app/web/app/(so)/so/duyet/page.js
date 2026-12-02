@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -67,24 +67,34 @@ function Body({ item, sealedOn }) {
     )
   }
   if (item.kind === 'workflow') return <WorkflowBody body={item.body} />
-  if (item.kind === 'rule') {
-    return (
-      <ul className="so-rules" aria-label="Quy tắc trong bản thảo">
-        {ruleRows(item.body).map((r) => (
-          <li key={r.id}>
-            <RuleCard when={r.when || 'Luôn áp dụng'} then={r.results.length ? r.results.join('; ') : 'Không đổi giấy tờ nào'} from={r.from}>
-              <span className="rule-card-row">
-                <span className="rule-card-k">Căn cứ</span>{' '}
-                {r.article ? <a className="cite-link" href={citeHref(r.article)}>{citeLabel(r.article, labels)}</a> : 'Chưa ghi căn cứ'}
-              </span>
-              {r.quote && <q className="so-note">{r.quote}</q>}
-            </RuleCard>
-          </li>
-        ))}
-      </ul>
-    )
-  }
+  if (item.kind === 'rule') return <RuleDraft item={item} labels={labels} />
   return null
+}
+
+// The rules of a draft, one card each. The route of the procedure's rules names the answer each option came from.
+function RuleDraft({ item, labels }) {
+  const [origins, setOrigins] = useState({})
+  useEffect(() => {
+    let live = true
+    // A failure leaves the cards without the chip; the rules to approve come from the item itself.
+    api(`/rules/${encodeURIComponent(item.ref)}`).then((a) => live && setOrigins(a.origins), () => {})
+    return () => { live = false }
+  }, [item.ref])
+  return (
+    <ul className="so-rules" aria-label="Quy tắc trong bản thảo">
+      {ruleRows(item.body, origins).map((r) => (
+        <li key={r.id}>
+          <RuleCard when={r.when || 'Luôn áp dụng'} then={r.results.length ? r.results.join('; ') : 'Không đổi giấy tờ nào'} from={r.from}>
+            <span className="rule-card-row">
+              <span className="rule-card-k">Căn cứ</span>{' '}
+              {r.article ? <a className="cite-link" href={citeHref(r.article)}>{citeLabel(r.article, labels)}</a> : 'Chưa ghi căn cứ'}
+            </span>
+            {r.quote && <q className="so-note">{r.quote}</q>}
+          </RuleCard>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function Detail({ item, me, reveal, listRef, onChanged, onApproved, onClosed, sealedOn = null }) {

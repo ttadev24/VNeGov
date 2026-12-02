@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Lock, MapPin, Scales, UserCheck } from '@phosphor-icons/react'
+import { ArrowRight, Check, Lock, MapPin, PenNib, Scales, SealCheck, Tray, UserCheck } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
 import { listOf } from '../../lib/portal.js'
@@ -43,6 +43,12 @@ const TRUST = [
   { Icon: Scales, title: 'Câu trả lời nào cũng có căn cứ', text: 'Máy đối chiếu từng con số với văn bản luật trước khi hiện ra cho bạn.' },
   { Icon: UserCheck, title: 'Chưa chắc thì chuyển cho cán bộ', text: 'Câu ngoài dữ liệu do chuyên viên Sở Tư pháp soạn, lãnh đạo Sở duyệt rồi mới trả lời.' },
   { Icon: Lock, title: 'Giấy tờ bạn chụp không được lưu', text: 'Ảnh chỉ được đọc trong phiên này. Không cần tạo tài khoản.' },
+]
+// What a Sở officer finds behind "Cán bộ Sở" (DESIGN.md section 5, Home page).
+const STAFF = [
+  { Icon: Tray, title: 'Hàng việc', text: 'Câu hỏi của người dân, xếp theo hạn trả lời.' },
+  { Icon: SealCheck, title: 'Soạn và duyệt', text: 'Chuyên viên soạn, lãnh đạo Sở duyệt. Người soạn không tự duyệt.' },
+  { Icon: PenNib, title: 'Xưởng thủ tục', text: 'Cập nhật tờ khai, giấy tờ, quy trình và quy tắc của thủ tục.' },
 ]
 const settle = (promise) => promise.then((v) => v, () => null)
 
@@ -146,14 +152,29 @@ export default function HomePage() {
 
       <section className="home-trust" aria-labelledby="h-trust">
         <h2 id="h-trust">Vì sao tin được</h2>
-        <ul className="trust-rows">
-          {TRUST.map(({ Icon, title, text }) => (
-            <li key={title}>
-              <Icon aria-hidden="true" weight="bold" />
-              <div><b>{title}</b><p>{text}</p></div>
-            </li>
-          ))}
-        </ul>
+        <div className="trust-split">
+          <ul className="trust-rows">
+            {TRUST.map(({ Icon, title, text }) => (
+              <li key={title}>
+                <Icon aria-hidden="true" weight="bold" />
+                <div><b>{title}</b><p>{text}</p></div>
+              </li>
+            ))}
+          </ul>
+          <aside className="home-staff" aria-labelledby="h-staff">
+            <h3 id="h-staff">Dành cho cán bộ Sở Tư pháp</h3>
+            <p>Câu hỏi trợ lý chưa có căn cứ được chuyển về Sở. Đăng nhập bằng tài khoản Sở để xử lý.</p>
+            <ul>
+              {STAFF.map(({ Icon, title, text }) => (
+                <li key={title}>
+                  <Icon aria-hidden="true" />
+                  <div><b>{title}</b><span>{text}</span></div>
+                </li>
+              ))}
+            </ul>
+            <Link className="btn" href="/so/hang-viec">Cán bộ Sở<ArrowRight aria-hidden="true" /></Link>
+          </aside>
+        </div>
       </section>
     </div>
   )

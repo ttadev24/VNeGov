@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,3 +32,9 @@ export function checkItems(checks) {
 
 /** True only when all three checks passed; the server refuses to submit anything else. */
 export const checksPassed = (checks) => checkItems(checks).length > 0 && checkItems(checks).every((c) => c.ok)
+
+/**
+ * True when "Trình Lãnh đạo Sở" may send: the text on screen is the saved one and passed the checks. The server submits the
+ * saved draft, so the button and its "Thử lại" both go through this.
+ */
+export const readyToSubmit = ({ editable, saved, dirty, checks }) => editable && saved && !dirty && checksPassed(checks)

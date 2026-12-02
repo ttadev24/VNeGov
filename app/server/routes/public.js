@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +28,8 @@ import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
+import { answerPath, speechOfPath } from '../basisPath.js'
+import { citedEntries } from '../basisSources.js'
 import { versionAt } from '../versions.js'
 import { mailOn } from '../mail.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
@@ -223,6 +225,28 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     })
   }
 
+  // The basis path of an answer, with viaOffice when it rests on an approved entry. The entries it cites are read only
+  // here, and a path that cannot be built never costs the citizen the answer.
+  async function pathOf(svc, result, at) {
+    if (result.kind !== 'answer') return {}
+    try {
+      const knowledge = await citedEntries({ gw, svc, result, log })
+      const path = answerPath({ result, knowledge, now: at })
+      if (!path) return {}
+      return { path, ...(path.some((step) => step.kind === 'knowledge') && { viaOffice: true }) }
+    } catch (err) {
+      log.warn({ err }, 'basis path not built; the answer goes out without it')
+      return {}
+    }
+  }
+
+  // The path is read aloud from its own signed sentences; one that cannot be made ready stays silent.
+  function spokenPath(path) {
+    if (!path) return {}
+    const pathSpeech = speechOfPath(path, signer, (err) => log.warn({ err }, 'basis path not made ready for reading aloud'))
+    return pathSpeech ? { pathSpeech } : {}
+  }
+
   async function answerQuestion(req, { speech = true } = {}) {
     const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
@@ -282,13 +306,17 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       // A greeting is not a question, and "không nhớ" answers the assistant's own question about the ward.
       const counted = clarifyRounds === 0 && !NOT_QUESTIONS.has(result.kind)
       const kinds = [...(counted ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
-      if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
-      const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
+      // The count and the path do not wait for each other. "Today" in a path is the real day, whatever day the question asks about.
+      const [, explained] = await Promise.all([
+        kinds.length ? recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode }) : null,
+        pathOf(svc, result, at),
+      ])
+      const answer = { ...result, ...explained, asOf, ...(dated && { serviceVersions: found.versions }) }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       if (!speech || !result.text) return answer
       // The signed turn, like the signed sentences, is for the web page only; the MCP takes no history.
       const turn = TURN_KINDS.has(result.kind) ? { turn: turnSigner.sign(result.text.slice(0, MAX_TURN)) } : {}
-      return { ...answer, ...turn, speech: speechFor(result.text, signer) }
+      return { ...answer, ...turn, speech: speechFor(result.text, signer), ...spokenPath(explained.path) }
     } catch (err) {
       if (speech && err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err

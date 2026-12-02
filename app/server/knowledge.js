@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,6 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { knowledgeLd } from './ld.js'
+import { addDays, SOON_DAYS } from './lawTime.js'
 
 export { knowledgeLd }
 
@@ -38,14 +39,12 @@ const sortKeys = (v) => {
 /** SHA-256 (hex) of the JSON-LD with its keys sorted at every depth, so key order never changes the hash. */
 export const contentHash = (ld) => createHash('sha256').update(JSON.stringify(sortKeys(ld)), 'utf8').digest('hex')
 
-const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
-
 /**
  * items: knowledge item rows; laws: Map slug -> {effective_to}. Returns Map id -> {lawSlug, effectiveTo} for each item that
  * cites a law whose last day falls on or before today + horizonDays (a past day too: the law has already ended), naming the
  * citing law that ends first. A law the map does not know, or one with no end day, flags nothing.
  */
-export function flagItems({ items, laws, today, horizonDays = 120 }) {
+export function flagItems({ items, laws, today, horizonDays = SOON_DAYS }) {
   const limit = addDays(today, horizonDays)
   const flagged = new Map()
   for (const item of items) {

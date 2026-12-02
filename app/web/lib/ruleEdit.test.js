@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOption, linesOf, optionsFromBox, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
+import { addOption, withKeptOption, linesOf, optionsFromBox, usesOption, ruleOrigin, otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
 
 const FACT = { id: 'tinh-trang', options: [{ value: 'chua' }, { value: 'ly-hon' }, { value: 'chet' }] }
 const OTHER = { id: 'cap-lai', options: [{ value: 'khong' }, { value: 'co' }] }
@@ -187,6 +187,18 @@ test('addOption adds once and leaves the set it was given untouched', () => {
   assert.equal(addOption(set, { fact: 'none', value: 'b', label: 'B' }), set)
 })
 
+test('withKeptOption adds the option as the server gave it and names its id by the group it came from', () => {
+  const set = { facts: [{ id: 'f', options: [{ value: 'a', label: 'A' }] }], rules: [] }
+  const kept = withKeptOption(set, { source: 'HD-1', option: { fact: 'f', value: 'b', label: 'B', from: 'id-1' } })
+  assert.deepEqual(kept.ruleSet.facts[0].options.at(-1), { value: 'b', label: 'B', from: 'id-1' })
+  assert.deepEqual(kept.origin, { 'id-1': 'HD-1' })
+  assert.equal(set.facts[0].options.length, 1)
+  // An option that names no question has nothing to name.
+  const bare = withKeptOption(set, { source: 'HD-1', option: { fact: 'f', value: 'b', label: 'B' } })
+  assert.deepEqual(bare.ruleSet.facts[0].options.at(-1), { value: 'b', label: 'B' })
+  assert.deepEqual(bare.origin, {})
+})
+
 test('usesOption sees the option in "any" and in "all"', () => {
   const o = { fact: 'f', value: 'b' }
   assert.equal(usesOption({ when: { any: [{ fact: 'f', in: ['a', 'b'] }] } }, o), true)
@@ -195,8 +207,16 @@ test('usesOption sees the option in "any" and in "all"', () => {
   assert.equal(usesOption({ when: { any: [{ fact: 'f', in: ['a'] }] } }, o), false)
 })
 
-test('ruleOrigin names the answer of the option a rule uses', () => {
-  const facts = [{ id: 'f', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', from: 'HD-9' }] }]
-  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a', 'b'] }] } }, facts), 'HD-9')
-  assert.equal(ruleOrigin({ when: { any: [{ fact: 'f', in: ['a'] }] } }, facts), null)
+test('ruleOrigin shows a code and never an id', () => {
+  const id = '3f2c1b8e-0000-4000-8000-000000000001'
+  const facts = [{ id: 'f', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', from: id }, { value: 'c', label: 'C', from: 'constructor' }] }]
+  const uses = (...values) => ({ when: { any: [{ fact: 'f', in: values }] } })
+  assert.equal(ruleOrigin(uses('a', 'b'), facts, { [id]: 'HD-9' }), 'HD-9')
+  assert.equal(ruleOrigin(uses('a'), facts, { [id]: 'HD-9' }), null)
+  // With no name for the id there is nothing to show.
+  assert.equal(ruleOrigin(uses('b'), facts), null)
+  assert.equal(ruleOrigin(uses('b'), facts, {}), null)
+  assert.equal(ruleOrigin(uses('c'), facts, {}), null)
+  // An option that cannot be named does not hide one that can.
+  assert.equal(ruleOrigin(uses('c', 'b'), facts, { [id]: 'HD-9' }), 'HD-9')
 })

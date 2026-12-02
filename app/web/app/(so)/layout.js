@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,6 +20,7 @@
 import Shell from '../../components/Shell.js'
 // One stylesheet for every Department page, loaded with the area, not with whichever page is opened first.
 import '../screens/so.css'
+import '../screens/tri-thuc.css'
 
 export default function SoLayout({ children }) {
   return (

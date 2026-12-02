@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,6 +32,7 @@ import { suggestRules } from '../ruleSuggest.js'
 const enc = encodeURIComponent
 const DRAFT_COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,created_at,updated_at'
 const SOURCE = /^HD-[\w-]{1,20}$/
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc'
 export const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
@@ -70,6 +71,25 @@ export async function storedRules(gw, svc, code) {
   return (await gw(svc, `/data/service_rules?service_code=eq.${enc(code)}&select=body`))[0]?.body ?? null
 }
 
+const listOf = (value) => (Array.isArray(value) ? value : [])
+
+/**
+ * What the staff screens call the answer each option of these rule sets came from: { [from]: question code }. `from` is a
+ * question id; one saved earlier as the code stands for itself. A draft is the officer's own text, so only an id goes into
+ * the query. The names are an extra: when they cannot be read, the rules are still answered, without them.
+ */
+async function originsOf(gw, svc, ruleSets, log) {
+  const froms = [...new Set(ruleSets.flatMap((s) => listOf(s?.facts)).flatMap((f) => listOf(f?.options)).map((o) => o?.from).filter((v) => typeof v === 'string'))]
+  const ids = froms.filter((v) => UUID.test(v))
+  let rows = []
+  try {
+    if (ids.length) rows = await gw(svc, `/data/questions?id=in.${enc(`(${ids.join(',')})`)}&select=id,code`)
+  } catch (err) {
+    log.error({ err }, 'the question codes behind rule options could not be read')
+  }
+  return Object.fromEntries([...froms.filter((v) => SOURCE.test(v)).map((v) => [v, v]), ...rows.map((q) => [q.id, q.code])])
+}
+
 async function articlesFor(gw, svc, ruleSet) {
   const ids = safeIds((ruleSet.rules ?? []).map((r) => r?.basis?.article))
   const found = ids.length ? await gw(svc, `/data/law_articles?id=in.${enc(`(${ids.join(',')})`)}&select=id,text`) : []
@@ -105,7 +125,7 @@ export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
       storedRules(gw, svc, code),
       gw(svc, `/data/drafts?kind=eq.quy-tac&ref=eq.${enc(code)}&status=neq.da-duyet&select=${DRAFT_COLUMNS}&order=updated_at.desc&limit=1`),
     ])
-    return { code, ruleSet, draft: draft ? draftView(draft) : null }
+    return { code, ruleSet, draft: draft ? draftView(draft) : null, origins: await originsOf(gw, svc, [ruleSet, draft?.body], req.log) }
   })
 
   // The same evaluateChecklist the citizen's checklist runs, so a trial and a real checklist cannot differ.

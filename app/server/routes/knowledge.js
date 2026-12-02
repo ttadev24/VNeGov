@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +23,9 @@ import { flagItems, knowledgeLd } from '../knowledge.js'
 import { loadLawMaps } from '../questions.js'
 import { reviseItem } from '../drafts.js'
 import { todayVN } from '../lawTime.js'
+import { parseAsOf } from '../asOf.js'
+import { basisGraph } from '../basisGraph.js'
+import { readCrosswalk } from '../crosswalk.js'
 
 const enc = encodeURIComponent
 const STATUS = ['dang-dung', 'gan-co', 'da-thay']
@@ -46,7 +49,10 @@ const listRow = (item) => ({
   ...(item.flag ? { flag: item.flag } : {}),
 })
 
-export default async function knowledgeRoutes(app, { gw, bffToken, now = () => new Date() }) {
+/** The knowledge store (/api/knowledge*). `crosswalk` is read from app/data/crosswalk on the first graph unless the caller injects it. */
+export default async function knowledgeRoutes(app, { gw, bffToken, now = () => new Date(), crosswalk, readCrosswalk: readTable = readCrosswalk }) {
+  let crosswalkCache = crosswalk
+
   async function loadItems(svc, extra = '') {
     const [items, { laws }] = await Promise.all([gw(svc, `/data/knowledge_items?select=${COLUMNS}${extra}&order=approved_at.desc`), loadLawMaps(gw, svc)])
     return { items, flagged: flagItems({ items: items.filter((i) => !i.replaced_by), laws, today: todayVN(now()) }) }
@@ -57,6 +63,25 @@ export default async function knowledgeRoutes(app, { gw, bffToken, now = () => n
     if (status !== undefined && !STATUS.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ')
     const { items, flagged } = await loadItems(await bffToken())
     return items.map((i) => withStatus(i, flagged)).filter((i) => !status || i.status === status).map(listRow)
+  })
+
+  app.get('/api/knowledge/graph', { preHandler: staffAny }, async (req, reply) => {
+    const at = now()
+    const asOf = parseAsOf(req.query.asOf, at)
+    const svc = await bffToken()
+    const [items, laws, services] = await Promise.all([
+      gw(svc, '/data/knowledge_items?select=id,title,citations,service_code,replaced_by'),
+      gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
+      gw(svc, '/data/services?select=code,name'),
+    ])
+    // A table that cannot be read is not remembered: the map is drawn without it and the next call reads it again.
+    try {
+      crosswalkCache ??= readTable()
+    } catch (err) {
+      req.log.error({ err }, 'crosswalk cannot be read')
+    }
+    reply.header('Cache-Control', 'no-store')
+    return basisGraph({ items, laws, services, crosswalk: crosswalkCache ?? null, asOf, today: todayVN(at) })
   })
 
   app.get('/api/knowledge/:id', { preHandler: staffAny }, async (req) => {

@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # CLAUDE.md
 
-VNeGov – Chính Quyền Số: team HUTECH-FOSS 2026's entry to the OLP Open Source Software contest 2026, repository `https://github.com/ttadev24/VNeGov`. Architecture: `docs/architecture.md`. Code conventions, tests and product constraints: `CONTRIBUTING.md` (read it before changing code).
+VNeGov – Trợ Lý Thủ Tục Số: team HUTECH-FOSS 2026's entry to the OLP Open Source Software contest 2026, repository `https://github.com/ttadev24/VNeGov`. Architecture: `docs/architecture.md`. Code conventions, tests and product constraints: `CONTRIBUTING.md` (read it before changing code).
 
 The repository must score the full **50 PoF points** of the OLP 2026 rules (the jury reviews the repository on 7–9 Dec 2026, before the final). Each rule below maps to a deduction in the PoF table; breaking one costs points, so there are no exceptions.
 
@@ -39,7 +39,7 @@ This file is context for the agent, not enforcement. The checks that fail a buil
 
   ```
   # ============================================================================
-  # VNeGov — Chính Quyền Số
+  # VNeGov — Trợ Lý Thủ Tục Số
   # Copyright (C) 2026  HUTECH-FOSS 2026
   #
   # Licensed under the Apache License, Version 2.0 (the "License");
@@ -92,7 +92,7 @@ This file is context for the agent, not enforcement. The checks that fail a buil
 
 ## User interface
 
-Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy code, logos, mascots, illustrations or content from other products.
+Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy code, logos, mascots, illustrations or content from other products. One exception: on the docs site (`site/`) only, the logos of open-source projects the system is built on may be shown, taken unmodified from `simple-icons` (CC0-1.0), in the tech strip and the architecture tiles of the homepage (ADR 0042).
 
 ## Git
 

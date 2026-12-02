@@ -1,0 +1,50 @@
+---
+title: Chữ lớn và giọng nói
+description: Chế độ chữ lớn từng bước, nhận và đọc giọng nói chạy tại chỗ
+---
+{/*
+============================================================================
+VNeGov — Trợ Lý Thủ Tục Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/}
+
+## Chế độ chữ lớn
+
+Bấm **Chữ lớn** trên thanh đầu trang (có ở trang `/`, Hỏi đáp, Thủ tục, Phiếu chuẩn bị và Theo dõi câu hỏi), hoặc mở địa chỉ có `?chu-lon=1`, ví dụ cho mã QR riêng. Mã QR cũ trỏ `/?cao-tuoi=1` vẫn dùng được.
+
+- Giao diện chuyển sang từng bước: chữ 20px, tiêu đề 34px, nút và thanh điều hướng cao 64px, mỗi màn hình một việc, micro lớn ở giữa.
+- Câu trả lời tự đọc to theo mặc định "Luôn luôn" (đổi được).
+- Lựa chọn nhớ theo máy; bấm lại **Chữ lớn** (hoặc mở `?chu-lon=0`) để tắt.
+- Chế độ này không đổi các trang của Sở.
+
+## Nhận giọng nói
+
+Dịch vụ `asr` chạy Gipformer bằng sherpa-onnx ngay trên máy, giọng của người dân không rời hệ thống. Chữ hiện dần lúc người dùng nói; chữ cuối cùng hiện trong ô hỏi để người dùng sửa rồi mới gửi như câu gõ.
+
+## Đọc to
+
+Dịch vụ `tts` chạy VieNeu-TTS v3 bằng onnxruntime ngay trên máy. Giọng tổng hợp có thể đọc sai số hiệu văn bản, mã thủ tục và tên riêng, nên `asr` nghe lại từng câu trước khi phát; câu nghe lại không khớp thì không đọc mà mời người dùng đọc trên màn hình.
+
+<Callout type="warn">
+
+Micro trên điện thoại chỉ chạy khi trang mở qua HTTPS (hoặc `localhost`); mở bằng địa chỉ IP của máy thì trang ẩn nút micro và báo lý do. Máy yếu có thể tắt cả hai dịch vụ bằng `compose.no-voice.yml` ([Cài đặt](/docs/bat-dau/cai-dat)).
+
+</Callout>
+
+Quyết định: [ADR 0016](/docs/adr/0016-giong-noi-tai-cho). Biến cấu hình của `asr` và `tts`: [Cấu hình](/docs/bat-dau/cau-hinh). Chi tiết: mục "Luồng một câu hỏi" của [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du).

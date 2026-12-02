@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -41,10 +41,22 @@ export function adoptOptions({ facts, others }, ruleSet, questionIds) {
   return { facts: nextFacts, others: nextOthers }
 }
 
-/** The ids of the question a file is linked to (by its HD code) and of the one it was merged into. */
+/**
+ * The ids, then the codes, of the question a file is linked to (by its HD code), of the one it was merged into, and of
+ * every question answered by the same knowledge entry as the file's question, or, when it holds none, as the one it was
+ * merged into: whoever attached it confirmed the same case. An option names its question by id; the codes are for options
+ * saved earlier under the question's code.
+ */
 export async function linkedIds({ gw, svc, code }) {
-  const [row] = await gw(svc, `/data/questions?code=eq.${enc(code)}&select=id,merged_into`)
-  return row ? [row.id, row.merged_into].filter(Boolean) : []
+  const [row] = await gw(svc, `/data/questions?code=eq.${enc(code)}&select=id,code,merged_into,knowledge_id`)
+  if (!row) return []
+  const [into] = row.merged_into ? await gw(svc, `/data/questions?id=eq.${enc(row.merged_into)}&select=code,knowledge_id`) : []
+  // A question merged before the other was handed an entry holds none itself.
+  const entry = row.knowledge_id ?? into?.knowledge_id
+  const sameEntry = entry ? await gw(svc, `/data/questions?knowledge_id=eq.${enc(entry)}&select=id,code`) : []
+  const ids = [row.id, row.merged_into, ...sameEntry.map((q) => q.id)]
+  const codes = [code, into?.code, ...sameEntry.map((q) => q.code)]
+  return [...new Set([...ids, ...codes].filter(Boolean))]
 }
 
 // The codes of a question and of the questions merged into it: a file linked to any of them is waiting for this answer.
@@ -68,9 +80,15 @@ export async function recheckChecklists({ gw, svc, serviceCode, questionCode, ca
     const codes = questionCode ? await relatedCodes({ gw, svc, code: questionCode }) : null
     const link = codes ? `&question_code=in.(${codes.map(enc).join(',')})` : ''
     const rows = await gw(svc, `/data/checklists?service_code=eq.${enc(serviceCode)}&outcome=eq.chua-du-can-cu&updated_at=gte.${enc(cutoff)}${link}&select=${COLUMNS}`)
+    // Files waiting for one question share its links, read once a run; a read that failed is tried again for the next file.
+    const links = new Map()
+    const linksOf = async (code) => {
+      if (!links.has(code)) links.set(code, await linkedIds({ gw, svc, code }))
+      return links.get(code)
+    }
     for (const row of rows) {
       try {
-        await recheckRow({ row, loaded, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done })
+        await recheckRow({ row, loaded, linksOf, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done })
       } catch (err) {
         log?.error({ err, code: row.code }, 'saved pre-check file could not be checked again')
       }
@@ -81,8 +99,8 @@ export async function recheckChecklists({ gw, svc, serviceCode, questionCode, ca
   return done
 }
 
-async function recheckRow({ row, loaded, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done }) {
-  const ids = row.question_code ? await linkedIds({ gw, svc, code: row.question_code }) : []
+async function recheckRow({ row, loaded, linksOf, gw, svc, catalog, now, ttlDays, mailer, budget, env, log, done }) {
+  const ids = row.question_code ? await linksOf(row.question_code) : []
   const adopted = adoptOptions({ facts: row.facts ?? {}, others: row.others ?? {} }, loaded.ruleSet, ids)
   const ward = await wardNameOf({ gw, svc, wardCode: row.ward_code })
   const { precheck } = await evaluateRow({ row: { ...row, ...adopted }, loaded, ward, catalog, log })

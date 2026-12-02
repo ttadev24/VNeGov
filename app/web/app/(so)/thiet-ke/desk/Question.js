@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,7 +28,8 @@ export function SaveLine({ status }) {
       <p className="xb-save" role="alert">{status.text}{status.retry && <> <button type="button" className="btn btn-sm" onClick={status.retry}><ArrowClockwise aria-hidden="true" />Thử lại</button></>}</p>
     )
   }
-  return <p className="xb-save" role="status">{status?.text}</p>
+  // It takes the focus after a submit, to say where the bundle went.
+  return <p id="xs-notice" className="xb-save" role="status" tabIndex={-1}>{status?.text}</p>
 }
 
 /**

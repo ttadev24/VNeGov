@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,12 +27,16 @@ import { SOURCE_LABEL, reasonText } from '../../../../lib/queue.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import AskedBefore from '../../../../components/so/AskedBefore.js'
+import { Situation } from '../../../../components/so/Exchange.js'
+import SourceChip from '../../../../components/so/SourceChip.js'
 
 /**
  * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the four
  * ways to deal with it. `onDone(action)` runs after the server moved the question. Only a specialist classifies; the leader reads.
+ * `embedded`: the answer slip of the desk, under the cluster pane's own title, so the question is a heading one level down.
  */
-export default function ClassifyPane({ row, canAct, onDone }) {
+export default function ClassifyPane({ row, canAct, onDone, embedded = false }) {
+  const Heading = embedded ? 'h3' : 'h2'
   const [detail, setDetail] = useState(null)
   const [loadError, setLoadError] = useState('')
   const { busy, error, run } = useBusy()
@@ -61,14 +65,16 @@ export default function ClassifyPane({ row, canAct, onDone }) {
   return (
     <section className="card so-pane" aria-labelledby="h-pane" aria-busy={!detail && !loadError}>
       <p className="so-code">{row.code}</p>
-      <h2 id="h-pane" className="so-question">{row.question}</h2>
-      <p className="so-note">{SOURCE_LABEL[row.source]}.</p>
+      <Heading id="h-pane" className="so-question">{row.question}</Heading>
+      {row.source === 'tien-kiem' ? <p className="so-sub"><SourceChip source={row.source} /></p> : <p className="so-note">{SOURCE_LABEL[row.source]}.</p>}
       {loadError && <ErrorBlock message="Không tải được gợi ý cho câu hỏi này." kept="Câu hỏi vẫn ở hàng việc." onRetry={load} />}
       {!detail && !loadError && <Skeleton lines={1} height={96} />}
       {detail && (
         <>
           {reasonText(detail.context.reason) && row.source !== 'tro-ly' && <p className="so-note">Lý do chuyển lên: {reasonText(detail.context.reason)}</p>}
           <AskedBefore askedBefore={detail.askedBefore} />
+          {/* A new question has no exchange yet: only the situation of a pre-check file is drawn. */}
+          {detail.precheck && <Situation precheck={detail.precheck} facts={detail.facts} />}
           {detail.context.wardCode && <p className="so-note">Phường, xã mã {detail.context.wardCode}</p>}
           <h3>Mục tri thức gần nhất</h3>
           {detail.suggestions.knowledge.length === 0

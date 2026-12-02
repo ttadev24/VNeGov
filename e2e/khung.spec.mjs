@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -224,6 +224,8 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
   test('"Trình Lãnh đạo Sở" is on the screen of a new draft', async ({ page }) => {
     test.skip(test.info().project.name === 'phone', 'a computer screen; the phone project would only send one more question')
     const { code } = await sendQuestion(`Câu hỏi đo thanh nút của màn soạn (kiểm thử ${Date.now()})`)
+    // The row is found in the table, the view "Bảng" (the desk is the default).
+    await page.addInitScript(() => localStorage.setItem('vnegov.queueView', 'bang'))
     await page.goto('/so/hang-viec')
     await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: code }).getByRole('button').click()
     await page.getByRole('button', { name: 'Soạn trả lời mới' }).click()

@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,52 +18,20 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
+import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, holdSpeech, speakOn, taught } from './lib/basis.mjs'
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
+import { ANSWERS, FIRST, FORM, answer, cells, fillForm, heading, next, open } from './lib/precheck.mjs'
 import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
 
 // Design 2026-11-26-tien-kiem-design, sections 5.2 to 5.6 and 10: the four steps of "Chuẩn bị hồ sơ", the declaration at the side, the check
 // stamp, and the code that is only made when the citizen asks for it. 1.004873 is the procedure with an approved form and rules.
 const CODE = /PCB-[A-Z0-9]{4}-[A-Z0-9]{2}/
-const FIRST = 'Trước đây bạn đã từng kết hôn chưa?'
-const ANSWERS = ['Chưa từng', 'Không, xin lần đầu cho mục đích này', 'Tự nộp']
-const FORM = [
-  ['Họ, chữ đệm và tên', 'Nguyễn Văn Mẫu'],
-  ['Ngày, tháng, năm sinh', '12/03/1961'],
-  ['Số định danh cá nhân', '079061000000'],
-  ['Mục đích sử dụng', 'Đăng ký kết hôn'],
-]
 const WIDE = { width: 1440, height: 900 }
 
 const steps = (page) => page.getByRole('navigation', { name: 'Các bước chuẩn bị hồ sơ' })
-const heading = (page, name) => page.getByRole('heading', { level: 2, name })
-const next = (page) => page.getByRole('button', { name: 'Tiếp tục', exact: true })
 const back = (page) => page.getByRole('button', { name: 'Quay lại', exact: true })
 const stamp = (page, text) => page.getByRole('img', { name: new RegExp(`^Kết quả kiểm trước: ${text instanceof RegExp ? text.source : text}$`) })
-const cells = (page) => page.getByRole('list', { name: 'Các ô của tờ khai' })
 const sheetRow = (page, label) => page.locator('.precheck-side .sheet-row').filter({ hasText: label })
-
-async function open(page, service = SERVICE) {
-  await gotoLimited(page, `/phieu?thu-tuc=${service}`)
-  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
-}
-
-/** Answers the three questions of step 1 with the given option labels and goes on to step 2. */
-async function answer(page, labels = ANSWERS) {
-  for (const label of labels) {
-    await page.getByRole('radio', { name: label, exact: true }).check()
-    await next(page).click()
-  }
-  await expect(heading(page, 'Giấy tờ')).toBeVisible()
-}
-
-async function fillForm(page, pairs = FORM) {
-  for (const [label, value] of pairs) {
-    await cells(page).getByRole('button', { name: new RegExp(`^${label}`) }).click()
-    const box = cells(page).getByLabel(label, { exact: true })
-    if (await box.evaluate((el) => el.tagName) === 'SELECT') await box.selectOption(value)
-    else await box.fill(value)
-  }
-}
 
 /** Steps 1 to 3 filled in, the paper step skipped, standing on step 4. */
 async function toResult(page, { labels, pairs } = {}) {
@@ -564,4 +532,428 @@ test('a file sent to the department shows its four marks and the newest result o
   expect((await seal.boundingBox()).y).toBeLessThan((await list.boundingBox()).y)
   await expect(page.getByText('Bạn mang theo bản chính Căn cước khi nộp hồ sơ.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', '/phieu?ma=PCB-7K2Q-9M')
+})
+
+// Design section 5.7: before a case goes to the department the citizen reads, in "Cán bộ Sở sẽ thấy", exactly what will be sent.
+const OTHER_CASE = 'Tôi ly hôn với Trần Thị Mẫu ở nước ngoài, bản án chưa được công nhận'
+const MASKED = 'Tôi ly hôn với [đã ẩn] ở nước ngoài, bản án chưa được công nhận'
+const FACT_LINE = { kind: 'fact', id: 'muc-dich-truoc', label: 'Bạn xin giấy này lần đầu cho mục đích này?', text: 'Không, xin lần đầu cho mục đích này' }
+const OTHER_LINE = { kind: 'other', id: 'tinh-trang-truoc', label: FIRST, text: MASKED }
+const PREVIEW = { lines: [FACT_LINE, OTHER_LINE], named: true }
+
+const askOffice = (page) => page.getByRole('button', { name: 'Hỏi cán bộ Sở' })
+const office = (page) => page.getByRole('dialog', { name: 'Cán bộ Sở sẽ thấy' })
+const otherBox = (page) => office(page).getByRole('textbox', { name: `${FIRST} Trường hợp khác` })
+const sendOffice = (page) => office(page).getByRole('button', { name: 'Gửi Sở' })
+
+/** A file without grounds, standing on step 4: another case for the first question, the declaration filled in. */
+async function toUnknown(page) {
+  await open(page)
+  await page.getByRole('radio', { name: 'Trường hợp khác', exact: true }).check()
+  await page.getByRole('textbox', { name: 'Mô tả trường hợp của bạn trong một câu' }).fill(OTHER_CASE)
+  await next(page).click()
+  await answer(page, ANSWERS.slice(1))
+  await next(page).click()
+  await fillForm(page)
+  await next(page).click()
+  await expect(stamp(page, 'Chưa đủ căn cứ')).toBeVisible()
+}
+
+/** The preview answered by the test; the bodies the page sent are collected. */
+async function fakePreview(page, json = PREVIEW) {
+  const bodies = []
+  await page.route('**/public/precheck/*/preview', (route) => {
+    bodies.push(route.request().postDataJSON())
+    return route.fulfill({ json })
+  })
+  return bodies
+}
+
+/** Every write to a file or a question, in the order the page sent them. */
+function writes(page) {
+  const seen = []
+  page.on('request', (r) => {
+    if (r.method() === 'GET' || !/\/public\/(checklists|questions)/.test(r.url())) return
+    seen.push({ what: `${r.method()} ${new URL(r.url()).pathname.replace(/PCB-[A-Z0-9-]+/, 'PCB')}`, body: r.postDataJSON() })
+  })
+  return seen
+}
+
+test('the preview shows the situation with names hidden and no form value', async ({ page }) => {
+  const asked = await fakePreview(page)
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  const dialog = office(page)
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Thủ tục:')
+  await expect(dialog.getByRole('definition').filter({ hasText: FACT_LINE.text })).toBeVisible()
+  await expect(otherBox(page)).toHaveValue(MASKED)
+  await expect(otherBox(page)).toBeFocused()
+  // The hidden segment is marked under the words of the box.
+  await expect(dialog.locator('.mask-field mark')).toHaveCount(1)
+  await expect(dialog.locator('.mask-field mark')).toHaveAttribute('data-t', '[đã ẩn]')
+  await expect(dialog).toContainText('Họ tên, số giấy tờ và tờ khai của bạn không được gửi.')
+  await expect(dialog).toContainText('Hồ sơ sẽ được lưu để máy kiểm lại khi Sở trả lời.')
+  await expect(dialog).not.toContainText('Hãy tự xoá tên người')
+  // The preview asks with the situation only, and the dialog holds nothing of the declaration.
+  expect(Object.keys(asked[0]).sort()).toEqual(['facts', 'others', 'unknownPapers'])
+  for (const [, value] of FORM) {
+    await expect(dialog).not.toContainText(value)
+    expect(JSON.stringify(asked[0])).not.toContain(value)
+  }
+  expect(await page.evaluate(lowContrast)).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(askOffice(page)).toBeFocused()
+  expect(sent, 'looking at the preview stores and sends nothing').toEqual([])
+})
+
+test('the citizen can edit a line before sending', async ({ page }) => {
+  const paper = { kind: 'paper', id: 'anh-1', label: 'Giấy chưa biết loại', text: 'Bản án của [đã ẩn]' }
+  await fakePreview(page, { lines: [...PREVIEW.lines, paper], named: true })
+  await page.route('**/public/questions', (route) => route.fulfill({ json: { code: 'HD-TEST-0001' } }))
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  const paperBox = office(page).getByRole('textbox', { name: 'Giấy chưa biết loại' })
+  await expect(paperBox).toHaveValue(paper.text)
+
+  // With every box empty there is nothing to ask.
+  await otherBox(page).fill('')
+  await paperBox.fill('  ')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(office(page)).toContainText('Hãy mô tả điều bạn muốn hỏi cán bộ')
+
+  const edited = 'Tôi ly hôn ở nước ngoài và muốn kết hôn lại'
+  await otherBox(page).fill(edited)
+  // Words typed after the machine hid the names are not looked at again, so the citizen is told to look.
+  await expect(office(page)).toContainText('Hãy tự xoá tên người trong câu trước khi gửi')
+  await sendOffice(page).click()
+  await expect(office(page).getByText('HD-TEST-0001')).toBeVisible()
+  const question = sent.find((w) => w.what === 'POST /public/questions').body
+  const file = await office(page).getByRole('link', { name: 'Theo dõi hồ sơ' }).getAttribute('href')
+  // The emptied paper line is left out, and nothing else travels with the question.
+  expect(question).toEqual({ checklist: file.split('ma=')[1], lines: { facts: [FACT_LINE.id], others: { 'tinh-trang-truoc': edited }, papers: [] } })
+})
+
+test('with the model down the preview asks to remove names by hand', async ({ page }) => {
+  await fakePreview(page, { lines: [{ ...OTHER_LINE, text: OTHER_CASE }], named: false })
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(office(page)).toContainText('Hãy tự xoá tên người trong câu trước khi gửi')
+  await expect(otherBox(page)).toHaveValue(OTHER_CASE)
+  await expect(sendOffice(page)).toBeEnabled()
+})
+
+test('a preview that fails says so, sends nothing and can be asked again', async ({ page }) => {
+  let down = true
+  await page.route('**/public/precheck/*/preview', (route) => (down ? route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }) : route.fulfill({ json: PREVIEW })))
+  const sent = writes(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(office(page).getByRole('alert')).toContainText('Chưa xem trước được: Lỗi thử')
+  await expect(sendOffice(page)).toBeDisabled()
+  down = false
+  await office(page).getByRole('button', { name: 'Thử lại' }).click()
+  await expect(otherBox(page)).toBeFocused()
+  await office(page).getByRole('button', { name: 'Huỷ' }).click()
+  await expect(askOffice(page)).toBeFocused()
+  expect(sent).toEqual([])
+})
+
+test('a file the department need not see says why and offers no second send', async ({ page }) => {
+  await fakePreview(page)
+  await page.route('**/public/questions', (route) => route.fulfill({ status: 409, json: { message: 'Hồ sơ này không cần hỏi cán bộ' } }))
+  await toUnknown(page)
+  await askOffice(page).click()
+  await sendOffice(page).click()
+  const refusal = office(page).getByRole('alert')
+  await expect(refusal).toHaveText('Chưa gửi được: Hồ sơ này không cần hỏi cán bộ')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(office(page).getByRole('button', { name: 'Huỷ' })).toBeFocused()
+  // Editing a box changes nothing about the refusal: the answers of the file decided it.
+  await otherBox(page).fill('Câu khác')
+  await expect(sendOffice(page)).toBeDisabled()
+  await expect(refusal).toBeVisible()
+})
+
+test('sending saves the file first and shows an HD code', async ({ page }) => {
+  await fakePreview(page)
+  const sent = writes(page)
+  let refused = false
+  // The first send of the question fails; the second goes to the server.
+  await page.route('**/public/questions', (route) => {
+    if (refused) return route.fallback()
+    refused = true
+    return route.fulfill({ status: 500, json: { message: 'Lỗi thử' } })
+  })
+  await toUnknown(page)
+  await askOffice(page).click()
+  const edited = `${MASKED} (kiểm thử ${Date.now().toString(36)})`
+  await otherBox(page).fill(edited)
+  await sendOffice(page).dblclick()
+  await expect(office(page).getByRole('alert')).toContainText('Lỗi thử')
+  await expect(otherBox(page)).toHaveValue(edited)
+  expect(sent.map((w) => w.what), 'one file and one question for a double click').toEqual(['POST /public/checklists', 'POST /public/questions'])
+
+  await sendOffice(page).click()
+  const code = office(page).locator('code')
+  await expect(code).toHaveText(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/, { timeout: 30_000 })
+  const question = (await code.textContent()).trim()
+  // The retry saves the same file again, and never makes a second one.
+  expect(sent.map((w) => w.what).slice(2)).toEqual(['PATCH /public/checklists/PCB', 'POST /public/questions'])
+  const link = office(page).getByRole('link', { name: 'Theo dõi hồ sơ' })
+  await expect(link).toHaveAttribute('href', new RegExp(`^/theo-doi\\?ma=${CODE.source}$`))
+  const file = (await link.getAttribute('href')).split('ma=')[1]
+
+  await office(page).getByRole('button', { name: 'Đóng', exact: true }).last().click()
+  const line = page.locator('.precheck-asked')
+  await expect(line).toContainText(`Đã gửi Sở, mã ${question}`)
+  await expect(line).toBeFocused()
+  await expect(askOffice(page)).toHaveCount(0)
+  await expect(page.locator('.precheck-main .btn-primary')).toHaveText('Lưu hồ sơ, lấy mã')
+
+  // The file opened by its code knows it has asked.
+  await gotoLimited(page, `/phieu?ma=${file}`)
+  await expect(page.locator('.precheck-asked')).toContainText(question)
+  await expect(askOffice(page)).toHaveCount(0)
+})
+
+test('in Chữ lớn "Cán bộ Sở sẽ thấy" covers the screen with 64px controls', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('vnegov.chu-lon', '1'))
+  await fakePreview(page)
+  await toUnknown(page)
+  await askOffice(page).click()
+  await expect(otherBox(page)).toBeVisible()
+  const dialog = office(page)
+  const view = page.viewportSize()
+  expect((await dialog.boundingBox()).width).toBeGreaterThanOrEqual(view.width - 1)
+  for (const control of await dialog.getByRole('button').all()) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(64)
+  expect((await otherBox(page).boundingBox()).height).toBeGreaterThanOrEqual(64)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+// The basis path (design 2026-11-30-duong-can-cu-design, section 6). The check reaches the stack; only the path is fixed here.
+const PAPER = 'Căn cước của người yêu cầu'
+const todo = (page) => page.getByRole('region', { name: 'Còn thiếu' }).locator('.precheck-todo > li').filter({ hasText: PAPER })
+const resultStamp = (page) => stamp(page, /Còn thiếu \d+ việc/)
+const STALE = 'Dấu và danh sách dưới đây là của lần kiểm trước'
+// The result is drawn once its check has answered, which waits for the limit of the check when earlier tests used it up.
+async function checked(page) {
+  await expect(resultStamp(page)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(STALE)).toHaveCount(0)
+}
+
+/** Notes each link of a path as its animation starts, with its delay. */
+const watchReveal = (page) => page.addInitScript(() => {
+  window.revealed = []
+  document.addEventListener('animationstart', (e) => { if (e.target.matches?.('.basis-path > li')) window.revealed.push(getComputedStyle(e.target).animationDelay) }, true)
+})
+const revealed = (page) => page.evaluate(() => window.revealed)
+
+test('the paper taught today opens with its approved entry', async ({ page }) => {
+  await watchReveal(page)
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const tokens = await heard(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why.locator('summary')).toContainText('Vì sao?')
+  // A list without markers is still said to be a list.
+  await expect(why.locator('ol.basis-path')).toHaveAttribute('role', 'list')
+  const links = why.locator('ol.basis-path > li')
+  await expect(links).toHaveText([
+    /Bạn chọn «Chưa từng»/,
+    new RegExp(`Thủ tục Cấp Giấy xác nhận tình trạng hôn nhân.*${SERVICE}`),
+    new RegExp(`Quy tắc: Khi Chưa từng thì .*Sở duyệt ${dmy(TODAY)}`),
+    /Điều 22/,
+    new RegExp(`${ENTRY} .*Lãnh đạo Sở.*${FRESH}`),
+  ])
+  await expect(why.getByRole('link', { name: /^Thủ tục/ })).toHaveAttribute('href', `/thu-tuc?ma=${SERVICE}`)
+  await expect(why.getByRole('link', { name: new RegExp(ENTRY) })).toHaveAttribute('href', `/id/hoi-dap/${ENTRY}`)
+  // The links appear one after another, once.
+  await expect.poll(() => revealed(page)).toEqual(['0s', '0.06s', '0.12s', '0.18s', '0.24s'])
+  const article = why.getByRole('button', { name: /Điều 22/ })
+  await article.click()
+  await expect(article).toHaveAttribute('aria-expanded', 'true')
+  await expect(why.locator('.cite-quote q')).toHaveText(QUOTE)
+  await why.getByRole('button', { name: 'Nghe', exact: true }).click()
+  await expect.poll(() => tokens).toEqual([SPOKEN])
+  await expect(why.locator('ol.basis-path')).not.toHaveAttribute('data-reveal')
+  // Neither the fold nor a walk to another step plays it again.
+  await why.locator('summary').click()
+  await expect(why).not.toHaveAttribute('open')
+  await why.locator('summary').click()
+  await expect(links.last()).toBeVisible()
+  await back(page).click()
+  await next(page).click()
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why.locator('ol.basis-path')).not.toHaveAttribute('data-reveal')
+  expect((await revealed(page)).length).toBe(5)
+})
+
+test('a paper from a seeded rule stays closed and names no entry', async ({ page }) => {
+  await fakeCheck(page, SEEDED)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  await expect(why.locator('summary')).toContainText('Vì sao?')
+  await expect(why).not.toHaveAttribute('open')
+  await why.locator('summary').click()
+  await expect(why.locator('ol.basis-path > li')).toHaveCount(SEEDED.length)
+  await expect(why).not.toContainText(/KT-|Lãnh đạo Sở|Sở duyệt|Sở vừa duyệt/)
+  // The paper the citizen has moves to «Giấy mang theo» and keeps its «Vì sao?».
+  await steps(page).getByRole('button', { name: /Giấy tờ/ }).click()
+  await page.locator('.precheck-papers li').filter({ hasText: PAPER }).getByRole('button', { name: /^Tôi có sẵn/ }).click()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(stamp(page, 'Đủ điều kiện theo căn cứ hiện có')).toBeVisible()
+  const brought = page.getByRole('region', { name: 'Giấy mang theo' }).locator('ul > li').filter({ hasText: PAPER }).locator('details')
+  await expect(brought.locator('summary')).toContainText('Vì sao?')
+  await expect(brought).not.toHaveAttribute('open')
+})
+
+test('the path is read with the keyboard alone', async ({ page }) => {
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const tokens = await heard(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  const summary = why.locator('summary')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(heading(page, 'Kết quả')).toBeFocused()
+  const tabTo = async (target) => {
+    for (let i = 0; i < 30 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+  }
+  const tab = async (target) => {
+    await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+  }
+  await tabTo(summary)
+  await page.keyboard.press('Enter')
+  await expect(why).not.toHaveAttribute('open')
+  await page.keyboard.press('Enter')
+  await expect(why).toHaveAttribute('open', '')
+  await tab(why.getByRole('link', { name: /^Thủ tục/ }))
+  const article = why.getByRole('button', { name: /Điều 22/ })
+  await tab(article)
+  await page.keyboard.press('Enter')
+  await expect(why.locator('.cite-quote q')).toHaveText(QUOTE)
+  await tab(why.locator('.cite-quote').getByRole('link'))
+  await tab(why.getByRole('link', { name: new RegExp(ENTRY) }))
+  await tab(why.getByRole('button', { name: 'Nghe', exact: true }))
+  await page.keyboard.press('Enter')
+  await expect.poll(() => tokens).toEqual([SPOKEN])
+})
+
+test('with reduced motion every step is there at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await watchReveal(page)
+  await fakeCheck(page, taught())
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const links = todo(page).locator('ol.basis-path > li')
+  await expect(links).toHaveCount(5)
+  const drawn = await links.evaluateAll((all) => all.map((li) => [getComputedStyle(li).animationName, getComputedStyle(li).opacity]))
+  expect(drawn).toEqual(Array(5).fill(['none', '1']))
+  expect(await revealed(page)).toEqual([])
+})
+
+test('an edited answer takes the old «Vì sao?» away', async ({ page }) => {
+  await fakeCheck(page, taught())
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  await expect(todo(page).locator('details')).toHaveCount(1)
+  await page.route('**/public/precheck/*/check', (route) => route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }))
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  // Step 1 stands on its last question; the first is two steps back.
+  await back(page).click()
+  await back(page).click()
+  await page.getByRole('radio', { name: 'Đã ly hôn', exact: true }).check()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(page.getByText(STALE)).toBeVisible({ timeout: 40_000 })
+  await expect(resultStamp(page)).toBeVisible()
+  await expect(todo(page)).toBeVisible()
+  await expect(page.locator('.precheck-result').getByText('Vì sao?')).toHaveCount(0)
+})
+
+/** Opens the result with the path taught today, while every reading lasts until the page stops it. */
+async function readable(page) {
+  await speakOn(page)
+  await fakeCheck(page, taught())
+  const asked = await holdSpeech(page)
+  await open(page)
+  await toResult(page)
+  await checked(page)
+  const why = todo(page).locator('details')
+  return { asked, why, listen: why.getByRole('button', { name: 'Nghe', exact: true }) }
+}
+const stopButtons = (scope) => scope.getByRole('button', { name: 'Dừng', exact: true })
+
+test('closing «Vì sao?» stops the reading of its path', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  expect(await asked()).toEqual(['reading'])
+  await why.locator('summary').click()
+  await expect.poll(asked).toEqual(['stopped'])
+  await why.locator('summary').click()
+  await expect(listen).toBeVisible()
+  await expect(stopButtons(why)).toHaveCount(0)
+})
+
+test('leaving the result stops the reading of a path', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  await expect(heading(page, 'Hoàn cảnh')).toBeVisible()
+  await expect.poll(asked).toEqual(['stopped'])
+  // The question of step 1 does not take over the sentences of the path.
+  await expect(page.getByText(/Đang đọc câu|Đang chuẩn bị giọng đọc/)).toHaveCount(0)
+})
+
+test('saving the file stops what is being read', async ({ page }) => {
+  const { asked, why, listen } = await readable(page)
+  await listen.click()
+  await expect(stopButtons(why)).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu hồ sơ, lấy mã' }).click()
+  await expect(page.locator('.check-code-text')).toHaveText(CODE)
+  await expect.poll(asked).toEqual(['stopped'])
+})
+
+test('a check asked again stops the reading of the old result', async ({ page }) => {
+  const { asked } = await readable(page)
+  await page.route('**/public/precheck/*/check', (route) => route.fulfill({ status: 500, json: { message: 'Lỗi thử' } }))
+  await steps(page).getByRole('button', { name: /Hoàn cảnh/ }).click()
+  await back(page).click()
+  await back(page).click()
+  await page.getByRole('radio', { name: 'Đã ly hôn', exact: true }).check()
+  await steps(page).getByRole('button', { name: /Kết quả/ }).click()
+  await expect(page.getByText(STALE)).toBeVisible({ timeout: 40_000 })
+  const result = page.locator('.precheck-result')
+  await result.getByRole('button', { name: 'Đọc to', exact: true }).click()
+  await expect(stopButtons(result)).toBeVisible()
+  // While the check runs again the result and its buttons are off the screen.
+  await page.getByRole('button', { name: 'Kiểm lại' }).click()
+  await expect.poll(asked).toEqual(['stopped'])
+})
+
+test('a page left open past midnight does not read «hôm nay»', async ({ page }) => {
+  const { asked, listen } = await readable(page)
+  await expect(listen).toBeVisible()
+  await page.clock.setFixedTime(new Date(Date.now() + 86_400_000))
+  await listen.click()
+  await expect(listen).toHaveCount(0)
+  expect(await asked()).toEqual([])
 })

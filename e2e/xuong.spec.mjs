@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -283,6 +283,53 @@ async function submitOther() {
 }
 const bundleCard = (ld) => ld.getByRole('button').filter({ hasText: 'Gói thủ tục' }).filter({ hasText: OTHER })
 const asLeader = async (browser) => (await (await browser.newContext({ storageState: authFile('ld') })).newPage())
+
+// «Fold and tray» (DESIGN.md, Motion): a copy of the cover head lasts 400ms, so every one the page ever adds is noted.
+const noteFlights = (page) => page.addInitScript(() => {
+  window.__flights = []
+  new MutationObserver((records) => {
+    for (const node of records.flatMap((r) => [...r.addedNodes])) {
+      if (node.classList?.contains('cover-fly')) window.__flights.push({ hidden: node.getAttribute('aria-hidden'), ids: node.querySelectorAll('[id]').length + (node.id ? 1 : 0) })
+    }
+  }).observe(document, { childList: true, subtree: true })
+})
+const flightsOf = (page) => page.evaluate(() => window.__flights)
+const sentNotice = (page) => page.getByRole('status').filter({ hasText: `Đã trình gói thủ tục ${OTHER}.` })
+// OTHER with one more đồng of fee, sent from its cover: «Trình duyệt» pressed and the question answered.
+async function sendFromCover(page) {
+  await clearWaiting()
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await openInfo(page)
+  const fee = page.getByRole('spinbutton', { name: /^Lệ phí/ })
+  await expect(fee).not.toHaveValue('')
+  await fee.fill(String(Number(await fee.inputValue()) + 1))
+  await expect(page.getByText(/^Đã tự lưu \d\d:\d\d$/)).toBeVisible()
+  await expect(page.locator('#xb-todo')).toHaveText('Không còn việc nào trước khi trình')
+  await page.getByRole('button', { name: 'Trình duyệt' }).click()
+  await page.getByRole('alertdialog', { name: 'Trình gói thủ tục cho Lãnh đạo Sở?' }).getByRole('button', { name: 'Trình duyệt' }).click()
+}
+
+test('a refused submit moves nothing', async ({ page }) => {
+  await noteFlights(page)
+  await page.route(`**/api/designer/services/${OTHER}/submit`, (route) => route.fulfill({ status: 422, json: { message: 'Bản thảo chưa qua được phép kiểm', errors: ['Phép kiểm thử từ chối.'] } }))
+  await sendFromCover(page)
+  await expect(page.getByRole('alert').filter({ hasText: 'Phép kiểm thử từ chối.' })).toBeVisible()
+  expect(await flightsOf(page)).toEqual([])
+  await expect(page.locator('.cover-fly')).toHaveCount(0)
+  await staffApi('cv', `/designer/services/${OTHER}/reset`, { method: 'POST' })
+})
+
+test('an accepted submit locks the cover and focuses the notice', async ({ page }) => {
+  await noteFlights(page)
+  await sendFromCover(page)
+  await expect(sentNotice(page)).toBeFocused()
+  await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
+  // One copy flew, unheard by a screen reader and doubling no id, and it is gone.
+  expect(await flightsOf(page)).toEqual([{ hidden: 'true', ids: 0 }])
+  await expect(page.locator('.cover-fly')).toHaveCount(0)
+  await clearWaiting()
+})
 
 test('an approve that fails stamps no seal, and the retry stamps it and puts the focus on the title', async ({ browser }) => {
   await submitOther()
@@ -1300,6 +1347,19 @@ test.describe('reduced motion', () => {
     await expect(count).toHaveText('Đã thấy 10 ô', { timeout: 300 }) // a count-up would start below ten
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
   })
+
+  test('with reduced motion the notice is there at once', async ({ page }) => {
+    await noteFlights(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const sent = page.waitForResponse((r) => r.url().endsWith(`/api/designer/services/${OTHER}/submit`), { timeout: 60_000 })
+    await sendFromCover(page)
+    await sent
+    // Counted from the server's answer: only the page's two re-reads stand between it and the notice.
+    await expect(sentNotice(page)).toBeFocused({ timeout: 2_000 })
+    await expect(page.locator('#xb-todo')).toHaveText('Đang chờ Lãnh đạo Sở duyệt.')
+    expect(await flightsOf(page)).toEqual([])
+    await clearWaiting()
+  })
 })
 
 // The three screens of the desk at the two widths the design is drawn for: nothing runs past the page sideways, every button is
@@ -1478,13 +1538,15 @@ test('rule suggestions survive a reload', async ({ page }) => {
 // played by the routes; the draft the kept option lands in is played too, so the rules of 1.004873 stay as they are.
 const HD = 'HD-4873'
 const NEW_OPTION = 'e2e-moi'
+const FROM = '00000000-0000-4000-8000-0000000e2e02' // the id of the answered question, as the server writes it on the option
 async function openHdGroup(page, { extra = [] } = {}) {
   const { ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
   const fact = ruleSet.facts[0]
-  const option = { fact: fact.id, value: NEW_OPTION, label: 'Hoàn cảnh thử' }
+  const option = { fact: fact.id, value: NEW_OPTION, label: 'Hoàn cảnh thử', from: FROM }
   const needs = { ...SUGGESTION, id: 'de-xuat-hd', when: { any: [{ fact: fact.id, in: [NEW_OPTION] }] }, then: [{ op: 'note', text: 'Nhắc cho hoàn cảnh thử.' }] }
   let stored = { article: ARTICLE, source: HD, option, rules: [needs, ...extra] }
   const puts = []
+  const saved = [] // the rule sets the page saved as its draft
   await page.route(/\/rules\/[^/]+\/suggestions$/, (route) => route.fulfill({ json: [stored] }))
   await page.route(/\/rules\/[^/]+\/suggestions\/[^/?]+(\?.*)?$/, (route) => {
     const sent = route.request().postDataJSON()
@@ -1492,13 +1554,23 @@ async function openHdGroup(page, { extra = [] } = {}) {
     stored = { ...stored, rules: sent.rules, option: sent.option }
     return route.fulfill({ json: { rules: sent.rules } })
   })
-  await page.route(/\/api\/drafts(\/[^/]+)?$/, (route) => (['PUT', 'POST'].includes(route.request().method())
-    ? route.fulfill({ json: { id: 'mock', status: 'nhap', body: route.request().postDataJSON().body } }) : route.continue()))
-  return { panel: await openRules(page), puts, fact }
+  await page.route(/\/api\/drafts(\/[^/]+)?$/, (route) => {
+    if (!['PUT', 'POST'].includes(route.request().method())) return route.continue()
+    const { body } = route.request().postDataJSON()
+    saved.push(body)
+    return route.fulfill({ json: { id: 'mock', status: 'nhap', body } })
+  })
+  // Once a draft was saved, a reload reads it back, with the answer its option came from named as the server names it.
+  await page.route(/\/api\/rules\/[^/?]+(\?.*)?$/, async (route) => {
+    if (!saved.length) return route.continue()
+    const real = await (await route.fetch()).json()
+    return route.fulfill({ json: { ...real, draft: { id: 'mock', status: 'nhap', body: saved.at(-1) }, origins: { [FROM]: HD } } })
+  })
+  return { panel: await openRules(page), puts, saved, fact }
 }
 
 test('a suggestion from an answer shows its HD chip, and its rule waits for the new option', async ({ page }) => {
-  const { panel, puts } = await openHdGroup(page)
+  const { panel, puts, saved, fact } = await openHdGroup(page)
   const suggest = panel.getByRole('region', { name: 'AI đề xuất từ điều luật' })
   await expect(suggest.getByText(`Từ câu trả lời ${HD}`)).toBeVisible()
   const option = suggest.getByRole('group', { name: 'Lựa chọn mới' })
@@ -1520,6 +1592,12 @@ test('a suggestion from an answer shows its HD chip, and its rule waits for the 
   expect(puts[0].option).toBeNull()
   await expect(option).toHaveCount(0)
   await expect(use).not.toHaveAttribute('aria-disabled', 'true')
+  // Kept and not reloaded: a rule the officer puts the option on by hand names the answer at once.
+  const choice = panel.getByRole('article', { name: 'Quy tắc 1', exact: true }).getByRole('group', { name: 'Giá trị của điều kiện 1' }).getByRole('button', { name: 'Hoàn cảnh thử' })
+  await choice.click()
+  await expect(rules.first()).toContainText(`Từ câu trả lời ${HD}`)
+  await choice.click()
+  await expect(rules.first()).not.toContainText('Từ câu trả lời')
   await use.click()
   await expect(rules).toHaveCount(before + 1)
   await rules.last().scrollIntoViewIfNeeded()
@@ -1528,6 +1606,13 @@ test('a suggestion from an answer shows its HD chip, and its rule waits for the 
   await expect(panel.getByRole('navigation', { name: 'Các quy tắc' }).getByText(`Từ câu trả lời ${HD}`)).toBeVisible()
   await expect.poll(() => puts.length).toBe(2)
   expect(puts[1].rules).toEqual([])
+  // The draft keeps the question id as the origin of the option, and after a reload the chip still names the answer by its code.
+  await expect.poll(() => saved.at(-1)?.rules.length).toBe(before + 1)
+  expect(saved.at(-1).facts.find((f) => f.id === fact.id).options.find((o) => o.value === NEW_OPTION).from).toBe(FROM)
+  const reloaded = (await openRules(page)).getByRole('navigation', { name: 'Các quy tắc' }).locator('.rules-nav-item')
+  await expect(reloaded).toHaveCount(before + 1)
+  await expect(reloaded.last()).toContainText(`Từ câu trả lời ${HD}`)
+  await expect(reloaded.last()).not.toContainText(FROM)
 })
 
 test('dropping the new option drops the rules that need it and keeps the others', async ({ page }) => {

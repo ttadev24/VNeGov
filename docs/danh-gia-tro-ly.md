@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -54,7 +54,7 @@ Tài liệu này ghi lại cách đo trợ lý hỏi đáp thủ tục (`POST /p
 
 ## 2. Kết quả
 
-Mô hình: LLM `qwen3:4b-instruct` (Ollama), embedding `bge-m3`. Ngày chạy: 04/11/2026. Máy chạy: máy phát triển với GPU NVIDIA RTX 3050 Ti Laptop 4 GB (chưa phải máy demo GX10, nên thời gian trên máy demo sẽ khác).
+Mô hình: LLM `qwen3:4b-instruct` (Ollama), embedding `bge-m3`. Ngày chạy: 04/11/2026. Máy chạy: máy phát triển với GPU NVIDIA RTX 3050 Ti Laptop 4 GB (chưa phải máy trình diễn, nên thời gian trên máy trình diễn sẽ khác).
 
 | Chỉ số | Lần chạy đầu (`assistant-2026-11-04-baseline.json`, mã nguồn commit `f960a72`) | Sau khi chỉnh (`assistant-2026-11-04-run4.json`) |
 |---|---|---|

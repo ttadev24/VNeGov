@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,9 +38,11 @@ import './screens/portal.css'
 import './screens/paper.css'
 import './screens/checklist.css'
 import './screens/precheck.css'
+import './screens/basis.css'
 import './screens/large.css'
 
-export const metadata = { title: 'Trình duyệt số · VNeGov', icons: { icon: 'data:,' } }
+// The favicon is app/icon.svg, the mark of components/shell/Mark.js.
+export const metadata = { title: 'Trợ lý thủ tục số · VNeGov' }
 
 export default function RootLayout({ children }) {
   return (

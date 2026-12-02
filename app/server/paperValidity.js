@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,7 +20,7 @@
 import { norm } from './paperReader.js'
 import { parseDate } from './paperChecks.js'
 import { DOC_TYPES, GENERIC } from './paperCatalog.js'
-import { todayVN } from './lawTime.js'
+import { dmy, todayVN } from './lawTime.js'
 import { redact } from './redact.js'
 
 const EXPIRY_ID = 'expiresAt'
@@ -40,7 +40,6 @@ export const VALIDITY_NOTE = 'Tôi chỉ so ngày in trên giấy với hôm nay
 
 const typeOf = (docType) => DOC_TYPES.find((t) => t.code === docType)
 const expiryDef = (docType) => typeOf(docType)?.fields.find((f) => f.id === EXPIRY_ID)
-const dayOf = (iso) => iso.split('-').reverse().join('/')
 const isoOf = (date) => date.split('/').reverse().join('-')
 
 function dateIn(value) {
@@ -68,7 +67,7 @@ export function expiryOf(paper, now = new Date()) {
   const date = dateIn(field.value)
   if (!date) return { state: 'unreadable', label }
   const today = todayVN(now)
-  return { state: isoOf(date) >= today ? 'valid' : 'expired', label, date, today: dayOf(today) }
+  return { state: isoOf(date) >= today ? 'valid' : 'expired', label, date, today: dmy(today) }
 }
 
 // Only the printed date is ever repeated: any other value on the line could be a number from the paper. A generic paper's

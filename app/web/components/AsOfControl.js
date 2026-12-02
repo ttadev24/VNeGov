@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -43,6 +43,12 @@ export default function AsOfControl() {
   const shown = draft ?? day ?? todayVN()
 
   useEffect(() => () => clearTimeout(waiting.current), [])
+  // The day was set, here or elsewhere (the banner, the scrubber of the basis map): the box shows it, and nothing typed waits.
+  useEffect(() => {
+    clearTimeout(waiting.current)
+    setDraft(null)
+    setProblem('')
+  }, [day])
 
   function commit(value) {
     clearTimeout(waiting.current)

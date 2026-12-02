@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +23,7 @@ import { HttpError } from '../forms.js'
 import { cleanOthers, cleanUnknownPapers, precheckFields, precheckReady, questionsOf, resultText } from '../precheck.js'
 import { fillForm, guessFacts, officePreview } from '../precheckAi.js'
 import { speechFor } from '../speech.js'
+import { speechOfPath } from '../basisPath.js'
 import { BODY_LIMIT, keysOf, paperInput, serviceCodeOf, wardOf } from './checklists.js'
 
 // As many sentences, as long, as the page keeps of a session.
@@ -36,10 +37,18 @@ function saidOf(said) {
   return said
 }
 
-// The large-text screen reads the next question and the result aloud: the server signs the sentences.
-function speechOf({ questions, result }, signer) {
+// A path is an extra: one that cannot be made ready for reading stays silent, and the check goes out all the same.
+function spokenPaths(paths, signer, log) {
+  return Object.fromEntries(paths.flatMap(({ key, steps }) => {
+    const speech = speechOfPath(steps, signer, (err) => log.error({ err, key }, 'basis path not made ready for reading aloud'))
+    return speech ? [[key, speech]] : []
+  }))
+}
+
+// The large-text screen reads the next question, the result and the path of a paper aloud: the server signs the sentences.
+function speechOf({ questions, result, paths = [] }, signer, log) {
   const next = questions.find((q) => q.answer === null)
-  return { ...(next && { question: speechFor(next.question, signer) }), result: speechFor(resultText(result), signer) }
+  return { ...(next && { question: speechFor(next.question, signer) }), result: speechFor(resultText(result), signer), paths: spokenPaths(paths, signer, log) }
 }
 
 export default async function precheckRoutes(app, { gw, bffToken, chat, signer, catalog = createCatalog(gw), now }) {
@@ -56,7 +65,7 @@ export default async function precheckRoutes(app, { gw, bffToken, chat, signer, 
     const { readings, types } = await readPapers(papers, svc, req.log)
     const checked = await checkPrecheck({ gw, svc, serviceCode, code, wardCode, facts, others, confirmed, papers: readings, ticked: ticks, form, unknownPapers, catalog: types, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer) } : checked
+    return signer && checked.precheck ? { ...checked, speech: speechOf(checked.precheck, signer, req.log) } : checked
   })
 
   // A guess or a filled cell is only a suggestion the citizen confirms: nothing is stored, and a model that is down is no error.

@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -41,7 +41,7 @@ Giao diện cũ viết bằng Vue 3 và Vite, tự điều hướng bằng hash 
 
 - Next.js, React là thư viện lúc build và nằm trong `devDependencies`, được loại khỏi image bằng `npm prune --omit=dev`.
 - Hai gói Next.js kéo theo khi build không phải MIT: `caniuse-lite` (CC-BY-4.0, dữ liệu tương thích trình duyệt) và `@img/sharp-libvips-*` (LGPL-3.0-or-later, tùy chọn, chỉ dùng cho `next/image`, dự án tắt bằng `images.unoptimized`). Cả hai không nằm trong repo và không nằm trong image. Khai báo tại `COPYRIGHT.md`.
-- Chưa build thử trên ARM64. Lockfile có sẵn `@next/swc-linux-arm64-musl`; cần kiểm trên GX10 như ADR 0011.
+- Chưa build thử trên ARM64. Lockfile có sẵn `@next/swc-linux-arm64-musl`; cần kiểm trên máy ARM64 như ADR 0011.
 
 ## Giấy phép
 

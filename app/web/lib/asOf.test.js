@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -113,6 +113,12 @@ test('dateRequest puts the day in the body of a question, replacing any asOf in 
   const sent = dateRequest('/ask', { method: 'POST', body: { question: 'q', asOf: '1999-01-01' } }, '2027-03-01')
   assert.deepEqual(sent, { path: '/ask', options: { method: 'POST', body: { question: 'q', asOf: '2027-03-01' } }, dated: true })
   assert.equal(dateRequest('/ask', { method: 'GET' }, '2027-03-01').dated, false)
+})
+
+test('dateRequest dates the basis map, and not the list or one entry of the knowledge store', () => {
+  assert.deepEqual(dateRequest('/knowledge/graph', {}, '2027-03-01'), { path: '/knowledge/graph?asOf=2027-03-01', options: {}, dated: true })
+  assert.deepEqual(dateRequest('/knowledge/graph', {}, null), { path: '/knowledge/graph', options: {}, dated: true })
+  for (const path of ['/knowledge', '/knowledge/KT-0001']) assert.equal(dateRequest(path, {}, '2027-03-01').dated, false, path)
 })
 
 test('dateRequest leaves a call that asks to be undated alone, and does not pass the flag on to fetch', () => {

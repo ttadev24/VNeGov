@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,7 +32,7 @@ export default async function clarifyRoutes(app, { gw, bffToken, chat, retrieve,
   app.post('/api/questions/:id/clear', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    return markClear({ gw, token: svc, row, now, log: req.log })
+    return markClear({ gw, token: svc, row, username: req.user.username, now, log: req.log })
   })
 
   app.post('/api/questions/:id/close', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {

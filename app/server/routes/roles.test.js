@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,10 +30,12 @@ const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals
 // Approving, returning, the approvals queue, the ledger check and MCP access: lãnh đạo.
 const STAFF_ROUTES = [
   'GET /api/questions',
+  'GET /api/questions/clusters',
   'GET /api/questions/:id',
   'GET /api/drafts',
   'GET /api/knowledge',
   'GET /api/knowledge/:id',
+  'GET /api/knowledge/graph',
   'GET /api/designer/services',
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
@@ -64,6 +66,8 @@ const STAFF_ROUTES = [
   'GET /api/designer/services/:code/agent/runs',
 ]
 const CV_ROUTES = [
+  'GET /api/questions/clusters/:id/attach',
+  'POST /api/questions/attach',
   'POST /api/questions/:id/classify',
   'POST /api/questions/:id/draft-ai',
   'PUT /api/questions/:id/draft',

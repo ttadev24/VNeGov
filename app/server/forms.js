@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,6 +27,9 @@ export class HttpError extends Error {
     this.status = status
   }
 }
+
+/** An error the same request would get again, so whoever sent it is not invited to send it once more. */
+export const forGood = (status, message) => Object.assign(new HttpError(status, message), { final: true })
 
 /** A 400 that carries every reason in `errors`, for the page to list them. */
 export const refuse = (errors, message = errors.join('; ')) => Object.assign(new HttpError(400, message), { errors })

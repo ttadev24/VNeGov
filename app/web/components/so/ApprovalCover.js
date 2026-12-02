@@ -1,5 +1,5 @@
 // ============================================================================
-// VNeGov — Chính Quyền Số
+// VNeGov — Trợ Lý Thủ Tục Số
 // Copyright (C) 2026  HUTECH-FOSS 2026
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -56,8 +56,8 @@ export function WorkflowBody({ body }) {
 const Same = () => <p className="so-note">Không đổi trong gói này.</p>
 
 /** The rules of a set, one card each, with the basis as a link and the quote. */
-function Rules({ ruleSet, labels }) {
-  const rows = ruleRows(ruleSet)
+function Rules({ ruleSet, labels, origins }) {
+  const rows = ruleRows(ruleSet, origins)
   if (!rows.length) return <p className="so-note">Chưa có quy tắc nào.</p>
   return (
     <ul className="so-rules" aria-label="Quy tắc">
@@ -87,13 +87,17 @@ export default function ApprovalCover({ item, sealedOn = null }) {
   const code = item.ref
   // What the item lacks, read once: undefined while loading, null when nothing is in use, false when its call failed.
   const [now, setNow] = useState({})
+  const [origins, setOrigins] = useState({})
   useEffect(() => {
     let live = true
-    const get = (key, path, pick) => api(path).then((a) => pick(a) ?? null, () => false).then((v) => live && setNow((n) => ({ ...n, [key]: v })))
+    const get = (key, call, pick) => call.then((a) => pick(a) ?? null, () => false).then((v) => live && setNow((n) => ({ ...n, [key]: v })))
     setNow({})
-    if (!base.service) get('service', '/designer/services', (list) => { const row = list.find((r) => r.code === code); return row && (row.draft ?? row.jsonld) })
-    if (!base.ruleSet) get('ruleSet', `/rules/${enc(code)}`, (a) => a.ruleSet)
-    if (!base.workflow) get('workflow', `/designer/services/${enc(code)}/workflow`, (a) => a.approved)
+    if (!base.service) get('service', api('/designer/services'), (list) => { const row = list.find((r) => r.code === code); return row && (row.draft ?? row.jsonld) })
+    // Read even when the item holds a rule set: it also names the answer each option came from. A failure leaves those cards without the chip.
+    const rules = api(`/rules/${enc(code)}`)
+    rules.then((a) => live && setOrigins(a.origins), () => {})
+    if (!base.ruleSet) get('ruleSet', rules, (a) => a.ruleSet)
+    if (!base.workflow) get('workflow', api(`/designer/services/${enc(code)}/workflow`), (a) => a.approved)
     return () => { live = false }
   }, [base, code])
   const [docTypes, setDocTypes] = useState([])
@@ -112,7 +116,7 @@ export default function ApprovalCover({ item, sealedOn = null }) {
   const note = () => (changed[tab] || waiting ? null : <Same />)
   const panel = (() => {
     if (waiting) return <p className="so-note" role="status">Đang tải bản đang dùng…</p>
-    if (tab === 'quy-tac') return failed(now.ruleSet) ? <p className="so-note">{FAILED}</p> : <Rules ruleSet={ruleSet} labels={labels} />
+    if (tab === 'quy-tac') return failed(now.ruleSet) ? <p className="so-note">{FAILED}</p> : <Rules ruleSet={ruleSet} labels={labels} origins={origins} />
     if (tab === 'quy-trinh') {
       if (failed(now.workflow)) return <p className="so-note">{FAILED}</p>
       return (

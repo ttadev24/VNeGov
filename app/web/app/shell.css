@@ -1,6 +1,6 @@
 /*
 ============================================================================
-VNeGov — Chính Quyền Số
+VNeGov — Trợ Lý Thủ Tục Số
 Copyright (C) 2026  HUTECH-FOSS 2026
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,10 +38,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .head-brand { display: flex; flex: none; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
   .head-brand b { display: block; font: 700 17px/1.1 var(--font-heading); letter-spacing: -0.02em; }
   .head-brand small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 500; }
-  .head-mark { width: 38px; height: 38px; fill: none; stroke: var(--on-accent); }
-  .head-mark circle:first-child { fill: var(--accent); stroke: none; }
-  .head-mark circle + circle { stroke-width: 1.6; }
-  .head-mark path { stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .head-mark { width: 38px; height: 38px; }
+  .head-mark .mark-lotus { fill: var(--accent); }
+  .head-mark .mark-bud { fill: var(--gold-500); }
   .head-nav { display: flex; gap: 2px; margin-left: 16px; }
   .head-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
   .head-link svg { width: 14px; height: 14px; }
@@ -77,6 +76,34 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nav-sheet-close { position: absolute; top: 12px; right: 12px; }
 
   .bottom-bar { display: none; }
+
+  /* The footer of the citizen pages (DESIGN.md section 4, Footer), on the same 1180px as the content. */
+  .site-foot { border-top: 1px solid var(--line); background: var(--surface); }
+  .site-foot-in { max-width: calc(1180px + 64px); margin: 0 auto; padding: 48px 32px 24px; }
+  .site-foot-top { display: grid; gap: 32px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.5fr); }
+  .site-foot-home { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+  .site-foot-home b { display: block; font: 700 17px/1.1 var(--font-heading); letter-spacing: -0.02em; }
+  .site-foot-home small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 500; }
+  .site-foot-brand p { margin: 12px 0 0; max-width: 36ch; font-size: 14px; color: var(--ink-3); }
+  .site-foot h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--ink-3); }
+  .site-foot-top nav a { display: flex; align-items: center; min-height: 36px; font-size: 15px; color: var(--ink-2); text-decoration: none; }
+  .site-foot-top nav a:hover, .site-foot-bottom a:hover { color: var(--accent-ink); }
+  .site-foot-project { display: grid; gap: 8px; align-content: start; }
+  .site-foot-project h2 { margin-bottom: 0; }
+  .site-foot-card { display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
+  .site-foot-card:hover { border-color: var(--line-2); background: var(--surface-2); }
+  .site-foot-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+  .site-foot-icon svg { width: 22px; height: 22px; }
+  .site-foot-card b { display: block; font-size: 14px; font-weight: 600; }
+  .site-foot-card code { display: block; overflow: hidden; font: 13px var(--font-mono); color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+  .site-foot-card > svg { width: 18px; height: 18px; color: var(--ink-3); }
+  .site-foot-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+  .site-foot-bottom p { margin: 0; }
+  .site-foot-bottom nav { display: flex; gap: 20px; }
+  .site-foot-bottom a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-3); }
+  @media (prefers-reduced-motion: no-preference) {
+    .site-foot-card { transition: background-color var(--base) var(--ease), border-color var(--base) var(--ease); }
+  }
 
   /* The page while the sign-in check runs, or when it failed (DESIGN.md section 6). */
   .shell-wait { max-width: 36rem; margin: 48px auto; padding: 0 16px; }
@@ -140,6 +167,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     /* The phone bar's height with the safe area under it, and the room an action bar takes (DESIGN.md section 5, Action bar). */
     .shell { --bottom-bar-h: calc(58px + env(safe-area-inset-bottom, 0px)); --bar-safe: 0px; --action-bar-h: 72px; }
     .shell-content:has(.action-bar) { padding-bottom: calc(96px + var(--action-bar-h)); }
+    /* With the footer under the page, the footer keeps the room of the bottom bar (and of an action bar) instead of the page. */
+    .shell-main:has(> .site-foot) > .shell-content { padding-bottom: 32px; }
+    .site-foot-in { padding: 40px 16px calc(24px + var(--bottom-bar-h)); }
+    .shell-main:has(.action-bar) > .site-foot .site-foot-in { padding-bottom: calc(24px + var(--bottom-bar-h) + var(--action-bar-h)); }
+    .site-foot-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-foot-brand, .site-foot-project { grid-column: 1 / -1; }
+    .site-foot-top nav a, .site-foot-home { min-height: 44px; }
     .so-content:has(.action-bar) { --action-bar-h: 72px; padding-bottom: calc(64px + var(--action-bar-h)); }
     .bottom-bar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
