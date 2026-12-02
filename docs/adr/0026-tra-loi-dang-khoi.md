@@ -25,7 +25,7 @@ Trạng thái: chấp nhận. Mở rộng [ADR 0009](0009-rag-trich-dan.md); ph�
 
 ## Bối cảnh
 
-Trợ lý cũ trả một đoạn chữ có trích dẫn. Người dân cần nhìn thấy ngay lệ phí, thời hạn, giấy tờ và các bước, và cần được hỏi lại khi câu hỏi thiếu một sự kiện (ví dụ "đã từng kết hôn chưa") thay vì nhận câu trả lời chung chung. Nhưng mô hình 4B nhỏ viết con số sai nếu được tự viết; mọi con số đã phải qua máy kiểm ở ADR 0009. Thiết kế: [docs/design/2026-11-13-luong-moi-design.md](../design/2026-11-13-luong-moi-design.md), mục 6.1.
+Trợ lý cũ trả một đoạn chữ có trích dẫn. Người dân cần nhìn thấy ngay lệ phí, thời hạn, giấy tờ và các bước, và cần được hỏi lại khi câu hỏi thiếu một sự kiện (ví dụ "đã từng kết hôn chưa") thay vì nhận câu trả lời chung chung. Nhưng mô hình 4B nhỏ viết con số sai nếu được tự viết; mọi con số đã phải qua máy kiểm ở ADR 0009.
 
 ## Quyết định
 

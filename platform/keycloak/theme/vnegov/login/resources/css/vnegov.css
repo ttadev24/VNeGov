@@ -19,7 +19,7 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */
-/* The sign-in pages in the colours of the app (docs/design/2026-11-12-sa-ban-do-son-design.md, S14): the light canvas,
+/* The sign-in pages in the colours of the app: the light canvas,
    the red strip with its gold rule, the seal. The values copy app/web/app/tokens.css, which this theme cannot import. */
 :root {
   --vn-red: #c81e1e; --vn-red-hover: #a91818; --vn-red-ink: #a51717; --vn-red-50: #fdf2f2;

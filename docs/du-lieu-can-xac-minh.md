@@ -255,7 +255,7 @@ Một số trang (cổng Văn phòng UBND TP.HCM, Cổng Dịch vụ công bản
 
 ## Điểm phát sinh từ luật theo thời gian (M07)
 
-Ba điểm dưới đây xuất hiện khi làm bản cập nhật luật ([thiết kế](design/2026-11-10-luat-theo-thoi-gian-design.md)). Chúng **chưa nằm trong mảng `verify`** của `app/data/evidence/evidence.json` (nên chưa hiện ở trang `/nguon`); khi có người trả lời, thêm cả vào sổ bằng chứng theo bước 3 của mục «Cách dùng».
+Ba điểm dưới đây xuất hiện khi làm bản cập nhật luật. Chúng **chưa nằm trong mảng `verify`** của `app/data/evidence/evidence.json` (nên chưa hiện ở trang `/nguon`); khi có người trả lời, thêm cả vào sổ bằng chứng theo bước 3 của mục «Cách dùng».
 
 ### `ngay-het-hieu-luc-nd-123-nd-120`
 

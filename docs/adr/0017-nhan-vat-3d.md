@@ -27,8 +27,6 @@ Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: nhân vậ
 
 M08 muốn một nhân vật 3D đọc câu trả lời của trợ lý để người hỏi có cảm giác đang trò chuyện. Đây là lớp trình diễn: không chức năng nào được phụ thuộc vào nó. Đội chưa có ai dựng được mô hình 3D. Trang web là bản xuất tĩnh của Next.js ([ADR 0012](0012-nextjs.md)), nên thư viện phải chạy trong trình duyệt, không cần máy chủ Next.js. Người xem chủ yếu dùng điện thoại.
 
-Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md](../design/2026-11-08-nguoi-dan-giong-noi-design.md) mục 6.
-
 ## Quyết định
 
 - **`three` 0.187.0 (MIT), dùng trực tiếp**, không thêm `@react-three/fiber`: một khung vẽ, một vòng lặp, ít trạng thái React, gói nhẹ hơn.
@@ -51,4 +49,4 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 
 - Nhân vật ít chi tiết hơn mô hình dựng tay; đổi lấy việc không cần người dựng và không có tài sản bên ngoài.
 - Thiết bị yếu hoặc thiếu WebGL tự bỏ nhân vật; trợ lý, giọng nói và đọc to vẫn chạy đủ.
-- Lần mở trang đầu không tải three.js; chỉ người đã dùng giọng nói mới tải. Chi tiết bố cục, trạng thái và bật tắt: [thiết kế lát 5](../design/2026-11-09-nhan-vat-3d-design.md).
+- Lần mở trang đầu không tải three.js; chỉ người đã dùng giọng nói mới tải.

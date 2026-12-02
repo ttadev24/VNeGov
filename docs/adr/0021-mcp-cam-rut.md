@@ -29,7 +29,7 @@ M09 cho một đơn vị bên ngoài (một sở, một công ty phần mềm) c
 
 Client MCP (Claude, ChatGPT) tìm máy chủ xác thực theo đặc tả uỷ quyền của MCP: gọi `/mcp` không token, nhận 401 kèm `WWW-Authenticate: Bearer resource_metadata=…`, đọc siêu dữ liệu tài nguyên (RFC 9728), rồi siêu dữ liệu máy chủ xác thực (RFC 8414), rồi đăng nhập OAuth 2.1 (mã uỷ quyền + PKCE). Máy chủ xác thực của VNeGov là Keycloak 26.0.8.
 
-Thiết kế đầy đủ: [docs/design/2026-11-11-mcp-cam-rut-design.md](../design/2026-11-11-mcp-cam-rut-design.md) (D1–D15, mục 8). Hướng dẫn bật, tắt và kết nối: [docs/guides/mcp-ket-noi.md](../guides/mcp-ket-noi.md).
+Hướng dẫn bật, tắt và kết nối: [docs/guides/mcp-ket-noi.md](../guides/mcp-ket-noi.md).
 
 ## Quyết định
 

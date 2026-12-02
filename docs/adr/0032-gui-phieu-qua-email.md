@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0032: Gửi phiếu chuẩn bị qua email bằng SMTP của đơn vị triển khai
 
-Trạng thái: chấp nhận; một phần bị [ADR 0041](0041-tien-kiem-ho-so.md) sửa: với hồ sơ tiền kiểm đã lưu, địa chỉ được giữ ở cột `notify_email` đến khi hồ sơ hết hạn (hoặc theo thời hạn của câu hỏi khi người dân hỏi cán bộ), và thư có thể đính PDF chứa các ô tờ khai đã xác nhận. Phiếu thường vẫn theo ADR này. Thiết kế: [docs/design/2026-11-16-phieu-viec-can-lam-design.md](../design/2026-11-16-phieu-viec-can-lam-design.md), mục 6.6.
+Trạng thái: chấp nhận; một phần bị [ADR 0041](0041-tien-kiem-ho-so.md) sửa: với hồ sơ tiền kiểm đã lưu, địa chỉ được giữ ở cột `notify_email` đến khi hồ sơ hết hạn (hoặc theo thời hạn của câu hỏi khi người dân hỏi cán bộ), và thư có thể đính PDF chứa các ô tờ khai đã xác nhận. Phiếu thường vẫn theo ADR này.
 
 ## Bối cảnh
 

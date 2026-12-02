@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Kịch bản demo: làm rõ với người dân trên hai màn hình
 
-Khoảng 8 phút, hai màn hình đặt cạnh nhau: bên trái là người dân (trình duyệt không đăng nhập, hoặc điện thoại), bên phải là Sở. Kịch bản cho thấy câu hỏi thiếu thông tin không bị trả lời đoán: Chuyên viên hỏi lại đúng câu mà quy tắc của thủ tục cần, người dân bấm một nút ngay trên trang theo dõi, và câu trả lời của Sở dựa trên điều người dân vừa nói. Thiết kế: [docs/design/2026-11-16-lam-ro-voi-nguoi-dan-design.md](../design/2026-11-16-lam-ro-voi-nguoi-dan-design.md); quy trình: [ADR 0033](../adr/0033-chang-lam-ro-trong-flowable.md).
+Khoảng 8 phút, hai màn hình đặt cạnh nhau: bên trái là người dân (trình duyệt không đăng nhập, hoặc điện thoại), bên phải là Sở. Kịch bản cho thấy câu hỏi thiếu thông tin không bị trả lời đoán: Chuyên viên hỏi lại đúng câu mà quy tắc của thủ tục cần, người dân bấm một nút ngay trên trang theo dõi, và câu trả lời của Sở dựa trên điều người dân vừa nói. Quy trình: [ADR 0033](../adr/0033-chang-lam-ro-trong-flowable.md).
 
 Từ lúc gửi câu hỏi tới lúc bấm «Đã rõ, soạn trả lời», kịch bản không cần mô hình AI (gợi ý câu hỏi lấy từ quy tắc). Bản nháp AI ở bước 5 thì cần. Các bước dưới đây viết theo mã hiện có; hãy diễn tập một lần trước buổi demo.
 

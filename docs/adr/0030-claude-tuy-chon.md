@@ -25,7 +25,7 @@ Trạng thái: chấp nhận. Bổ sung [ADR 0006](0006-ollama-qwen3.md) và [AD
 
 ## Bối cảnh
 
-Trợ lý hỏi đáp chạy `qwen3:4b-instruct` qua Ollama trên máy của đơn vị. Mô hình nhỏ này đôi khi gọi công cụ sai dạng, hỏi lại vụng và trả lời "không có căn cứ" cho câu hỏi đáng ra trả lời được. Một đơn vị có ngân sách có thể muốn một mô hình mạnh hơn mà không phải mua GPU lớn. Thiết kế: [docs/design/2026-11-14-tro-ly-thong-minh-design.md](../design/2026-11-14-tro-ly-thong-minh-design.md), mục 5.1.
+Trợ lý hỏi đáp chạy `qwen3:4b-instruct` qua Ollama trên máy của đơn vị. Mô hình nhỏ này đôi khi gọi công cụ sai dạng, hỏi lại vụng và trả lời "không có căn cứ" cho câu hỏi đáng ra trả lời được. Một đơn vị có ngân sách có thể muốn một mô hình mạnh hơn mà không phải mua GPU lớn.
 
 ## Quyết định
 

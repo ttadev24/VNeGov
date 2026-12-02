@@ -27,7 +27,7 @@ Ghi chú: [ADR 0035](0035-phac-quy-trinh.md) nới phạm vi "Không đổi" bê
 
 ## Bối cảnh
 
-ADR 0030 và 0031 để Claude là tuỳ chọn, mặc định tắt: `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local`. Lần đo ngày 14/11/2026 Claude Haiku 5.5 đúng 46/55 ca so với 41/55 của `qwen3:4b-instruct` ([docs/danh-gia-tro-ly.md](../danh-gia-tro-ly.md)); chữ viết tay, tờ khai và giấy ngoài danh mục chỉ đọc được trên đường `anthropic` (README, "Hạn chế đã biết"). Bản chạy thật đã bật cả hai. Tính năng mới tóm tắt câu hỏi gửi cán bộ ([docs/design/2026-11-17-hoi-can-bo-popup-design.md](../design/2026-11-17-hoi-can-bo-popup-design.md)) cũng cần mô hình đủ tốt và không chiếm hàng đợi GPU. Nhóm quyết định ngày 17/11/2026: mặc định dùng Claude, chỉ dùng Ollama khi đơn vị yêu cầu.
+ADR 0030 và 0031 để Claude là tuỳ chọn, mặc định tắt: `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local`. Lần đo ngày 14/11/2026 Claude Haiku 5.5 đúng 46/55 ca so với 41/55 của `qwen3:4b-instruct` ([docs/danh-gia-tro-ly.md](../danh-gia-tro-ly.md)); chữ viết tay, tờ khai và giấy ngoài danh mục chỉ đọc được trên đường `anthropic` (README, "Hạn chế đã biết"). Bản chạy thật đã bật cả hai. Tính năng mới tóm tắt câu hỏi gửi cán bộ cũng cần mô hình đủ tốt và không chiếm hàng đợi GPU. Nhóm quyết định ngày 17/11/2026: mặc định dùng Claude, chỉ dùng Ollama khi đơn vị yêu cầu.
 
 ## Quyết định
 

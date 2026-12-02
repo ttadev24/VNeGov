@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0040: Agent của Xưởng chạy theo kịch bản cố định
 
-Trạng thái: chấp nhận. Thiết kế: [docs/design/2026-11-24-xuong-agent-design.md](../design/2026-11-24-xuong-agent-design.md), mục 1 đến 6; kế hoạch [G0 đến G2](../design/2026-11-24-xuong-agent-g0-g2-plan.md).
+Trạng thái: chấp nhận.
 
 ## Bối cảnh
 

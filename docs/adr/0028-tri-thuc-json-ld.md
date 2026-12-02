@@ -25,7 +25,7 @@ Trạng thái: chấp nhận. Mở rộng [ADR 0007](0007-so-ghi-postgresql.md) 
 
 ## Bối cảnh
 
-Một câu trả lời của Sở chỉ có giá trị lâu dài nếu người sau hỏi cùng câu được trả lời ngay, nếu giám khảo hay đơn vị ngoài đọc được nó như dữ liệu (không chỉ là một dòng trong cơ sở dữ liệu), và nếu mọi lần duyệt để lại vết không sửa được. Câu trả lời cũng phải ngừng được dùng khi điều luật nó trích hết hiệu lực. Thiết kế: [docs/design/2026-11-13-luong-moi-design.md](../design/2026-11-13-luong-moi-design.md), mục 7.4.
+Một câu trả lời của Sở chỉ có giá trị lâu dài nếu người sau hỏi cùng câu được trả lời ngay, nếu giám khảo hay đơn vị ngoài đọc được nó như dữ liệu (không chỉ là một dòng trong cơ sở dữ liệu), và nếu mọi lần duyệt để lại vết không sửa được. Câu trả lời cũng phải ngừng được dùng khi điều luật nó trích hết hiệu lực.
 
 ## Quyết định
 

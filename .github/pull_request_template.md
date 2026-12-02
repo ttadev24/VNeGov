@@ -37,7 +37,7 @@ Liên quan: Fixes #
 
 ## Trước khi merge
 
-- [ ] Tệp mã nguồn và `.md` mới có khối header giấy phép của dự án (mẫu trong `CLAUDE.md`)
+- [ ] Tệp mã nguồn và `.md` mới có khối header giấy phép của dự án (mẫu ở mục «Header giấy phép» của `CONTRIBUTING.md`)
 - [ ] Thay đổi người dùng thấy được đã ghi vào `[Unreleased]` của `CHANGELOG.md`
 - [ ] Thêm, bỏ hoặc nâng phiên bản phụ thuộc đã cập nhật `COPYRIGHT.md` và mục "Giấy phép" của README
 - [ ] Đổi cách cài đặt hoặc cấu hình đã cập nhật README và `docs/`

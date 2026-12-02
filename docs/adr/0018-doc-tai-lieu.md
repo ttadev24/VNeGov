@@ -27,7 +27,7 @@ Trạng thái: chấp nhận
 
 M05 cho cán bộ tải lên một văn bản thủ tục (PDF hoặc Word) để trợ lý đề xuất các bước, trường biểu mẫu và nhánh cho trình thiết kế. Máy chủ phải rút chữ từ tệp không đáng tin, rồi nhờ mô hình cục bộ trả về JSON đúng khuôn, kèm đoạn trích đối chiếu được với văn bản gốc. Tài liệu có thể dài hơn cửa sổ ngữ cảnh của mô hình, và mô hình cắt thầm lặng phần thừa nếu không bị chặn.
 
-Thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](../design/2026-11-09-ai-doc-pdf-design.md). Số đo thử nghiệm nằm trong thư mục thử `spike-d1` của nhánh làm việc, không nằm trong kho.
+Số đo thử nghiệm nằm trong thư mục thử `spike-d1` của nhánh làm việc, không nằm trong kho.
 
 ## Quyết định
 

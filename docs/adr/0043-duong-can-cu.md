@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0043: Đường căn cứ
 
-Trạng thái: chấp nhận. Bổ sung [ADR 0041](0041-tien-kiem-ho-so.md). Thiết kế: [docs/design/2026-11-30-duong-can-cu-design.md](../design/2026-11-30-duong-can-cu-design.md); kế hoạch: [docs/design/2026-11-30-duong-can-cu-plan.md](../design/2026-11-30-duong-can-cu-plan.md).
+Trạng thái: chấp nhận. Bổ sung [ADR 0041](0041-tien-kiem-ho-so.md).
 
 ## Bối cảnh
 
