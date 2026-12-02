@@ -24,17 +24,11 @@ import { useRef } from 'react'
 import { CaretDown, SignOut, TextAa } from '@phosphor-icons/react'
 import { PUBLIC_NAV } from '../../lib/nav.js'
 import { login } from '../../lib/api.js'
+import { showsFooter } from '../../lib/footer.js'
 import AsOfBanner from './AsOfBanner.js'
 import { NAV_ICONS } from './icons.js'
-
-// The VNeGov mark: a seal ring with a check, the same sign as a valid signature, never an agency's seal.
-const Mark = () => (
-  <svg className="head-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-    <circle cx="20" cy="20" r="19" />
-    <circle cx="20" cy="20" r="14.5" />
-    <path d="m13.5 20.5 4.5 4.5 8.5-9.5" />
-  </svg>
-)
+import Mark from './Mark.js'
+import SiteFooter from './SiteFooter.js'
 
 const here = (item, path) => path === item.href || item.children?.some((c) => c.href === path)
 
@@ -62,7 +56,7 @@ function DataMenu({ item, path }) {
 
 /**
  * The citizen portal frame (DESIGN.md section 4): a top bar of one 64px row at every width, with a bottom bar of four on a phone,
- * and the strip that names the viewed day under the top bar.
+ * the strip that names the viewed day under the top bar, and the footer under the page where it has room (lib/footer.js).
  * `account` is null when signed out, else { name, onLogout }. `bigText` is { on, toggle } where the older-user mode applies.
  * `bigLayout` is the large-text mode: the same bars, with 64px controls (DESIGN.md section 7).
  */
@@ -97,6 +91,7 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
         <AsOfBanner focusRef={main} />
 
         <main ref={main} className="shell-content" tabIndex={-1}>{children}</main>
+        {showsFooter(path, bigLayout) && <SiteFooter />}
 
         <nav className="bottom-bar" aria-label="Điều hướng nhanh">
           {PUBLIC_NAV.map((item) => {

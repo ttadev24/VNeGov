@@ -41,7 +41,8 @@ import './screens/precheck.css'
 import './screens/basis.css'
 import './screens/large.css'
 
-export const metadata = { title: 'Trợ lý thủ tục số · VNeGov', icons: { icon: 'data:,' } }
+// The favicon is app/icon.svg, the mark of components/shell/Mark.js.
+export const metadata = { title: 'Trợ lý thủ tục số · VNeGov' }
 
 export default function RootLayout({ children }) {
   return (
