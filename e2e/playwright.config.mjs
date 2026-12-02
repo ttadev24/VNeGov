@@ -37,12 +37,15 @@ export default defineConfig({
   // Traces of a failed run go outside the checkout, so nothing is left to commit by mistake.
   outputDir: process.env.PW_OUTPUT_DIR ?? join(tmpdir(), 'vnegov-e2e-results'),
   use: {
-    baseURL: `http://localhost:${process.env.APP_PORT ?? 8100}`,
+    // E2E_BASE_URL points the flows at another address of the same stack (the demo machine's public link); by default the local port.
+    baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${process.env.APP_PORT ?? 8100}`,
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
     actionTimeout: 20_000,
     navigationTimeout: 30_000,
     trace: 'retain-on-failure',
+    // PW_VIDEO=1 films every test, at the size of the demo screen: the backup clips of demo.spec.mjs.
+    video: process.env.PW_VIDEO === '1' ? { mode: 'on', size: { width: 1440, height: 900 } } : 'off',
   },
   projects: [
     { name: 'mcp', testMatch: NOT_BROWSER },
@@ -53,7 +56,7 @@ export default defineConfig({
       testIgnore: NOT_BROWSER,
       dependencies: ['setup'],
       timeout: 6 * 60_000,
-      use: { viewport: { width: 1280, height: 900 } },
+      use: { viewport: process.env.PW_VIDEO === '1' ? { width: 1440, height: 900 } : { width: 1280, height: 900 } },
     },
     // A phone runs only the screens whose layout changes with the width; the rest would only spend the question limit twice.
     {
