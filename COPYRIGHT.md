@@ -52,11 +52,11 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Ollama | 0.12.6 | MIT | Runs the language and embedding models locally | https://github.com/ollama/ollama |
 | Qwen3-4B-Instruct-2507 | `qwen3:4b-instruct` | Apache-2.0 | Language model of the assistant | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 |
 | BGE-M3 | `bge-m3` | MIT | Embedding model for retrieval | https://huggingface.co/BAAI/bge-m3 |
-| Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
+| Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `services/voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
 | NumPy | 2.3.5 (`asr`), 2.5.4 (`tts`) | BSD-3-Clause | Array library the `asr` service passes audio to sherpa-onnx with, and the `tts` service builds speech with; wheels pinned by hash | https://github.com/numpy/numpy |
-| sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
+| sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `services/voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
 | Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts`, `ocr` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
-| VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
+| VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `services/voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
 | VieNeu-TTS v3 Nano | commit `aba295e` | Apache-2.0 | Lighter fallback voice model (24 kHz, `TTS_MODEL=nano`); six files checked by `sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano |
 | MOSS-Audio-Tokenizer-Nano-ONNX | commit `ceff0d0` | Apache-2.0 | Audio codec decoder the Turbo model needs (decode files only); four files checked by `sha256`. The license is the one in the model card metadata, the repository has no LICENSE file | https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX |
 | vieneu | 3.8.3 | Apache-2.0 | Loads the VieNeu-TTS models and speaks with them inside the `tts` service; no `gradio`, no `resemble-perth` (so no watermark library) | https://github.com/pnnbao97/VieNeu-TTS |
@@ -70,9 +70,9 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | filelock, tqdm, typing_extensions | 4.2.9, 4.70.1, 4.16.0 | MIT, MPL-2.0 AND MIT, PSF-2.0 | Imported by `huggingface_hub` | https://pypi.org/project/filelock/ |
 | PyYAML | 6.0.3 | MIT | Imported by `huggingface_hub` and `vieneu` | https://github.com/yaml/pyyaml |
 
-## MCP server (optional, `mcp/`, ADR 0021)
+## MCP server (optional, `services/mcp/`, ADR 0021)
 
-Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinned with `sha256` hashes in `mcp/requirements.txt` (62 packages) and `mcp/requirements-test.txt`; licenses were read from the metadata installed in the image (`License-Expression`, else `License` or the `License ::` classifier). Every package with its version and license: [mcp/LICENSES-DEPENDENCIES.md](mcp/LICENSES-DEPENDENCIES.md). No package is GPL, AGPL or outside the OSI list.
+Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinned with `sha256` hashes in `services/mcp/requirements.txt` (62 packages) and `services/mcp/requirements-test.txt`; licenses were read from the metadata installed in the image (`License-Expression`, else `License` or the `License ::` classifier). Every package with its version and license: [services/mcp/LICENSES-DEPENDENCIES.md](services/mcp/LICENSES-DEPENDENCIES.md). No package is GPL, AGPL or outside the OSI list.
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
@@ -81,12 +81,12 @@ Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinne
 | httpx2, httpcore2 | 2.16.0 | BSD-3-Clause | HTTP client of the `mcp` service (Keycloak introspection, BFF calls) and of FastMCP | https://github.com/pydantic/httpx2 |
 | certifi | 2026.10.23 | MPL-2.0 | CA certificate bundle; pulled in by fastmcp (its `server` extra), used unmodified | https://github.com/certifi/python-certifi |
 | email-validator | 2.3.0 | Unlicense | Email address validation; pulled in by fastmcp through the `email` extra of pydantic | https://github.com/JoshData/python-email-validator |
-| Other transitive packages | see `mcp/LICENSES-DEPENDENCIES.md` | MIT, BSD-3-Clause, BSD-2-Clause, Apache-2.0, ISC, MIT-0, PSF-2.0 | 54 further packages pulled in by fastmcp (pydantic, starlette, uvicorn, authlib, cryptography and others) | https://github.com/ttadev24/VNeGov/blob/main/mcp/LICENSES-DEPENDENCIES.md |
-| pytest (with pluggy, iniconfig) | 9.2.0 (1.7.0, 2.3.1) | MIT | Runs the `mcp` tests in the build stage of `mcp/Dockerfile`; not in the final image | https://github.com/pytest-dev/pytest |
+| Other transitive packages | see `services/mcp/LICENSES-DEPENDENCIES.md` | MIT, BSD-3-Clause, BSD-2-Clause, Apache-2.0, ISC, MIT-0, PSF-2.0 | 54 further packages pulled in by fastmcp (pydantic, starlette, uvicorn, authlib, cryptography and others) | https://github.com/ttadev24/VNeGov/blob/main/services/mcp/LICENSES-DEPENDENCIES.md |
+| pytest (with pluggy, iniconfig) | 9.2.0 (1.7.0, 2.3.1) | MIT | Runs the `mcp` tests in the build stage of `services/mcp/Dockerfile`; not in the final image | https://github.com/pytest-dev/pytest |
 
-## OCR service (`ocr/`)
+## OCR service (`services/ocr/`)
 
-Reads lines of text with boxes from images and PDFs. Python packages are pinned with `sha256` hashes in `ocr/requirements.txt` (every wheel pip may pick on linux amd64 and arm64); the two Debian packages are pinned by version in `ocr/Dockerfile`. Licenses were read from the package metadata on PyPI (`License-Expression`, `License` or classifiers), the Debian `copyright` files and the license files inside the wheels, not from memory.
+Reads lines of text with boxes from images and PDFs. Python packages are pinned with `sha256` hashes in `services/ocr/requirements.txt` (every wheel pip may pick on linux amd64 and arm64); the two Debian packages are pinned by version in `services/ocr/Dockerfile`. Licenses were read from the package metadata on PyPI (`License-Expression`, `License` or classifiers), the Debian `copyright` files and the license files inside the wheels, not from memory.
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|

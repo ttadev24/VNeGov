@@ -49,7 +49,7 @@ Dùng **Tesseract với dữ liệu `vie`**. Theo quy tắc đã định, bộ m
 ## Hệ quả
 
 - Ảnh `ocr` không còn onnxruntime và opencv; dịch vụ dùng khoảng 73 MiB RAM khi đo, giới hạn 2 GB của compose giữ nguyên.
-- Mọi gói Python còn lại là pypdfium2, pytesseract, Pillow và packaging, đều ghim hash trong `ocr/requirements.txt`; Tesseract và dữ liệu `vie` ghim theo phiên bản Debian.
+- Mọi gói Python còn lại là pypdfium2, pytesseract, Pillow và packaging, đều ghim hash trong `services/ocr/requirements.txt`; Tesseract và dữ liệu `vie` ghim theo phiên bản Debian.
 - Còn khoảng 15 % trường không khớp nguyên văn ở bộ mẫu. Các bước sau không được coi kết quả OCR là đúng tuyệt đối: giá trị đọc ra chỉ là gợi ý để người dùng kiểm.
 - Bộ mẫu là giấy giả (chữ "MẪU" chéo, tên và số bịa, không hoa văn bảo an, không quốc huy) nên không phản ánh hết giấy thật: giấy in thật có nền hoa văn và ảnh chụp ngoài đời thường xấu hơn ảnh dựng. Số đo dùng để chọn giữa hai bộ máy, không phải cam kết độ chính xác.
 - Muốn đổi bộ máy sau này (ví dụ khi có wheel PaddlePaddle cho ARM64), chạy lại `scripts/eval-ocr.sh` trên bộ mẫu rồi cập nhật ADR này.

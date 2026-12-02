@@ -23,7 +23,7 @@ name: voice
 on:
   pull_request:
     paths:
-      - voice/**
+      - services/voice/**
       - app/server/voice*.js
       - app/server/speech*.js
       - app/server/tts*.js
@@ -32,7 +32,7 @@ on:
   push:
     branches: [main]
     paths:
-      - voice/**
+      - services/voice/**
       - app/server/voice*.js
       - app/server/speech*.js
       - app/server/tts*.js
@@ -48,8 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker network create voice
-      - run: docker build -t vnegov-asr voice/asr
-      - run: docker build -t vnegov-tts voice/tts
+      - run: docker build -t vnegov-asr services/voice/asr
+      - run: docker build -t vnegov-tts services/voice/tts
       - run: |
           docker run -d --network voice --name voice-asr vnegov-asr
           docker run -d --network voice --name voice-tts vnegov-tts

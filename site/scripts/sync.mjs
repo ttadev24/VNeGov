@@ -51,7 +51,7 @@ const groups = [
   {
     dir: 'danh-gia',
     title: 'Đánh giá',
-    pages: ['docs/danh-gia-tro-ly.md', 'docs/danh-gia-tien-kiem.md', 'docs/qa-jsonld-va-rag.md'].map((src) => ({
+    pages: ['docs/danh-gia/danh-gia-tro-ly.md', 'docs/danh-gia/danh-gia-tien-kiem.md', 'docs/danh-gia/qa-jsonld-va-rag.md'].map((src) => ({
       src,
       slug: slugOf(src),
     })),
@@ -63,6 +63,7 @@ const groups = [
       { src: 'docs/architecture.md', slug: 'kien-truc-day-du', title: 'Kiến trúc đầy đủ' },
       { src: 'docs/tinh-nang.md', slug: 'tinh-nang', title: 'Tính năng chi tiết' },
       { src: 'docs/han-che.md', slug: 'han-che', title: 'Hạn chế đã biết' },
+      { src: 'docs/thuat-ngu.md', slug: 'thuat-ngu', title: 'Bảng thuật ngữ' },
       { src: 'app/data/README.md', slug: 'du-lieu-nguon', title: 'Nguồn dữ liệu' },
       { src: 'docs/du-lieu-can-xac-minh.md', slug: 'can-xac-minh', title: 'Dữ liệu cần xác minh' },
       { src: 'CONTRIBUTING.md', slug: 'dong-gop-chi-tiet', title: 'Hướng dẫn đóng góp chi tiết' },

@@ -177,7 +177,7 @@ Bản demo nên đặt `PAPER_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong 
 
 ## Đánh giá trợ lý
 
-Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển chọn (phường thường, phường bị chia, tên trùng, địa danh Bình Dương / Bà Rịa - Vũng Tàu cũ, câu hỏi thủ tục, ngoài phạm vi, câu dụ bịa), chạy với truy xuất và LLM thật; bộ câu nay có thêm nhóm `knowledge` (câu phải trả lời bằng một mục tri thức). Chi tiết: [docs/danh-gia-tro-ly.md](danh-gia-tro-ly.md); chạy lại: `scripts/eval-assistant.sh`.
+Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển chọn (phường thường, phường bị chia, tên trùng, địa danh Bình Dương / Bà Rịa - Vũng Tàu cũ, câu hỏi thủ tục, ngoài phạm vi, câu dụ bịa), chạy với truy xuất và LLM thật; bộ câu nay có thêm nhóm `knowledge` (câu phải trả lời bằng một mục tri thức). Chi tiết: [docs/danh-gia/danh-gia-tro-ly.md](danh-gia/danh-gia-tro-ly.md); chạy lại: `scripts/eval-assistant.sh`.
 
 | Chỉ số (04/11/2026, `qwen3:4b-instruct` + `bge-m3`) | Lần chạy đầu | Sau khi chỉnh |
 |---|---|---|
@@ -188,10 +188,10 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | Từ chối đúng (ngoài phạm vi, dụ bịa) | 5/6 | 6/6 |
 | Chuyển cán bộ khi trả lời được | 3/24 | 0/24 |
 
-**Đo lại sau luồng mới (13/11/2026, commit `fe3d87b`, stack sạch, GPU RTX 5060 Ti 16 GB):** 34/40 trên 40 ca cũ, 35/47 trên cả bộ mới (`app/eval/results/assistant-2026-11-13--final2.json`). Năm ca b05, p04, p05, p06, p08 vẫn sai như trước. Ca thứ sáu là w04: hỏi ba lần thì hai lần trả lời đúng, một lần hỏi lại loại giấy tờ, tức là mô hình cho kết quả không ổn định. Ba ca `knowledge` không đạt vì stack sạch chưa có mục tri thức nào. Ba ca `link` không đạt vì mô hình 4B không đi theo liên kết. Trích dẫn hợp lệ 36/36, từ chối đúng 6/6. Mỗi lần gọi LLM mất p50 2,29 s, p95 5,31 s. Chi tiết ở [docs/danh-gia-tro-ly.md](danh-gia-tro-ly.md).
+**Đo lại sau luồng mới (13/11/2026, commit `fe3d87b`, stack sạch, GPU RTX 5060 Ti 16 GB):** 34/40 trên 40 ca cũ, 35/47 trên cả bộ mới (`app/eval/results/assistant-2026-11-13--final2.json`). Năm ca b05, p04, p05, p06, p08 vẫn sai như trước. Ca thứ sáu là w04: hỏi ba lần thì hai lần trả lời đúng, một lần hỏi lại loại giấy tờ, tức là mô hình cho kết quả không ổn định. Ba ca `knowledge` không đạt vì stack sạch chưa có mục tri thức nào. Ba ca `link` không đạt vì mô hình 4B không đi theo liên kết. Trích dẫn hợp lệ 36/36, từ chối đúng 6/6. Mỗi lần gọi LLM mất p50 2,29 s, p95 5,31 s. Chi tiết ở [docs/danh-gia/danh-gia-tro-ly.md](danh-gia/danh-gia-tro-ly.md).
 
 **Lưu ý:** bảng trên đo **trước luồng mới**. Prompt và các quy tắc kiểm tra được chỉnh trên chính 40 ca này (không có bộ đối chứng riêng), nên 35/40 lạc quan hơn so với câu hỏi mới. Năm ca còn sai đều đúng nội dung nhưng thiếu nguồn bắt buộc: bốn ca không trích thủ tục (b05, p04, p06, p08; ba ca trong số đó chỉ trích một Điều luật), còn p05 trích thủ tục nhưng trích Điều 17 Luật Hộ tịch thay vì Điều quy định giấy tờ kết hôn. Một lần chạy lại trên cùng mã cho đúng lại 35/40; hai mô hình OSI khác cho 23/40 (`granite4:micro`) và 16/40 (`phi4-mini`) ([ADR 0011](adr/0011-arm64-va-mo-hinh.md)).
 
 **Thời gian:** trên máy phát triển (GPU RTX 3050 Ti Laptop 4 GB), mỗi lần gọi LLM mất p50 13,3 s, p95 16,2 s. Với 30 câu hỏi cùng lúc (`scripts/load-ask.sh 30`), cả 30 đều có câu trả lời, không lỗi, nhưng **p95 là 184 s, chưa đạt mục tiêu 20 s**: GPU 4 GB trả lời từng câu một. Số đo này có trước hạn chờ 30 s của hàng đợi LLM; nay người chờ quá 30 s nhận "Hệ thống đang bận" thay vì chờ tiếp. Máy chủ ARM64 dùng để trình diễn chưa được đo cho luồng này; danh sách kiểm tra trên ARM64 ở [ADR 0011](adr/0011-arm64-va-mo-hinh.md).
 
-**Tiền kiểm hồ sơ (đoán hoàn cảnh, điền tờ khai):** có bộ 48 lời kể hư cấu cho thủ tục 1.004873 và bộ chấm `./scripts/eval-precheck.sh`; lượt đo đầu với `qwen3:4b-instruct` (27/11/2026): đoán hoàn cảnh đúng 66,7% mọi mục, điền tờ khai 85,8%, che tên người 100%. Cách đo và giới hạn: [docs/danh-gia-tien-kiem.md](danh-gia-tien-kiem.md).
+**Tiền kiểm hồ sơ (đoán hoàn cảnh, điền tờ khai):** có bộ 48 lời kể hư cấu cho thủ tục 1.004873 và bộ chấm `./scripts/eval-precheck.sh`; lượt đo đầu với `qwen3:4b-instruct` (27/11/2026): đoán hoàn cảnh đúng 66,7% mọi mục, điền tờ khai 85,8%, che tên người 100%. Cách đo và giới hạn: [docs/danh-gia/danh-gia-tien-kiem.md](danh-gia/danh-gia-tien-kiem.md).

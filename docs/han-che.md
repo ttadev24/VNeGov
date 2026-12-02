@@ -70,7 +70,7 @@ Danh sách đầy đủ những gì VNeGov chưa làm được hoặc chưa ki�
   - Một chuyên viên chỉ có một lần đọc đang chạy. `qwen3:8b` là lựa chọn tuỳ chọn, đã đo và chưa đạt cổng (xem mục "Đọc từ tài liệu").
 - Phác quy trình:
   - Tài liệu được gửi tới Claude (Anthropic) để phác; đơn vị chọn Ollama thì tài liệu không rời máy chủ. Khi có `ANTHROPIC_API_KEY` thì đó là mặc định; mọi dòng đã qua bộ lọc ẩn số định danh, số điện thoại, email, nhưng tài liệu nội bộ có thể chứa tên cán bộ và các thông tin khác bộ lọc không nhận ra. Đơn vị không muốn gửi thì đặt `LLM_PROVIDER=ollama`.
-  - Mô hình 4B trên máy (`qwen3:4b-instruct`) có thể bỏ sót nhánh (nhánh trả lại, nhánh bổ sung hồ sơ); cán bộ thêm bằng bảng bên hoặc nhắn trợ lý sửa. Số đo ở [docs/danh-gia-tro-ly.md](danh-gia-tro-ly.md).
+  - Mô hình 4B trên máy (`qwen3:4b-instruct`) có thể bỏ sót nhánh (nhánh trả lại, nhánh bổ sung hồ sơ); cán bộ thêm bằng bảng bên hoặc nhắn trợ lý sửa. Số đo ở [docs/danh-gia/danh-gia-tro-ly.md](danh-gia/danh-gia-tro-ly.md).
   - Chỉ đọc PDF có lớp chữ và tệp Word (cùng bộ đọc với tờ khai, không OCR); tối đa 5 tệp, 40 bước, 8 làn (làn «Trợ lý AI» tính vào).
   - Bộ xếp bậc thang là hàm tự viết, không phải bộ layout tổng quát: cạnh nhảy cóc và cạnh vòng lại vẽ cong quanh ô nên có thể dài. Mũi tên có nhãn và bảng bên liệt kê bước kế.
   - Mỗi thủ tục có tối đa một bản thảo quy trình đang mở. Bản đã duyệt chưa được người dân nhìn thấy và chưa điều khiển hồ sơ thật; trên Flowable chỉ có các lượt «Chạy thử» của bản đang soạn (hoặc bản đã duyệt khi không có bản thảo mở).

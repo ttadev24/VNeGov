@@ -31,9 +31,9 @@ on:
       - docs/guides/**
       - docs/demo/**
       - docs/architecture.md
-      - docs/danh-gia-tro-ly.md
-      - docs/danh-gia-tien-kiem.md
-      - docs/qa-jsonld-va-rag.md
+      - docs/danh-gia/danh-gia-tro-ly.md
+      - docs/danh-gia/danh-gia-tien-kiem.md
+      - docs/danh-gia/qa-jsonld-va-rag.md
       - docs/du-lieu-can-xac-minh.md
       - app/data/README.md
       - app/data/areas-hcm.csv

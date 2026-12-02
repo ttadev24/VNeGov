@@ -129,7 +129,7 @@ routes:
     upstream:
       type: roundrobin
       pass_host: pass
-      # hoi_tro_ly may take up to 70 s (mcp/bff.py), past the default 60 s read timeout.
+      # hoi_tro_ly may take up to 70 s (services/mcp/bff.py), past the default 60 s read timeout.
       timeout: { connect: 3, send: 60, read: 90 }
       nodes:
         "mcp:3100": 1

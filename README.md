@@ -177,8 +177,8 @@ Mã nguồn chia theo thư mục:
 |---|---|
 | `app/` | Tầng 2: web Next.js (`web/`), BFF Fastify (`server/`), dữ liệu (`data/`), SQL, quy trình BPMN, bộ đánh giá |
 | `platform/` | Cấu hình Tầng 1: Keycloak, APISIX, PostgreSQL, OpenBao |
-| `voice/`, `ocr/` | Nhận giọng nói, đọc to và đọc chữ trên giấy tờ, chạy tại chỗ |
-| `mcp/` | Máy chủ MCP chỉ đọc (tuỳ chọn) |
+| `services/voice/`, `services/ocr/` | Nhận giọng nói, đọc to và đọc chữ trên giấy tờ, chạy tại chỗ |
+| `services/mcp/` | Máy chủ MCP chỉ đọc (tuỳ chọn) |
 | `e2e/`, `scripts/` | Kiểm thử trình duyệt; script cài đặt, kiểm tra và đánh giá |
 | `docs/`, `site/` | Tài liệu, 42 ADR và trang tài liệu Fumadocs |
 
@@ -188,11 +188,11 @@ Nhóm ghi cả kết quả chưa đạt, không chỉ phần tốt. Đây là s�
 
 | Phép đo | Kết quả | Chi tiết |
 |---|---|---|
-| Trợ lý hỏi đáp, 55 ca (14/11/2026) | `qwen3:4b-instruct` chạy trên máy đúng **41/55** | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
-| Trích dẫn và từ chối | Trích dẫn hợp lệ 36/36, từ chối đúng câu ngoài phạm vi 6/6 (lần đo 13/11/2026) | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
+| Trợ lý hỏi đáp, 55 ca (14/11/2026) | `qwen3:4b-instruct` chạy trên máy đúng **41/55** | [Đánh giá trợ lý](docs/danh-gia/danh-gia-tro-ly.md) |
+| Trích dẫn và từ chối | Trích dẫn hợp lệ 36/36, từ chối đúng câu ngoài phạm vi 6/6 (lần đo 13/11/2026) | [Đánh giá trợ lý](docs/danh-gia/danh-gia-tro-ly.md) |
 | Đọc giấy tờ bằng Tesseract | Đúng 85% trường trên giấy mẫu giả; chưa thử trên giấy tờ thật | [ADR 0023](docs/adr/0023-ocr-khoanh-vung.md) |
-| Tiền kiểm hồ sơ (27/11/2026) | Đoán hoàn cảnh đúng 66,7%, điền tờ khai 85,8% | [Đánh giá tiền kiểm](docs/danh-gia-tien-kiem.md) |
-| Tải đồng thời trên GPU 4 GB | 30 câu cùng lúc đều được trả lời nhưng p95 là 184 s, chưa đạt mục tiêu 20 s | [Đánh giá trợ lý](docs/danh-gia-tro-ly.md) |
+| Tiền kiểm hồ sơ (27/11/2026) | Đoán hoàn cảnh đúng 66,7%, điền tờ khai 85,8% | [Đánh giá tiền kiểm](docs/danh-gia/danh-gia-tien-kiem.md) |
+| Tải đồng thời trên GPU 4 GB | 30 câu cùng lúc đều được trả lời nhưng p95 là 184 s, chưa đạt mục tiêu 20 s | [Đánh giá trợ lý](docs/danh-gia/danh-gia-tro-ly.md) |
 
 Những hạn chế quan trọng nhất:
 
@@ -265,12 +265,12 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Font giao diện: Be Vietnam Pro và JetBrains Mono (SIL OFL-1.1), cài qua npm (`@fontsource/*`), xem [ADR 0020](docs/adr/0020-giao-dien-moi.md).
 - Font tờ khai PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Tài liệu mẫu để đọc thử (`app/eval/docs/*.pdf`, `app/web/public/mau/*.docx`): nội dung giả lập của nhóm (Apache-2.0); chữ dùng font Noto Serif (SIL OFL-1.1), xem [COPYRIGHT.md](COPYRIGHT.md).
-- Dịch vụ đọc giấy tờ (`ocr/`): Tesseract 5.3.0 và dữ liệu tiếng Việt `tesseract-ocr-vie` (Apache-2.0, gói Debian bookworm ghim phiên bản); pypdfium2 5.15.2 (BSD-3-Clause, Apache-2.0), pytesseract 0.3.13 (Apache-2.0), Pillow 13.0.0 (MIT-CMU) cùng các gói kéo theo, ghim bằng `sha256` trong `ocr/requirements.txt`; danh sách đầy đủ trong [COPYRIGHT.md](COPYRIGHT.md).
-- Máy chủ MCP (`mcp/`, tuỳ chọn, [ADR 0021](docs/adr/0021-mcp-cam-rut.md)): FastMCP 4.1.8 (Apache-2.0) và httpx2 2.16.0 (BSD-3-Clause) cùng các gói kéo theo, tổng 62 gói ghim bằng `sha256` trong `mcp/requirements.txt`, đều MIT, BSD, Apache-2.0, ISC, MIT-0 hoặc PSF-2.0, trừ certifi (MPL-2.0, dùng nguyên gói) và email-validator (Unlicense); không có GPL hay AGPL. Danh sách từng gói: [mcp/LICENSES-DEPENDENCIES.md](mcp/LICENSES-DEPENDENCIES.md). Ảnh nền `python:3.12.14-slim-bookworm` (PSF-2.0); pytest 9.2.0 (MIT) chỉ chạy lúc build ảnh.
+- Dịch vụ đọc giấy tờ (`services/ocr/`): Tesseract 5.3.0 và dữ liệu tiếng Việt `tesseract-ocr-vie` (Apache-2.0, gói Debian bookworm ghim phiên bản); pypdfium2 5.15.2 (BSD-3-Clause, Apache-2.0), pytesseract 0.3.13 (Apache-2.0), Pillow 13.0.0 (MIT-CMU) cùng các gói kéo theo, ghim bằng `sha256` trong `services/ocr/requirements.txt`; danh sách đầy đủ trong [COPYRIGHT.md](COPYRIGHT.md).
+- Máy chủ MCP (`services/mcp/`, tuỳ chọn, [ADR 0021](docs/adr/0021-mcp-cam-rut.md)): FastMCP 4.1.8 (Apache-2.0) và httpx2 2.16.0 (BSD-3-Clause) cùng các gói kéo theo, tổng 62 gói ghim bằng `sha256` trong `services/mcp/requirements.txt`, đều MIT, BSD, Apache-2.0, ISC, MIT-0 hoặc PSF-2.0, trừ certifi (MPL-2.0, dùng nguyên gói) và email-validator (Unlicense); không có GPL hay AGPL. Danh sách từng gói: [services/mcp/LICENSES-DEPENDENCIES.md](services/mcp/LICENSES-DEPENDENCIES.md). Ảnh nền `python:3.12.14-slim-bookworm` (PSF-2.0); pytest 9.2.0 (MIT) chỉ chạy lúc build ảnh.
 - Kiểm thử trình duyệt (`e2e/`, chỉ khi phát triển, không vào ảnh): @playwright/test, playwright, playwright-core 1.58.2 (Apache-2.0), fsevents 2.3.2 (MIT, chỉ trên macOS); trình duyệt Chromium headless shell bản 1208, do `npx playwright install --only-shell chromium` tải về lúc chạy kiểm thử và lúc dựng giấy mẫu (`scripts/build-sample-papers.mjs`), không nằm trong kho hay ảnh nào: đây là bản dựng Google Chrome for Testing 145.0.7632.6, mã nguồn là Chromium (BSD-3-Clause) còn bản nhị phân đi kèm điều khoản của Google (tệp `ABOUT` dẫn tới chrome://terms); điều khoản của bản nhị phân **cần người kiểm lại**.
 - Trang tài liệu (`site/`, [ADR 0042](docs/adr/0042-trang-tai-lieu-fumadocs.md), chỉ khi dựng trang, không vào ảnh nào của hệ thống): Fumadocs (`fumadocs-core`, `fumadocs-ui` 16.19.8; `fumadocs-mdx` 15.6.4), Next.js 16.4.5, React và React DOM 19.3.1, Tailwind CSS và `@tailwindcss/postcss` 4.3.5, PostCSS 8.5.34, Phosphor Icons 2.1.10 (MIT); Simple Icons `simple-icons` 16.39.0 (CC0-1.0, logo các dự án nguồn mở ở dải công nghệ và sơ đồ kiến trúc của trang chủ; nhãn hiệu thuộc chủ sở hữu từng dự án, logo chỉ dùng để gọi tên dự án, không hàm ý họ bảo trợ VNeGov); font Be Vietnam Pro và JetBrains Mono 5.3.0 (SIL OFL-1.1, `@fontsource/*`, phát từ chính trang, không gọi CDN). Các gói kéo theo ở `site/package-lock.json`, xem [COPYRIGHT.md](COPYRIGHT.md).
 - Két bí mật: OpenBao 2.7.2 (MPL-2.0), dùng qua image `openbao/openbao:2.7.2`, [ADR 0014](docs/adr/0014-openbao.md).
-- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT), Gipformer 1.5 (MIT; trọng số MIT, bộ dữ liệu huấn luyện không được công bố, xem [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)). Chạy bằng sherpa-onnx (Apache-2.0); mô hình và từng gói Python của `asr` được ghim bằng `sha256` trong `voice/asr/`.
+- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT), Gipformer 1.5 (MIT; trọng số MIT, bộ dữ liệu huấn luyện không được công bố, xem [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)). Chạy bằng sherpa-onnx (Apache-2.0); mô hình và từng gói Python của `asr` được ghim bằng `sha256` trong `services/voice/asr/`.
 
 </details>
 

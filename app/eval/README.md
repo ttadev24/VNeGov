@@ -52,7 +52,7 @@ Phần chấm (`precheckScore.js`, `readerScore.js`) có kiểm thử đơn vị
 
 - Nhãn chỉ gồm chữ thường, số và dấu gạch ngang. Tệp ra: `app/eval/results/<bộ>-<ngày>[-nhãn].json`, kèm commit đang dùng (`-dirty` khi có sửa chưa commit).
 - Nhóm ca `knowledge` của bộ trợ lý cần mục tri thức do `./scripts/seed-demo.py` tạo.
-- `workflow-sketch.mjs` chạy từ `app/` (đã `npm ci`), không qua container; lệnh đầy đủ ở [docs/danh-gia-tro-ly.md](../../docs/danh-gia-tro-ly.md).
+- `workflow-sketch.mjs` chạy từ `app/` (đã `npm ci`), không qua container; lệnh đầy đủ ở [docs/danh-gia/danh-gia-tro-ly.md](../../docs/danh-gia/danh-gia-tro-ly.md).
 - Kết quả `law-mapping-*` đến từ `scripts/eval-law-mapping.mjs`; lệnh ở mục "Số đo AI ghép luật" của [README](../../README.md).
 - `EVAL_SELFTEST=1` với `reader.js` hoặc `workflow-sketch.mjs` chỉ kiểm bộ chấm.
 
@@ -65,6 +65,6 @@ Phần chấm (`precheckScore.js`, `readerScore.js`) có kiểm thử đơn vị
 ## Xem thêm
 
 - [README](../../README.md), mục "Đánh giá trợ lý"
-- [docs/danh-gia-tro-ly.md](../../docs/danh-gia-tro-ly.md), [docs/danh-gia-tien-kiem.md](../../docs/danh-gia-tien-kiem.md)
+- [docs/danh-gia/danh-gia-tro-ly.md](../../docs/danh-gia/danh-gia-tro-ly.md), [docs/danh-gia/danh-gia-tien-kiem.md](../../docs/danh-gia/danh-gia-tien-kiem.md)
 - [docs/architecture.md](../../docs/architecture.md)
 - [CONTRIBUTING.md](../../CONTRIBUTING.md): khi nào phải chạy từng bộ đo

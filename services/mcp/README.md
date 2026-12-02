@@ -25,10 +25,10 @@ Dịch vụ Python (FastMCP) cho trợ lý AI của một đơn vị bên ngoài
 
 ## Vị trí trong hệ thống
 
-- Tầng 2, tuỳ chọn. Dịch vụ `mcp` khai trong [`compose.mcp.yml`](../compose.mcp.yml), nghe cổng 3100 trong mạng Docker. Chỉ cổng APISIX ([`platform/apisix/apisix.yaml`](../platform/apisix/apisix.yaml)) chuyển `/mcp` và các đường `/.well-known/…` tới nó.
+- Tầng 2, tuỳ chọn. Dịch vụ `mcp` khai trong [`compose.mcp.yml`](../../compose.mcp.yml), nghe cổng 3100 trong mạng Docker. Chỉ cổng APISIX ([`platform/apisix/apisix.yaml`](../../platform/apisix/apisix.yaml)) chuyển `/mcp` và các đường `/.well-known/…` tới nó.
 - Dịch vụ tự kiểm token ở mỗi lệnh gọi: JWT bằng JWKS của Keycloak, rồi introspection bằng client `vnegov-mcp`; tài khoản phải có vai `mcp-khach`.
 - Dữ liệu lấy từ BFF (`app`) qua `/public/*`, `/id/*` và `/internal/mcp/*`, bằng token client credentials của `vnegov-mcp`. Mỗi lệnh gọi được gửi về BFF thành một dòng sự kiện (`/internal/mcp/events`).
-- Quyết định: [ADR 0021: Cổng MCP cắm-rút cho AI của đơn vị ngoài](../docs/adr/0021-mcp-cam-rut.md).
+- Quyết định: [ADR 0021: Cổng MCP cắm-rút cho AI của đơn vị ngoài](../../docs/adr/0021-mcp-cam-rut.md).
 
 ## Cấu trúc
 
@@ -48,12 +48,12 @@ Dịch vụ Python (FastMCP) cho trợ lý AI của một đơn vị bên ngoài
 
 Các lệnh chạy từ thư mục gốc của repo.
 
-Bật MCP: thêm `:compose.mcp.yml` vào `COMPOSE_FILE` trong `.env`, rồi chạy `./scripts/init-env.sh`, `docker compose up -d` và `./scripts/upgrade-mcp.sh` (tạo client, vai và scope trong Keycloak, cần Keycloak đang chạy). Tắt: bỏ tệp khỏi `COMPOSE_FILE` rồi chạy `docker compose up -d --remove-orphans`. Các bước đầy đủ: [hướng dẫn MCP, mục 1](../docs/guides/mcp-ket-noi.md#1-bật-mcp).
+Bật MCP: thêm `:compose.mcp.yml` vào `COMPOSE_FILE` trong `.env`, rồi chạy `./scripts/init-env.sh`, `docker compose up -d` và `./scripts/upgrade-mcp.sh` (tạo client, vai và scope trong Keycloak, cần Keycloak đang chạy). Tắt: bỏ tệp khỏi `COMPOSE_FILE` rồi chạy `docker compose up -d --remove-orphans`. Các bước đầy đủ: [hướng dẫn MCP, mục 1](../../docs/guides/mcp-ket-noi.md#1-bật-mcp).
 
 Test đơn vị chạy trong giai đoạn build của `Dockerfile`; test hỏng thì build hỏng. Không cần stack Docker:
 
 ```bash
-docker build mcp
+docker build services/mcp
 ```
 
 Kiểm trọn luồng: `./scripts/e2e-mcp.sh` dựng một stack riêng (không mô hình AI, không giọng nói), chạy Playwright rồi gỡ stack, in `e2e-mcp: PASS` khi đạt; cần Docker, Node và npm. Trên stack đang chạy, `./scripts/smoke.sh` kiểm `/mcp` trả 401 khi MCP bật và 503 khi tắt.
@@ -67,10 +67,10 @@ Dịch vụ đọc (`config.py`), giá trị mặc định lấy theo `compose.m
 - `MCP_INTROSPECT_TTL_SECONDS` (`5`), `MCP_RATE_PER_MIN` (`30`), `MCP_ASK_PER_MIN` (`6`), `MCP_BFF_PER_MIN` (`50`): thời gian nhớ kết quả introspection và các hạn mức.
 - `OIDC_ISSUER`, `PUBLIC_URL`: `compose.mcp.yml` lấy từ `KEYCLOAK_PUBLIC_URL` và `PUBLIC_URL` của `.env`. `OIDC_INTERNAL_URL`, `BFF_URL`: `compose.mcp.yml` đặt cố định theo tên dịch vụ trong mạng Docker.
 
-`MCP_LLM_CONCURRENCY`, `MCP_LLM_MAX_WAITING` do `app` đọc; `MCP_CONNECTOR_SECRET`, `MCP_ALLOW_DCR` do `upgrade-mcp.sh` dùng. Bảng đầy đủ: mục [Cấu hình](../README.md#cấu-hình) của README và [hướng dẫn MCP, mục 2](../docs/guides/mcp-ket-noi.md#2-biến-trong-env).
+`MCP_LLM_CONCURRENCY`, `MCP_LLM_MAX_WAITING` do `app` đọc; `MCP_CONNECTOR_SECRET`, `MCP_ALLOW_DCR` do `upgrade-mcp.sh` dùng. Bảng đầy đủ: mục [Cấu hình](../../README.md#cấu-hình) của README và [hướng dẫn MCP, mục 2](../../docs/guides/mcp-ket-noi.md#2-biến-trong-env).
 
 ## Xem thêm
 
-- [Cài đặt và cấu hình: Tích hợp AI qua MCP](../docs/guides/cai-dat-va-cau-hinh.md#tích-hợp-ai-qua-mcp)
-- [Kiến trúc](../docs/architecture.md), mục Luồng token
-- [Kết nối AI của đơn vị ngoài qua MCP](../docs/guides/mcp-ket-noi.md)
+- [Cài đặt và cấu hình: Tích hợp AI qua MCP](../../docs/guides/cai-dat-va-cau-hinh.md#tích-hợp-ai-qua-mcp)
+- [Kiến trúc](../../docs/architecture.md), mục Luồng token
+- [Kết nối AI của đơn vị ngoài qua MCP](../../docs/guides/mcp-ket-noi.md)

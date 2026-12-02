@@ -26,7 +26,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 
 [[annotations]]
-path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "voice/asr/pins/*", "voice/tts/pins/*", "app/data/sample-papers/*", "docs/assets/screenshots/*", "docs/assets/vnegov-tour.gif", "docs/assets/vnegov-tour.mp4", "docs/assets/vnegov-banner.gif"]
+path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "services/voice/asr/pins/*", "services/voice/tts/pins/*", "app/data/sample-papers/*", "docs/assets/screenshots/*", "docs/assets/vnegov-tour.gif", "docs/assets/vnegov-tour.mp4", "docs/assets/vnegov-banner.gif"]
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"
 
