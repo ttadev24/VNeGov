@@ -43,8 +43,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* clip, not hidden: hidden would make this a scroll container and stop the nav from sticking. */
   overflow-x: clip;
 }
+/* The sticky nav is 64px high: a jump to a section stops 8px below it, not under it. */
 html:has(.vg-home) {
   scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+}
+.vg-home .nw {
+  white-space: nowrap;
 }
 
 /* Ambient background: drifting brand-red light and grain, fixed so scrolling stays cheap. */
@@ -376,6 +381,7 @@ html:has(.vg-home) {
 .vg-home .cmd span {
   padding: 0 14px;
   color: var(--ink2);
+  white-space: nowrap;
 }
 .vg-home .cmd b {
   color: var(--ink3);
@@ -1382,7 +1388,8 @@ html:has(.vg-home) {
     background 0.3s,
     color 0.3s;
 }
-.vg-home .dock a svg {
+.vg-home .dock a svg,
+.vg-home .dock .short {
   display: none;
 }
 .vg-home .dock a.on {
@@ -2568,9 +2575,58 @@ html:has(.vg-home) {
   }
 }
 
+/* A touch screen has no hover, so the hint to hover is left out. */
+@media (hover: none) {
+  .vg-home .hover-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 767px) {
   .vg-home {
-    --dock-h: 52px;
+    --dock-h: 58px;
+  }
+  .vg-home .pill {
+    gap: 8px;
+    font-size: 12px;
+  }
+  /* The streaks cross the headline and the lede in one column. */
+  .vg-home .fx-streak {
+    display: none;
+  }
+  /* The diagram is not sticky here, so a frame is read in place and is never dimmed. */
+  .vg-home .story.live .art {
+    opacity: 1;
+    transform: none;
+  }
+  .vg-home .art .hd {
+    flex-wrap: wrap;
+  }
+  .vg-home .art .hd small {
+    flex-basis: 100%;
+    margin-left: 23px;
+  }
+  .vg-home .fcols nav a {
+    padding: 11px 0;
+    min-height: 44px;
+  }
+  /* The steps sit under the chat here, so an unfolding step would push the rest of the page down while it is read:
+     each step keeps its full height, and a step still waiting stays dimmed. */
+  .vg-home .mini {
+    grid-template-rows: 1fr;
+  }
+  /* 44px tap targets (DESIGN.md section 7). */
+  .vg-home .topnav .search,
+  .vg-home .choices .choice,
+  .vg-home .pipe .replay,
+  .vg-home .pres button,
+  .vg-home .seg button,
+  .vg-home .tabs2 button {
+    min-height: 44px;
+  }
+  .vg-home .topnav .iconbtn {
+    min-width: 44px;
+    min-height: 44px;
   }
   .vg-home .topnav {
     gap: 10px;
@@ -2717,9 +2773,16 @@ html:has(.vg-home) {
   .vg-home .arch .gap {
     height: 40px;
   }
+  /* The label sits above the names, so the marquee keeps the full width. */
+  .vg-home .stack {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .vg-home .stack .lbl {
-    padding: 0 16px 0 20px;
-    max-width: 140px;
+    padding: 14px 20px;
+    max-width: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
   .vg-home .inst,
@@ -2774,8 +2837,17 @@ html:has(.vg-home) {
   }
   .vg-home .dock a {
     flex: 1;
+    flex-direction: column;
     justify-content: center;
+    gap: 3px;
     padding: 0;
+  }
+  .vg-home .dock .short {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
   }
   .vg-home .dock a:first-child {
     border-left: 0;
@@ -2801,6 +2873,9 @@ html:has(.vg-home) {
   }
 }
 @media (max-width: 359px) {
+  .vg-home .dock .short {
+    display: none;
+  }
   .vg-home .brand .word {
     position: absolute;
     width: 1px;

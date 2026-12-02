@@ -29,14 +29,15 @@ import {
 } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
+// The fourth field is the word shown under the icon on a phone, where seven full labels do not fit.
 const TABS = [
-  ['top', 'Mở đầu', House],
-  ['hoi-thu', 'Hỏi thử', ChatCircleDots],
-  ['vong', 'Vòng khép kín', ArrowsClockwise],
-  ['sap-nhap', 'Sáp nhập', MapTrifold],
-  ['kien-truc', 'Kiến trúc', TreeStructure],
-  ['cai-dat', 'Cài đặt', TerminalWindow],
-  ['dong-gop', 'Đóng góp', GitPullRequest],
+  ['top', 'Mở đầu', House, 'Mở đầu'],
+  ['hoi-thu', 'Hỏi thử', ChatCircleDots, 'Hỏi thử'],
+  ['vong', 'Vòng khép kín', ArrowsClockwise, 'Vòng'],
+  ['sap-nhap', 'Sáp nhập', MapTrifold, 'Sáp nhập'],
+  ['kien-truc', 'Kiến trúc', TreeStructure, 'Kiến trúc'],
+  ['cai-dat', 'Cài đặt', TerminalWindow, 'Cài đặt'],
+  ['dong-gop', 'Đóng góp', GitPullRequest, 'Đóng góp'],
 ];
 
 export function Dock() {
@@ -64,7 +65,7 @@ export function Dock() {
     <nav className="dock" aria-label="Các phần của trang">
       <span>vnegov / docs</span>
       <div className="tabs">
-        {TABS.map(([id, label, Icon]) => (
+        {TABS.map(([id, label, Icon, short]) => (
           <a
             key={id}
             href={`#${id}`}
@@ -73,6 +74,9 @@ export function Dock() {
           >
             <Icon size={20} aria-hidden="true" />
             <span className="label">{label}</span>
+            <span className="short" aria-hidden="true">
+              {short}
+            </span>
           </a>
         ))}
       </div>

@@ -53,6 +53,43 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Phones (DESIGN.md section 9, narrow window). */
+@media (max-width: 767px) {
+  /* The bars stay solid, so the text scrolling under them does not show through. */
+  #nd-subnav,
+  [class*='[grid-area:toc-popover]'] > header {
+    background: var(--color-fd-background);
+  }
+  #nd-subnav button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* The copy button gets a 44px strip of its own above the code instead of covering its first line. */
+  figure.shiki:not(:has(figcaption)) > .fd-scroll-container {
+    padding-top: 44px;
+  }
+  figure.shiki:not(:has(figcaption)) > div:first-child {
+    top: 0;
+    right: 0;
+  }
+  figure.shiki button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* Narrow columns would hold a word per line: a cell keeps a readable width and the table scrolls sideways. */
+  .prose table {
+    font-size: 0.875rem;
+  }
+  .prose :where(th, td) {
+    min-width: 7rem;
+    padding: 8px 10px;
+  }
+}
+
+.prose :where(th, td) {
+  vertical-align: top;
+}
+
 html > body[data-scroll-locked] {
   margin-right: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;
