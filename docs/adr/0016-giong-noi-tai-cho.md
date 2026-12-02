@@ -25,7 +25,7 @@ Trạng thái: chấp nhận
 
 ## Bối cảnh
 
-M08 cho người dân nói câu hỏi và nghe câu trả lời. Giọng nói của dân không được gửi ra dịch vụ nước ngoài, nên nhận giọng nói (ASR) và đọc chữ (TTS) phải chạy trên máy của đội. Mô hình, mã chạy **và dữ liệu huấn luyện** phải được kiểm giấy phép từ nguồn gốc. Lệnh cài README (`./scripts/init-env.sh && docker compose up -d`) phải vẫn chạy trên máy sạch amd64 không GPU, và trên GX10 (arm64).
+M08 cho người dân nói câu hỏi và nghe câu trả lời. Giọng nói của dân không được gửi ra dịch vụ nước ngoài, nên nhận giọng nói (ASR) và đọc chữ (TTS) phải chạy trên máy của đội. Mô hình, mã chạy **và dữ liệu huấn luyện** phải được kiểm giấy phép từ nguồn gốc. Lệnh cài README (`./scripts/init-env.sh && docker compose up -d`) phải vẫn chạy trên máy sạch amd64 không GPU, và trên máy chủ arm64.
 
 Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md](../design/2026-11-08-nguoi-dan-giong-noi-design.md).
 
@@ -72,12 +72,12 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 | Turbo int8 | 0,32 | 0,28 s | 1,3 GiB |
 | Nano, 24 kHz | 0,17 | 0,88 s | 0,65 GiB |
 
-Int8 bị bỏ: trên arm64 chỉ nhanh hơn 15%, và upstream cảnh báo méo tiếng trên CPU không có VNNI. Gipformer nghe lại âm thanh Turbo fp32 khớp từng chữ ở 10/10 câu thử, kể cả các con số; với Nano, nó bắt được những chỗ đọc sai. Chưa đo trên amd64 (job CI `voice` sẽ chứng minh) và GX10 (lát 8).
+Int8 bị bỏ: trên arm64 chỉ nhanh hơn 15%, và upstream cảnh báo méo tiếng trên CPU không có VNNI. Gipformer nghe lại âm thanh Turbo fp32 khớp từng chữ ở 10/10 câu thử, kể cả các con số; với Nano, nó bắt được những chỗ đọc sai. Chưa đo trên amd64 (job CI `voice` sẽ chứng minh) và máy chủ arm64 (lát 8).
 
 ## Hệ quả
 
 - Đọc to cần khoảng 1,9 GiB RAM và sinh câu tuần tự trên CPU (`TTS_CONCURRENCY` 1, xếp hàng theo từng câu); nhiều người cùng nghe thì phải chờ. GPU ở lát 8.
-- Nhận giọng nói chạy CPU, nhẹ (khoảng 200 MB RAM, giải mã vài giây âm thanh trong chưa đầy 0,1 giây trên Mac arm64), nên lệnh cài README chạy được cả khi không có GPU. Chưa đo trên GX10 và chưa đo khi nhiều người nói cùng lúc; mỗi người nói tạo một lượt giải mã mỗi 0,5 giây qua hàng đợi `ASR_CONCURRENCY` (mặc định 1). Khi đo xong thì cập nhật ADR này và [ADR 0011](0011-arm64-va-mo-hinh.md).
+- Nhận giọng nói chạy CPU, nhẹ (khoảng 200 MB RAM, giải mã vài giây âm thanh trong chưa đầy 0,1 giây trên Mac arm64), nên lệnh cài README chạy được cả khi không có GPU. Chưa đo trên máy chủ arm64 và chưa đo khi nhiều người nói cùng lúc; mỗi người nói tạo một lượt giải mã mỗi 0,5 giây qua hàng đợi `ASR_CONCURRENCY` (mặc định 1). Khi đo xong thì cập nhật ADR này và [ADR 0011](0011-arm64-va-mo-hinh.md).
 - Mô hình ra chữ HOA không dấu câu; BFF đổi thành chữ thường, viết hoa chữ đầu. Tên riêng và từ chuyên môn có thể sai, nên người dùng luôn được sửa chữ trước khi gửi.
 - Dịch vụ `asr` là mã Python của dự án (`voice/asr/server.py`, khoảng 70 dòng), không phải image có sẵn của bên thứ ba.
 - Ảnh `asr` và `tts` làm lần tải và build đầu dài hơn. Máy yếu tắt được bằng `compose.no-voice.yml`; giao diện tự ẩn micro và nút đọc to khi vắng dịch vụ.

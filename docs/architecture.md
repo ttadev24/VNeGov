@@ -114,7 +114,7 @@ Giới hạn tần suất của người dân tính theo IP: sau reverse proxy p
 
 **MCP cắm-rút** ([ADR 0021](adr/0021-mcp-cam-rut.md), [hướng dẫn](guides/mcp-ket-noi.md)). APISIX chỉ là cổng biên cho `/mcp`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server/*` và `/.well-known/openid-configuration/*` (giới hạn theo địa chỉ, thân tối đa 64 KB, chuyển nguyên `Authorization` và `Host`); không dùng `openid-connect` cho tuyến này, dịch vụ `mcp` là nơi duy nhất quyết định token hợp lệ. `mcp` gọi các tuyến công khai của BFF không kèm token và không kèm `X-Forwarded-For`, còn `hoi_tro_ly` đi `POST /internal/mcp/ask` bằng token `vnegov-mcp`. BFF quản lý tài khoản MCP bằng client `vnegov-guest` (`/api/mcp/*`, chỉ Lãnh đạo Sở) và ghi nhật ký vào `api.mcp_events` (không có cột nội dung). Tắt MCP thì APISIX trả 503 cho `/mcp` (504 trong tối đa khoảng 12 giây ngay sau khi container dừng), mọi tuyến khác không đổi.
 
-Trên GX10, Traefik (ngoài kho mã) có một router bắt-hết đưa mọi đường của tên miền vào BFF, nên `/internal/mcp/*` cũng ra được Internet: chốt duy nhất của hai tuyến này là BFF kiểm `azp = vnegov-mcp`. `/mcp` cần một router Traefik riêng tới APISIX (đoạn mẫu trong hướng dẫn); không đường nào khác của APISIX được mở ra.
+Khi reverse proxy đặt trước (ngoài kho mã) có một router bắt-hết đưa mọi đường của tên miền vào BFF, `/internal/mcp/*` cũng ra được Internet: chốt duy nhất của hai tuyến này là BFF kiểm `azp = vnegov-mcp`. `/mcp` cần một router riêng tới APISIX (đoạn mẫu trong hướng dẫn); không đường nào khác của APISIX được mở ra.
 
 ## Luồng 1: người dân chuẩn bị hồ sơ
 
@@ -535,7 +535,7 @@ URL trong mã QR của phiếu và gốc URI dữ liệu liên kết lấy từ 
 | [0008](adr/0008-json-ld.md) | Dữ liệu liên kết JSON-LD với schema.org và Dublin Core |
 | [0009](adr/0009-rag-trich-dan.md) | RAG bắt buộc trích dẫn, embedding bge-m3 trong pgvector |
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục (phần luồng Flowable đã được thay bởi 0025) |
-| [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
+| [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64, chọn mô hình, số lượt gọi LLM đồng thời |
 | [0012](adr/0012-nextjs.md) | Next.js xuất tĩnh cho giao diện, BFF giữ Fastify |
 | [0013](adr/0013-goi-thu-tuc-mo.md) | Gói thủ tục mở (đã thay bởi 0025) |
 | [0014](adr/0014-openbao.md) | OpenBao giữ bí mật, tự mở khoá, tự cấu hình (phần khoá ký và CA đã thu hẹp bởi 0025) |
