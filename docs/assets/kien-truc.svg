@@ -39,7 +39,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   </style>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
   <rect width="1440" height="880" fill="#ffffff"/>
-  <g transform="translate(40 26) scale(.56)"><path d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" fill="#c81e1e"/><path d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" fill="#d9a521"/></g>
+  <g transform="translate(37 26) scale(.5)" fill="#c81e1e" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"><path d="M40 53C19 47 11 35 12 18c13 3 23 13 28 35Z"/><path d="M40 53c21-6 29-18 28-35-13 3-23 13-28 35Z"/><path d="M40 53C16 55 7 46 2 35c14-2 25 3 38 18Z"/><path d="M40 53c24 2 33-7 38-18-14-2-25 3-38 18Z"/><path d="M40 52C23 40 22 24 29 8c7 6 11 13 11 22 0-9 4-16 11-22 7 16 6 32-11 44Z"/><path d="M40 52C25 37 29 15 40 2c11 13 15 35 0 50Z"/><path d="M40 43c-8-9-6-20 0-27 6 7 8 18 0 27Z" fill="#d9a521"/><path d="M40 53C24 62 14 61 5 53c13-1 22-1 35 0Zm0 0c16 9 26 8 35 0-13-1-22-1-35 0Z"/></g>
   <text x="84" y="50" class="h">Kiến trúc VNeGov</text>
   <text x="84" y="72" class="sub">Sơ đồ container (C4 mức 2): người dùng, hai tầng dịch vụ và hệ thống ngoài</text>
   <rect x="40" y="205" width="1120" height="650" rx="12" fill="none" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="6 5"/><text x="56" y="846" class="b" fill="#8c959f" text-anchor="start">MÁY CHỦ · DOCKER COMPOSE</text>
