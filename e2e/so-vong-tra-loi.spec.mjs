@@ -481,12 +481,14 @@ test('the desk works with the keyboard alone', async ({ browser }) => {
   const views = page.getByRole('group', { name: 'Cách hiển thị' })
   await expect(card(page, cluster.representative.question)).toBeVisible()
 
-  // Tab order: the view switch, then the strip.
+  // Tab order: the view switch, the search of the list, then the strip.
   await views.getByRole('button', { name: 'Bàn thư' }).focus()
   await page.keyboard.press('Tab')
   await expect(views.getByRole('button', { name: 'Bảng' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(views.getByRole('button', { name: 'Cột' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('searchbox', { name: 'Tìm câu hỏi hoặc mã theo dõi' })).toBeFocused()
   await page.keyboard.press('Tab')
   const late = strip(page).getByRole('button').first()
   await expect(late).toBeFocused()
