@@ -346,7 +346,8 @@ test('an approve that fails stamps no seal, and the retry stamps it and puts the
   await expect(ld.getByText(/Đã duyệt ngày/)).toHaveCount(0)
   await ld.getByRole('button', { name: 'Thử lại' }).click()
   await expect(ld.locator('.approval-cover .seal')).toBeVisible()
-  await expect(ld.getByRole('heading', { level: 2, name: /./ })).toBeFocused()
+  // The title of the open entry, not the heading of the list beside it.
+  await expect(ld.locator('h2#h-detail')).toBeFocused()
   await shoot(ld, 'duyet-bia-dau')
   await expect(ld.getByRole('button', { name: 'Duyệt và phát hành' })).toHaveCount(0)
 })
@@ -1375,7 +1376,7 @@ for (const width of [1440, 900]) {
     const sound = async (where) => {
       const { wide, small } = await page.evaluate(() => ({
         wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        small: [...document.querySelectorAll('.btn, .icon-btn, .cv-tab, .job-open')].filter((el) => el.offsetParent && !el.closest('[hidden]')).map((el) => [el.textContent.trim().slice(0, 30) || el.getAttribute('aria-label'), Math.round(el.getBoundingClientRect().height)]).filter(([, h]) => h < 44),
+        small: [...document.querySelectorAll('.btn, .icon-btn, .cv-tab, .job-open')].filter((el) => el.offsetParent && !el.closest('[hidden]')).map((el) => [el.textContent.trim().slice(0, 30) || el.getAttribute('aria-label'), Math.round(el.getBoundingClientRect().height / (el.currentCSSZoom || 1))]).filter(([, h]) => h < 44),
       }))
       expect(wide, `${where}: nothing runs past the page sideways`).toBeLessThanOrEqual(1)
       expect(small, `${where}: buttons under 44px`).toEqual([])
@@ -1411,7 +1412,7 @@ for (const width of [1440, 900]) {
     if (width < 1100) {
       await expect(next).toBeVisible()
       await expect(prev).toBeHidden()
-      expect((await next.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      expect(await next.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44)
       await next.click()
       await expect(prev).toBeVisible()
       await shot('bia-cuon')
@@ -1971,7 +1972,7 @@ test.describe('the workflow tab', () => {
       }
       await page.setViewportSize({ width: 1600, height: 900 })
     }
-    expect((await badge.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    expect(await badge.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44)
     await badge.click()
     await expect(page.getByRole('group', { name: 'Bước kế tiếp' })).toBeFocused()
     await page.getByLabel('Nhãn nhánh 1').fill('Đủ hồ sơ')
