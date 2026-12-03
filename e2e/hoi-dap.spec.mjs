@@ -22,6 +22,7 @@ import { expect, test } from '@playwright/test'
 import { ENTRY, FRESH, QUOTE, SPOKEN, YESTERDAY, answerPath, dmy, fakeAsk, fits, heard, holdSpeech, speakOn } from './lib/basis.mjs'
 import { DRAFT_MS, LLM_MS, MARRIED_BEFORE, OFFICER_BOX, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, officerDialog, openFold, sendToOfficer, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi, staffApi } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
 // Out of scope for every procedure, in no case of app/eval/assistant-cases.json, scripts/e2e.sh or scripts/seed-demo.py, and
@@ -467,6 +468,7 @@ test('"giấy này để làm gì" with a photo is answered about the paper, and
 })
 
 test('in Chữ lớn the words sent with a photo are asked when the citizen leaves the paper screen with "Hỏi tiếp"', async ({ page }) => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   test.setTimeout(ANSWER_MS + 2 * 150_000)
   await page.goto('/?chu-lon=1')
   const asking = page.getByRole('region', { name: 'Bác cần làm giấy tờ gì?' })

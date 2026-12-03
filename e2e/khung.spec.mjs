@@ -19,6 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { SERVICE, authFile, sendQuestion } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // The plain list of papers: 1.004873 has an approved form and opens the pre-check, which has its own spec (tien-kiem.spec.mjs).
 const LIST_SERVICE = '1.000894'
@@ -199,6 +200,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   })
 
   test('on the checklist in Chữ lớn', async ({ page }) => {
+    test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
     await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
     await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
     await largeSummary(page)
@@ -207,6 +209,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   })
 
   test('on the answer in Chữ lớn', async ({ page }) => {
+    test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
     await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
     await page.route('**/public/ask', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: ANSWER }) : route.fallback()), { times: 1 })
     await page.goto('/hoi-dap')
@@ -239,6 +242,7 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
 
 // Signed in and in Chữ lớn the bar holds "Vào khu Sở" as well; it stays one row with no sideways scroll at every width.
 test.describe('signed in, in Chữ lớn', () => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   test.use({ storageState: authFile('cv') })
   for (const width of [320, 360, 640, 1024, 1280]) {
     test(`the top bar is one row at ${width}px`, async ({ page }) => {
