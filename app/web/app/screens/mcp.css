@@ -23,6 +23,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   .mcp-page { container: mcp / inline-size; }
   .mcp-section { display: grid; gap: 12px; min-width: 0; }
+  /* The Department look (DESIGN.md section 5, Truy cập AI): the figures, then the access table and the log beside the form that
+     grants a new access and the way to connect; one column when the page is narrow. */
+  .mcp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  .mcp-main, .mcp-side { display: grid; gap: 20px; min-width: 0; }
+  .mcp-section.so-panel { padding: 20px 22px 22px; }
+  .mcp-section > h2.sec-title { font-size: 20px; }
+  @container mcp (max-width: 1000px) { .mcp-grid { grid-template-columns: minmax(0, 1fr); } }
   .mcp-section > h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
   .mcp-section > p { margin: 0; }
   .mcp-section .fold { border-top: 1px solid var(--line); }

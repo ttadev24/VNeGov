@@ -27,7 +27,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The map keeps most of the width: the detail stands beside it only from 1100px of content, and goes under it when narrower. */
   @container (min-width: 1100px) {
     .bm-kb:has(> .so-pane) { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
-    .bm-kb > .so-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+    .bm-kb > .so-pane { position: sticky; top: var(--so-stick); max-height: calc(calc(100dvh / var(--zoom)) - var(--so-stick) - 16px); overflow-y: auto; }
   }
   .bm-main, .bm-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .bm-wrap[aria-busy] .bm-scroll { cursor: progress; }
@@ -39,7 +39,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .bm-failed { margin: 0; font-size: 14px; color: var(--ink-2); }
   .bm-counts { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  .bm-scroll { overflow: auto; max-height: 70dvh; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .bm-scroll { overflow: auto; max-height: calc(70dvh / var(--zoom)); padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .bm-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .bm-stage { position: relative; }
   .bm-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }

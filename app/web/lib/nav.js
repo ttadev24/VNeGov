@@ -49,13 +49,13 @@ export const TOP_NAV = [
   { ...PUBLIC_NAV.find((item) => item.children), label: 'Nguồn dữ liệu', topIcon: 'Database' },
 ]
 
-// The department rail (DESIGN.md section 4). `roles` lists who may open the page; `who` is how the gate names them.
+// The department rail (DESIGN.md section 4), Điều hành first: the overview opens the day. `roles` lists who may open the page; `who` is how the gate names them.
 export const SO_NAV = [
+  { href: '/so/dieu-hanh', label: 'Điều hành', icon: 'ChartLineUp', roles: STAFF, who: STAFF_WHO },
   { href: '/so/hang-viec', label: 'Hàng việc', icon: 'Tray', roles: STAFF, who: STAFF_WHO },
   { href: '/so/duyet', label: 'Chờ duyệt', icon: 'SealCheck', roles: [LD_ROLE], who: LEADER_WHO },
   { href: '/so/tri-thuc', label: 'Kho tri thức', icon: 'BookBookmark', roles: STAFF, who: STAFF_WHO },
   { href: '/thiet-ke', label: 'Xưởng', icon: 'PenNib', roles: STAFF, who: STAFF_WHO },
-  { href: '/so/dieu-hanh', label: 'Điều hành', icon: 'ChartLineUp', roles: STAFF, who: STAFF_WHO },
   { href: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', roles: [LD_ROLE], who: LEADER_WHO },
 ]
 

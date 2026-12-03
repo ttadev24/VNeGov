@@ -22,7 +22,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer screens {
   /* The agent chat of the Xưởng (DESIGN.md, Agent chat): a head, the log that scrolls by itself, the composer under it. */
-  .ag-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(100dvh - 96px); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .ag-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(calc(100dvh / var(--zoom)) - 96px); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
   /* One column: the chat is the page's main stream, and the page scrolls it. */
   .ag-chat[data-inline] { width: 100%; max-width: 880px; max-height: none; margin-inline: auto; }
   .ag-chat[data-over] { border-color: var(--accent); background: var(--accent-soft); }
@@ -31,7 +31,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-head .ag-fold { margin-right: auto; }
   .ag-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
   /* The tools and skills of the assistant: it scrolls by itself, so it never squeezes the log out of the chat. */
-  .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: 50vh; overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+  .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: calc(50vh / var(--zoom)); overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
   .ag-info[hidden] { display: none; }
   .ag-info:focus-visible, .ag-info :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .ag-info p, .ag-info h3 { margin: 0; }

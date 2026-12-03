@@ -40,6 +40,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --on-accent: #ffffff;   /* text on --accent, --ok and the ink buttons */
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
   --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
+  --zoom: 1;   /* the scale the whole interface is drawn at: 0.85 from 1024px, 1 in Chữ lớn (DESIGN.md section 4, Scale) */
 
   /* The citizen look of the design team (DESIGN.md section 1): the sky canvas, the cream footer, the tints of the icon tiles */
   --sky: #eef6fc;         /* citizen page canvas */
@@ -70,6 +71,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --tile-amber-face: linear-gradient(145deg, #fff8e6, #ffe2a8);
   --tile-lift: inset 0 1px 3px #ffffff99, 0 4px 10px #6a35450a;
   --gold-ink: #b36c08;
+
+  /* The Department look of the design team (DESIGN.md section 1): the blush canvas and rail, the banner scrim, the avatar */
+  --so-canvas: linear-gradient(135deg, #ffffff 0, #fff7fa 100%);
+  --so-rail-face: linear-gradient(160deg, #ffedf1, #fff8f7 58%);
+  --blush: #fff5f7;       /* row hover and quiet pink fills */
+  --blush-2: #fcedf1;     /* table head and panel heads */
+  --blush-line: #f0d5dc;  /* the pink hairline of the Department panels */
+  --so-hero-scrim: linear-gradient(90deg, #fff4f5f0 0, #fff5f4c0 32%, #fff5f400 60%);
+  --avatar-face: linear-gradient(135deg, #c1235d, #9e124d);
 
   /* Roles in the workflow chart only (DESIGN.md section 5, Workflow chart): bold fill, white text 4.5:1, and the pale lane */
   --lane-0: #6d28d9;  --lane-1: #0369a1;

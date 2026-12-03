@@ -126,7 +126,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .wf-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
   .wf-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
   .wf-layout > * { min-width: 0; }
-  .wf-chart { position: relative; overflow: auto; max-height: 80vh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .wf-chart { position: relative; overflow: auto; max-height: calc(80vh / var(--zoom)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .wf-chart svg { display: block; max-width: none; }
   .wf-head { display: grid; gap: 2px; padding: 12px 16px 0; color: var(--ink-2); font-size: 14px; }
   .wf-head, .wf-chart .wf-legend, .wf-caption { position: sticky; left: 0; }
@@ -167,7 +167,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   /* Below 1024px the panel is a drawer at the foot of the window, so the step stays in reach while the chart scrolls. */
   @media (max-width: 1023px) {
-    .wf-panel { position: sticky; bottom: 0; max-height: 50vh; overflow: auto; border-radius: var(--r) var(--r) 0 0; box-shadow: var(--shadow); z-index: 2; }
+    .wf-panel { position: sticky; bottom: 0; max-height: calc(50vh / var(--zoom)); overflow: auto; border-radius: var(--r) var(--r) 0 0; box-shadow: var(--shadow); z-index: 2; }
   }
   .wf-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   /* Hours ruler and forks with no label (DESIGN.md, Workflow chart). */
@@ -226,7 +226,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      fade at its foot keep the words legible. */
   :root { --hero-h: 340px; }
   @media (min-width: 640px) {
-    :root { --hero-h: clamp(440px, 23vw, 480px); }
+    :root { --hero-h: clamp(440px, calc(23vw / var(--zoom)), 480px); }
   }
   .hero-band { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; height: var(--hero-h); background: var(--sky) url('/giao-dien/hero-trang-chu.webp') 50% 60% / cover no-repeat; box-shadow: var(--glass-lift); }
   /* The words sit the same way on every page: centred in the height of the hero, at the left edge of the page frame. */
@@ -330,7 +330,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (min-width: 1024px) {
     .hero-in { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 40px; }
     .hero-in:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr); }
-    .hero-copy :is(h1, .hero-title) { font-size: clamp(40px, 3.2vw, 52px); }
+    .hero-copy :is(h1, .hero-title) { font-size: clamp(40px, calc(3.2vw / var(--zoom)), 52px); }
     .hero-panel { padding: 24px; }
     .page-body { gap: 32px; padding-block: 32px 48px; }
     .proc-grid { gap: 16px; }

@@ -35,6 +35,19 @@ for (const role of ['ld', 'cv']) {
         await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
       }
       await expect(page.getByRole('link', { name: /^\d[\d.]*$/ }).first()).toBeVisible() // each figure opens the list it counts
+      // The Department's answers and how each count moved come with migration 040 (DESIGN.md section 5, Dashboard).
+      expect(week.answered, 'the server sends what the Department answered').toBeTruthy()
+      for (const label of ['Sở đã trả lời', 'Tỷ lệ đúng hạn', 'Quá hạn']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
+      await expect(page.getByText(/^Tự cập nhật mỗi phút · lúc \d\d:\d\d$/)).toBeVisible()
+      // A lane of the ring opens Hàng việc on that lane alone.
+      const lane = page.getByRole('region', { name: 'Tình trạng hàng việc' }).getByRole('link', { name: /Mới/ })
+      if (await lane.count()) {
+        await lane.first().click()
+        await expect(page).toHaveURL(/\/so\/hang-viec\?lan=moi$/)
+        await expect(page.getByRole('group', { name: 'Lọc theo trạng thái' }).getByRole('button', { name: /^Mới/ }).first()).toHaveAttribute('aria-pressed', 'true')
+        await page.goBack()
+        await expect(page.getByRole('heading', { name: 'Bảng điều hành', level: 1 })).toBeVisible()
+      }
 
       const chart = page.getByRole('region', { name: 'Câu hỏi mỗi ngày' })
       // A window without questions shows the empty state instead of a flat chart.

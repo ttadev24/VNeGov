@@ -227,7 +227,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @container (min-width: 1100px) {
     .rules-grid { grid-template-columns: 15rem minmax(0, 1fr) 19rem; }
     .rules-grid > :nth-child(3) { grid-column: auto; }
-    .rules-grid > .try-panel { position: sticky; top: 16px; }
+    .rules-grid > .try-panel { position: sticky; top: var(--so-stick); }
   }
   /* A deadline: the number and its unit side by side, the unit's name kept whole. */
   .duration { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -235,24 +235,54 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .duration select { flex: 1 1 10rem; width: auto; min-width: 0; }
 
   /* Xưởng list: one card per procedure, its status a chip, opened by its own button (DESIGN.md section 5, Card). */
-  .xw-list { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
-  .xw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 16px; }
-  .xw-row-body { display: grid; flex: 1 1 18rem; gap: 4px; min-width: 0; }
-  .xw-row-name { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
-  .xw-intro { display: grid; gap: 8px; margin: 0 0 20px; max-width: 46rem; }
-  .xw-intro p { margin: 0; color: var(--ink-2); }
-  .xw-intro-title { margin: 0; font-size: 20px; }
-  .xw-intro-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-  .xw-filter { display: grid; gap: 12px; max-width: 46rem; }
-  .xw-search { position: relative; }
-  .xw-search svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
-  .xw-search input { padding-left: 40px; }
+  /* The list of the Xưởng in the Department look (DESIGN.md section 5, Xưởng list): the figure cards, then the procedures in a
+     panel beside "Xưởng làm gì" with its three steps; each procedure a row with its tile, name, code, state and «Mở». */
+  .xw-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+  .xw-main { min-width: 0; }
+  .xw-intro { position: sticky; top: var(--so-stick); display: grid; gap: 12px; padding: 20px 22px; }
+  .xw-intro p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+  .xw-intro-title { margin: 0; font-size: 17px; font-weight: 800; }
+  .xw-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .xw-steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 10px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+  .xw-steps b { color: var(--ink); }
+  .xw-step-n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--pill); background: var(--red-face); box-shadow: var(--red-lift); color: var(--on-accent); font-weight: 800; }
+  .xw-intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .xw-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .xw-search { position: relative; flex: 1 1 240px; max-width: 360px; }
+  .xw-search svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+  .xw-search input { padding-left: 42px; border-color: var(--blush-line); border-radius: var(--pill); }
   .xw-states { display: flex; flex-wrap: wrap; gap: 8px; }
-  .xw-state { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-weight: 600; cursor: pointer; }
+  .xw-state { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 1px solid var(--blush-line); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-size: 14px; font-weight: 700; cursor: pointer; }
+  .xw-state:hover { background: var(--blush); color: var(--accent-ink); }
   .xw-state input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-  .xw-state[data-on] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .xw-state[data-on] { border-color: transparent; background: var(--red-face); box-shadow: var(--red-lift); color: var(--on-accent); }
+  .xw-state-n { font-variant-numeric: tabular-nums; opacity: 0.85; }
   .xw-state:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .xw-count { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }
+  .xw-count { margin: 0 0 0 auto; color: var(--ink-3); font-size: 13px; }
+  .xw-list { display: grid; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--surface); list-style: none; }
+  .xw-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px 16px; border-top: 1px solid var(--blush-line); }
+  .xw-row:first-child { border-top: 0; }
+  .xw-row:hover { background: var(--blush); }
+  .xw-row-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); box-shadow: var(--tile-lift); }
+  .xw-row-tile svg { width: 24px; height: 24px; }
+  .xw-row-tile[data-tone="pink"] { background: var(--tile-pink-face); color: var(--accent); }
+  .xw-row-tile[data-tone="blue"] { background: var(--tile-blue-face); color: var(--tile-blue-ink); }
+  .xw-row-tile[data-tone="amber"] { background: var(--tile-amber-face); color: var(--gold-ink); }
+  .xw-row-tile[data-tone="green"] { background: var(--tile-green-face); color: var(--tile-green-ink); }
+  .xw-row-body { display: grid; gap: 2px; min-width: 0; }
+  .xw-row-body .doc-meta { margin: 0; }
+  .xw-row-name { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .xw-row .btn svg { width: 16px; height: 16px; }
+  @media (max-width: 1100px) {
+    .xw-grid { grid-template-columns: minmax(0, 1fr); }
+    .xw-intro { position: static; }
+  }
+  @media (max-width: 639px) {
+    .xw-row { grid-template-columns: 44px minmax(0, 1fr); }
+    .xw-row > .chip { grid-column: 2; justify-self: start; }
+    .xw-row > .btn { grid-column: 1 / -1; }
+    .xw-count { margin-left: 0; }
+  }
   .drag svg { width: 20px; height: 20px; vertical-align: middle; }
   /* The files dropped for a trial run, one row each. */
   .xs-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -374,7 +404,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .stage-file { color: var(--ink-3); overflow-wrap: anywhere; }
   .stage-reading { font-weight: 600; color: var(--warn); }
   .stage-paper { position: relative; display: grid; gap: 8px; min-width: 0; }
-  .stage-sheet[data-focus] .stage-paper { max-height: 70dvh; overflow: auto; }
+  .stage-sheet[data-focus] .stage-paper { max-height: calc(70dvh / var(--zoom)); overflow: auto; }
   .stage-paper:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .stage-sheet:not([data-focus]) .stage-paper { max-height: 14rem; overflow: hidden; }
   .stage-ph { width: min(100%, 28rem); display: grid; align-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; color: var(--ink-3); }
@@ -428,7 +458,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   @keyframes job-band { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(32rem, 100vw); border-left: 1px solid var(--line); background: var(--surface-2); box-shadow: var(--shadow-2); }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(32rem, calc(100vw / var(--zoom))); border-left: 1px solid var(--line); background: var(--surface-2); box-shadow: var(--shadow-2); }
   .drawer[hidden] { display: none; }
   .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .drawer-head h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
