@@ -274,9 +274,31 @@ test('a ward the citizen does not remember gets the way to the map of the new wa
 const NO_BASIS_QUESTION = `Cách chăm sóc cá koi trong hồ kính ở nhà thế nào? (kiểm thử ${Date.now().toString(36)})`
 
 test('a question without basis offers questions the assistant can answer, and a tap on one is answered', async ({ page }) => {
-  test.setTimeout(2 * LLM_MS + 60_000)
+  test.setTimeout(8 * LLM_MS + 60_000)
+  // The model asks back on its own now and then (hoi_lai, see the first test), and this test is about the reply without basis:
+  // an ask-back is answered as a citizen would, twice at most, and then a new session asks the question again (two sessions).
+  const CLARIFY = 'Tôi chỉ hỏi cách nuôi cá cảnh ở nhà, không liên quan đến thủ tục hành chính nào.'
   await page.goto('/hoi-dap')
-  const reply = await ask(page, NO_BASIS_QUESTION)
+  let reply
+  const askedBack = []
+  const settled = async () => {
+    const noBasis = reply.getByText('Chưa có câu trả lời chắc chắn')
+    await expect(noBasis.or(askBack(reply))).toBeVisible()
+    return noBasis.isVisible()
+  }
+  for (let session = 1; session <= 2; session++) {
+    reply = await ask(page, session === 1 ? NO_BASIS_QUESTION : `${NO_BASIS_QUESTION} (lần ${session})`)
+    let done = await settled()
+    for (let round = 0; round < 2 && !done; round++) {
+      askedBack.push(await askBack(reply).getAttribute('aria-label'))
+      reply = await typeReply(page, CLARIFY)
+      done = await settled()
+    }
+    if (done || session === 2) break
+    await page.evaluate(() => sessionStorage.clear())
+    await page.goto('/hoi-dap')
+  }
+  if (askedBack.length) test.info().annotations.push({ type: 'asked back first', description: askedBack.join(' / ') })
   await expect(reply.getByText('Chưa có câu trả lời chắc chắn')).toBeVisible()
   await expect(reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toBeVisible()
   // The model may add a general note; it is then marked as no legal basis.
