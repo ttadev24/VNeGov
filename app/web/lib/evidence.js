@@ -147,7 +147,7 @@ function verifyOf(list, docs) {
   need(Array.isArray(list), 'verify must be a list')
   return list.map((v) => {
     need(isObject(v) && isText(v.id) && isText(v.question) && isText(v.why) && Array.isArray(v.sources), 'a verify item')
-    return { id: v.id, question: v.question, why: v.why, sources: v.sources.map((id) => (need(docs.has(id), `verify ${v.id}: document ${id}`), linkOf(docs.get(id)))) }
+    return { id: v.id, question: v.question, why: v.why, docs: [...v.sources], sources: v.sources.map((id) => (need(docs.has(id), `verify ${v.id}: document ${id}`), linkOf(docs.get(id)))) }
   })
 }
 
@@ -273,6 +273,7 @@ export function evidenceView(payload) {
       provinces: compareRows(payload.provinces.provinces),
       hcm: hcmOf(payload.qtnb),
       verify: verifyOf(payload.evidence.verify, docs),
+      documents: [...docs.values()].map((d) => ({ id: d.id, ...linkOf(d) })),
     }
     const empty = !sections.claimGroups.length || !sections.crosswalk.length || !sections.provinces.length || !sections.hcm.processes.length || !sections.verify.length
     return empty ? { status: 'empty', sections: null } : { status: 'ready', sections }

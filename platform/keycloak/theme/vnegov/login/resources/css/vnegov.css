@@ -19,14 +19,17 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */
-/* The sign-in pages in the colours of the app: the light canvas,
-   the red strip with its gold rule, the seal. The values copy app/web/app/tokens.css, which this theme cannot import. */
+/* The sign-in page after the design team's mockup (VNeGov-login): the app's top bar, the sky and city banner with the name and
+   what staff do here on the left, the white card with the form on the right. Values copy app/web/app/tokens.css, which this
+   theme cannot import. The words and the extra blocks come from js/giao-dien.js. */
 :root {
-  --vn-red: #c81e1e; --vn-red-hover: #a91818; --vn-red-ink: #a51717; --vn-red-50: #fdf2f2;
-  --vn-strip: #7f1010; --vn-gold: #d9a521;
+  --vn-red: #c81e1e; --vn-red-hover: #a91818; --vn-red-ink: #a51717; --vn-red-50: #fdf2f2; --vn-red-100: #fbe4e4;
+  --vn-gold: #d9a521;
   color-scheme: light;
-  --vn-canvas: #f4f5f7; --vn-card: #fff; --vn-line: #e1e4e9; --vn-line-2: #cbd1d9;
+  --vn-canvas: #f4f7fb; --vn-card: #fff; --vn-line: #e1e4e9; --vn-line-2: #cbd1d9;
   --vn-ink: #0f1623; --vn-ink-2: #364152; --vn-ink-3: #5f6b7c;
+  --vn-info: #3c46c9; --vn-info-soft: #eef2ff;
+  --vn-shadow: 0 1px 2px rgb(15 22 35 / 5%), 0 24px 48px -24px rgb(15 22 35 / 28%);
   --vn-font: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
 
   --pf-v5-global--FontFamily--text: var(--vn-font);
@@ -39,53 +42,77 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --pf-v5-global--Color--200: var(--vn-ink-3);
 }
 
-/* Canvas: plain; the large faint seal is drawn in the red panel (desktop) or behind the card (phone). */
-.login-pf body { background: var(--vn-canvas); color: var(--vn-ink); }
-.login-pf body::after {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg fill='none' stroke='%23c81e1e' stroke-opacity='.07'%3E%3Ccircle cx='100' cy='100' r='94' stroke-width='5'/%3E%3Ccircle cx='100' cy='100' r='86' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='52' stroke-width='1.5'/%3E%3Cpath d='M78 101l15 15 30-32' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E") no-repeat right -140px bottom -180px / 620px;
-}
-/* The strip of the app header: deep red with a gold rule. */
-.login-pf body::before {
-  content: ""; position: fixed; inset: 0 0 auto; z-index: 10; height: 8px;
-  background: var(--vn-strip); border-bottom: 2px solid var(--vn-gold);
+.login-pf body { min-height: 100vh; background: var(--vn-canvas) url("../img/hero.webp") no-repeat center bottom / cover; color: var(--vn-ink); }
+.pf-v5-c-login { display: block; min-height: 100vh; padding: 0; background: none; }
+.pf-v5-c-login__container {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "header" "main";
+  gap: 16px; width: 100%; max-width: none; margin: 0; padding: 0 16px 32px;
 }
 
-.pf-v5-c-login__container { grid-template-columns: minmax(0, 28rem); padding-block: 48px 32px; }
+/* The app's top bar: the mark and the name, the citizen pages when the app's address is known. */
+.vn-top {
+  display: flex; align-items: center; gap: 24px; margin: 0 0 16px; padding: 10px max(16px, calc((100% - 1320px) / 2));
+  border-bottom: 1px solid var(--vn-line); background: rgb(255 255 255 / 94%);
+}
+.vn-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--vn-ink); text-decoration: none; }
+.vn-brand::before { content: ""; flex: none; width: 48px; height: 38px; background: url("../img/logo.svg") no-repeat center / contain; }
+.vn-brand b { display: block; color: var(--vn-red); font: 800 24px/1 var(--vn-font); letter-spacing: -0.03em; }
+.vn-brand small { display: block; color: var(--vn-ink-2); font-size: 13px; font-weight: 500; }
+.vn-nav { display: none; gap: 4px; margin: 0 0 0 16px; padding: 0 0 0 24px; border-left: 1px solid var(--vn-line); list-style: none; }
+.vn-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; color: var(--vn-ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+.vn-nav a:hover { background: var(--vn-red-50); color: var(--vn-red-ink); }
 
-/* Brand: the VNeGov seal mark beside the name, as on the app header. */
-#kc-header-wrapper {
-  display: flex; align-items: center; justify-content: center; gap: 12px;
-  color: var(--vn-ink) !important; font: 700 28px/1.1 var(--vn-font); text-transform: none; letter-spacing: -0.03em;
-}
-#kc-header-wrapper::before {
-  content: ""; flex: none; width: 46px; height: 46px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%23c81e1e'/%3E%3Ccircle cx='20' cy='20' r='14.5' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Cpath d='m13.5 20.5 4.5 4.5 8.5-9.5' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
-}
+/* The left side: the pill, the name, one sentence and three cards. */
+#kc-header { grid-area: header; margin: 0; padding: 0; }
+#kc-header-wrapper { display: none; }
+.vn-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 8px 16px; border-radius: 999px; background: rgb(253 242 242 / 92%); color: var(--vn-red-ink); font-size: 15px; font-weight: 600; }
+.vn-pill i { font-size: 15px; }
+.vn-title { margin: 16px 0 0; color: var(--vn-ink); font: 800 34px/1.1 var(--vn-font); letter-spacing: -0.03em; }
+.vn-title span { display: block; color: var(--vn-red); }
+.vn-lead { max-width: 34rem; margin: 12px 0 0; color: var(--vn-ink-2); font-size: 17px; line-height: 1.5; }
+.vn-cards { display: none; gap: 16px; margin: 28px 0 0; padding: 0; list-style: none; }
+.vn-cards li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 14px 16px; border-radius: 14px; background: rgb(255 255 255 / 92%); box-shadow: var(--vn-shadow); }
+.vn-cards i { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--vn-red-50); color: var(--vn-red); font-size: 18px; }
+.vn-cards b { grid-column: 2; color: var(--vn-ink); font-size: 16px; font-weight: 700; }
+.vn-cards small { grid-column: 2; color: var(--vn-ink-3); font-size: 13px; }
 
 /* The card */
 .pf-v5-c-login__main {
-  border: 1px solid var(--vn-line); border-radius: 16px; background: var(--vn-card);
-  box-shadow: 0 1px 2px rgb(15 22 35 / 5%), 0 18px 40px -20px rgb(15 22 35 / 22%);
+  grid-area: main; width: 100%; max-width: 560px; margin: 0 auto; padding: 0; border: 1px solid var(--vn-line); border-radius: 24px;
+  background: var(--vn-card); box-shadow: var(--vn-shadow);
 }
-.pf-v5-c-login__main-header { padding-top: 32px; }
-#kc-page-title { color: var(--vn-ink); font-size: 30px; font-weight: 700; letter-spacing: -0.035em; }
-.pf-v5-c-form__label-text { color: var(--vn-ink-2); font-size: 15px; font-weight: 600; }
+.pf-v5-c-login__main-header { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 24px 8px; text-align: center; }
+.vn-card-brand { display: grid; grid-template-columns: 66px auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; margin: 0; text-align: left; }
+.vn-card-brand::before { content: ""; grid-row: 1 / span 2; width: 66px; height: 52px; background: url("../img/logo.svg") no-repeat center / contain; }
+.vn-card-brand b { display: block; color: var(--vn-red); font: 800 30px/1 var(--vn-font); letter-spacing: -0.03em; }
+.vn-card-brand small { display: block; color: var(--vn-ink-2); font-size: 15px; font-weight: 500; }
+#kc-page-title { margin-top: 8px; color: var(--vn-ink); font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.vn-for { margin: 0; padding: 8px 16px; border-radius: 999px; background: var(--vn-red-50); color: var(--vn-red-ink); font-size: 15px; font-weight: 600; }
+.vn-for i { margin-right: 8px; }
+.pf-v5-c-login__main-body { padding: 16px 24px 28px; }
+.pf-v5-c-form__label-text { color: var(--vn-ink); font-size: 16px; font-weight: 700; }
 
-/* Fields: one 1px frame, 8px corners, a dark frame when focused. */
-.pf-v5-c-form-control { min-height: 48px; border-radius: 8px; font-size: 16px; }
-.pf-v5-c-form-control > input { min-height: 46px; }
-.pf-v5-c-form-control::before { border: 1px solid var(--vn-line-2); border-radius: 8px; }
+/* Fields: one frame, 10px corners, the icon inside on the left, a red frame when focused as in the mockup. */
+.pf-v5-c-form-control { position: relative; min-height: 52px; border-radius: 10px; font-size: 16px; }
+.pf-v5-c-form-control > input { min-height: 50px; }
+.pf-v5-c-form-control:has(.vn-field-icon) > input { padding-left: 44px; }
+.pf-v5-c-form-control > input::placeholder { color: var(--vn-ink-3); }
+.vn-field-icon { position: absolute; z-index: 1; top: 50%; left: 16px; translate: 0 -50%; color: var(--vn-ink-3); font-size: 17px; pointer-events: none; }
+.pf-v5-c-form-control::before { border: 1px solid var(--vn-line-2); border-radius: 10px; }
 .pf-v5-c-form-control::after { display: none; }
-.pf-v5-c-form-control:focus-within::before { border: 2px solid var(--vn-ink); }
-/* The frame above shows focus; the input's own ring would draw a second one inside it. */
+.pf-v5-c-form-control:focus-within::before { border: 2px solid var(--vn-red); }
 .pf-v5-c-form-control > input:focus, .pf-v5-c-form-control > input:focus-visible { outline: none; }
 .pf-v5-c-form-control.pf-m-error::before { border-color: var(--vn-red); }
 .pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control,
 .pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control::before { border-start-end-radius: 0; border-end-end-radius: 0; }
-.pf-v5-c-input-group .pf-v5-c-button.pf-m-control { border-radius: 0 8px 8px 0; }
-.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after { border-color: var(--vn-line-2); border-radius: 0 8px 8px 0; }
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control { min-width: 52px; border-radius: 0 10px 10px 0; color: var(--vn-ink-2); }
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after { border-color: var(--vn-line-2); border-radius: 0 10px 10px 0; }
 .pf-v5-c-helper-text__item-text, .pf-v5-c-form__helper-text { color: var(--vn-red-ink); }
+
+/* "Ghi nhớ đăng nhập" and "Quên mật khẩu?" on one row. */
+.vn-remember { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.vn-remember .pf-v5-c-check__label { font-size: 16px; }
+.vn-remember a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 
 /* The one red action */
 .pf-v5-c-button.pf-m-primary {
@@ -93,80 +120,36 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--vn-red-hover);
   --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--vn-red-hover);
   --pf-v5-c-button--m-primary--active--BackgroundColor: var(--vn-red-hover);
-  min-height: 48px; border-radius: 8px; font-size: 16px; font-weight: 600;
+  min-height: 52px; border-radius: 10px; font-size: 18px; font-weight: 700;
 }
+.pf-v5-c-button.pf-m-primary i { margin-right: 10px; }
 .pf-v5-c-button:focus-visible, .pf-v5-c-form-control:focus-visible { outline: 3px solid var(--vn-ink); outline-offset: 2px; }
-.pf-v5-c-check__input { accent-color: var(--vn-red); }
+.pf-v5-c-check__input { width: 18px; height: 18px; accent-color: var(--vn-red); }
 
-/* Messages above the form keep their icon and words, in the app's soft tints. */
-.pf-v5-c-alert { border-radius: 8px; }
+.vn-note { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; margin: 24px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--vn-info-soft); color: var(--vn-info); font-size: 14px; line-height: 1.5; }
+.vn-note i { font-size: 22px; line-height: 1.2; }
+
+.pf-v5-c-alert { border-radius: 10px; }
 .pf-v5-c-alert.pf-m-danger { --pf-v5-c-alert--BackgroundColor: var(--vn-red-50); --pf-v5-c-alert--BorderTopColor: var(--vn-red); }
+.pf-v5-c-login__main-footer:empty { display: none; }
 
-/* Desktop: one screen, no page scroll. The red panel on the left says who signs in here (js/giao-dien.js); the card
-   on the right holds the form and, beside it, the account list, which scrolls inside its own column. */
-@media (min-width: 900px) and (min-height: 600px) {
-  html.login-pf, .login-pf body { height: 100%; overflow: hidden; }
-  .login-pf body::before, .login-pf body::after { display: none; }
-  .pf-v5-c-login { display: block; min-height: 0; height: 100vh; padding: 0; }
+@media (max-width: 639px) {
+  .vn-lead { display: none; }
+}
+@media (min-width: 640px) {
+  .vn-title { font-size: 48px; }
+  .vn-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pf-v5-c-login__main-body { padding: 16px 40px 32px; }
+}
+@media (min-width: 1024px) {
+  .vn-nav { display: flex; }
   .pf-v5-c-login__container {
-    display: grid; grid-template-columns: minmax(360px, 40%) minmax(0, 1fr); grid-template-rows: 100vh;
-    grid-template-areas: "header main"; gap: 0; width: 100%; max-width: none; margin: 0; padding: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 560px); grid-template-areas: "header main";
+    column-gap: 48px; row-gap: 40px; padding: 0 max(24px, calc((100% - 1320px) / 2)) 48px;
   }
-  #kc-header {
-    grid-area: header; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: clamp(32px, 6vh, 64px) clamp(32px, 4vw, 64px) 32px;
-    border-right: 4px solid var(--vn-gold); color: #fff;
-    background: var(--vn-strip) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.09'%3E%3Ccircle cx='100' cy='100' r='94' stroke-width='5'/%3E%3Ccircle cx='100' cy='100' r='86' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='52' stroke-width='1.5'/%3E%3Cpath d='M78 101l15 15 30-32' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E") no-repeat right -180px bottom -200px / 640px;
-  }
-  #kc-header-wrapper { flex-wrap: wrap; justify-content: flex-start; color: #fff !important; font-size: 30px; row-gap: 0; }
-  #kc-header-wrapper::before {
-    width: 52px; height: 52px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%23fff'/%3E%3Ccircle cx='20' cy='20' r='14.5' fill='none' stroke='%23c81e1e' stroke-width='1.6'/%3E%3Cpath d='m13.5 20.5 4.5 4.5 8.5-9.5' fill='none' stroke='%23c81e1e' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  }
-  .vn-sub { flex-basis: 100%; margin-left: 64px; text-align: left; margin-top: -6px; color: #f3c9c9; font-size: 15px; font-weight: 500; letter-spacing: 0; }
-  .vn-lead { max-width: 15em; margin: auto 0 28px; font-size: clamp(30px, 3vw, 44px); font-weight: 700; line-height: 1.12; letter-spacing: -0.035em; }
-  .vn-roles { max-width: 30rem; margin: 0 0 auto; padding: 0; list-style: none; font-size: 16px; line-height: 1.45; color: #f3c9c9; }
-  .vn-roles li { padding: 12px 0; border-top: 1px solid rgb(255 255 255 / 18%); }
-  .vn-roles b { color: #fff; font-weight: 600; }
-  .vn-foot { margin: 24px 0 0; color: rgb(255 255 255 / 62%); font-size: 13px; }
-
-  .pf-v5-c-login__main {
-    grid-area: main; align-self: center; justify-self: center; display: flex; flex-direction: column;
-    width: min(440px, calc(100% - 64px)); max-height: calc(100vh - 64px); margin: 0;
-  }
-  .pf-v5-c-login__main:has(.tk-box) { width: min(880px, calc(100% - 64px)); }
-  .pf-v5-c-login__main-body { flex: 1; min-height: 0; }
-  .pf-v5-c-login__main-body:has(.tk-box) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; }
-  .pf-v5-c-login__main-body .tk-box { min-height: 0; margin: 0; padding: 0 4px 8px 40px; overflow-y: auto; border-top: 0; border-left: 1px solid var(--vn-line); }
-  .pf-v5-c-login__main-footer:empty { display: none; }
-}
-/* A narrow window between phone and desktop: the card alone, two columns stacked. */
-@media (min-width: 900px) and (max-width: 1199px) {
-  .pf-v5-c-login__container { grid-template-columns: minmax(300px, 34%) minmax(0, 1fr); }
-  .vn-roles { display: none; }
-  .pf-v5-c-login__main-body:has(.tk-box) { gap: 0 28px; }
-  .pf-v5-c-login__main-body .tk-box { padding-left: 28px; }
-}
-
-@media (max-width: 575px) {
-  .pf-v5-c-login__container { padding-inline: 16px; }
-  .login-pf body::after { background-size: 420px; background-position: right -160px bottom -160px; }
-}
-/* Phone: the panel's words would push the form below the fold; only the brand stays. */
-@media (max-width: 899px), (max-height: 599px) {
-  .vn-sub, .vn-lead, .vn-roles, .vn-foot { display: none; }
-}
-/* Phone, too, is one screen: brand, form, and the account list filling what is left, scrolling inside. */
-@media (max-width: 899px) {
-  html.login-pf, .login-pf body { height: 100%; overflow: hidden; }
-  .pf-v5-c-login { display: flex; flex-direction: column; height: 100dvh; min-height: 0; padding: 0; }
-  .pf-v5-c-login__container { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; padding: 18px 16px 16px; }
-  #kc-header { flex: none; margin: 0; padding: 0; }
-  #kc-header-wrapper { font-size: 22px; gap: 10px; }
-  #kc-header-wrapper::before { width: 36px; height: 36px; }
-  .pf-v5-c-login__main { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 0; }
-  .pf-v5-c-login__main-header { padding-top: 20px; }
-  #kc-page-title { font-size: 24px; }
-  .pf-v5-c-login__main-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-  .pf-v5-c-login__main-body .tk-box { flex: 1; min-height: 0; margin-top: 18px; padding: 14px 6px 0 0; overflow-y: auto; }
-  .pf-v5-c-login__main-footer:empty { display: none; }
+  #kc-header { align-self: start; padding-top: 48px; }
+  .vn-title { font-size: 64px; }
+  .vn-title span { font-size: 72px; }
+  .vn-lead { font-size: 19px; }
+  .pf-v5-c-login__main { align-self: start; max-width: none; margin: 0; }
 }

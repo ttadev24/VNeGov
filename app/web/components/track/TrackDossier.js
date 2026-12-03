@@ -73,7 +73,8 @@ export default function TrackDossier({ view, onLeave }) {
   // The exchange is deleted after the question ended: the count is then unknown, not zero.
   const purged = isEnded(view) && count === 0 && view.steps?.some((s) => s.key === 'lam-ro')
   return (
-    <section className="card track-dossier" aria-label="Hồ sơ câu hỏi">
+    <section className="card track-dossier" aria-labelledby="h-dossier">
+      <h2 id="h-dossier" className="track-dossier__title">Hồ sơ câu hỏi</h2>
       <CodeLine code={view.code} onLeave={onLeave} />
       <p ref={question} className="track-dossier__q" data-open={open || undefined}>{view.question}</p>
       {cut && <button type="button" className="track-dossier__more" aria-expanded={open} onClick={() => setOpen((was) => !was)}>{open ? 'Thu gọn' : 'Xem cả câu hỏi'}</button>}

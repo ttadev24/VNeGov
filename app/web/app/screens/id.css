@@ -21,25 +21,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* Graph page (/do-thi, DESIGN.md section 5): the summary strip, then the graph and the detail panel of the box chosen. The boxes
-     and lines are placed from lib/graphLayout.js. The page is a container: the panel stands beside the graph from 1100px of its own
-     width, and is a sheet over the foot of the window below that (never in Chữ lớn). */
+  /* Graph page (/do-thi, DESIGN.md section 5): the column drawing of "Luồng xử lý" and "Theo loại". Its boxes and lines are placed
+     from lib/graphLayout.js. */
   .graph-page { container-type: inline-size; padding-top: 16px; }
   .graph-page > .lead { max-width: 65ch; }
-  .graph-search { display: grid; gap: 4px; max-width: 40rem; margin-bottom: 24px; }
-  .graph-search .help-line { margin: 4px 0 0; }
-  .graph-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-  .graph-try > span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
   .graph-status { margin: 0 0 12px; color: var(--ink-2); }
 
-  /* The summary strip is a summary, not a control: 2 by 2, one row with carets from 1100px. */
-  .graph-summary { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; padding: 0; }
-  .graph-summary li { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .graph-summary b { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  .graph-summary li > span { min-width: 0; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
-  .graph-summary .graph-summary-arrow { display: none; }
-
-  .graph-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   /* The graph box: the result line and the tools on top, the drawing scrolling both ways under them. */
   .graph-panel { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px 12px; min-width: 0; padding: 12px 16px 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .graph-panel > .graph-status { flex: 1 1 16rem; margin: 0; font-size: 14px; }
@@ -85,90 +72,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .graph-split { flex: none; justify-self: start; padding: 0 8px; border: 1px solid var(--warn); border-radius: var(--pill); background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
   .graph-count { flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  /* The detail panel (an aside in a wrapper the skip link targets). Below 1100px it is the sheet further down. */
-  .graph-detail-wrap { min-width: 0; }
-  .graph-detail-wrap:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .graph-detail { display: grid; align-content: start; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .graph-detail-head { display: grid; gap: 4px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-  .graph-detail[data-empty] .graph-detail-head { padding-bottom: 8px; border-bottom: 0; }
-  .graph-detail-kind { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-3); }
-  .graph-detail-clear { margin: -8px -8px -8px 0; border-color: transparent; background: transparent; }
-  .graph-detail h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
-  .graph-detail-code { margin: 0; font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); }
-  .graph-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--ink-2); }
-  .graph-detail-open { justify-self: start; margin-top: 8px; }
-  .graph-detail-part { padding: 12px 20px 16px; border-bottom: 1px solid var(--line); }
-  .graph-detail-part:last-child { border-bottom: 0; }
-  .graph-detail-part h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
-  .graph-detail-note { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
-  .graph-refs, .graph-docs, .graph-articles { list-style: none; margin: 0; padding: 0; }
-  .graph-refs { display: grid; gap: 4px; }
-  .graph-docs { display: grid; gap: 12px; }
-  .graph-ref { display: grid; align-content: center; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: 600 14px/1.3 var(--font-body); text-align: left; cursor: pointer; }
-  .graph-ref:hover { border-color: var(--line-2); background: var(--surface-2); }
-  .graph-ref-code { font-family: var(--font-mono); font-weight: 500; }
-  .graph-ref-title { font-size: 13px; font-weight: 400; color: var(--ink-2); }
-  .graph-articles { display: grid; margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--line-2); }
-  .graph-docs .graph-articles { margin-left: 10px; }
-  .graph-articles :is(a, span) { display: flex; align-items: center; min-height: 44px; padding: 4px 0; font-size: 14px; line-height: 1.4; }
-  .graph-articles a { color: var(--accent-ink); text-underline-offset: 3px; }
-  /* The panel scrolls by itself, so its rings are drawn inside (DESIGN.md section 7). */
-  :is(.graph-ref, .graph-articles a, .graph-detail-open):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  .graph-detail-empty { display: grid; gap: 8px; justify-items: start; padding: 4px 20px 24px; }
-  .graph-detail-empty svg { width: 28px; height: 28px; color: var(--ink-3); }
-  .graph-detail-empty p { margin: 0; color: var(--ink-2); }
-  .graph-detail-empty .graph-detail-note { margin: 0; }
-
-  /* Narrow: a sheet above the bottom bar, shown only while a box is pinned. It is not modal: no backdrop, no focus taken. */
-  .shell:not(.large-text) .graph-detail { position: fixed; z-index: 22; left: 0; right: 0; bottom: var(--bottom-bar-h, 0px); max-height: 45dvh; border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow); }
-  .shell:not(.large-text) .graph-detail[data-empty] { transform: translateY(100%); visibility: hidden; }
-  /* A box focused from the sheet is scrolled clear of it; the sheet cannot be reached while nothing is pinned, so neither can its skip link. */
-  .shell:not(.large-text) .graph-pick { scroll-margin-bottom: 45dvh; }
-  .shell:not(.large-text) .graph-body:has(.graph-detail[data-empty]) .skip-detail { display: none; }
-  /* Room under the page, so the sheet never hides its end. */
-  .shell:not(.large-text) .graph-page:has(.graph-detail:not([data-empty])) .graph-download-line { margin-bottom: 45dvh; }
-  @media (prefers-reduced-motion: no-preference) {
-    .shell:not(.large-text) .graph-detail { transition: transform var(--reveal) var(--ease), visibility var(--reveal); }
-  }
-
-  @container (min-width: 1100px) {
-    .graph-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-    .graph-summary .graph-summary-arrow { position: absolute; top: 50%; right: -20px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; translate: 0 -50%; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface); color: var(--ink-3); }
-    .graph-summary-arrow svg { width: 12px; height: 12px; }
-    .graph-body { grid-template-columns: minmax(0, 1fr) 384px; }
-    /* Beside the graph and as high as it, sticky while the page scrolls, with its own scroll. */
-    .shell:not(.large-text) .graph-detail { position: sticky; z-index: auto; top: 80px; left: auto; right: auto; bottom: auto; max-height: calc(100dvh - 96px); border-width: 1px; border-radius: var(--r); box-shadow: none; transition: none; }
-    .shell:not(.large-text) .graph-detail[data-empty] { transform: none; visibility: visible; }
-    .shell:not(.large-text) .graph-page:has(.graph-detail:not([data-empty])) .graph-download-line { margin-bottom: 0; }
-    .shell:not(.large-text) .graph-pick { scroll-margin-bottom: 0; }
-    .shell:not(.large-text) .graph-body:has(.graph-detail[data-empty]) .skip-detail { display: inline-flex; }
-  }
-
-  .graph-download-line { margin-top: 32px; }
-  .graph-download { display: inline-flex; align-items: center; min-height: 44px; }
-
   @media (prefers-reduced-motion: reduce) {
     .graph-box { transition: none; }
   }
 
-  /* Chữ lớn follows the page in size only (DESIGN.md section 7); its taller boxes come from LARGE_METRICS. The detail panel stays
-     under the graph at the full width, never a sheet. */
-  .large-text .graph-try { display: grid; gap: 8px; }
-  .large-text .graph-try > span { font-size: 17px; }
+  /* Chữ lớn follows the page in size only (DESIGN.md section 7); its taller boxes come from LARGE_METRICS. */
   .large-text .graph-tools .btn { min-height: 64px; }
   .large-text .graph-zoom, .large-text .graph-head, .large-text .graph-note, .large-text .graph-split, .large-text .graph-count { font-size: 17px; }
   .large-text .graph-name { font-size: 20px; }
   .large-text .graph-box[data-kind='old'] .graph-name { -webkit-line-clamp: 2; }
-  .large-text .graph-summary { grid-template-columns: minmax(0, 1fr); }
-  .large-text .graph-summary li > span, .large-text .graph-panel > .graph-status { font-size: 20px; }
+  .large-text .graph-panel > .graph-status { font-size: 20px; }
   .large-text .skip-detail:focus { min-height: 64px; }
-  .large-text .graph-detail { font-size: 20px; }
-  .large-text .graph-detail h2 { font-size: 24px; }
-  .large-text :is(.graph-detail-kind, .graph-detail-part h3, .graph-detail-code, .graph-detail-meta, .graph-detail-note, .graph-ref-title) { font-size: 17px; }
-  .large-text :is(.graph-ref, .graph-articles a, .graph-articles span) { min-height: 64px; font-size: 20px; }
-  .large-text .graph-detail-clear { width: 64px; height: 64px; }
-  .large-text .graph-detail-empty p { font-size: 20px; }
-  .large-text .graph-download { min-height: 64px; font-size: 20px; }
 
   .entity-page { display: grid; gap: 16px; padding-top: 16px; justify-items: start; }
   .entity-page > * { max-width: 100%; }
@@ -180,4 +94,231 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .entity a { overflow-wrap: anywhere; }
   .xw-line { margin: 12px 0; }
   .xw-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* The column drawing in the design team's look: the boxes take the colour of their kind, as the key says. */
+  .graph-page.wide-page { padding-top: 0; }
+  .graph-page .page-in:not(.hero-in) { max-width: 1640px; }
+  @media (min-width: 1024px) {
+    .graph-page .page-in:not(.hero-in) { width: min(94%, 1640px); }
+  }
+  .graph-find { min-height: 52px; }
+  .graph-find input { min-width: 0; }
+  .graph-page .graph-panel { border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  /* The colour of a kind gives way to the states (lit, pinned, focused), which stay as section 5 draws them. The searched name
+     is amber, so it is not read as a new ward. */
+  .graph-page .graph-box[data-kind='area']:not([data-lit], [data-pinned], [data-focus]) { border-color: var(--info); background: var(--info-soft); }
+  .graph-page .graph-box[data-kind='area']:not([data-lit], [data-pinned], [data-focus]) .graph-name { color: var(--info); }
+  .graph-page .graph-box[data-kind='service'] { border-left: 4px solid var(--accent); }
+  .graph-page .graph-box[data-kind='doc'] { border-left: 4px solid var(--tile-purple-ink); }
+  .graph-page .graph-box[data-kind='old'][data-hit] { background: var(--warn-soft); }
+  .graph-page .graph-box[data-kind='old'][data-hit]:not([data-lit], [data-pinned], [data-focus]) { border-color: var(--warn); }
+
+  /* /do-thi after the design team's mockup (DESIGN.md section 5, Graph page): modes, filters and counts on the left; the search,
+     then the explorer (one entity in the middle, what links to it around it, one step further as dots); the detail of the chosen
+     entity on the right; the analysis and suggestions under. Each kind of entity keeps one tile tone everywhere. */
+  /* --tf is a tile face (a gradient, for backgrounds); --ts the kind's colour faded into the surface, for fills and flat tints. */
+  .gx [data-tone] { --ts: color-mix(in srgb, var(--tn) 16%, var(--surface)); }
+  .gx [data-tone='blue'] { --tn: var(--tile-blue-ink); --tf: var(--tile-blue-face); }
+  .gx [data-tone='pink'] { --tn: var(--accent); --tf: var(--tile-pink-face); }
+  .gx [data-tone='green'] { --tn: var(--tile-green-ink); --tf: var(--tile-green-face); }
+  .gx [data-tone='purple'] { --tn: var(--tile-purple-ink); --tf: var(--tile-purple-face); }
+  .gx [data-tone='amber'] { --tn: var(--warn); --tf: var(--tile-amber-face); }
+  .gx-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'center' 'right' 'bottom' 'left'; gap: 16px; align-items: start; padding-bottom: 48px; }
+  .gx-left { grid-area: left; display: grid; gap: 16px; min-width: 0; }
+  .gx-center { grid-area: center; display: grid; gap: 12px; min-width: 0; }
+  .gx-right { grid-area: right; display: grid; gap: 16px; min-width: 0; }
+  .gx-bottom { grid-area: bottom; display: grid; gap: 16px; min-width: 0; }
+  .ge-card { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+  .ge-title { display: flex; align-items: center; gap: 10px; margin: 0; padding-left: 10px; border-left: 4px solid var(--accent); font-size: 18px; font-weight: 800; line-height: 1.25; }
+  .ge-title svg { flex: none; width: 22px; height: 22px; color: var(--accent); }
+
+  .gx-modes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .gx-modes :is(button, a) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
+  .gx-modes :is(button:not([aria-pressed='true']), a):hover { background: var(--accent-soft); }
+  .gx-modes svg { flex: none; width: 22px; height: 22px; }
+  .gx-modes [aria-pressed='true'] { background: var(--red-face); box-shadow: var(--red-lift); color: var(--surface); }
+  .gx-fields { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .gx-fields:disabled :is(label, .gx-depth-marks) { color: var(--ink-3); cursor: default; }
+  .gx-off { margin: 0; }
+  .gx-hits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .gx-hits > span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .gx-hits ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .gx-hits .suggest-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .gx-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .gx-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
+  .gx-reset svg { width: 18px; height: 18px; }
+  .gx-filters { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .gx-filters label { display: grid; grid-template-columns: 32px minmax(0, 1fr) 22px; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+  .gx-filters .gx-check { grid-template-columns: minmax(0, 1fr) 22px; padding-top: 4px; color: var(--ink-2); }
+  .gx-filters .tile { width: 32px; height: 32px; }
+  .gx-filters .tile svg { width: 18px; height: 18px; }
+  .gx-filters input, .gx-depth input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .gx-depth { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .gx-depth label { display: flex; align-items: center; gap: 8px; font-weight: 750; }
+  .gx-depth label svg { width: 20px; height: 20px; color: var(--accent); }
+  .gx-depth output { margin-left: auto; color: var(--accent-ink); }
+  .gx-depth input { width: 100%; height: 28px; }
+  .gx-depth-marks { display: flex; justify-content: space-between; margin: 0; font-size: 13px; color: var(--ink-3); }
+  .gx-quick ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .gx-quick li { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 2px 8px; padding: 10px; border-radius: var(--r); background: var(--tf); }
+  .gx-quick li svg { width: 26px; height: 26px; color: var(--tn); }
+  .gx-quick b { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--tn); font-variant-numeric: tabular-nums; }
+  .gx-quick span { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .gx-quick small { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); }
+
+  .gx-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+  .gx-search .find-bar { max-width: none; }
+  .gx-ld { min-height: 52px; }
+  .gx-full { min-width: 52px; min-height: 52px; padding: 0; justify-content: center; }
+  .gx-ld svg, .gx-full svg { width: 20px; height: 20px; }
+  .gx-try { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .gx-try > span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .gx-try .help-line { flex-basis: 100%; margin: 0; }
+  .gx-try .suggest-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+
+  .gx-graph { position: relative; }
+  .gx-graph-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+  .gx-graph-head .graph-status { margin: 4px 0 0; font-size: 14px; }
+  .gx-segs { display: inline-flex; padding: 4px; border-radius: var(--pill); background: var(--surface-2); }
+  .gx-segs button { min-height: 40px; padding: 0 18px; border: 0; border-radius: var(--pill); background: none; color: var(--ink); font: 600 14px var(--font-body); cursor: pointer; }
+  .gx-segs [aria-pressed='true'] { background: var(--red-face); box-shadow: var(--red-lift); color: var(--surface); }
+  .gx-find { display: flex; align-items: center; gap: 8px; max-width: 360px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); }
+  .gx-find svg { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+  .gx-find input { flex: 1; min-width: 0; border: 0; background: none; font: 400 15px var(--font-body); }
+  .gx-find input:focus { outline: none; }
+  .gx-find:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .gx-graph .graph-panel { padding: 0; border: 0; background: none; box-shadow: none; }
+  .gx-graph:fullscreen { align-content: start; overflow: auto; padding: 24px; background: var(--bg); }
+  .gx-graph:fullscreen .rg-scroll { max-height: calc(100dvh - 180px); }
+
+  .rg-box { position: relative; min-height: 720px; overflow: hidden; border: 1px solid var(--glass-line); border-radius: var(--r-lg); background: radial-gradient(ellipse at 50% 50%, var(--surface) 0 35%, var(--sky)); }
+  .rg-scroll { max-height: calc(100dvh - 96px); overflow: auto; }
+  .rg-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .rg-stage { position: relative; margin: 0 auto; }
+  .rg-plane { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  .rg-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .rg-orbit { fill: none; stroke: var(--line-2); stroke-width: 1.5; stroke-dasharray: 4 9; }
+  .rg-edge { fill: none; stroke: var(--tn); stroke-width: 3; opacity: 0.55; }
+  .rg-edge[data-on] { stroke-width: 5; opacity: 1; }
+  .rg-spoke { fill: none; stroke: var(--tn); stroke-width: 1.5; opacity: 0.5; }
+  .rg-spoke[data-on] { stroke-width: 2.5; opacity: 1; }
+  .rg-dot { fill: var(--ts); stroke: var(--tn); stroke-width: 2.5; pointer-events: visiblePainted; }
+  .rg-slot { display: contents; }
+  .rg-node { position: absolute; display: grid; align-content: center; justify-items: center; gap: 2px; padding: 10px; border: 2px solid var(--tn); border-radius: var(--pill); background: radial-gradient(circle at 50% 30%, var(--surface) 0 45%, var(--ts)); box-shadow: var(--shadow-1); color: var(--ink); text-align: center; font: inherit; cursor: pointer; transform: translate(-50%, -50%); }
+  .rg-node:hover { box-shadow: var(--shadow); }
+  .rg-node:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+  .rg-node[aria-pressed='true'] { outline: 3px solid var(--tn); outline-offset: 4px; }
+  .rg-node[data-cluster] { border-style: dashed; }
+  .rg-node[data-match='no'] { opacity: 0.35; }
+  .rg-node[data-match='yes'] { outline: 3px solid var(--warn); outline-offset: 4px; }
+  .rg-node[data-hit]::before { content: 'Tên bạn tìm'; position: absolute; top: -12px; left: 50%; padding: 0 8px; border: 1px solid var(--warn); border-radius: var(--pill); background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 700; line-height: 1.6; white-space: nowrap; transform: translateX(-50%); }
+  .rg-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--pill); background: var(--tn); color: var(--surface); }
+  .rg-ico svg { width: 19px; height: 19px; }
+  .rg-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; font-size: 14px; font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
+  .rg-kind { max-width: 100%; overflow: hidden; font-size: 11px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; text-overflow: ellipsis; }
+  .rg-center { gap: 4px; padding: 16px; border-width: 3px; background: radial-gradient(circle at 50% 30%, var(--surface) 0 55%, var(--ts)); box-shadow: var(--glass-lift); }
+  .rg-center .rg-ico { width: 48px; height: 48px; }
+  .rg-center .rg-ico svg { width: 24px; height: 24px; }
+  .rg-center .rg-name { font-size: 19px; font-weight: 800; }
+  .rg-center .rg-kind { font-size: 12px; }
+  .rg-more { position: absolute; padding: 1px 9px; border-radius: var(--pill); background: var(--tn); color: var(--surface); font-size: 12px; font-weight: 750; line-height: 1.6; transform: translate(-50%, -50%); }
+  .rg-cue { margin: 8px 12px 0; font-size: 13px; color: var(--ink-2); text-align: center; }
+  .rg-alone { position: absolute; left: 50%; margin: 0; color: var(--ink-2); transform: translateX(-50%); }
+  .rg-zoom { position: absolute; right: 12px; bottom: 64px; display: grid; justify-items: center; gap: 6px; }
+  .rg-zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); cursor: pointer; }
+  .rg-zoom button:disabled { opacity: 0.45; cursor: default; }
+  .rg-zoom button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-ink); }
+  .rg-zoom svg { width: 20px; height: 20px; }
+  .rg-zoom-value { font-size: 12px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .rg-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; width: max-content; max-width: calc(100% - 24px); margin: 0 auto 12px; padding: 8px 18px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow-1); list-style: none; font-size: 13px; color: var(--ink-2); }
+  .rg-legend li { display: flex; align-items: center; gap: 8px; }
+  .rg-legend li::before { content: ''; width: 12px; height: 12px; border-radius: var(--pill); background: var(--tn); }
+
+  .gt { display: grid; gap: 8px; max-height: 76dvh; overflow: auto; padding: 8px 4px; }
+  .gt-root { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
+  .gt-kind { font-size: 13px; color: var(--ink-3); }
+  .gt-level { display: grid; gap: 6px; margin: 0 0 0 18px; padding: 0 0 0 18px; border-left: 2px solid var(--line-2); list-style: none; }
+  .gt-level > li { position: relative; }
+  .gt-level > li::before { content: ''; position: absolute; top: 22px; left: -18px; width: 14px; border-top: 2px solid var(--line-2); }
+  .gt-group { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 14px; font-weight: 750; color: var(--ink-2); }
+  .gt-group span { padding: 0 8px; border-radius: var(--pill); background: var(--surface-2); font-size: 12px; }
+  .gt-item { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 16px 4px 6px; border: 1.5px solid var(--tn); border-radius: var(--pill); background: var(--tf); color: var(--ink); font: 600 14px var(--font-body); text-align: left; cursor: pointer; }
+  .gt-item .tile { width: 32px; height: 32px; }
+  .gt-item .tile svg { width: 18px; height: 18px; }
+  .gt-item[aria-pressed='true'] { outline: 3px solid var(--tn); outline-offset: 2px; }
+  .gt-leaves { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px 24px; padding: 0; list-style: none; }
+  .gt-leaves .gt-item { font-size: 13px; }
+
+  .ge-empty { margin: 0; color: var(--ink-2); }
+  .ge-head { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; padding: 12px; border-radius: var(--r); background: var(--tf); }
+  .ge-head .tile { width: 56px; height: 56px; }
+  .ge-head .tile svg { width: 28px; height: 28px; }
+  .ge-head h3 { margin: 0 0 6px; font-size: 20px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+  .ge-head .chip { margin: 0 6px 0 0; }
+  .ge-tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .ge-tabs button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
+  .ge-tabs [aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent-ink); font-weight: 750; }
+  .ge-tabs button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ge-facts { display: grid; margin: 0; }
+  .ge-facts > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .ge-facts > div:first-child { border-top: 0; }
+  .ge-facts dt { font-size: 14px; color: var(--ink-2); }
+  .ge-facts dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .ge-inline { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .ge-link { min-height: 32px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: 600 14px var(--font-body); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .ge-uri { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .ge-links { display: grid; gap: 8px; max-height: 440px; overflow: auto; }
+  .ge-group h4 { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 13px; color: var(--ink-3); }
+  .ge-group ul, .ge-top { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .ge-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: 600 14px var(--font-body); text-align: left; cursor: pointer; }
+  .ge-pick:hover { background: var(--surface-2); }
+  .ge-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ge-pick .tile { flex: none; width: 36px; height: 36px; }
+  .ge-pick .tile svg { width: 20px; height: 20px; }
+  .ge-pick-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ge-pick-meta { flex: none; padding: 2px 10px; border-radius: var(--pill); background: var(--surface-2); font-size: 12px; color: var(--ink-2); }
+  .ge-pick > svg:last-child { flex: none; width: 18px; height: 18px; color: var(--accent); }
+  .ge-all { justify-content: center; width: 100%; min-height: 48px; }
+  .ge-data p { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
+  .ge-data code { overflow-wrap: anywhere; }
+  .ge-data-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .gx-analysis ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .gx-tips ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .gx-analysis li { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+  .gx-analysis span { grid-column: 2; }
+  .gx-analysis li svg { grid-row: span 2; width: 32px; height: 32px; color: var(--tn); }
+  .gx-analysis b { font-size: 26px; font-weight: 800; line-height: 1.1; color: var(--tn); font-variant-numeric: tabular-nums; }
+  .gx-analysis span { font-size: 13px; color: var(--ink-2); }
+  .gx-tips ul { grid-template-columns: minmax(0, 1fr); }
+  .gx-tips h2 svg { color: var(--warn); }
+  .gx-tips button { display: grid; grid-template-columns: 30px minmax(0, 1fr) 18px; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: linear-gradient(135deg, var(--ts), var(--surface)); color: var(--ink); font: 400 14px var(--font-body); text-align: left; cursor: pointer; }
+  .gx-tips button:hover { border-color: var(--tn); }
+  .gx-tips button > svg:first-child { width: 28px; height: 28px; color: var(--tn); }
+  .gx-tips button > svg:last-child { width: 18px; height: 18px; color: var(--tn); }
+  .gx-tips b { display: block; font-weight: 750; }
+
+  @media (min-width: 640px) {
+    .gx-tips ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 639px) {
+    .gx-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+    .gx-search { grid-column: 1 / -1; }
+    .rg-zoom { position: static; display: flex; justify-content: center; align-items: center; margin: 8px 0; }
+  }
+  @media (min-width: 1024px) {
+    .gx-layout { grid-template-columns: 264px minmax(0, 1fr); grid-template-areas: 'left center' 'left right' 'left bottom'; }
+  }
+  @media (min-width: 1280px) {
+    .gx-layout { grid-template-columns: 272px minmax(0, 1fr) 328px; grid-template-areas: 'left center right' 'left bottom bottom'; gap: 20px; }
+  }
+  @media (min-width: 1440px) {
+    .gx-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+    .gx-analysis ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gx-tips ul { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .gx-tips button { min-height: 52px; padding: 6px 12px; }
+    .gx-analysis li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .gx-analysis li svg { grid-row: auto; width: 26px; height: 26px; }
+    .gx-analysis span { grid-column: auto; }
+  }
 }

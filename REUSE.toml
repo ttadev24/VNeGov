@@ -37,6 +37,6 @@ SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["app/eval/docs/*.pdf", "app/eval/docs/*.docx", "app/eval/docs/*.png", "app/web/public/mau/*", "app/test-fixtures/*.docx"]
+path = ["app/eval/docs/*.pdf", "app/eval/docs/*.docx", "app/eval/docs/*.png", "app/web/public/mau/*", "app/web/public/giao-dien/*", "platform/keycloak/theme/vnegov/login/resources/img/*.webp", "app/test-fixtures/*.docx"]
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"

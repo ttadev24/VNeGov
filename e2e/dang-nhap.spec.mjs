@@ -30,7 +30,7 @@ test.beforeEach(async ({ context }) => {
 test('with the login service unreachable, Hỏi đáp still answers and offers the staff login', async ({ page }) => {
   test.setTimeout(LLM_MS + 60_000)
   await page.goto('/hoi-dap')
-  await expect(page.getByRole('heading', { name: 'Hỏi về thủ tục', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Trợ lý VNeGov', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cán bộ Sở' })).toBeVisible()
   // Any reply of the assistant shows that the page works; what it answers is hoi-dap.spec.mjs's to check.
   const reply = await ask(page, MARRIAGE)

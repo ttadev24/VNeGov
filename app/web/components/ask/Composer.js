@@ -20,7 +20,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowUp, Camera, ChatCircleDots, FilePdf, Lock, Paperclip, Stop, X } from '@phosphor-icons/react'
+import { Camera, ChatCircleDots, FilePdf, Lock, PaperPlaneRight, Paperclip, Stop, X } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
 import { OfficerSent } from '../answer/OfficerAsk.js'
 import OfficerDialog from '../answer/OfficerDialog.js'
@@ -33,16 +33,16 @@ import { useMailOn } from '../../lib/useMailOn.js'
  * The question box: text, the microphone, and the two doors to a paper (DESIGN.md section 5, Papers in the chat).
  * attach is { files: [{ key, name, url }], refused: [{ name, reason }], onOpen('files' | 'camera'), onRemove(key), note }: the page
  * owns the file inputs and what is attached; here the buttons open them, the thumbnails show what goes with the next question,
- * and "Hỏi" can send files with no text. note is the privacy line, shown while a file is attached. Without attach (the home page)
- * "Tải giấy tờ" and "Chụp" are links that open the chat with attaching on.
+ * and "Gửi câu hỏi" can send files with no text. note is the privacy line, shown while a file is attached. Without attach (the home page)
+ * "Tải giấy tờ" and "Chụp ảnh" are links that open the chat with attaching on.
  * onChange gets the text; onHeard tells the page the text came from the microphone; onMicTap runs on a tap of the microphone
  * (the page stops any reading and unlocks sound inside the tap). inputRef lets the page focus the box. help is a line of guidance
  * under the box, read with it by a screen reader.
  * officer adds "Hỏi cán bộ", which opens the ask-officer dialog with the text in the box as the last question; a text too short
  * for an officer, a greeting or a question already sent shows no button. The tracking code stays until the next question is sent,
  * whatever happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
- * onStop, while busy, turns "Hỏi" into "Dừng", which calls it: the page gives it only while a question is being answered.
- * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
+ * onStop, while busy, turns "Gửi câu hỏi" into "Dừng", which calls it: the page gives it only while a question is being answered.
+ * primary makes "Gửi câu hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
 export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, onStop, large = false, placeholder = '', help = '', officer = false, primary = false, attach }) {
   const own = useRef(null)
@@ -57,7 +57,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
   const { messages } = useOfficerScope()
   useMailOn(officer) // asked now, so the dialog's e-mail block is known before it opens (one shared request)
   return (
-    <form className="composer" data-size={large ? 'lg' : 'md'} onSubmit={(e) => { e.preventDefault(); if (ready) onSubmit(value) }}>
+    <form className="composer" data-size={large ? 'lg' : 'md'} onSubmit={(e) => { e.preventDefault(); if (ready) onSubmit(value); else if (!busy) ref.current?.focus() }}>
       {files.length > 0 && (
         <ul className="composer-files" aria-label="Tệp gửi kèm">
           {files.map((f) => (
@@ -73,6 +73,8 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           {attach.refused.map((r, n) => <li key={n}>{r.name}: {r.reason}</li>)}
         </ul>
       )}
+      <div className="composer-input">
+      <ChatCircleDots aria-hidden="true" className="composer-input-icon" />
       <label htmlFor={id} className="visually-hidden">{label}</label>
       <textarea
         id={id}
@@ -85,16 +87,17 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (ready) onSubmit(value) } }}
       />
+      </div>
       <div className="composer-bar">
         {attach ? (
           <>
             <button type="button" id={`${id}-files`} className="btn btn-sm" disabled={busy} onClick={() => attach.onOpen('files')}><Paperclip aria-hidden="true" />Tải giấy tờ</button>
-            <button type="button" id={`${id}-camera`} className="btn btn-sm" disabled={busy} onClick={() => attach.onOpen('camera')}><Camera aria-hidden="true" />Chụp</button>
+            <button type="button" id={`${id}-camera`} className="btn btn-sm" disabled={busy} onClick={() => attach.onOpen('camera')}><Camera aria-hidden="true" />Chụp ảnh</button>
           </>
         ) : (
           <>
             <Link className="btn btn-sm" href="/hoi-dap?dinh-kem=1"><Paperclip aria-hidden="true" />Tải giấy tờ</Link>
-            <Link className="btn btn-sm" href="/hoi-dap?dinh-kem=1&chup=1"><Camera aria-hidden="true" />Chụp</Link>
+            <Link className="btn btn-sm" href="/hoi-dap?dinh-kem=1&chup=1"><Camera aria-hidden="true" />Chụp ảnh</Link>
           </>
         )}
         <span className="composer-end">
@@ -103,7 +106,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           </span>
           {busy && onStop
             ? <button type="button" className="btn btn-danger composer-send" onClick={onStop}><Stop aria-hidden="true" weight="bold" />Dừng</button>
-            : <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>}
+            : <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={busy}><PaperPlaneRight aria-hidden="true" />Gửi câu hỏi</button>}
         </span>
       </div>
       {officer && (row.button || row.sent) && (

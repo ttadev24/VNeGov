@@ -21,84 +21,98 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* Home (screen 1): the big question box on the left, a real prepared sheet on the right, the procedures below. */
-  .home { display: grid; gap: 32px; padding-top: 16px; }
-  .home-hero { display: grid; gap: 24px; align-items: center; }
-  .home-copy { display: grid; gap: 16px; justify-items: start; min-width: 0; }
-  .home-copy > * { max-width: 100%; }
-  .home-copy .composer { width: 100%; }
-  .home-place { gap: 8px; font-size: 13px; }
-  .home-place svg { width: 16px; height: 16px; color: var(--ink-3); }
-  .home h1 { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.2; }
-  .home-lede { margin: 0; max-width: 520px; font-size: 17px; color: var(--ink-3); }
+  /* The frame of a redone citizen page (components.css, .wide-page): in the screens layer so it beats the paddings and widths that
+     shell.css gives the content box, on a phone and in Chữ lớn too. A short page still reaches the footer: the sky fills the room. */
+  .shell .shell-content:has(> .wide-page) { display: flex; flex: 1 0 auto; flex-direction: column; max-width: none; padding: 0; }
+  .shell.large-text .page-in { max-width: calc(56rem + 64px); }
+  /* Chữ lớn has no footer to hold the room of the phone's bottom bar: the page keeps it. */
+  @media (max-width: 1023px) {
+    .shell.large-text .shell-content:has(> .wide-page) { padding-bottom: var(--bottom-bar-h); }
+  }
+  /* Home (DESIGN.md section 5, Home page): the shared hero band and page frame (components.css), with the ask box, the preview
+     ticket, and the trust row beside the officer panel. */
+  .home-copy .composer { width: 100%; max-width: 640px; border-width: 1px; border-radius: var(--r); }
+  .home-copy .composer textarea { min-height: 48px; }
+  .home-copy .help-line { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .home-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: 100%; font-size: 13px; color: var(--ink-2); }
+  .home-examples ul { display: flex; flex: 1 1 320px; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .home-examples > span { font-weight: 600; color: var(--ink); }
+  .home-examples button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--pill-face); box-shadow: var(--pill-lift); color: var(--ink); font: 600 13px var(--font-body); text-align: left; cursor: pointer; }
+  .home-examples button svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+  .home-examples button:hover { background: var(--surface); }
+  /* The silk flag in the top-left corner of the home hero (public/giao-dien/co-lua.svg). */
+  .hero-flag { position: absolute; top: -15px; left: 0; z-index: -1; width: clamp(130px, 15vw, 250px); height: clamp(83px, 9.3vw, 156px); background: url('/giao-dien/co-lua.svg') left top / contain no-repeat; pointer-events: none; }
+  @media (max-width: 1023px) { .hero-flag { opacity: 0.4; width: 110px; } }
 
-  .ticket { --tp: 16px; position: relative; overflow: hidden; display: grid; gap: 12px; align-content: start; padding: var(--tp); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .ticket h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
-  .ticket-kicker { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-3); }
-  .ticket-count { margin: 0; }
-  .ticket-docs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
-  .ticket-docs li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; margin-inline: -8px; padding: 6px 8px; border-radius: var(--r-sm); }
-  .ticket-docs .blk-dot { position: relative; }
-  .ticket-docs li > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  /* The stub: a dashed tear line with a notch on each edge of the ticket, then the two figures a citizen plans around. */
-  .ticket-facts { position: relative; display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 4px 0 0; padding-top: 16px; border-top: 2px dashed var(--line-2); }
-  .ticket-facts::before, .ticket-facts::after { content: ''; position: absolute; top: -8px; width: 14px; height: 14px; border-radius: var(--pill); background: var(--bg); border: 1px solid var(--line); }
-  .ticket-facts::before { left: calc(-1 * var(--tp) - 8px); }
-  .ticket-facts::after { right: calc(-1 * var(--tp) - 8px); }
-  .ticket-facts dt { font-size: 13px; color: var(--ink-3); }
-  .ticket-facts dd { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  .ticket-note { margin: 0; font-size: 13px; color: var(--ink-3); }
+  /* The preview ticket (a .hero-panel): a real procedure's papers, each with what the citizen still has to do, then the fee and the deadline. */
+  .ticket-head { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .ticket-head .tile { width: 54px; height: 54px; }
+  .ticket-head .tile svg { width: 26px; height: 26px; }
+  .ticket-kicker { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+  .ticket h2 { margin: 2px 0 0; font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -0.03em; text-wrap: balance; }
+  .ticket-docs { display: grid; margin: 0; padding: 0; list-style: none; }
+  .ticket-docs li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+  .ticket-docs li > svg { width: 22px; height: 22px; color: var(--ink-2); }
+  .ticket-docs li > span:nth-child(2) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ticket-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--pill); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ticket-state svg { width: 14px; height: 14px; }
+  .ticket-state[data-need='ok'] { background: var(--ok-soft); color: var(--ok); }
+  .ticket-state[data-need='need'] { background: var(--accent-soft); color: var(--accent-ink); }
+  .ticket-state[data-need='maybe'] { background: var(--surface-2); color: var(--ink-2); }
+  /* The home question box: one row, as in the mockup. */
+  .home-ask-wrap { display: grid; gap: 6px; width: 100%; max-width: 680px; }
+  .home-ask { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 7px 6px 16px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--panel-lift); }
+  .home-ask .home-ask-spark { color: var(--gold-500); }
+  .home-ask:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .home-ask-icon { flex: none; width: 22px; height: 22px; color: var(--ink-3); }
+  .home-ask input { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; font: 400 17px var(--font-body); }
+  .home-ask input:hover, .home-ask input:focus, .home-ask input:focus-visible { border: 0; outline: none; }
+  .home-ask .btn-primary { flex: none; min-width: 120px; border-radius: var(--r); }
+  .home-ask-help { margin: 0; font-size: 13px; color: var(--ink-3); }
+  .ticket-note { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+  .ticket-note svg { flex: none; width: 16px; height: 16px; }
 
-  .home-procs, .home-steps, .home-trust { display: grid; gap: 16px; }
-  .home-procs h2, .home-steps h2, .home-trust h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
-  .proc-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .proc-strip > li { display: grid; }
-  .proc-card { display: flex; flex-direction: column; gap: 4px; min-height: 120px; padding: 16px; color: var(--ink); text-decoration: none; }
-  .proc-card b { flex: 1; font-size: 15px; line-height: 1.35; }
-  .proc-card small { font-size: 13px; color: var(--ink-3); }
-  .proc-card .proc-code { margin-top: 4px; font: 500 12px var(--font-mono); color: var(--ink-3); }
-
-  /* Cách dùng: a real sequence, so the numbers stay. Each ring sits on a dashed line that runs across the steps. */
-  .step-line { display: grid; gap: 28px; margin: 16px 0 0; padding: 0; list-style: none; }
-  .step-line li { position: relative; display: grid; gap: 4px; padding-top: 28px; border-top: 2px dashed var(--line-2); }
-  .step-ring { position: absolute; top: -15px; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--pill); border: 2px solid var(--ink-3); background: var(--bg); font-size: 13px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .step-line b { font-size: 17px; font-weight: 700; line-height: 1.3; }
-  .step-line p { margin: 0; max-width: 34ch; font-size: 15px; color: var(--ink-3); }
-
-  /* Vì sao tin được: three facts in one panel, rows divided by a rule, not three separate cards. */
-  .trust-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .trust-rows li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; padding: 16px; }
-  .trust-rows li + li { border-top: 1px solid var(--line); }
-  .trust-rows svg { width: 24px; height: 24px; color: var(--ok); }
-  .trust-rows b { font-size: 15px; font-weight: 700; }
-  .trust-rows p { margin: 4px 0 0; max-width: 60ch; font-size: 15px; color: var(--ink-3); }
-  /* The trust rows and, beside them on a desktop, what a Sở officer finds behind "Cán bộ Sở". */
-  .trust-split { display: grid; gap: 16px; align-items: start; }
-  .home-staff { display: grid; gap: 12px; padding: 20px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
-  .home-staff h3 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
-  .home-staff > p { margin: 0; font-size: 15px; color: var(--ink-2); }
-  .home-staff ul { display: grid; gap: 8px; margin: 4px 0; padding: 0; list-style: none; }
-  .home-staff li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
-  .home-staff li svg { width: 20px; height: 20px; margin-top: 1px; color: var(--ink-2); }
-  .home-staff li b { display: block; font-size: 14px; font-weight: 600; }
-  .home-staff li span { font-size: 13px; color: var(--ink-3); }
-  .home-staff .btn { justify-self: start; gap: 8px; border-color: var(--ink); background: var(--ink); color: var(--on-accent); }
-  .home-staff .btn:hover { border-color: var(--ink-2); background: var(--ink-2); }
+  /* Vì sao tin được and the officer panel, side by side on a wide desktop. */
+  .home-bottom { display: grid; gap: 16px; }
+  .home-trust { display: grid; gap: 16px; align-content: start; padding: 16px 20px 18px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .trust-cols { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .trust-cols li { display: flex; align-items: flex-start; gap: 12px; }
+  .trust-cols li > svg { flex: none; width: 36px; height: 36px; }
+  .trust-cols svg[data-tone='warn'] { color: var(--gold-ink); }
+  .trust-cols svg[data-tone='accent'] { color: var(--accent); }
+  .trust-cols svg[data-tone='ok'] { color: var(--ok); }
+  .trust-cols h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .trust-cols p { margin: 0; font-size: 14px; color: var(--ink-3); }
+  .home-staff { display: flex; align-items: center; gap: 16px; padding: 20px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--staff-face); box-shadow: var(--glass-lift); }
+  .home-staff .tile { width: 56px; height: 56px; }
+  /* A faint line drawing of the City Hall in the corner of the officer card (public/giao-dien/toa-nha-can-bo.webp, made with agy). */
+  .home-staff { position: relative; isolation: isolate; overflow: hidden; }
+  .home-staff::after { content: ''; position: absolute; right: -12px; bottom: -6px; z-index: -1; width: 46%; height: 70%; background: url('/giao-dien/toa-nha-can-bo.webp') right bottom / contain no-repeat; opacity: 0.45; pointer-events: none; }
+  .home-staff .tile svg { width: 26px; height: 26px; }
+  .home-staff h2 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+  .home-staff p { margin: 6px 0 14px; font-size: 14px; color: var(--ink-2); }
+  .sec-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; }
+  .sec-more:hover { text-decoration: underline; }
+  .sec-more svg { width: 20px; height: 20px; }
+  .ticket-head { border-bottom-color: color-mix(in srgb, var(--accent) 12%, var(--line)); }
+  .ticket-docs li { border-bottom-color: color-mix(in srgb, var(--accent) 10%, var(--line)); }
   .home-staff .btn svg { width: 18px; height: 18px; }
 
   @media (min-width: 640px) {
-    .proc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .step-line { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
-    .trust-rows li { padding: 20px 24px; }
+    .home-trust { padding: 20px 24px; }
   }
   @media (min-width: 1024px) {
-    .home { gap: 40px; padding-top: 32px; }
-    .home-hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 40px; }
-    .home h1 { font-size: 52px; }
-    .ticket { --tp: 24px; }
-    .proc-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .trust-split { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; }
+    /* The premium home: the copy on the left with room to breathe, the sample sheet on the right third, the City Hall between. */
+    .ticket { padding: 23px 25px; }
+    .trust-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+    .trust-cols li { padding-inline: 16px; }
+    .trust-cols li:first-child { padding-left: 0; }
+    .trust-cols li + li { border-left: 1px solid var(--line); }
     .home-staff { padding: 24px; }
+  }
+  @media (min-width: 1280px) {
+    .home-procs .proc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .home-bottom { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
   }
 
   /* The approved rules on the procedure page (screen 7): plain words, then the article and its quote. */
@@ -114,22 +128,31 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: no-preference) {
     @keyframes ticket-rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
     @keyframes ticket-row { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
-    @keyframes ticket-ring { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
-    @keyframes ticket-tick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-    @keyframes ticket-ping { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(2); } }
-    @keyframes ticket-stub { from { opacity: 0; transform: translateY(8px) scale(0.92); } to { opacity: 1; transform: none; } }
-    .ticket { animation: ticket-rise var(--reveal) var(--ease-spring) backwards; transition: transform var(--base) var(--ease), border-color var(--base) var(--ease); }
-    .ticket .chip { animation: ticket-ring var(--reveal) var(--ease-spring) 150ms backwards; }
-    .ticket-docs li { animation: ticket-row var(--reveal) var(--ease) calc(260ms + var(--i, 0) * 60ms) backwards; transition: background-color var(--base) var(--ease); }
-    .ticket-docs .blk-dot { animation: ticket-ring var(--reveal) var(--ease-spring) calc(300ms + var(--i, 0) * 60ms) backwards; transition: transform var(--base) var(--ease-spring); }
-    .ticket-docs .blk-dot svg { animation: ticket-tick 320ms var(--ease) calc(520ms + var(--i, 0) * 60ms) backwards; }
-    .ticket-docs .blk-dot[data-need='maybe']::after { content: ''; position: absolute; inset: -2px; border: 2px solid var(--warn); border-radius: var(--pill); opacity: 0; animation: ticket-ping 900ms var(--ease) calc(900ms + var(--i, 0) * 60ms) 1 both; }
-    .ticket-facts > div { animation: ticket-stub var(--reveal) var(--ease-spring) calc(760ms + var(--i, 0) * 120ms) backwards; }
-    .ticket-facts > div:nth-child(2) { --i: 1; }
+    @keyframes ticket-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+    @keyframes ticket-stub { from { opacity: 0; transform: translateY(8px); clip-path: inset(0 100% 0 0); } to { opacity: 1; transform: none; clip-path: inset(0); } }
+    .ticket { animation: ticket-rise var(--reveal) var(--ease-spring) backwards; transition: transform var(--base) var(--ease); }
+    .ticket-docs li { animation: ticket-row var(--reveal) var(--ease) calc(260ms + var(--i, 0) * 60ms) backwards; }
+    .ticket-state { animation: ticket-pop var(--reveal) var(--ease-spring) calc(380ms + var(--i, 0) * 60ms) backwards; }
     @media (hover: hover) {
-      .ticket:hover { transform: translateY(-3px); border-color: var(--line-2); }
-      .ticket-docs li:hover { background: var(--surface-2); }
-      .ticket-docs li:hover .blk-dot { transform: scale(1.1); }
+      .ticket:hover { transform: translateY(-3px); }
     }
+  }
+  /* The hero keeps one height on every page (components.css, .hero-band): here, after the screens that draw its parts, a row of
+     suggestions stays one line and scrolls sideways, and on a phone the hero keeps the way in (the path, the title, the box or the
+     search on one row) and leaves the lead to the page. */
+  .hero-band :is(.home-examples, .find-hints) { flex-wrap: nowrap; min-width: 0; }
+  .hero-band :is(.home-examples, .find-hints) ul { display: flex; flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .hero-band :is(.home-examples, .find-hints) li { flex: none; }
+  .hero-band :is(.home-examples, .find-hints) > span { flex: none; white-space: nowrap; }
+  /* The path stays one pill on one line: the page's own name gives way first. */
+  .hero-band .crumbs { flex-wrap: nowrap; overflow: hidden; }
+  .hero-band .crumbs li:last-child > * { flex: 0 1 auto; min-width: 0; }
+  .hero-band .crumbs li:last-child { flex: 0 1 auto; min-width: 0; }
+  .hero-band .crumbs li:not(:last-child) { flex: none; white-space: nowrap; }
+  @media (max-width: 639px) {
+    .hero-band .hero-lede { display: none; }
+    .hero-band .hero-copy { gap: 10px; }
+    .hero-band .find-bar { flex-wrap: nowrap; }
+    .hero-band .find-bar .btn { flex: none; }
   }
 }

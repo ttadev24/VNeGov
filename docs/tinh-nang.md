@@ -131,12 +131,12 @@ Cấu hình ở mục "Cấu hình" bên dưới; kiến trúc: [docs/architectu
 
 ## Nguồn dữ liệu và chốt chặn hiệu lực
 
-Trang **`/nguon`** (mục «Nguồn» trong «Dữ liệu mở» ở thanh trên, công khai, không cần đăng nhập) trả lời câu hỏi «con số này lấy ở đâu» trong một lần bấm. Dải chữ ở đầu trang nói thẳng: **«Chưa có người có chuyên môn pháp lý rà dữ liệu này.»** Trang có bốn phần:
+Trang **`/nguon`** (mục «Nguồn» trong «Nguồn dữ liệu» ở thanh trên, công khai, không cần đăng nhập) trả lời câu hỏi «con số này lấy ở đâu» trong một lần bấm. Đầu trang có bốn thẻ số liệu, bảng «Danh mục nguồn dữ liệu» (mỗi loại dữ liệu kèm giấy phép và chỗ xem trên trang) và thẻ «Dữ liệu mở liên kết» để tải JSON-LD. Thẻ «Minh bạch và kiểm chứng» nói thẳng: **«Chưa có người có chuyên môn pháp lý rà dữ liệu này.»** Bấm một nguồn trong danh mục để mở trang của nguồn đó (`/nguon?id=…`): thẻ «Tổng quan» rồi các thẻ bằng chứng của nguồn ấy:
 
-- **Bằng chứng:** từng khẳng định về thủ tục 2.000635 và về Luật Hộ tịch 2026 kèm đoạn trích nguyên văn, đường dẫn tới văn bản, và một chip mức kiểm: *khớp văn bản gốc*, *các nguồn lệch nhau* hoặc *chưa đối chiếu được*. Không có mức nào gọi là «đã thẩm định».
-- **Đối chiếu Luật 2014 → 2026:** 26 hàng, mỗi hàng là điều cũ, điều mới, loại thay đổi và độ tin cậy.
-- **Quy trình nội bộ:** các bước và số giờ của 2.000635 ở TP.HCM, Hà Nội, Cao Bằng, Lạng Sơn, An Giang, Huế (Đồng Nai: không tìm thấy văn bản), và 55 quy trình của TP.HCM theo QĐ 3424/QĐ-UBND.
-- **Cần xác minh:** những điểm chỉ người có chuyên môn kết luận được ([docs/du-lieu-can-xac-minh.md](du-lieu-can-xac-minh.md)).
+- **Bằng chứng** (nguồn «Thủ tục hành chính» và «Văn bản pháp luật», mỗi nguồn phần của mình): từng khẳng định về thủ tục 2.000635 và về Luật Hộ tịch 2026 kèm đoạn trích nguyên văn, đường dẫn tới văn bản, và một chip mức kiểm: *khớp văn bản gốc*, *các nguồn lệch nhau* hoặc *chưa đối chiếu được*. Không có mức nào gọi là «đã thẩm định».
+- **Đối chiếu 2014 và 2026** (nguồn «Văn bản pháp luật»): 26 hàng, mỗi hàng là điều cũ, điều mới, loại thay đổi và độ tin cậy.
+- **Quy trình nội bộ** (nguồn «Quy trình nội bộ»): các bước và số giờ của 2.000635 ở TP.HCM, Hà Nội, Cao Bằng, Lạng Sơn, An Giang, Huế (Đồng Nai: không tìm thấy văn bản), và 55 quy trình của TP.HCM theo QĐ 3424/QĐ-UBND.
+- **Cần xác minh** (mọi nguồn trừ địa giới; điểm dựa trên tài liệu của nguồn đó đứng trước): những điểm chỉ người có chuyên môn kết luận được ([docs/du-lieu-can-xac-minh.md](du-lieu-can-xac-minh.md)).
 
 Dữ liệu trang đọc từ `GET /public/evidence`; máy chủ nạp và kiểm các tệp `app/data/evidence/`, `crosswalk/` và `qtnb/` một lần lúc khởi động, tệp sai hình dạng thì không khởi động. Nguồn, sha256 và cách sinh lại: [app/data/README.md](../app/data/README.md).
 

@@ -86,7 +86,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Paper step */
   .precheck-paper-step { display: grid; gap: 16px; }
   .precheck-papers { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .paper-tile { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .paper-tile { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .paper-tile[data-warned] { border-color: var(--warn); }
   .precheck-paper-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .precheck-need { color: var(--ink-3); font-size: 13px; }

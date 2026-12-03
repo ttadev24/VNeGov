@@ -323,8 +323,8 @@ const PROCEDURE_ANSWER = {
 
 test('only the newest answer keeps "Chuẩn bị hồ sơ" as the primary button', async ({ page }) => {
   await page.goto('/hoi-dap')
-  const send = page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true })
-  await expect(send).toHaveText('Hỏi')
+  const send = page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true })
+  await expect(send).toHaveText('Gửi câu hỏi')
   await expect(send).not.toHaveClass(/btn-primary/)
   await askReturns(page, PROCEDURE_ANSWER)
   await ask(page, `Câu hỏi thứ nhất (kiểm thử ${Date.now()})`)
@@ -366,7 +366,7 @@ async function sendPhotosWith(page, message, ...files) {
   await attach(page, ...files)
   await expect(attached(page).getByRole('listitem')).toHaveCount(files.length)
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(message)
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(attached(page)).toHaveCount(0)
 }
 
@@ -539,7 +539,7 @@ test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandon
   await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
   await expect(box).toHaveValue('Câu hỏi thứ nhất (kiểm thử)')
   await box.fill('Câu hỏi đã sửa (kiểm thử)')
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)'])
 
   // Tap "Sửa câu hỏi", then clear the box: the edit is given up, and the next question is a new one that deletes nothing.
@@ -547,7 +547,7 @@ test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandon
   await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
   await box.fill('')
   await box.fill('Câu hỏi khác hẳn (kiểm thử)')
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)', 'Câu hỏi khác hẳn (kiểm thử)'])
 })
 
@@ -569,7 +569,7 @@ test('a new conversation while a photo is being read cancels the read: no card, 
   await expect(chat(page).locator('.msg, .msg-photos, .paper-card, .skeleton')).toHaveCount(0)
   await expect(chat(page)).toHaveAttribute('aria-busy', 'false')
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill('Câu hỏi sau khi bỏ lượt ảnh')
-  await expect(composer(page).getByRole('button', { name: 'Hỏi', exact: true })).toBeEnabled()
+  await expect(composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true })).toBeEnabled()
 
   await page.waitForTimeout(READ_DELAY + 2000) // the reading would have arrived by now
   expect(replies, 'a read that was cancelled asks for no reply').toHaveLength(0)
@@ -617,7 +617,7 @@ test('stop leaves no error card', async ({ page }) => {
   }, { times: 1 })
   await page.goto('/hoi-dap')
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(`Câu hỏi bị dừng (kiểm thử ${Date.now()})`)
-  await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await page.locator('.composer').getByRole('button', { name: 'Dừng', exact: true }).click()
   await expect(chat(page).getByText('Đã dừng. Bạn có thể hỏi lại.')).toBeVisible()
   await expect(page.locator(".notice-card[data-tone='error']")).toHaveCount(0)
@@ -758,7 +758,7 @@ async function tallTurns(page, count, body = TALL_NO_BASIS) {
 async function send(page, question) {
   const before = await chat(page).locator('.msg.me').count()
   await askBox(page).fill(question)
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(chat(page).locator('.msg.me')).toHaveCount(before + 1)
 }
 const answered = (page) => expect(chat(page)).toHaveAttribute('aria-busy', 'false')
@@ -792,7 +792,7 @@ test.describe('the frame', () => {
     expect(card.top, 'and inside the conversation').toBeGreaterThanOrEqual((await box(conversation(page))).top)
   })
 
-  test('the page does not scroll and the conversation does', async ({ page }) => {
+  test('the frame is at least the window high and the conversation scrolls; the footer is under the frame', async ({ page }) => {
     test.skip(page.viewportSize().height < 600, 'a window under 600px high scrolls the page')
     await page.goto('/hoi-dap')
     await tallTurns(page, 3)
@@ -802,9 +802,13 @@ test.describe('the frame', () => {
       const content = answers[answers.length - 1].getBoundingClientRect().bottom - box.querySelector('.ask-chat').getBoundingClientRect().top
       box.scrollTop = 0
       box.scrollTop = 200
-      return { page: document.scrollingElement.scrollHeight, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
+      window.scrollTo(0, 0)
+      const frame = document.querySelector('.shell-content').getBoundingClientRect().bottom
+      const foot = document.querySelector('.site-foot').getBoundingClientRect().top
+      return { frame, foot, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
     })
-    expect(m.page, 'the page is no higher than the window').toBeLessThanOrEqual(m.inner + 1)
+    expect(m.frame, 'the frame reaches the foot of the window').toBeGreaterThanOrEqual(m.inner - 1)
+    expect(m.foot, 'the footer starts under the frame').toBeGreaterThanOrEqual(m.frame - 1)
     expect(m.content, 'the turns alone are higher than the conversation').toBeGreaterThan(m.clientHeight)
     expect(m.scrollHeight, 'the conversation has more than it shows').toBeGreaterThan(m.clientHeight)
     expect(m.moved, 'the conversation scrolls').toBe(200)

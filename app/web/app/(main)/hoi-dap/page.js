@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowClockwise, ArrowDown, FileImage, FilePdf, PencilSimple } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowDown, FileImage, FilePdf, PencilSimple, User } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, readOfficerMarks, saveChat, saveOfficerMarks } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
@@ -40,6 +40,9 @@ import SessionReceipt from '../../../components/ask/SessionReceipt.js'
 import AskOptions from '../../../components/ask/AskOptions.js'
 import SessionPanel from '../../../components/ask/SessionPanel.js'
 import NextStepPanel from '../../../components/ask/NextStepPanel.js'
+import AskHero from '../../../components/ask/AskHero.js'
+import { popularOf } from '../../../lib/procedureLook.js'
+import AskWelcome from '../../../components/ask/AskWelcome.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
 import AnswerTools from '../../../components/answer/AnswerTools.js'
@@ -58,7 +61,7 @@ import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
 
-const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
+const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?', 'Xác nhận tình trạng hôn nhân cần gì?']
 
 const FILE_TYPES = 'image/jpeg,image/png,image/webp,application/pdf'
 const SERVICE_CODE = /^\d\.\d{6}$/
@@ -144,7 +147,8 @@ export default function AskPage() {
   const [short, setShort] = useState(false) // a window under 600px high, where the page scrolls instead of the conversation
   // What the side panels read from the tab and the device, refreshed after each change of the chat (storage is not read while rendering).
   const [kept, setKept] = useState({ papers: [], sheets: [], recent: [], since: null })
-  const [serviceList, setServiceList] = useState(null) // the procedure list `loai` uses; null until asked for
+  const [serviceList, setServiceList] = useState(null) // the procedure list `loai` and the hero use; null until it came
+  const [online, setOnline] = useState(null) // whether GET /public/assistant answered; null until it did or failed
   const [current, setCurrent] = useState(null) // id of the question the person is reading, for the "Đã hỏi" list
   const readingAt = useRef(null) // the same as `current`, readable before the render that a crossing of 600px high brings
   const [away, setAway] = useState(false) // the newest question is more than one height of the conversation below it: "Về câu mới nhất" shows
@@ -165,9 +169,11 @@ export default function AskPage() {
     sessionStart(tabStorage()) // the tab's session mark exists from the first visit, so codes sent later can be told from earlier ones
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
     publicApi('/assistant').then(
-      (a) => setPaperInfo({ note: a.paperCloud === false ? LOCAL_NOTE : CLOUD_NOTE, max: Number.isInteger(a.paperMaxFiles) && a.paperMaxFiles > 0 ? a.paperMaxFiles : DEFAULT_MAX_FILES }),
-      () => setPaperInfo((p) => ({ ...p, note: CLOUD_NOTE })),
+      (a) => { setOnline(true); setPaperInfo({ note: a.paperCloud === false ? LOCAL_NOTE : CLOUD_NOTE, max: Number.isInteger(a.paperMaxFiles) && a.paperMaxFiles > 0 ? a.paperMaxFiles : DEFAULT_MAX_FILES }) },
+      () => { setOnline(false); setPaperInfo((p) => ({ ...p, note: CLOUD_NOTE })) },
     )
+    // The hero and the welcome list the procedures; the same list later names the sheets and the procedure being talked about.
+    loadServices().then((list) => { if (mounted.current) setServiceList(Array.isArray(list) ? list : []) })
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
     return () => {
@@ -321,10 +327,11 @@ export default function AskPage() {
 
   // What scrolls the conversation: the box in the frame, the page in a short window, where the box does not scroll (shell.css).
   // On the page the top bar stays stuck over the text, so what is seen starts under it. The box counts only while the shell holds
-  // the frame: a browser without :has() still gives the box its `overflow-y` but lets it grow, and then the page scrolls.
+  // the frame (its content a flex column one window high): a browser without :has() still gives the box its `overflow-y` but lets
+  // it grow, and then the page scrolls. The page itself scrolls on to the footer either way, so its overflow tells nothing.
   function scrollBox() {
     const box = scrollRef.current
-    if (box && getComputedStyle(box).overflowY === 'auto' && getComputedStyle(box.closest('.shell-main') ?? box).overflowY === 'hidden') {
+    if (box && getComputedStyle(box).overflowY === 'auto' && getComputedStyle(box.closest('.shell-content') ?? box).display === 'flex') {
       const { top, bottom } = box.getBoundingClientRect()
       return { el: box, target: box, view: { top, bottom } }
     }
@@ -963,6 +970,8 @@ export default function AskPage() {
 
   // The side panels: this session's codes on the left, the earlier ones this device remembers (and are not on the left) on the right.
   const listed = serviceList ?? []
+  const popular = popularOf(listed) // the welcome's procedures
+  const nextService = nextStepService(messages, listed)
   const { session: sentCodes, earlier: earlierCodes } = splitCodes(kept.recent, kept.since)
   const panelPapers = kept.papers.map((p) => ({ source: p.source, docType: p.docType, name: paperName(messages, p) }))
   const panelSheets = kept.sheets.map((s) => ({ ...s, name: listed.find((x) => x.code === s.serviceCode)?.name }))
@@ -985,7 +994,7 @@ export default function AskPage() {
   }
 
   const sessionBar = (
-    <SessionBar count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
+    <SessionBar status={online} count={sessionCountText(askedTurns(messages).length, paperCount(messages, confirmed(tabStorage())))} canNew={messages.length > 0 || receipt !== null} canEnd={canEnd}
       onNew={receipt ? leaveReceipt : newConversation} onEnd={endSessionRequested}
       options={<AskOptions speak={speak} readMode={readMode} onReadMode={(v) => { setReadMode(v); saveReadMode(v) }} />} />
   )
@@ -997,11 +1006,13 @@ export default function AskPage() {
       {pickers}
       {closing && <EndSessionDialog open questions={closing.questions} papers={closing.papers} hasCodes={closing.sheets.length + closing.sent.length > 0}
         onCancel={() => setEnding(false)} onConfirm={endSession} />}
+      {!receipt && <AskHero />}
       {receipt ? <SessionReceipt {...receipt} onNew={leaveReceipt} /> : (
         <OfficerPage.Provider value={officerPage}>
           <div className="ask-layout" data-fold={folded ? '' : undefined}>
             <SessionPanel turns={askedTurns(messages)} papers={panelPapers} sheets={panelSheets} sent={sentCodes} current={current} onShow={showTurn}
-              folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} />
+              folded={folded} onFold={() => { setFolded(!folded); saveFolded(!folded) }} examples={EXAMPLES} onAsk={(e) => ask(e, false)}
+              canNew={messages.length > 0} canEnd={canEnd} onNew={newConversation} onEnd={endSessionRequested} />
             <div className="ask-chatcol">
               {sessionBar}
               {/* A named stop of the keyboard only while it scrolls by itself: in a short window the page scrolls and the arrows already work. */}
@@ -1010,13 +1021,21 @@ export default function AskPage() {
                   {messages.map((m) => (m.role === 'user'
                     ? m.files ? photoBubble(m) : (
                       <Fragment key={m.id}>
-                        <p id={`m-${m.id}`} tabIndex={-1} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                        <div className="msg-line msg-line-me">
+                          <p id={`m-${m.id}`} tabIndex={-1} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+                          <span className="ask-avatar ask-avatar-me" aria-hidden="true"><User /></span>
+                        </div>
                         {m.id === lastUserId && canEdit(m) && !busy && (
                           <button type="button" className="btn btn-ghost msg-edit" onClick={() => editQuestion(m)}><PencilSimple aria-hidden="true" />Sửa câu hỏi</button>
                         )}
                       </Fragment>
                     )
-                    : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
+                    : (
+                      <div key={m.id} className="msg-line msg-line-bot">
+                        <span className="ask-avatar ask-avatar-bot" aria-hidden="true"><img src="/giao-dien/tro-ly.webp" alt="" /></span>
+                        <div id={`m-${m.id}`} className="msg ai">{reply(m)}</div>
+                      </div>
+                    )))}
                   {/* A turn of photos shows its own progress on each card; the question asked after it shows this one. */}
                   {busy && !photosRunning(messages.at(-1)) && (
                     <div className="msg ai" role="status">
@@ -1026,13 +1045,8 @@ export default function AskPage() {
                     </div>
                   )}
                   {!messages.length && !busy && (
-                    <div className="ask-empty">
-                      <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
-                      <p>Chưa có câu hỏi nào. Hỏi câu đầu tiên, hoặc chọn một câu dưới đây.</p>
-                      <ul className="ask-examples">
-                        {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => ask(e, false)}>{e}</button></li>)}
-                      </ul>
-                    </div>
+                    <AskWelcome services={popular} onAsk={(q) => ask(q, false)} onOfficer={() => inputRef.current?.focus()}
+                      onExplain={() => { onInput('Giải thích quy định về '); inputRef.current?.focus() }} />
                   )}
                   <div ref={tailRef} className="ask-tail" aria-hidden="true" />
                 </div>
@@ -1041,12 +1055,13 @@ export default function AskPage() {
                 {away && <button type="button" className="btn ask-jump" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />{fresh ? 'Có câu trả lời mới' : 'Về câu mới nhất'}</button>}
               </div>
               <div className="ask-dock">
-                <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-                  onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+                <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} onStop={asking ? stopAsking : undefined} inputRef={inputRef} placeholder="Nhập câu hỏi của bạn..."
+                  onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS} primary
                   officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
               </div>
             </div>
-            <NextStepPanel service={nextStepService(messages, listed)} earlier={earlierCodes} />
+            <NextStepPanel service={nextService} earlier={earlierCodes} onWriteOfficer={() => inputRef.current?.focus()}
+              stage={nextService ? 3 : panelPapers.length > 0 ? 2 : 1} />
           </div>
         </OfficerPage.Provider>
       )}

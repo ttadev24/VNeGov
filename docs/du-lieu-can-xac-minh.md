@@ -29,7 +29,7 @@ Danh sách các câu hỏi về dữ liệu pháp lý của VNeGov mà chỉ ng�
 2. Ghi lại câu trả lời cùng **văn bản căn cứ** (số hiệu, ngày, điều, khoản) và tên, chức vụ người trả lời. Câu trả lời miệng không có văn bản thì ghi rõ là «trả lời miệng».
 3. Đưa câu trả lời cho người phụ trách dữ liệu. Người đó sửa tệp dữ liệu ghi ở mục «Chỗ trong dữ liệu», sửa khẳng định tương ứng trong `app/data/evidence/evidence.json`, rồi bỏ mục đã có câu trả lời ở **cả hai nơi**: mảng `verify` của `evidence.json` và tài liệu này.
 
-Danh sách gốc là mảng `verify` trong `app/data/evidence/evidence.json`; tài liệu này là bản để người đọc. Test `app/server/evidence.test.js` báo lỗi khi một mã trong `verify` không có tiêu đề ở đây, nên hai bản không lệch nhau. Trang `/nguon` của ứng dụng hiện cùng danh sách và các khẳng định kèm mức kiểm:
+Danh sách gốc là mảng `verify` trong `app/data/evidence/evidence.json`; tài liệu này là bản để người đọc. Test `app/server/evidence.test.js` báo lỗi khi một mã trong `verify` không có tiêu đề ở đây, nên hai bản không lệch nhau. Thẻ «Cần xác minh» trên trang của mỗi nguồn (`/nguon?id=…&tab=can-xac-minh`) hiện cùng danh sách, thẻ «Bằng chứng» hiện các khẳng định kèm mức kiểm:
 
 - **Khớp văn bản gốc**: đoạn trích trùng từng chữ với văn bản chính thức đã đọc (với điều luật trong kho thì máy so).
 - **Các nguồn lệch nhau**: các nguồn ghi khác nhau; dữ liệu chọn một cách và ghi cả giá trị lệch.
@@ -255,7 +255,7 @@ Một số trang (cổng Văn phòng UBND TP.HCM, Cổng Dịch vụ công bản
 
 ## Điểm phát sinh từ luật theo thời gian (M07)
 
-Ba điểm dưới đây xuất hiện khi làm bản cập nhật luật. Chúng **chưa nằm trong mảng `verify`** của `app/data/evidence/evidence.json` (nên chưa hiện ở trang `/nguon`); khi có người trả lời, thêm cả vào sổ bằng chứng theo bước 3 của mục «Cách dùng».
+Ba điểm dưới đây xuất hiện khi làm bản cập nhật luật. Chúng **chưa nằm trong mảng `verify`** của `app/data/evidence/evidence.json` (nên chưa hiện ở thẻ «Cần xác minh» của `/nguon`); khi có người trả lời, thêm cả vào sổ bằng chứng theo bước 3 của mục «Cách dùng».
 
 ### `ngay-het-hieu-luc-nd-123-nd-120`
 

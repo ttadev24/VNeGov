@@ -44,7 +44,7 @@ async function attach(page, ...files) {
 async function sendPhotos(page, ...files) {
   await attach(page, ...files)
   await expect(attached(page).getByRole('listitem')).toHaveCount(files.length)
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(attached(page)).toHaveCount(0) // the thumbnails went with the turn
 }
 
@@ -162,7 +162,7 @@ test('with no procedure the photo is read at once, then added to the sheet of th
 
   // "Tải giấy tờ" with no procedure opens Hỏi đáp with the picker on: the upload and the camera are in the question box.
   await page.goto('/hoi-dap?dinh-kem=1')
-  await expect(composer(page).getByRole('button', { name: 'Chụp', exact: true })).toBeVisible()
+  await expect(composer(page).getByRole('button', { name: 'Chụp ảnh', exact: true })).toBeVisible()
   await expect(page.locator('input[type="file"][capture="environment"]')).toHaveCount(1)
   await sendPhotos(page, 'quyet-dinh-ly-hon.png')
 
@@ -217,7 +217,7 @@ test('"Chụp" on the old link puts the camera first in Hỏi đáp', async ({ p
   await page.goto('/doc-giay?chup=1')
   await expect(page).toHaveURL(/\/hoi-dap/)
   // A browser may not open the camera without a tap on the page; the focused button is then one tap away.
-  await expect(composer(page).getByRole('button', { name: 'Chụp', exact: true })).toBeFocused()
+  await expect(composer(page).getByRole('button', { name: 'Chụp ảnh', exact: true })).toBeFocused()
 })
 
 test('a two-page PDF comes back as page previews, each with its frames', async ({ page }) => {

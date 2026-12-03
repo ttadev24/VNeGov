@@ -28,25 +28,110 @@ const light = () => { if (root.classList.contains(DARK)) root.classList.remove(D
 new MutationObserver(light).observe(root, { attributes: true, attributeFilter: ['class'] })
 light()
 
-// The red panel beside the form says who signs in here and what each can then do. Text goes in through textContent only.
-const panel = () => {
-  const header = document.getElementById('kc-header')
-  const brand = document.getElementById('kc-header-wrapper')
-  if (!header || !brand || header.querySelector('.vn-lead')) return
-  const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text })
-  brand.append(el('small', 'vn-sub', 'Trợ lý thủ tục số'))
-  const roles = el('ul', 'vn-roles', '')
-  for (const [who, what] of [
-    ['Người dân', 'nộp hồ sơ và theo dõi hồ sơ của mình.'],
-    ['Cán bộ xã, phường', 'tiếp nhận, thẩm định và ký giấy.'],
-    ['Sở và Bộ', 'soạn, ký số và cập nhật gói thủ tục.'],
-  ]) {
-    const li = document.createElement('li')
-    li.append(el('b', '', who), ` ${what}`)
-    roles.append(li)
-  }
-  header.append(el('p', 'vn-lead', 'Một tài khoản cho người dân, cán bộ xã, phường và Sở, Bộ.'), roles,
-    el('p', 'vn-foot', 'VNeGov là phần mềm nguồn mở, giấy phép Apache-2.0.'))
+const el = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
+const icon = (name) => {
+  const i = Object.assign(document.createElement('i'), { className: `fas ${name}` })
+  i.setAttribute('aria-hidden', 'true')
+  return i
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', panel)
-else panel()
+
+// The app's address, for the links of the top bar. It is taken only from the redirect_uri of the authorization request, and only
+// when Keycloak drew the sign-in form for it: Keycloak shows that form only for a redirect the client allows, so a forged address
+// never gets here. Kept for the tab, so the pages after a wrong password still have it; null when unknown, and the bar then
+// shows the name alone.
+const ORIGIN_KEY = 'vnegov.app-origin'
+function appOrigin() {
+  if (location.pathname.endsWith('/protocol/openid-connect/auth') && document.getElementById('kc-form-login')) {
+    try {
+      const url = new URL(new URL(location.href).searchParams.get('redirect_uri') ?? '')
+      if (url.protocol === 'http:' || url.protocol === 'https:') sessionStorage.setItem(ORIGIN_KEY, url.origin)
+    } catch (e) {
+      console.warn('giao-dien: no app address', e)
+    }
+  }
+  return sessionStorage.getItem(ORIGIN_KEY)
+}
+
+const PAGES = [['/', 'Trang chủ'], ['/hoi-dap', 'Hỏi đáp'], ['/thu-tuc', 'Thủ tục'], ['/phieu', 'Phiếu chuẩn bị'], ['/theo-doi', 'Theo dõi'], ['/nguon', 'Nguồn dữ liệu']]
+const CARDS = [
+  ['fa-inbox', 'Hàng việc', 'Trả lời câu hỏi người dân'],
+  ['fa-check-double', 'Duyệt', 'Lãnh đạo duyệt trước khi gửi'],
+  ['fa-book', 'Tri thức', 'Câu trả lời dùng lại được'],
+]
+
+// The words of the mockup around Keycloak's own form. Text goes in through textContent only.
+function dress() {
+  const container = document.querySelector('.pf-v5-c-login__container')
+  const header = document.getElementById('kc-header')
+  if (!container || !header || container.querySelector('.vn-top')) return
+  const origin = appOrigin()
+
+  const top = el('nav', 'vn-top')
+  top.setAttribute('aria-label', 'VNeGov')
+  const brand = el(origin ? 'a' : 'span', 'vn-brand')
+  if (origin) brand.href = `${origin}/`
+  const name = document.createElement('span')
+  name.append(el('b', '', 'VNeGov'), el('small', '', 'Trợ lý thủ tục số'))
+  brand.append(name)
+  top.append(brand)
+  if (origin) {
+    const nav = el('ul', 'vn-nav')
+    for (const [path, label] of PAGES) {
+      const a = Object.assign(el('a', '', label), { href: `${origin}${path}` })
+      const li = document.createElement('li')
+      li.append(a)
+      nav.append(li)
+    }
+    top.append(nav)
+  }
+  container.before(top)
+
+  const pill = el('p', 'vn-pill')
+  pill.append(icon('fa-users'), 'Hệ thống nội bộ dành cho cán bộ Sở')
+  const title = el('h2', 'vn-title')
+  title.append(el('span', '', 'VNeGov'), 'Trợ lý thủ tục số')
+  const cards = el('ul', 'vn-cards')
+  for (const [name, what, sub] of CARDS) {
+    const li = document.createElement('li')
+    li.append(icon(name), el('b', '', what), el('small', '', sub))
+    cards.append(li)
+  }
+  header.append(pill, title, el('p', 'vn-lead', 'Chuyên viên Sở trả lời câu hỏi người dân gửi lên, lãnh đạo Sở duyệt trước khi gửi, mọi câu trả lời có căn cứ pháp lý.'), cards)
+
+  const head = document.querySelector('.pf-v5-c-login__main-header')
+  if (head) {
+    const cardBrand = el('p', 'vn-card-brand')
+    cardBrand.append(el('b', '', 'VNeGov'), el('small', '', 'Trợ lý thủ tục số'))
+    const forWho = el('p', 'vn-for')
+    forWho.append(icon('fa-users'), 'Dành cho Chuyên viên và Lãnh đạo Sở')
+    head.prepend(cardBrand)
+    head.append(forWho)
+  }
+
+  // The sign-in form: icons and hints in the fields, "Quên mật khẩu?" beside "Ghi nhớ", an arrow on the button, the note under it.
+  const form = document.getElementById('kc-form-login')
+  if (!form) return
+  for (const [id, name, hint] of [['username', 'fa-user', 'Nhập tên đăng nhập hoặc email'], ['password', 'fa-lock', 'Nhập mật khẩu']]) {
+    const input = document.getElementById(id)
+    if (!input) continue
+    input.placeholder = hint
+    const mark = icon(name)
+    mark.classList.add('vn-field-icon')
+    input.parentElement.prepend(mark)
+  }
+  const remember = document.getElementById('rememberMe')?.closest('.pf-v5-c-form__group')
+  const reset = form.querySelector('a[href*="reset-credentials"]')
+  if (remember) {
+    remember.classList.add('vn-remember')
+    if (reset) {
+      reset.closest('.pf-v5-c-form__helper-text')?.remove()
+      remember.append(reset)
+    }
+  }
+  document.getElementById('kc-login')?.prepend(icon('fa-sign-in-alt'))
+  const note = el('p', 'vn-note')
+  note.append(icon('fa-shield-alt'), el('span', '', 'Hệ thống nội bộ phục vụ chuyên viên và lãnh đạo Sở Tư pháp. Người dân không cần tài khoản để hỏi hay theo dõi câu hỏi.'))
+  form.after(note)
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dress)
+else dress()
