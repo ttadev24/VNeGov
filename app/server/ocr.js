@@ -32,7 +32,7 @@ const REFUSALS = {
 export const BLANK = 'Không đọc được chữ trên ảnh'
 
 /**
- * Sends the file to the OCR service (ocr/server.py) and returns { pages: [{ width, height, lines: [{ text, box }] }] }.
+ * Sends the file to the OCR service (services/ocr/server.py) and returns { pages: [{ width, height, lines: [{ text, box }] }] }.
  * The buffer lives only for this call. Throws HttpError: 503 when reading is switched off or the service does not answer,
  * the service's own 413/415/422 with a Vietnamese message, 422 when no page holds any text unless allowBlank is set
  * (a vision model can still read handwriting or tell that a photo is not a paper).

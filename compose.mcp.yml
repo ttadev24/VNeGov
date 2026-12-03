@@ -25,7 +25,7 @@ x-mcp-public-url: &mcp-public-url ${MCP_PUBLIC_URL:-http://localhost:${GATEWAY_P
 services:
   # Only the Docker network reaches it; the gateway (platform/apisix/apisix.yaml) forwards /mcp and its metadata paths.
   mcp:
-    build: ./mcp
+    build: ./services/mcp
     environment:
       MCP_PUBLIC_URL: *mcp-public-url
       # Tokens keep the public issuer; keys and introspection are fetched inside the network.

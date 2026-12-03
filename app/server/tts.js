@@ -61,7 +61,7 @@ export function pcm48to16(pcm) {
 }
 
 /**
- * Client of the local speech service (voice/tts/server.py). A sentence is played only after asr has heard it back as the words
+ * Client of the local speech service (services/voice/tts/server.py). A sentence is played only after asr has heard it back as the words
  * that were meant; `enqueue` limits how many sentences are generated at once. Speech already made is kept in a size-limited
  * least-recently-used cache, apart from sentences `warm` pins.
  */

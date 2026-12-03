@@ -38,7 +38,7 @@ Tóm tắt bảng "Kiểm thử trước khi gửi" của CONTRIBUTING; điều 
 | `./scripts/test-sql.sh` | Có đổi `app/sql/`. Test 037 xoá mọi dữ liệu thử có trên stack |
 | `./scripts/smoke.sh` | Có đổi Tầng 1, cổng APISIX, OpenBao, SeaweedFS, compose hoặc dịch vụ `asr`, `tts`, `ocr`, `mcp` |
 | `./scripts/e2e.sh` | Có đổi BFF, hai quy trình trong `app/processes/`, vòng trả lời của Sở, Xưởng, trợ lý, phiếu chuẩn bị hoặc đọc giấy tờ. Cần mô hình AI và `ocr`, mất vài phút |
-| `./scripts/e2e-mcp.sh` | Có đổi `mcp/`, tuyến `/api/mcp/*`, trang `/truy-cap-mcp`, `compose.mcp.yml` hoặc `upgrade-mcp.sh`. Tự dựng một stack riêng rồi gỡ |
+| `./scripts/e2e-mcp.sh` | Có đổi `services/mcp/`, tuyến `/api/mcp/*`, trang `/truy-cap-mcp`, `compose.mcp.yml` hoặc `upgrade-mcp.sh`. Tự dựng một stack riêng rồi gỡ |
 | `./scripts/e2e-browser.sh` | Có đổi giao diện hoặc đường đi giữa các màn |
 | `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật |
 | `./scripts/eval-precheck.sh` | Có đổi phần đoán hoàn cảnh, điền tờ khai, bộ quy tắc hay ô tờ khai của 1.004873, hoặc bộ ca |

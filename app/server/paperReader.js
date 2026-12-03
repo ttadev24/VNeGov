@@ -43,6 +43,15 @@ export function onLine(line, value) {
   return new RegExp(before + escape(wanted) + after, 'u').test(norm(line))
 }
 
+// A label is the words before the first colon: letters and spaces only, so the colon of a time ("08:30") never starts one.
+const LABEL = /^\s*[\p{L}\p{M}][\p{L}\p{M} ]{0,39}:\s*/u
+
+/** The value without a label the model copied with it ("Họ và tên: AN" -> "AN"), when what follows is on the line; else the value as given. */
+export function withoutLabel(value, line) {
+  const rest = value.replace(LABEL, '')
+  return rest !== value && norm(rest) && onLine(line, rest) ? rest : value
+}
+
 /** Gives each line an id the model can cite: p<page>-l<n>, both counted from 1. */
 export const numberLines = (pages) =>
   pages.flatMap((page, p) => page.lines.map((line, i) => ({ id: `p${p + 1}-l${i + 1}`, page: p + 1, n: i + 1, text: line.text, box: line.box })))
@@ -119,7 +128,7 @@ export async function readPaper({ pages, docTypes, expected = null, chat }) {
   const kept = new Map()
   for (const item of claimed) {
     const line = byId.get(item?.line)
-    const value = typeof item?.value === 'string' ? item.value.trim() : ''
+    const value = typeof item?.value === 'string' ? (line ? withoutLabel(item.value.trim(), line.text) : item.value.trim()) : ''
     const wanted = norm(value)
     if (!labels.has(item?.id) || kept.has(item.id) || !line || !wanted || value.length > VALUE_MAX || !onLine(line.text, value)) continue
     kept.set(item.id, { id: item.id, label: labels.get(item.id), value, lineId: line.id, page: line.page, box: line.box })

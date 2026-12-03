@@ -32,6 +32,7 @@ import KeepSheet from '../checklist/KeepSheet.js'
 import Skeleton from '../ui/Skeleton.js'
 import { ASKED_ID } from './AskOffice.js'
 import CheckSeal from './CheckSeal.js'
+import { relabelPending } from '../../lib/precheck.js'
 
 const WAIT_FOR_CODE = 'Lưu hồ sơ trước để bản PDF có mã'
 
@@ -67,12 +68,13 @@ function Notify({ onSave, busy }) {
  * is "Hỏi cán bộ Sở" for a file without grounds that has not asked yet and "Lưu hồ sơ, lấy mã" for any other. "Tải PDF" and
  * "Gửi email" wait for the code. `onAsk` opens "Cán bộ Sở sẽ thấy"; a file with a `questionCode` shows the sent line instead.
  */
-export default function ResultStep({ checklist, precheck, pending, stale, onGo, code, questionCode, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
+export default function ResultStep({ checklist, precheck, pending, stale, waiting = [], onGo, code, questionCode, dirty, saved, onSave, onSend, onAsk, busy, error, voice, speech }) {
   const labels = useLawLabels()
   const mailOn = useMailOn()
   const mail = useMailSend(onSend)
   const { result } = precheck
-  const { outcome, missing, unknown } = result
+  const { outcome, unknown } = result
+  const missing = relabelPending(result.missing, waiting)
   const bring = checklist.items.filter((i) => i.required === 'yes' && i.docType !== 'to-khai')
   const asking = outcome === 'chua-du-can-cu' && !questionCode
   const canEmail = mailOn || saved?.canEmail

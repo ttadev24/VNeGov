@@ -36,7 +36,7 @@ Các script dùng khi cài, kiểm thử, triển khai và dựng lại dữ li�
 | `test-sql.sh` | Chạy `app/sql/tests/*.sql` trong container `postgres`; test 037 xoá dữ liệu thử | Đổi `app/sql/` | Có |
 | `e2e.sh` | Hai kịch bản đầu-cuối bằng `curl`, `jq`; tự dọn dữ liệu thử | Đổi BFF, quy trình, trợ lý, đọc giấy tờ | Có, cần mô hình AI và `ocr` |
 | `e2e-browser.sh [tệp spec]` | Luồng trình duyệt `e2e/*.spec.mjs` (trừ `mcp.spec.mjs`) bằng Playwright | Đổi giao diện | Có, cần mô hình AI, `ocr`, giọng nói |
-| `e2e-mcp.sh` | Dựng stack riêng `vnegov-mcp-e2e`, chạy `e2e/mcp.spec.mjs`, rồi gỡ | Đổi `mcp/`, `compose.mcp.yml`, `upgrade-mcp.sh` | Tự dựng |
+| `e2e-mcp.sh` | Dựng stack riêng `vnegov-mcp-e2e`, chạy `e2e/mcp.spec.mjs`, rồi gỡ | Đổi `services/mcp/`, `compose.mcp.yml`, `upgrade-mcp.sh` | Tự dựng |
 | `clean-test-data.sh` | Chạy `e2e/lib/clean.sql`: xoá dữ liệu thử | Trước buổi chấm; `e2e.sh` tự gọi | Có |
 | `seed-demo.py` | Dữ liệu minh hoạ qua API: câu hỏi "[Minh hoạ]", mục tri thức, số liệu 30 ngày | Sau khi stack lên | Có |
 | `seed-demo.sql` | Phần `seed-demo.py` ghi thẳng vào cơ sở dữ liệu (`api.usage_events`, câu hỏi quá hạn) | Do `seed-demo.py` gọi | Có |
