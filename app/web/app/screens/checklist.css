@@ -99,7 +99,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-legal dt { color: var(--ink-2); font-size: 13px; font-weight: 600; }
   .check-legal dd { margin: 0; }
   .check-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .check-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  /* The column shrinks to the window: a long button wraps its words instead of widening the column (320px phones). */
+  .check-side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-width: 0; }
+  .check-side > * { min-width: 0; }
+  .check-next-actions .btn { max-width: 100%; white-space: normal; text-align: center; }
   .check-keep { display: grid; gap: 12px; padding: 20px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .check-keep h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 20px/1.2 var(--font-heading); }
   .check-keep h2::before { content: ''; flex: none; width: 4px; height: 20px; border-radius: var(--pill); background: var(--accent); }
