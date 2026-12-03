@@ -21,6 +21,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { authFile, lowContrast, watch } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // Every page the server serves (app/server/index.js, the static list), plus the portal, a linked-data page and the sources.
 // /doc-giay only sends the old link on to Hỏi đáp; doc-giay.spec.mjs checks where it lands.
@@ -90,6 +91,7 @@ test.describe('one h1 on each page', () => {
 })
 
 test.describe('one h1 on each page in Chữ lớn', () => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   test.beforeEach(async ({ page }) => page.addInitScript(() => localStorage.setItem('vnegov.chu-lon', '1')))
   for (const path of ONE_H1_LARGE) test(`${path} has one h1 in Chữ lớn`, async ({ page }) => oneH1(page, path))
 })
