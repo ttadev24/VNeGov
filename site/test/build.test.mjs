@@ -222,8 +222,8 @@ test('the static search index is exported as JSON', (t) => {
   assert.doesNotThrow(() => JSON.parse(read(file)));
 });
 
-// The mark is copied into the site (it imports nothing from app/), so a change to its shape fails here.
-const MARK_CORE = 'M32 5.5 L42.5 21.5';
+// The lotus is copied into the site (it imports nothing from app/), so a change to its shape fails here.
+const MARK_CORE = 'M40 52C25 37 29 15 40 2c11 13 15 35 0 50Z';
 
 test('the VNeGov lotus mark is in the home and docs navigation', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
