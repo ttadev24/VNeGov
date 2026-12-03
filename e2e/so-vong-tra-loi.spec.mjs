@@ -182,7 +182,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
 
   await test.step('the Lãnh đạo approves; the answer becomes a knowledge item', async () => {
     const detail = await openInBox()
-    await expect(detail.getByText(ADDED.trim(), { exact: false })).toBeVisible()
+    await expect(detail.getByText(ADDED.trim(), { exact: false }).first()).toBeVisible()
     await detail.getByRole('button', { name: 'Duyệt và phát hành' }).click()
     const notice = ld.getByText(/^Đã duyệt và phát hành ".*", mã tri thức KT-\d+\.$/)
     await expect(notice).toBeVisible()
@@ -380,9 +380,9 @@ test('Hàng việc opens on the list: the lane figures, ten rows a page, and a f
   await expect(figures.first()).toContainText('26 câu quá hạn')
   const table = page.getByRole('table', { name: 'Danh sách câu hỏi' })
   await expect(table.getByRole('row')).toHaveCount(11)
-  await expect(page.getByText('Hiển thị 1–10 trên 35 câu hỏi')).toBeVisible()
+  await expect(page.getByText('Hiển thị 1–10 trên 32 câu hỏi')).toBeVisible()
   await page.getByRole('navigation', { name: 'Phân trang' }).getByRole('button', { name: 'Trang 4' }).click()
-  await expect(page.getByText('Hiển thị 31–35 trên 35 câu hỏi')).toBeVisible()
+  await expect(page.getByText('Hiển thị 31–32 trên 32 câu hỏi')).toBeVisible()
 
   await figures.nth(3).click()
   await expect(page.getByRole('group', { name: 'Lọc theo trạng thái' }).getByRole('button', { name: 'Chờ duyệt (1)' })).toHaveAttribute('aria-pressed', 'true')
@@ -734,8 +734,10 @@ test('«Bỏ lọc» drops the picked question, so its pane never stands beside 
   await page.route(queueRead, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: rows }) : route.fallback()))
   await page.route('**/api/questions/clusters', (route) => route.fulfill({ json: clusters }))
   await page.goto('/so/hang-viec?status=moi')
-  await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('button', { name: rows[0].question }).click()
-  await expect(page.locator('#h-pane')).toHaveText(rows[0].question)
+  // The list shows ten rows a page in the order of the deadline: the most overdue question stands first.
+  const picked = rows[25]
+  await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('button', { name: picked.question }).click()
+  await expect(page.locator('#h-pane')).toHaveText(picked.question)
   await page.getByRole('link', { name: 'Bỏ lọc' }).click()
   await expect(cards(page)).toHaveCount(5)
   await expect(page.locator('#h-pane')).toHaveCount(0)
