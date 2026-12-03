@@ -126,9 +126,9 @@ test('the composer stays whole under the Xem như ngày banner', async ({ page }
   await page.route('**/public/voice', (route) => route.fulfill({ json: { speak: false } })) // leaves the address's 60 calls a minute to the flows that read aloud
   await chooseDay(page)
   await expect(page.locator('.asof-banner')).toContainText(SHOWN)
-  // On a computer the frame is the hero plus one window, so the ask box is read with the page scrolled past the hero.
+  // On a computer the frame is the hero plus one window, so the ask box is read with the page scrolled to the end of the frame.
   const m = await page.evaluate(() => {
-    scrollTo(0, document.querySelector('.ask-dock').getBoundingClientRect().bottom + scrollY - innerHeight)
+    scrollTo(0, document.querySelector('.shell-content').getBoundingClientRect().bottom + scrollY - innerHeight)
     const bar = document.querySelector('.bottom-bar')
     const foot = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight
     return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, frame: document.querySelector('.shell-content').getBoundingClientRect().bottom, foot }
