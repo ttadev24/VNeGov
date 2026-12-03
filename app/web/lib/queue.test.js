@@ -92,19 +92,19 @@ test('the table puts the most overdue first, a question waiting for the citizen 
   assert.equal(rows[0].id, 'cho-dan')
 })
 
-test('a saved view survives and a new browser starts on the desk', () => {
+test('a saved view survives and a new browser starts on the table', () => {
   const store = new Map()
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
   assert.deepEqual(VIEWS, ['ban', 'bang', 'cot'])
-  assert.equal(queueView(storage), 'ban')
+  assert.equal(queueView(storage), 'bang')
   for (const view of ['bang', 'cot', 'ban']) {
     saveQueueView(view, storage)
     assert.equal(queueView(storage), view)
   }
   store.set('vnegov.queueView', 'something-else')
-  assert.equal(queueView(storage), 'ban')
+  assert.equal(queueView(storage), 'bang')
   const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
-  assert.equal(queueView(blocked), 'ban')
+  assert.equal(queueView(blocked), 'bang')
   assert.doesNotThrow(() => saveQueueView('cot', blocked))
 })
 

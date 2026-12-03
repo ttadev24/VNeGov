@@ -41,7 +41,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 | `lib/` | Logic của trang và các hook `use*.js`, phần lớn có `*.test.js` đi kèm: `api.js` (gọi BFF, Keycloak), `nav.js` (menu, `pathGate` theo vai), `board.js`, `luongLayout.js`, `player.js`… |
 | `app/globals.css`, `app/tokens.css`, `app/base.css`, `app/components.css`, `app/shell.css` | CSS thuần theo lớp `@layer reset, tokens, base, components, screens` |
 | `app/screens/*.css` | CSS riêng từng màn, nằm trong lớp `screens`; `so.css` và `tri-thuc.css` nạp ở `app/(so)/layout.js` |
-| `public/` | Tệp phát nguyên trạng: `giao-dien/` (tranh nền đầu trang chủ và chân trang của nhóm thiết kế), `mau/` (tài liệu mẫu để đọc thử), `pcm-worklet.js` (thu âm micro), `silent-check-sso.html` (kiểm đăng nhập ngầm của `keycloak-js`) |
+| `public/` | Tệp phát nguyên trạng: `giao-dien/` (tranh nền đầu trang chủ, chân trang, dải đầu trang và thanh bên của khu Sở, đều của nhóm thiết kế), `mau/` (tài liệu mẫu để đọc thử), `pcm-worklet.js` (thu âm micro), `silent-check-sso.html` (kiểm đăng nhập ngầm của `keycloak-js`) |
 | `next.config.mjs` | Xuất tĩnh khi dựng; khi `next dev` thì chuyển `/api`, `/public`, `/id` sang BFF |
 
 Trang của Sở không ẩn đi khi thiếu quyền: `pathGate` trong `lib/nav.js` mời đăng nhập hoặc báo thiếu vai. Xưởng và các màn khác được tả chi tiết trong [docs/architecture.md](../../docs/architecture.md).

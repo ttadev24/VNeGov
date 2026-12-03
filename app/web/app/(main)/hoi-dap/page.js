@@ -60,6 +60,7 @@ import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../..
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
+import { layoutPx } from '../../../lib/zoom.js'
 
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?', 'Xác nhận tình trạng hôn nhân cần gì?']
 
@@ -346,7 +347,8 @@ export default function AskPage() {
     if (!turn) return false
     const { el, view } = scrollBox()
     const top = pinTopDelta(turn.getBoundingClientRect(), view)
-    if (top) el.scrollBy({ top, behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
+    // Measured on screen, scrolled before the page zoom (DESIGN.md section 4, Scale).
+    if (top) el.scrollBy({ top: layoutPx(top), behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
     return true
   }
 
@@ -365,7 +367,7 @@ export default function AskPage() {
     const { el } = scrollBox()
     const question = latest.current.ask === undefined ? null : document.getElementById(`m-${latest.current.ask}`)
     const end = tail.previousElementSibling
-    const room = question && end && el === scrollRef.current ? tailSpace(el.clientHeight, end.getBoundingClientRect().bottom - question.getBoundingClientRect().top) : 0
+    const room = question && end && el === scrollRef.current ? tailSpace(el.clientHeight, layoutPx(end.getBoundingClientRect().bottom - question.getBoundingClientRect().top)) : 0
     tail.hidden = room === 0
     tail.style.height = `${room}px`
   }

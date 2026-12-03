@@ -42,7 +42,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .hint { color: var(--ok); font-size: 13px; }
   .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   /* Forms. */
-  .sheet { background: var(--glass); border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); padding: clamp(1.1rem, 3vw, 2.25rem); box-shadow: var(--glass-lift); }
+  .sheet { background: var(--glass); border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); padding: clamp(1.1rem, calc(3vw / var(--zoom)), 2.25rem); box-shadow: var(--glass-lift); }
   .sheet[data-domain] { background-image: linear-gradient(var(--d-accent), var(--d-accent)); background-repeat: no-repeat; background-size: 100% 6px; }
   .sheet > h3:first-child, .sheet > .doc-meta + h3 { font-size: 20px; margin-bottom: 0.75rem; }
   .field { display: grid; gap: 0.35rem; align-content: start; }
@@ -267,7 +267,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .track-page--open { max-width: none; }
     .track-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
     .track-main { grid-column: 1; grid-row: 1; gap: 24px; }
-    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
+    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(calc(100dvh / var(--zoom)) - 88px); overflow-y: auto; }
   }
 
   /* DESIGN.md section 5, Dossier. */

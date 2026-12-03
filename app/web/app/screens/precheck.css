@@ -60,7 +60,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .precheck-sheet[data-size='large'] .sheet-citizen { font-size: 15px; }
   .precheck-sheet[data-size='large'] .sheet-title { font-size: 20px; }
   .precheck-sheet .sheet-row { min-height: 44px; align-content: center; }
-  .precheck-drawer { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 16px; border: 0; border-radius: var(--r); background: var(--bg); box-shadow: var(--shadow); }
+  .precheck-drawer { width: min(720px, calc(calc(100vw / var(--zoom)) - 32px)); max-height: calc(calc(100dvh / var(--zoom)) - 32px); box-sizing: border-box; padding: 16px; border: 0; border-radius: var(--r); background: var(--bg); box-shadow: var(--shadow); }
   .precheck-drawer::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
   .precheck-drawer-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
   .precheck-nav { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-top: 8px; }

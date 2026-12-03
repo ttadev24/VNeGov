@@ -41,7 +41,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .home-examples button svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
   .home-examples button:hover { background: var(--surface); }
   /* The silk flag in the top-left corner of the home hero (public/giao-dien/co-lua.svg). */
-  .hero-flag { position: absolute; top: -15px; left: 0; z-index: -1; width: clamp(130px, 15vw, 250px); height: clamp(83px, 9.3vw, 156px); background: url('/giao-dien/co-lua.svg') left top / contain no-repeat; pointer-events: none; }
+  .hero-flag { position: absolute; top: -15px; left: 0; z-index: -1; width: clamp(130px, calc(15vw / var(--zoom)), 250px); height: clamp(83px, calc(9.3vw / var(--zoom)), 156px); background: url('/giao-dien/co-lua.svg') left top / contain no-repeat; pointer-events: none; }
   @media (max-width: 1023px) { .hero-flag { opacity: 0.4; width: 110px; } }
 
   /* The preview ticket (a .hero-panel): a real procedure's papers, each with what the citizen still has to do, then the fee and the deadline. */

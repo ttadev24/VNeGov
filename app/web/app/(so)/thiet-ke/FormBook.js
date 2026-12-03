@@ -28,6 +28,7 @@ import {
 } from '../../../lib/formBook.js'
 import { applyBody, confirm, confirmBlock, liveFlags, nextKey, readerHttpMessage, reject, renumberErrors, sayAgain, undo } from '../../../lib/reader.js'
 import CellBar from './CellBar.js'
+import { layoutRect } from '../../../lib/zoom.js'
 
 // The width of the tab's content below which the two pages become one (DESIGN.md, Narrow window). A 1440px window leaves the
 // tab about 1090px, so 1100 would show one page on a laptop; each page still has about 440px at 960.
@@ -246,7 +247,8 @@ function Book({ code, context, resume, onApply, onClose, onGone, onProgress, wai
     const a = cellOf(left.current, picked.key)
     const b = cellOf(right.current, picked.key)
     const seen = Boolean(a) && picked.quoteStatus !== 'missing'
-    const d = seen && b ? linkPath(rectOf(a), rectOf(b), box.getBoundingClientRect()) : null
+    // The path is drawn under the page zoom, in lengths before it (DESIGN.md section 4, Scale).
+    const d = seen && b ? linkPath(layoutRect(rectOf(a)), layoutRect(rectOf(b)), layoutRect(box.getBoundingClientRect())) : null
     setLink((l) => (l.d === d && l.seen === seen ? l : { d, seen }))
   }
   useEffect(() => {

@@ -37,7 +37,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .graph-help { flex-basis: 100%; margin: 0; }
   .skip-detail:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .skip-detail:focus { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 600; outline: 2px solid var(--ring); outline-offset: -2px; }
-  .graph-scroll { flex: 0 0 calc(100% + 32px); max-height: calc(100dvh - 160px); scrollbar-gutter: stable; margin: 0 -16px; padding: 12px 16px 16px; overflow: auto; border-top: 1px solid var(--line); }
+  .graph-scroll { flex: 0 0 calc(100% + 32px); max-height: calc(calc(100dvh / var(--zoom)) - 160px); scrollbar-gutter: stable; margin: 0 -16px; padding: 12px 16px 16px; overflow: auto; border-top: 1px solid var(--line); }
   .graph-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .graph-stage { position: relative; }
   .graph-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -189,10 +189,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .gx-find:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
   .gx-graph .graph-panel { padding: 0; border: 0; background: none; box-shadow: none; }
   .gx-graph:fullscreen { align-content: start; overflow: auto; padding: 24px; background: var(--bg); }
-  .gx-graph:fullscreen .rg-scroll { max-height: calc(100dvh - 180px); }
+  .gx-graph:fullscreen .rg-scroll { max-height: calc(calc(100dvh / var(--zoom)) - 180px); }
 
   .rg-box { position: relative; min-height: 720px; overflow: hidden; border: 1px solid var(--glass-line); border-radius: var(--r-lg); background: radial-gradient(ellipse at 50% 50%, var(--surface) 0 35%, var(--sky)); }
-  .rg-scroll { max-height: calc(100dvh - 96px); overflow: auto; }
+  .rg-scroll { max-height: calc(calc(100dvh / var(--zoom)) - 96px); overflow: auto; }
   .rg-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .rg-stage { position: relative; margin: 0 auto; }
   .rg-plane { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -234,7 +234,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rg-legend li { display: flex; align-items: center; gap: 8px; }
   .rg-legend li::before { content: ''; width: 12px; height: 12px; border-radius: var(--pill); background: var(--tn); }
 
-  .gt { display: grid; gap: 8px; max-height: 76dvh; overflow: auto; padding: 8px 4px; }
+  .gt { display: grid; gap: 8px; max-height: calc(76dvh / var(--zoom)); overflow: auto; padding: 8px 4px; }
   .gt-root { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
   .gt-kind { font-size: 13px; color: var(--ink-3); }
   .gt-level { display: grid; gap: 6px; margin: 0 0 0 18px; padding: 0 0 0 18px; border-left: 2px solid var(--line-2); list-style: none; }

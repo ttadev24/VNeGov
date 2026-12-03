@@ -54,6 +54,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer base {
   html { scroll-padding-top: 4.5rem; }
+  /* DESIGN.md section 4, Scale: from 1024px every page is drawn at 85%, as a laptop showed it best zoomed out, so a page fits
+     the screen at 100%. A phone and a tablet keep 100%, and so does Chữ lớn, which is there to make things bigger. A length in
+     viewport units is divided by the zoom (calc(100dvh / var(--zoom))), since the zoom would shrink it too. */
+  html { zoom: var(--zoom); }
+  @media (min-width: 1024px) { :root { --zoom: 0.85; } }
+  :root:has(.large-text) { --zoom: 1; }
   /* No scroll bar is drawn, on the page or in any box (DESIGN.md section 4, Scrolling): everything still scrolls by wheel, touch
      and keyboard. */
   * { scrollbar-width: none; }

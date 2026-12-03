@@ -30,6 +30,7 @@ import Sheet from '../../../../components/paper/Sheet.js'
 import { MarkAi } from '../../../../components/paper/Marks.js'
 import AskCard from '../agent/AskCard.js'
 import WorkflowChart from '../WorkflowChart.js'
+import { pageZoom } from '../../../../lib/zoom.js'
 
 const enc = encodeURIComponent
 const CELL_MS = 60
@@ -139,6 +140,7 @@ function Growing({ code, view, highlight, from }) {
     if (before === null && first.current === ends) return
     if (reduced() || !box.current?.animate) return
     const sheet = from()?.getBoundingClientRect()
+    const zoom = pageZoom()
     const ease = getComputedStyle(box.current).getPropertyValue('--ease').trim() || 'ease-out'
     let n = 0
     for (const step of steps) {
@@ -152,7 +154,8 @@ function Growing({ code, view, highlight, from }) {
       node.style.transformBox = 'fill-box'
       node.style.transformOrigin = 'center'
       node.animate(
-        [{ transform: `translate(${x - (at.left + at.width / 2)}px, ${y - (at.top + at.height / 2)}px) scale(0.25)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+        // Measured on screen, moved under the page zoom: the distance is divided by it.
+        [{ transform: `translate(${(x - (at.left + at.width / 2)) / zoom}px, ${(y - (at.top + at.height / 2)) / zoom}px) scale(0.25)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
         { duration: 480, delay: n * CELL_MS, easing: ease, fill: 'backwards' },
       )
       n += 1
