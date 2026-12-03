@@ -1,0 +1,21 @@
+<!--
+============================================================================
+VNeGov — Trợ Lý Thủ Tục Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 190" preserveAspectRatio="none"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#f6a7c6" stop-opacity=".55"/><stop offset="1" stop-color="#fff3ed" stop-opacity=".4"/></linearGradient></defs><path fill="#ffe5ed" opacity=".66" d="M0 30Q150 140 300 95T600 116T900 30V190H0Z"/><path fill="url(#a)" d="M0 114Q170 80 330 150T620 145T900 105V190H0Z"/><path fill="#fff7ef" opacity=".85" d="M0 160Q150 150 290 165T600 160T900 154V190H0Z"/></svg>

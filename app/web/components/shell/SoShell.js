@@ -26,6 +26,7 @@ import { visibleSoNav } from '../../lib/nav.js'
 import AsOfControl from '../AsOfControl.js'
 import AsOfBanner from './AsOfBanner.js'
 import { NAV_ICONS } from './icons.js'
+import SiteFooter from './SiteFooter.js'
 
 const within = (path, href) => path === href || path.startsWith(`${href}/`)
 
@@ -92,6 +93,7 @@ export default function SoShell({ path, roles, counts, account, children }) {
           <AsOfBanner focusRef={main} />
         </div>
         <main ref={main} id="so-main" className="so-content" tabIndex={-1}>{children}</main>
+        <SiteFooter />
       </div>
     </div>
   )

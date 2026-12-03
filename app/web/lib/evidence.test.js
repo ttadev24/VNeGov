@@ -104,7 +104,12 @@ test('an answer of the right shape with nothing in a list is empty, not ready', 
 test('a full answer is ready', () => {
   const v = evidenceView(small())
   assert.equal(v.status, 'ready')
-  assert.deepEqual(Object.keys(v.sections).sort(), ['claimGroups', 'crosswalk', 'hcm', 'provinces', 'verify'])
+  assert.deepEqual(Object.keys(v.sections).sort(), ['claimGroups', 'crosswalk', 'documents', 'hcm', 'provinces', 'verify'])
+  // The documents the sources page lists, each as a link with its date read; none of the raw fields beyond those.
+  assert.ok(v.sections.documents.length > 0)
+  for (const d of v.sections.documents) assert.deepEqual(Object.keys(d).sort(), ['id', 'issuer', 'number', 'retrievedAt', 'title', 'url'])
+  // An open point keeps the ids of the documents it cites, which tell the source pages whose point it is.
+  assert.deepEqual(v.sections.verify.map((x) => x.docs), [['d1']])
 })
 
 test('a wrong shape anywhere is an error, not a ready page with a chip', () => {

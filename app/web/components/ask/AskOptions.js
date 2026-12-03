@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import { SlidersHorizontal } from '@phosphor-icons/react'
+import { CaretDown, SlidersHorizontal } from '@phosphor-icons/react'
 import AsOfControl from '../AsOfControl.js'
 
 const READ_MODES = [['voice', 'Khi hỏi bằng giọng'], ['always', 'Luôn luôn'], ['off', 'Không']]
@@ -58,7 +58,7 @@ export default function AskOptions({ speak, readMode, onReadMode }) {
   return (
     <div className="ask-options-wrap" ref={wrap} onKeyDown={onKeyDown}>
       <button ref={toggle} type="button" className="btn btn-ghost" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
-        <SlidersHorizontal aria-hidden="true" />Tuỳ chọn
+        <SlidersHorizontal aria-hidden="true" />Tuỳ chọn<CaretDown aria-hidden="true" />
       </button>
       {open && (
         <div id={id} className="ask-options" role="dialog" aria-label="Tuỳ chọn">

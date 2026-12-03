@@ -64,7 +64,7 @@ test('a question sent to the Sở is found by its code and shows where it stands
 
   await page.goto('/theo-doi')
   await page.getByRole('textbox', { name: 'Mã theo dõi' }).fill(code)
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page).toHaveURL(`/theo-doi?ma=${code}`)
   await expect(page.getByText(code, { exact: true })).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
@@ -105,7 +105,7 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(steps.filter({ hasText: 'Làm rõ' })).toHaveAttribute('aria-current', 'step')
     await expect(steps.filter({ hasText: 'Làm rõ' })).toContainText('Đang chờ bạn')
     // The strip of roles on the holder card marks the citizen as the one who holds the question.
-    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Bạn')
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Bạn')
     // A second message in the same wait is added to the exchange; the wait goes on.
     await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn cho biết thêm bạn cần hộ chiếu để làm gì.' })
     await expect(thread(page).getByRole('listitem')).toHaveCount(2)
@@ -131,7 +131,7 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeFocused()
     await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
     await expect(thread(page).getByRole('listitem').last()).not.toContainText('Bạn chọn')
-    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Chuyên viên Sở')
     // A typed answer is a message, never a fact.
     expect((await staffApi('cv', `/questions/${id}`)).context.facts ?? {}).toEqual({})
   })
@@ -243,7 +243,7 @@ test('a choice the citizen taps is kept in the exchange as "Bạn chọn", and t
   await expect(answer).toContainText(CHOICES[1])
   await expect(answer).toContainText('Bạn chọn')
   await expect(thread(page).getByRole('listitem').first()).not.toContainText('Bạn chọn')
-  await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
+  await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Chuyên viên Sở')
 })
 
 test('the codes opened on this device are listed under the code box, and "Xoá khỏi máy này" forgets them', async ({ page }) => {

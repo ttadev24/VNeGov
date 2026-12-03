@@ -21,10 +21,9 @@
 import Link from 'next/link'
 import { DropdownMenu } from 'radix-ui'
 import { useRef } from 'react'
-import { CaretDown, SignOut, TextAa } from '@phosphor-icons/react'
-import { PUBLIC_NAV } from '../../lib/nav.js'
+import { CaretDown, MagnifyingGlass, SignOut, TextAa, UserCircle } from '@phosphor-icons/react'
+import { PUBLIC_NAV, TOP_NAV } from '../../lib/nav.js'
 import { login } from '../../lib/api.js'
-import { showsFooter } from '../../lib/footer.js'
 import AsOfBanner from './AsOfBanner.js'
 import { NAV_ICONS } from './icons.js'
 import Mark from './Mark.js'
@@ -32,11 +31,16 @@ import SiteFooter from './SiteFooter.js'
 
 const here = (item, path) => path === item.href || item.children?.some((c) => c.href === path)
 
+function NavIcon({ name }) {
+  const Icon = NAV_ICONS[name]
+  return Icon ? <Icon className="head-link-icon" aria-hidden="true" /> : null
+}
+
 function DataMenu({ item, path }) {
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button type="button" className="head-link" data-here={here(item, path) ? '' : undefined}>{item.label}<CaretDown aria-hidden="true" /></button>
+        <button type="button" className="head-link" data-here={here(item, path) ? '' : undefined}><NavIcon name={item.topIcon} />{item.label}<CaretDown aria-hidden="true" /></button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="head-menu" align="start" sideOffset={6}>
@@ -68,11 +72,12 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
         <header className="top-bar">
           <Link className="head-brand" href="/" aria-label="VNeGov, trang chủ"><Mark /><span><b>VNeGov</b><small>Trợ lý thủ tục số</small></span></Link>
           <nav className="head-nav" aria-label="Điều hướng chính">
-            {PUBLIC_NAV.map((item) => (item.children
+            {TOP_NAV.map((item) => (item.children
               ? <DataMenu key={item.label} item={item} path={path} />
-              : <Link key={item.href} className="head-link" href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</Link>))}
+              : <Link key={item.href} className="head-link" data-wide={item.wide ? '' : undefined} data-normal={item.normal ? '' : undefined} href={item.href} aria-current={path === item.href ? 'page' : undefined}><NavIcon name={item.topIcon} />{item.label}</Link>))}
           </nav>
           <div className="top-tools">
+            <Link className="head-find" href="/thu-tuc" aria-label="Tìm thủ tục" title="Tìm thủ tục"><MagnifyingGlass aria-hidden="true" /></Link>
             {bigText && (
               <button type="button" className="btn btn-ghost head-big" aria-label="Chữ lớn" aria-pressed={bigText.on} onClick={bigText.toggle}>
                 <TextAa aria-hidden="true" /><span>Chữ lớn</span>
@@ -80,18 +85,18 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
             )}
             {account ? (
               <>
-                <Link className="btn btn-sm" href="/so/hang-viec">Vào khu Sở</Link>
+                <Link className="btn btn-sm btn-line head-staff" href="/so/hang-viec"><UserCircle aria-hidden="true" />Vào khu Sở</Link>
                 <button type="button" className="btn btn-ghost btn-sm head-logout" aria-label={`Đăng xuất ${account.name}`} onClick={account.onLogout}><SignOut aria-hidden="true" />Đăng xuất</button>
               </>
             ) : (
-              <button type="button" className="btn btn-sm" onClick={() => login('/so/hang-viec')}>Cán bộ Sở</button>
+              <button type="button" className="btn btn-sm btn-line head-staff" onClick={() => login('/so/hang-viec')}><UserCircle aria-hidden="true" />Cán bộ Sở</button>
             )}
           </div>
         </header>
         <AsOfBanner focusRef={main} />
 
         <main ref={main} className="shell-content" tabIndex={-1}>{children}</main>
-        {showsFooter(path, bigLayout) && <SiteFooter />}
+        <SiteFooter />
 
         <nav className="bottom-bar" aria-label="Điều hướng nhanh">
           {PUBLIC_NAV.map((item) => {

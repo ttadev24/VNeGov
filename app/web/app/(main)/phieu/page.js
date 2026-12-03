@@ -21,13 +21,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Warning } from '@phosphor-icons/react'
+import { FileText, House, Info, Warning } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useFoldsOpenOnPrint } from '../../../lib/useFoldsOpenOnPrint.js'
 import { addPaper, fillsForm, formBody, namedExtras, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
-import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
 import NextStep from '../../../components/checklist/NextStep.js'
@@ -35,8 +34,32 @@ import KeepSheet from '../../../components/checklist/KeepSheet.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeChecklist from '../../../components/large/LargeChecklist.js'
 import Precheck from '../../../components/precheck/Precheck.js'
+import SheetStart from '../../../components/checklist/SheetStart.js'
 
 const enc = encodeURIComponent
+
+// The hero band of the sheet (DESIGN.md section 5, Checklist): where the page sits, then its title or the head of the sheet.
+// The hero of every state of /phieu: the crumbs, the page's title "Phiếu chuẩn bị hồ sơ" (a heading only where the procedure's
+// name is not the page's h1) and one sentence, after the design team's mockup.
+function SheetHero({ title, lede, name, children, titleIsHeading = true }) {
+  return (
+    <section className="hero-band" aria-label="Đầu phiếu">
+      <div className="page-in hero-in">
+        <div className="hero-copy">
+          <ol className="crumbs" aria-label="Vị trí">
+            <li><Link href="/"><House aria-hidden="true" weight="fill" />Trang chủ</Link></li>
+            {name ? <><li><Link href="/phieu">Phiếu chuẩn bị</Link></li><li><span aria-current="page">{name}</span></li></> : <li><span aria-current="page">Phiếu chuẩn bị</span></li>}
+          </ol>
+          {title && (titleIsHeading ? <h1>{title}</h1> : <p className="hero-title">{title}</p>)}
+          {lede && <p className="hero-lede">{lede}</p>}
+          {children}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const SheetNote = () => <p className="check-disclaimer"><Info aria-hidden="true" />Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
 
 export default function ChecklistPage() {
   const large = useLargeText()
@@ -137,29 +160,17 @@ export default function ChecklistPage() {
     setPrefilling(false)
   }
 
-  if (!start) return <div className="check-page" aria-busy="true"><div className="skeleton check-skeleton" /></div>
+  if (!start) return <div className="check-page wide-page" aria-busy="true"><SheetHero /><div className="page-in page-body"><div className="skeleton check-skeleton" /></div></div>
 
-  if (!start.ma && !start.thuTuc) {
-    return (
-      <div className="check-page">
-        <h1>Phiếu chuẩn bị hồ sơ</h1>
-        <p className="check-empty">Bạn chưa có phiếu nào ở đây. Chọn một thủ tục để lập phiếu, hoặc nhập mã phiếu đã có.</p>
-        <form className="check-open" action="/phieu" method="get">
-          <label htmlFor="ma">Mã phiếu</label>
-          <input id="ma" name="ma" placeholder="PCB-XXXX-XX" autoComplete="off" required />
-          <button type="submit" className="btn">Mở phiếu</button>
-        </form>
-        <Link className="btn btn-primary" href="/thu-tuc">Chọn thủ tục</Link>
-      </div>
-    )
-  }
+  if (!start.ma && !start.thuTuc) return <SheetStart note={<SheetNote />} />
 
   if (file) return <Precheck serviceCode={file.serviceCode} name={(file.opened ?? file.first).precheck.name} first={file.first} opened={file.opened} />
 
   if (!sheet) {
     return (
-      <div className="check-page" aria-busy={Boolean(busy)}>
-        <h1>Phiếu chuẩn bị hồ sơ</h1>
+      <div className="check-page wide-page" aria-busy={Boolean(busy)}>
+        <SheetHero title="Phiếu chuẩn bị hồ sơ" />
+        <div className="page-in page-body">
         {busy && <p role="status">{busy}</p>}
         {busy && <div className="skeleton check-skeleton" />}
         {error && !busy && (
@@ -171,6 +182,7 @@ export default function ChecklistPage() {
             </div>
           </div>
         )}
+        </div>
       </div>
     )
   }
@@ -183,62 +195,72 @@ export default function ChecklistPage() {
     return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} onTick={tick} onUntick={untick} onSeen={markSeen} onSend={sendMail} onLeave={leave} error={error} busy={busy} />
   }
 
+  const share = view.requiredTotal > 0 ? Math.round((100 * Math.min(view.requiredDone, view.requiredTotal)) / view.requiredTotal) : 100
   return (
-    <div className="check-page">
-      <header className="check-head">
-        <ProgressRing done={view.requiredDone} total={view.requiredTotal} />
-        <div>
-          <p className="check-kicker">Phiếu chuẩn bị</p>
-          <h1>{name || 'Hồ sơ cần chuẩn bị'}</h1>
-          <p className="check-promise">Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
-          {sheet.precheck === null && <p className="check-promise">Thủ tục này chưa có tờ khai và quy tắc đã duyệt nên chỉ có danh sách giấy tờ.</p>}
-          <span className="chip" data-tone={complete ? 'ok' : 'warn'}>{progressText(view)}</span>
-        </div>
-      </header>
+    <div className="check-page wide-page">
+      <SheetHero name={name} title="Phiếu chuẩn bị hồ sơ" titleIsHeading={false} lede="Kiểm tra giấy tờ và sẵn sàng trước khi nộp hồ sơ." />
+      <div className="page-in page-body check-body">
 
       {error && <p className="check-error" role="alert">{error}</p>}
       {busy && <p className="check-status" role="status">{busy}</p>}
 
-      {view.notes.length > 0 && (
-        <section className="check-notes" aria-labelledby="check-notes-label">
-          <p className="check-label" id="check-notes-label">Lưu ý</p>
-          <ul>{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>
-        </section>
-      )}
-
-      <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
-
-      {view.issues.length > 0 && (
-        <section className="check-issues" aria-labelledby="check-issues-title">
-          <h2 id="check-issues-title"><Warning aria-hidden="true" weight="fill" />Cần xem lại</h2>
-          <ul>
-            {view.issues.map((issue) => (
-              <li key={issue.text} data-seen={issue.seen ? '' : undefined}>
-                {issue.text}{issue.seen && <span className="check-issue-seen"> (đã xem lại)</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <div className="check-grid">
         <div className="check-main">
-          <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
-          {view.extraPapers?.length > 0 && (
-            <section className="check-extra" aria-labelledby="check-extra-title">
-              <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
-              <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
-              <ul>{view.extraPapers.map((p) => <li key={`${p.docType}:${p.source}`}><b>{p.name}</b><span className="check-detail">{sourceText(p.source)}</span></li>)}</ul>
-            </section>
-          )}
-          {view.missingFacts.length > 0 && (
-            <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
-          )}
+          <section className="check-card" aria-labelledby="h-sheet">
+            <header className="check-head">
+              <span className="tile" data-tone="pink" aria-hidden="true"><FileText /></span>
+              <div className="check-head-name">
+                <h1 id="h-sheet">{name || 'Hồ sơ cần chuẩn bị'}</h1>
+                <p className="check-meta"><span className="code-tag">{sheet.code}</span><span className="chip">Phiếu chuẩn bị</span></p>
+              </div>
+              <div className="check-progress" data-complete={complete ? '' : undefined}>
+                <p><b>{Math.min(view.requiredDone, view.requiredTotal)}/{view.requiredTotal}</b> giấy tờ cần thiết đã có</p>
+                <span className="check-bar" role="img" aria-label={progressText(view)}><span style={{ width: `${share}%` }} /></span>
+              </div>
+            </header>
+            {sheet.precheck === null && <p className="check-promise">Thủ tục này chưa có tờ khai và quy tắc đã duyệt nên chỉ có danh sách giấy tờ.</p>}
+
+            {view.notes.length > 0 && (
+              <section className="check-notes" aria-labelledby="check-notes-label">
+                <p className="check-label" id="check-notes-label">Lưu ý</p>
+                <ul>{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>
+              </section>
+            )}
+
+            {view.issues.length > 0 && (
+              <section className="check-issues" aria-labelledby="check-issues-title">
+                <h2 id="check-issues-title"><Warning aria-hidden="true" weight="fill" />Cần xem lại</h2>
+                <ul>
+                  {view.issues.map((issue) => (
+                    <li key={issue.text} data-seen={issue.seen ? '' : undefined}>
+                      {issue.text}{issue.seen && <span className="check-issue-seen"> (đã xem lại)</span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <h2 className="sec-title">Danh sách giấy tờ</h2>
+            <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+            {view.extraPapers?.length > 0 && (
+              <section className="check-extra" aria-labelledby="check-extra-title">
+                <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
+                <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
+                <ul>{view.extraPapers.map((p) => <li key={`${p.docType}:${p.source}`}><b>{p.name}</b><span className="check-detail">{sourceText(p.source)}</span></li>)}</ul>
+              </section>
+            )}
+            {view.missingFacts.length > 0 && (
+              <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
+            )}
+          </section>
         </div>
         <div className="check-side">
-          <ChecklistAside checklist={view} />
           <KeepSheet code={sheet.code} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onSend={sendMail} busy={Boolean(busy)} />
+          <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+          <ChecklistAside checklist={view} />
         </div>
+      </div>
+      <SheetNote />
       </div>
     </div>
   )

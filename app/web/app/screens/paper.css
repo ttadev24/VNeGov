@@ -34,7 +34,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Papers in the chat (DESIGN.md section 5): one card per photo with its numbered frames, the fields to check and confirm,
      and the warnings of the reply. The checklist page shares the title and button rules. */
-  .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
+  .check-page :not(.hero-copy) > h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
   .check-page .btn, .paper-card .btn { height: auto; min-height: 44px; }
 
   .paper-turn { display: grid; gap: 12px; min-width: 0; }

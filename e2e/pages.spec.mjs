@@ -24,7 +24,7 @@ import { authFile, lowContrast, watch } from './lib/stack.mjs'
 
 // Every page the server serves (app/server/index.js, the static list), plus the portal, a linked-data page and the sources.
 // /doc-giay only sends the old link on to Hỏi đáp; doc-giay.spec.mjs checks where it lands.
-const PAGES = ['/', '/hoi-dap', '/thu-tuc', '/phieu', '/thiet-ke', '/do-thi', '/truy-cap-mcp', '/nguon', '/theo-doi',
+const PAGES = ['/', '/hoi-dap', '/thu-tuc', '/phieu', '/thiet-ke', '/do-thi', '/truy-cap-mcp', '/nguon', '/nguon?id=van-ban&tab=bang-chung', '/theo-doi',
   '/so/dieu-hanh', '/so/hang-viec', '/so/duyet', '/so/tri-thuc', '/id/area/26740']
 const STAFF_PAGES = PAGES.filter((p) => p.startsWith('/so/') || p === '/thiet-ke' || p === '/truy-cap-mcp')
 
@@ -52,7 +52,7 @@ test.describe('signed in as the Lãnh đạo, who may open every page of the S�
 // One light theme (DESIGN.md section 3): a device set to dark still gets the light canvas, and the text keeps WCAG AA contrast
 // against what is behind it. Screenshots go to SHOTS when it is set.
 const lightPages = [
-  { path: '/hoi-dap', role: null, ready: (page) => page.getByRole('heading', { name: 'Hỏi về thủ tục', level: 1 }) },
+  { path: '/hoi-dap', role: null, ready: (page) => page.getByRole('heading', { name: 'Trợ lý VNeGov', level: 1 }) },
   { path: '/so/hang-viec', role: 'cv', ready: (page) => page.getByRole('heading', { name: 'Hàng việc', level: 1 }) },
 ]
 for (const { path, role, ready } of lightPages) {

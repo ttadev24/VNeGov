@@ -481,12 +481,12 @@ test('one box opens a PCB code and an HD code', async ({ page }) => {
   const box = page.getByRole('textbox', { name: 'Mã theo dõi hoặc mã hồ sơ' })
   await expect(box).toHaveAttribute('placeholder', 'HD-4F9K-2M7Q hoặc PCB-7K2Q-9M')
   await box.fill('abc-123')
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Mã bắt đầu' })).toContainText('Mã bắt đầu bằng HD- hoặc PCB-')
   await expect(box).toHaveValue('abc-123')
 
   await box.fill(code.toLowerCase().replace(/-/g, ' '))
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(code)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: 'Đã mở hồ sơ' })).toBeVisible()
@@ -497,7 +497,7 @@ test('one box opens a PCB code and an HD code', async ({ page }) => {
   await page.getByRole('button', { name: 'Tra mã khác' }).click()
   await expect(box).toBeFocused()
   await box.fill(question)
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Sở đã nhận câu hỏi' })).toBeVisible()
 })
 

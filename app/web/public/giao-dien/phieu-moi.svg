@@ -1,0 +1,22 @@
+<!--
+============================================================================
+VNeGov — Trợ Lý Thủ Tục Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#fff6cf"/><stop offset="1" stop-color="#f6a342"/></linearGradient><linearGradient id="b" x2="0.6" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f7d1d8"/></linearGradient><linearGradient id="c" x2="1" y2="1"><stop stop-color="#ff726e"/><stop offset="1" stop-color="#c60622"/></linearGradient><filter id="s"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#69021a" flood-opacity=".35"/></filter></defs><ellipse cx="87" cy="129" rx="80" ry="13" fill="none" stroke="#ffcc86" opacity=".8"/><ellipse cx="87" cy="128" rx="65" ry="9" fill="#ffc77c" opacity=".25"/><g filter="url(#s)"><path d="M25 52Q25 45 34 45H58L70 57H137Q144 57 144 65V116Q144 124 136 124H35Q25 124 25 116Z" fill="#ef9838" transform="rotate(-9 85 85)"/><g transform="rotate(-10 86 62)"><rect x="48" y="11" width="78" height="93" rx="10" fill="url(#b)" stroke="#fff" stroke-width="2"/><path d="M61 29h50M61 43h44M61 57h51" stroke="#eaa0b5" stroke-width="6" stroke-linecap="round"/></g><path d="M32 73Q31 65 40 65H144Q153 65 151 75L140 117Q138 124 130 124H42Q35 124 33 116Z" fill="url(#a)" stroke="#ffe7af" stroke-width="2" transform="rotate(-8 91 95)"/><circle cx="132" cy="108" r="25" fill="url(#c)" stroke="#fff1d4" stroke-width="3"/><path d="M132 96v24M120 108h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g></svg>

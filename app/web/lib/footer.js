@@ -17,32 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { PUBLIC_NAV } from './nav.js'
-
 export const REPO_URL = 'https://github.com/ttadev24/VNeGov'
 export const DOCS_URL = 'https://ttadev24.github.io/VNeGov/'
 
-const linkOf = ({ href, label }) => ({ href, label })
-
-// The link columns of the citizen footer (DESIGN.md section 4): the pages of the top bar, then the open-data menu by itself.
-export const FOOTER_COLUMNS = [
-  { title: 'Người dân', links: PUBLIC_NAV.filter((item) => !item.children).map(linkOf) },
-  ...PUBLIC_NAV.filter((item) => item.children).map((item) => ({ title: item.label, links: item.children.map(linkOf) })),
-]
-
-// The project's own places on the web: two cards (the source code and the docs site) and two small links. `icon` is an export
-// name of @phosphor-icons/react.
-export const PROJECT_CARDS = [
-  { href: REPO_URL, title: 'Mã nguồn trên GitHub', icon: 'GithubLogo' },
-  { href: DOCS_URL, title: 'Tài liệu dự án', icon: 'BookOpenText' },
-]
+// The pages are in the top bar, so the footer only says where the project lives (DESIGN.md section 4, Footer).
 export const PROJECT_LINKS = [
+  { href: REPO_URL, label: 'Mã nguồn' },
+  { href: DOCS_URL, label: 'Tài liệu' },
   { href: `${REPO_URL}/issues`, label: 'Báo lỗi' },
   { href: `${REPO_URL}/blob/main/LICENSE`, label: 'Giấy phép' },
 ]
-
-// The address as a card prints it: no scheme, no trailing slash.
-export const shownUrl = (href) => href.replace(/^https:\/\//, '').replace(/\/$/, '')
-
-// Hỏi đáp is an app frame as high as the window, and Chữ lớn keeps one task per screen: neither has the footer.
-export const showsFooter = (path, large) => !large && path !== '/hoi-dap' && !path.startsWith('/hoi-dap/')

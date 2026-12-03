@@ -37,6 +37,18 @@ export const PUBLIC_NAV = [
   ] },
 ]
 
+// The links of the top bar from 1024px (DESIGN.md section 4, Shell), each with the icon of the premium mockup (`topIcon`, shown from
+// 1280px): the bottom bar of a phone keeps the four of PUBLIC_NAV. A wide
+// link shows from 1280px only; a normal one is left out in Chữ lớn, where the bar keeps one row of 64px controls.
+export const TOP_NAV = [
+  { href: '/', label: 'Trang chủ', topIcon: 'House', wide: true, normal: true },
+  { href: '/hoi-dap', label: 'Hỏi đáp', topIcon: 'ChatCircleText' },
+  { href: '/thu-tuc', label: 'Thủ tục', topIcon: 'FileText' },
+  { href: '/phieu', label: 'Phiếu chuẩn bị', topIcon: 'ClipboardText', normal: true },
+  { href: '/theo-doi', label: 'Theo dõi', topIcon: 'Clock' },
+  { ...PUBLIC_NAV.find((item) => item.children), label: 'Nguồn dữ liệu', topIcon: 'Database' },
+]
+
 // The department rail (DESIGN.md section 4). `roles` lists who may open the page; `who` is how the gate names them.
 export const SO_NAV = [
   { href: '/so/hang-viec', label: 'Hàng việc', icon: 'Tray', roles: STAFF, who: STAFF_WHO },

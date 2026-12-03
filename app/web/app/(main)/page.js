@@ -21,72 +21,123 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Lock, MapPin, PenNib, Scales, SealCheck, Tray, UserCheck } from '@phosphor-icons/react'
+import {
+  ArrowRight, ArrowSquareOut, Baby, Bank, BookOpen, ChatCircleText, ClipboardText, FileText, Heart, IdentificationCard, Info,
+  CheckCircle, MagnifyingGlass, MapPin, Scales, ShieldCheck, SquaresFour, Sparkle, Stack, UsersThree, WarningCircle,
+} from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
-import { listOf } from '../../lib/portal.js'
-import { fee, days, serviceTail } from '../../lib/serviceRow.js'
+import { MAX_QUESTION, NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
+import { serviceTail } from '../../lib/serviceRow.js'
 import { papersOf } from '../../lib/paperProcedures.js'
-import Composer from '../../components/ask/Composer.js'
+import ProcedureIcon from '../../components/ui/ProcedureIcon.js'
+import Skeleton from '../../components/ui/Skeleton.js'
+import MicButton from '../../components/MicButton.js'
 import ErrorBlock from '../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../components/ui/EmptyBlock.js'
 
 // The procedure whose prepared sheet the home page previews: its data is the real record, nothing is created.
-const PREVIEW_CODE = '1.004873'
-const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần gì?', 'Chứng thực bản sao ở đâu?']
+const PREVIEW_CODE = '1.000894'
+// The quick suggestions of the premium mockup: a short label on the pill, the full question it asks.
+const EXAMPLES = [
+  { Icon: Baby, label: 'Đăng ký khai sinh', ask: 'Đăng ký khai sinh cần giấy gì?' },
+  { Icon: Heart, label: 'Đăng ký kết hôn', ask: 'Đăng ký kết hôn cần giấy gì?' },
+  { Icon: MapPin, label: 'Tra cứu phường cũ', ask: 'Phường cũ nay là phường nào?' },
+]
 const STEPS = [
-  { title: 'Hỏi bằng lời của bạn', text: 'Gõ, nói hoặc chụp giấy tờ. Chỗ nào còn thiếu, trợ lý hỏi lại, không đoán.' },
-  { title: 'Xem căn cứ', text: 'Mỗi con số kèm điều luật. Bấm vào là thấy nguyên văn đoạn luật đó.' },
-  { title: 'Chuẩn bị hồ sơ', text: 'Danh sách giấy cần mang, lệ phí và thời hạn. Mang đi nộp trên Cổng Dịch vụ công.' },
+  { Icon: ChatCircleText, title: 'Hỏi thủ tục', text: 'Hỏi bằng lời của bạn, gõ hoặc nói. Chỗ nào còn thiếu, trợ lý hỏi lại, không đoán.' },
+  { Icon: BookOpen, title: 'Xem căn cứ', text: 'Xem giấy tờ cần mang, lệ phí và điều luật làm căn cứ, kèm nguyên văn.' },
+  { Icon: ClipboardText, title: 'Chuẩn bị hồ sơ', text: 'Phiếu liệt kê giấy tờ cần chuẩn bị trước khi nộp trên Cổng Dịch vụ công.' },
 ]
 const TRUST = [
-  { Icon: Scales, title: 'Câu trả lời nào cũng có căn cứ', text: 'Máy đối chiếu từng con số với văn bản luật trước khi hiện ra cho bạn.' },
-  { Icon: UserCheck, title: 'Chưa chắc thì chuyển cho cán bộ', text: 'Câu ngoài dữ liệu do chuyên viên Sở Tư pháp soạn, lãnh đạo Sở duyệt rồi mới trả lời.' },
-  { Icon: Lock, title: 'Giấy tờ bạn chụp không được lưu', text: 'Ảnh chỉ được đọc trong phiên này. Không cần tạo tài khoản.' },
-]
-// What a Sở officer finds behind "Cán bộ Sở" (DESIGN.md section 5, Home page).
-const STAFF = [
-  { Icon: Tray, title: 'Hàng việc', text: 'Câu hỏi của người dân, xếp theo hạn trả lời.' },
-  { Icon: SealCheck, title: 'Soạn và duyệt', text: 'Chuyên viên soạn, lãnh đạo Sở duyệt. Người soạn không tự duyệt.' },
-  { Icon: PenNib, title: 'Xưởng thủ tục', text: 'Cập nhật tờ khai, giấy tờ, quy trình và quy tắc của thủ tục.' },
+  { Icon: Scales, tone: 'warn', title: 'Căn cứ pháp luật', text: 'Mỗi con số được đối chiếu với văn bản luật trước khi hiện ra cho bạn.' },
+  { Icon: UsersThree, tone: 'accent', title: 'Hỏi cán bộ khi cần', text: 'Câu chưa có căn cứ được chuyển cho chuyên viên Sở Tư pháp trả lời.' },
+  { Icon: ShieldCheck, tone: 'ok', title: 'Không lưu ảnh giấy tờ', text: 'Ảnh bạn chụp chỉ được đọc trong phiên này. Không cần tài khoản.' },
 ]
 const settle = (promise) => promise.then((v) => v, () => null)
 
-// What the sheet of a procedure will list, from the public summary of that procedure.
-function Ticket({ service }) {
+// The three states a sheet marks a paper with, shown on a sample sheet of a real procedure (labelled "mẫu": the states are an example).
+const SAMPLE_STATE = {
+  ok: { Icon: CheckCircle, label: 'Đã có' },
+  need: { Icon: WarningCircle, label: 'Cần chuẩn bị' },
+  maybe: { Icon: Info, label: 'Tuỳ trường hợp' },
+}
+
+function sampleRows(service) {
   const papers = papersOf(service.documentsRequired)
-  const required = papers.filter((d) => d.required !== false)
-  const time = days(service.processingTime)
+  const id = papers.find((d) => d.docType === 'can-cuoc')
+  const form = papers.find((d) => d.docType === 'to-khai')
+  const rest = papers.filter((d) => d !== id && d !== form)
+  return [
+    id && { key: 'id', Icon: IdentificationCard, name: 'Căn cước', state: 'ok' },
+    form && { key: 'form', Icon: FileText, name: form['x:shortName'] ?? form.name, state: 'need' },
+    rest.length > 0 && { key: 'rest', Icon: Stack, name: 'Giấy tờ khác', state: 'maybe' },
+  ].filter(Boolean)
+}
+
+// A sample of the sheet a procedure gets: its papers, each with a state as the citizen would mark it.
+function Ticket({ service }) {
   return (
-    <aside className="ticket" aria-label="Phiếu chuẩn bị xem trước">
-      <p className="ticket-kicker">Phiếu chuẩn bị xem trước</p>
-      <h2>{service.name}</h2>
-      <p className="ticket-count"><span className="chip" data-tone="ok">{required.length} giấy tờ bắt buộc</span></p>
+    <aside className="hero-panel ticket" aria-labelledby="h-ticket">
+      <div className="ticket-head">
+        <span className="tile" data-tone="pink" aria-hidden="true"><FileText /></span>
+        <div>
+          <p className="ticket-kicker">Phiếu chuẩn bị mẫu</p>
+          <h2 id="h-ticket">{service.name}</h2>
+        </div>
+      </div>
       <ul className="ticket-docs">
-        {papers.slice(0, 4).map((d, i) => (
-          <li key={d.key ?? d.name} style={{ '--i': i }}>
-            <span className="blk-dot" aria-hidden="true" data-need={d.required !== false ? 'yes' : 'maybe'}>{d.required !== false && <Check weight="bold" />}</span>
-            <span>{d.name}</span>
-          </li>
-        ))}
+        {sampleRows(service).map(({ key, Icon, name, state }, i) => {
+          const s = SAMPLE_STATE[state]
+          return (
+            <li key={key} style={{ '--i': i }}>
+              <Icon aria-hidden="true" />
+              <span>{name}</span>
+              <span className="ticket-state" data-need={state}><s.Icon aria-hidden="true" weight="bold" />{s.label}</span>
+            </li>
+          )
+        })}
       </ul>
-      <dl className="ticket-facts">
-        <div><dt>Lệ phí</dt><dd>{fee(service)}</dd></div>
-        {time && <div><dt>Thời hạn</dt><dd>{time} ngày làm việc</dd></div>}
-      </dl>
-      <p className="ticket-note">Phiếu của bạn được lập ở bước Chuẩn bị hồ sơ, theo hoàn cảnh bạn chọn.</p>
+      <p className="ticket-note"><Info aria-hidden="true" />Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
     </aside>
+  )
+}
+
+// The question box of the home page, after the design team's mockup: one row (search icon, the box, the microphone, "Hỏi").
+function HomeAsk({ value, onChange, onSubmit }) {
+  const [note, setNote] = useState('')
+  return (
+    <div className="home-ask-wrap">
+      <form className="home-ask" onSubmit={(e) => { e.preventDefault(); if (value.trim()) onSubmit(value); else e.currentTarget.elements['home-q'].focus() }}>
+        <label htmlFor="home-q" className="visually-hidden">Câu hỏi về thủ tục</label>
+        <MagnifyingGlass className="home-ask-icon" aria-hidden="true" />
+        <input id="home-q" value={value} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Bạn muốn hỏi thủ tục gì?" aria-describedby="home-q-help"
+          onChange={(e) => onChange(e.target.value)} />
+        <MicButton onStatus={setNote} onText={(heard) => onChange(heard.slice(0, MAX_QUESTION))} />
+        <button type="submit" className="btn btn-primary">Hỏi ngay<Sparkle className="home-ask-spark" aria-hidden="true" weight="fill" /></button>
+      </form>
+      <p id="home-q-help" className="home-ask-help" role={note ? 'status' : undefined}>{note || NO_ID_NUMBERS}</p>
+    </div>
+  )
+}
+
+function ProcCard({ service }) {
+  return (
+    <Link className="proc-card" href={`/thu-tuc?ma=${encodeURIComponent(service.code)}`}>
+      <ProcedureIcon name={service.name} className="tile" />
+      <span className="proc-card-text"><b>{service.name}</b><small>{serviceTail(service)}</small></span>
+      <ArrowRight className="proc-arrow" aria-hidden="true" weight="bold" />
+    </Link>
   )
 }
 
 export default function HomePage() {
   const router = useRouter()
   const [question, setQuestion] = useState('')
-  const [data, setData] = useState({ status: 'loading' }) // loading | ready { services, place, wards } | error
+  const [data, setData] = useState({ status: 'loading' }) // loading | ready { services, place } | error
   const load = useCallback(() => {
     setData({ status: 'loading' })
-    Promise.all([publicApi('/services'), settle(publicApi('/instance')), settle(publicApi('/areas'))]).then(
-      ([services, instance, areas]) => setData({ status: 'ready', services, place: instance?.place ?? null, wards: listOf(areas).length }),
+    Promise.all([publicApi('/services'), settle(publicApi('/instance'))]).then(
+      ([services, instance]) => setData({ status: 'ready', services, place: instance?.place ?? null }),
       () => setData({ status: 'error' }),
     )
   }, [])
@@ -97,85 +148,89 @@ export default function HomePage() {
   const preview = services.find((s) => s.code === PREVIEW_CODE)
 
   return (
-    <div className="home">
-      <section className="home-hero" aria-labelledby="h-home">
-        <div className="home-copy">
-          {data.place && <p className="chip home-place"><MapPin aria-hidden="true" />{data.place}{data.wards > 0 ? `: ${data.wards} xã, phường` : ''}</p>}
-          <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.</h1>
-          <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và chuẩn bị hồ sơ. Không cần tài khoản.</p>
-          <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} primary />
-          <ul className="home-examples" aria-label="Câu hỏi gợi ý">
-            {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => go(e)}>{e}</button></li>)}
-          </ul>
+    <div className="home wide-page">
+      <section className="hero-band" aria-labelledby="h-home">
+        <span className="hero-flag" aria-hidden="true" />
+        <div className="page-in hero-in home-hero-in">
+          <div className="hero-copy home-copy">
+            {data.place && <p className="hero-pill"><MapPin aria-hidden="true" weight="bold" />Dành cho người dân {data.place}</p>}
+            <h1 id="h-home"><span>Hỏi thủ tục.</span> <span>Chuẩn bị <em>đủ giấy tờ.</em></span></h1>
+            <p className="hero-lede">Trợ lý giúp bạn tìm hiểu thủ tục hành chính, kiểm tra giấy tờ và chuẩn bị hồ sơ trước khi nộp.</p>
+            <HomeAsk value={question} onChange={setQuestion} onSubmit={go} />
+            <div className="home-examples">
+              <span id="h-examples">Gợi ý nhanh:</span>
+              <ul aria-labelledby="h-examples">
+                {EXAMPLES.map(({ Icon, label, ask }) => <li key={label}><button type="button" title={ask} onClick={() => go(ask)}><Icon aria-hidden="true" />{label}</button></li>)}
+              </ul>
+            </div>
+          </div>
+          {data.status === 'loading' && <div className="hero-panel" aria-busy="true" aria-label="Đang đọc phiếu xem trước"><div className="skeleton" style={{ '--sk-w': '60%' }} /><div className="skeleton" style={{ '--sk-h': '160px' }} /><div className="skeleton" style={{ '--sk-w': '80%' }} /></div>}
+          {preview && <Ticket key={preview.code} service={preview} />}
         </div>
-        {data.status === 'loading' && <div className="ticket" aria-busy="true" aria-label="Đang đọc phiếu xem trước"><div className="skeleton" style={{ '--sk-w': '40%' }} /><div className="skeleton" style={{ '--sk-w': '80%' }} /><div className="skeleton" style={{ '--sk-h': '120px' }} /></div>}
-        {preview && <Ticket key={preview.code} service={preview} />}
       </section>
 
-      <section className="home-procs" aria-labelledby="h-procs">
-        <h2 id="h-procs">Thủ tục hỗ trợ</h2>
-        {data.status === 'loading' && <div className="proc-strip" aria-busy="true" aria-label="Đang đọc danh sách thủ tục">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ '--sk-h': '88px' }} />)}</div>}
-        {data.status === 'error' && (
-          <ErrorBlock message="Chưa đọc được danh sách thủ tục." kept="Bạn vẫn hỏi được ở ô phía trên." onRetry={load} />
-        )}
-        {data.status === 'ready' && services.length === 0 && (
-          <EmptyBlock text="Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp." action={{ href: '/hoi-dap', label: 'Hỏi đáp' }} />
-        )}
-        {services.length > 0 && (
-          <ul className="proc-strip">
-            {services.slice(0, 4).map((s) => (
-              <li key={s.code}>
-                <Link className="card proc-card" href={`/thu-tuc?ma=${encodeURIComponent(s.code)}`}>
-                  <b>{s.name}</b>
-                  <small>{serviceTail(s)}</small>
-                  <span className="proc-code">{s.code}</span>
+      <div className="page-in page-body">
+        <section className="page-sec home-procs" aria-labelledby="h-procs">
+          <div className="sec-head">
+            <h2 id="h-procs" className="sec-title">Thủ tục hành chính</h2>
+            <Link className="sec-more" href="/thu-tuc"><SquaresFour aria-hidden="true" />Xem tất cả thủ tục<ArrowRight aria-hidden="true" weight="bold" /></Link>
+          </div>
+          {data.status === 'loading' && <div className="proc-grid" aria-busy="true" aria-label="Đang đọc danh sách thủ tục"><Skeleton lines={4} height={112} /></div>}
+          {data.status === 'error' && (
+            <ErrorBlock message="Chưa đọc được danh sách thủ tục." kept="Bạn vẫn hỏi được ở ô phía trên." onRetry={load} />
+          )}
+          {data.status === 'ready' && services.length === 0 && (
+            <EmptyBlock text="Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp." action={{ href: '/hoi-dap', label: 'Hỏi đáp' }} />
+          )}
+          {services.length > 0 && (
+            <ul className="proc-grid">
+              {services.slice(0, 3).map((s) => <li key={s.code}><ProcCard service={s} /></li>)}
+              <li>
+                <Link className="proc-card" href="/thu-tuc">
+                  <span className="tile" data-tone="green" aria-hidden="true"><MagnifyingGlass /></span>
+                  <span className="proc-card-text"><b>Tra cứu thủ tục</b><small>Xem cả {services.length} thủ tục đang hỗ trợ.</small></span>
+                  <ArrowRight className="proc-arrow" aria-hidden="true" weight="bold" />
                 </Link>
               </li>
-            ))}
-          </ul>
-        )}
-        {services.length > 4 && <p><Link href="/thu-tuc">Xem cả {services.length} thủ tục</Link></p>}
-      </section>
+            </ul>
+          )}
+        </section>
 
-      <section className="home-steps" aria-labelledby="h-steps">
-        <h2 id="h-steps">Cách dùng</h2>
-        <ol className="step-line">
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <span className="step-ring" aria-hidden="true">{i + 1}</span>
-              <b>{s.title}</b>
-              <p>{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="home-trust" aria-labelledby="h-trust">
-        <h2 id="h-trust">Vì sao tin được</h2>
-        <div className="trust-split">
-          <ul className="trust-rows">
-            {TRUST.map(({ Icon, title, text }) => (
+        <section className="page-sec" aria-labelledby="h-steps">
+          <h2 id="h-steps" className="sec-title">Cách dùng</h2>
+          <ol className="how-steps">
+            {STEPS.map(({ Icon, title, text }, i) => (
               <li key={title}>
-                <Icon aria-hidden="true" weight="bold" />
-                <div><b>{title}</b><p>{text}</p></div>
+                <span className="step-num" aria-hidden="true">{i + 1}</span>
+                <Icon className="step-icon" aria-hidden="true" />
+                <div><h3>{title}</h3><p>{text}</p></div>
               </li>
             ))}
-          </ul>
-          <aside className="home-staff" aria-labelledby="h-staff">
-            <h3 id="h-staff">Dành cho cán bộ Sở Tư pháp</h3>
-            <p>Câu hỏi trợ lý chưa có căn cứ được chuyển về Sở. Đăng nhập bằng tài khoản Sở để xử lý.</p>
-            <ul>
-              {STAFF.map(({ Icon, title, text }) => (
+          </ol>
+        </section>
+
+        <div className="home-bottom">
+          <section className="home-trust" aria-labelledby="h-trust">
+            <h2 id="h-trust" className="sec-title">Vì sao tin được</h2>
+            <ul className="trust-cols">
+              {TRUST.map(({ Icon, tone, title, text }) => (
                 <li key={title}>
-                  <Icon aria-hidden="true" />
-                  <div><b>{title}</b><span>{text}</span></div>
+                  <Icon data-tone={tone} aria-hidden="true" />
+                  <div><h3>{title}</h3><p>{text}</p></div>
                 </li>
               ))}
             </ul>
-            <Link className="btn" href="/so/hang-viec">Cán bộ Sở<ArrowRight aria-hidden="true" /></Link>
-          </aside>
+          </section>
+          <section className="home-staff" aria-labelledby="h-staff">
+            <span className="tile" data-tone="pink" aria-hidden="true"><Bank /></span>
+            <div>
+              <h2 id="h-staff">Dành cho cán bộ Sở Tư pháp</h2>
+              <p>Hàng việc · Soạn và duyệt · Xưởng thủ tục</p>
+              <Link className="btn btn-line" href="/so/hang-viec"><ArrowSquareOut aria-hidden="true" />Vào khu vực cán bộ<ArrowRight aria-hidden="true" /></Link>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
   )
 }

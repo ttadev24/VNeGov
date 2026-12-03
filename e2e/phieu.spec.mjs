@@ -182,7 +182,7 @@ test('the e-mail part is hidden when the server has no SMTP', async ({ page }) =
   const { canEmail } = await publicApi(`/checklists/${code}`)
   test.skip(canEmail, 'this stack has SMTP_HOST set, so the e-mail box is meant to show')
   // The rest of "Giữ phiếu" is there, so a missing e-mail button is not a missing block.
-  await expect(page.getByRole('heading', { name: 'Giữ phiếu' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mã phiếu chuẩn bị' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'In phiếu' })).toBeVisible()
   await expect(page.getByRole('button', { name: /email/i })).toHaveCount(0)
   await expect(page.getByRole('main').getByText(/e-?mail/i)).toHaveCount(0)

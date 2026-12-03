@@ -21,21 +21,31 @@
 import { Plus, Power } from '@phosphor-icons/react'
 
 /**
- * The top of Hỏi đáp: the page title with the count of the session, and the buttons "Cuộc hỏi mới", "Kết thúc phiên" and the
- * `options` slot. Below 640px the buttons show a short label and keep the full name in `aria-label`.
+ * The top of the chat of Hỏi đáp: the assistant's mascot, the page title with the count of the session and the status chip (`status`:
+ * true once the server answered, false when it did not, null before), and the buttons "Cuộc hỏi
+ * mới", "Kết thúc phiên" and the `options` slot. Where the session column shows (and is open) it holds those two buttons, so here
+ * they hide (ask.css). Below 640px the buttons show a short label and keep the full name in `aria-label`.
  */
-export default function SessionBar({ count, canNew, canEnd, onNew, onEnd, options }) {
+export default function SessionBar({ status = null, count, canNew, canEnd, onNew, onEnd, options }) {
   return (
     <div className="ask-session">
       <div className="ask-session-title">
-        <h1 id="h-ask">Hỏi về thủ tục</h1>
-        {count && <p className="ask-session-count">{count}</p>}
+        <span className="ask-avatar ask-avatar-bot" aria-hidden="true"><img src="/giao-dien/tro-ly.webp" alt="" /></span>
+        <div>
+          <div className="ask-session-name">
+            <h1 id="h-ask">Trợ lý VNeGov</h1>
+            {status !== null && (
+              <span className="chip ask-status" data-tone={status ? 'ok' : 'warn'}><span className="ask-status-dot" aria-hidden="true" />{status ? 'Trực tuyến' : 'Chưa kết nối'}</span>
+            )}
+          </div>
+          {count && <p className="ask-session-count">{count}</p>}
+        </div>
       </div>
       <div className="ask-session-tools">
-        <button type="button" className="btn" aria-label="Cuộc hỏi mới" disabled={!canNew} onClick={onNew}>
+        <button type="button" className="btn ask-session-move" aria-label="Cuộc hỏi mới" disabled={!canNew} onClick={onNew}>
           <Plus aria-hidden="true" /><span className="ask-session-full">Cuộc hỏi mới</span><span className="ask-session-short">Hỏi mới</span>
         </button>
-        <button type="button" className="btn btn-danger" aria-label="Kết thúc phiên" disabled={!canEnd} onClick={onEnd}>
+        <button type="button" className="btn btn-danger ask-session-move" aria-label="Kết thúc phiên" disabled={!canEnd} onClick={onEnd}>
           <Power aria-hidden="true" /><span className="ask-session-full">Kết thúc phiên</span><span className="ask-session-short">Kết thúc</span>
         </button>
         {options}

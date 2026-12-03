@@ -28,18 +28,48 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --surface-2: #f7f8fa;   /* quiet panels, rail, hover fills */
   --line: #e3e6eb;        /* hairlines */
   --line-2: #d3d8df;      /* input and control borders */
-  --ink: #121826;         /* body text */
-  --ink-2: #364152;       /* secondary text */
+  --ink: #111b39;         /* body text */
+  --ink-2: #36415d;       /* secondary text */
   --ink-3: #5f6b7c;       /* hints; 4.5:1 on --surface */
-  --accent: #c81e1e;      /* the one action colour and the seal */
-  --accent-ink: #9b1111;  /* accent as text and hover */
-  --accent-soft: #fdecec;
+  --accent: #c60b1d;      /* the one action colour and the seal */
+  --accent-ink: #9e0717;  /* accent as text and hover */
+  --accent-soft: #ffe9ed;
   --ok: #0f7a55;     --ok-soft: #dff5ec;
   --warn: #a65d05;   --warn-soft: #fff3dc;
   --info: #3c46c9;   --info-soft: #ecedff;
   --on-accent: #ffffff;   /* text on --accent, --ok and the ink buttons */
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
   --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
+
+  /* The citizen look of the design team (DESIGN.md section 1): the sky canvas, the cream footer, the tints of the icon tiles */
+  --sky: #eef6fc;         /* citizen page canvas */
+  --cream: #fff6eb;       /* footer band under its artwork */
+  --tile-blue: #e0efff;    --tile-blue-ink: #0759b8;
+  --tile-purple: #eee3ff;  --tile-purple-ink: #7925b8;
+  --tile-green: #e1f5e5;   --tile-green-ink: #166534;
+
+  /* The premium look of the home page (DESIGN.md section 1): the glowing canvas, glass cards, gradient tiles and the red button */
+  --page-glow: radial-gradient(ellipse at 5% 34%, #e2edff 0, transparent 48%), radial-gradient(ellipse at 100% 53%, #f9e2ed 0, transparent 52%), linear-gradient(180deg, #f5f5ff, #fff6ee);
+  --head-face: linear-gradient(105deg, #fff8fc, #f7faff 60%, #fff7fa);
+  --glass: linear-gradient(135deg, #ffffffde, #fffbffb8);
+  --glass-line: #ffffff;
+  --glass-lift: 0 10px 22px #53376b13, 0 2px 5px #8e7b9110;
+  --glass-lift-hover: 0 13px 26px #77364920;
+  --panel-lift: 0 14px 38px #8b3e6830, 0 3px 14px #c3535925;
+  --red-face: linear-gradient(180deg, #f44548 0, #da1227 48%, #b9091c 100%);
+  --red-lift: 0 5px 12px #c5002040, inset 0 1px 0 #ffffff80;
+  --red-bar: linear-gradient(#ed273b, #b00018);
+  --here-face: linear-gradient(145deg, #ffe9ed, #fbd2dd);
+  --pill-face: linear-gradient(160deg, #fff9fb, #ffe1e8);
+  --pill-lift: 0 3px 9px #bd284421;
+  --staff-face: radial-gradient(ellipse at bottom right, #ffcad5 0, transparent 53%), linear-gradient(130deg, #fff8fc, #ffeaf0);
+  --tile-pink-face: linear-gradient(145deg, #fff0f4, #ffcbd6);
+  --tile-blue-face: linear-gradient(145deg, #ecfaff, #cce9ff);
+  --tile-purple-face: linear-gradient(145deg, #f5ecff, #e0c8ff);
+  --tile-green-face: linear-gradient(145deg, #f4ffe9, #d5edcb);
+  --tile-amber-face: linear-gradient(145deg, #fff8e6, #ffe2a8);
+  --tile-lift: inset 0 1px 3px #ffffff99, 0 4px 10px #6a35450a;
+  --gold-ink: #b36c08;
 
   /* Roles in the workflow chart only (DESIGN.md section 5, Workflow chart): bold fill, white text 4.5:1, and the pale lane */
   --lane-0: #6d28d9;  --lane-1: #0369a1;

@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { kc } from '../lib/api.js'
 import { LargeTextContext } from './LargeTextContext.js'
-import { bigTextPath, isLarge, isLargePath, readLargeParam, setLarge, withoutLargeParam } from '../lib/largeText.js'
+import { LARGE_OFFERED, bigTextPath, isLarge, isLargePath, readLargeParam, setLarge, withoutLargeParam } from '../lib/largeText.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
 import { pathGate } from '../lib/nav.js'
@@ -68,10 +68,10 @@ export default function Shell({ group, children }) {
   useEffect(() => {
     // The flag is read before the sign-in starts: Shell draws nothing until then, so the page never shows the normal layout first.
     const asked = readLargeParam(location.search)
-    if (asked === null) setLargeOn(isLarge())
+    if (asked === null) setLargeOn(LARGE_OFFERED && isLarge())
     else {
       setLarge(asked)
-      setLargeOn(asked) // held in memory too: with blocked storage it lasts for this visit
+      setLargeOn(LARGE_OFFERED && asked) // held in memory too: with blocked storage it lasts for this visit
       history.replaceState(history.state, '', withoutLargeParam(location.href)) // keep the state: Next.js reloads the page when it pops an entry without its own
     }
     // Before the sign-in: the pages draw only after it, and their first calls must already carry the day kept for this tab.
@@ -108,7 +108,7 @@ export default function Shell({ group, children }) {
       // Until the check answers, or when it cannot, the person is shown as signed out: "Cán bộ Sở" stays the way in.
       account={state === 'ready' && kc.authenticated ? { name: me.name, onLogout: logout } : null}
       // Chữ lớn (S4): shown on / and the citizen pages, where it applies; on / it opens Hỏi đáp (D35).
-      bigText={bigTextPath(path) ? { on: large, toggle: () => switchTo(!large) } : null}>
+      bigText={LARGE_OFFERED && bigTextPath(path) ? { on: large, toggle: () => switchTo(!large) } : null}>
       <LargeTextContext.Provider value={bigLayout}>{children}</LargeTextContext.Provider>
     </PublicShell>
   )
