@@ -155,7 +155,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   /* The bottom bar is fixed over the foot of the window: the frame ends above it. */
   @media (min-height: 600px) and (max-width: 1023px) {
-    .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }  }
+    /* .shell first: it outranks the footer's 32px below (the footer stands under the frame, the ask box above the bar). */
+    .shell .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }  }
 
   /* /do-thi outside Chữ lớn is the second page wider than 1180px (DESIGN.md section 4, Shell): content at most 1640px, the as-of
      banner aligned on it, the top bar as on every page; its footer stays on 1180px. A phone keeps its 16px edges. */
