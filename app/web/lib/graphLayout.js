@@ -24,18 +24,20 @@ export { related } from './graphLines.js'
 
 // The drawing of /do-thi (DESIGN.md section 5, Graph page) is computed here, not measured from the page: the boxes and the lines
 // come from the same numbers, so the lines always land on the boxes, at any zoom. A box keeps a fixed height; its name is clamped
-// on screen and given whole in its accessible name and title.
-export const METRICS = { col: 232, gap: 72, node: 64, row: 12, head: 40, article: 44, indent: 16, block: 24 }
+// on screen and given whole in its accessible name and title. `band` is the height within which a column shorter than the tallest
+// one is centred, so the first two columns do not leave a large gap under them.
+export const METRICS = { col: 206, gap: 48, node: 60, row: 10, head: 32, block: 20, band: 520 }
 // Chữ lớn: 64px targets and room for 20px text (DESIGN.md section 7).
-export const LARGE_METRICS = { col: 300, gap: 72, node: 96, row: 16, head: 52, article: 64, indent: 16, block: 32 }
+export const LARGE_METRICS = { col: 300, gap: 72, node: 96, row: 16, head: 52, block: 32, band: 720 }
 
 /**
- * Boxes and lines for the four columns of the graph: old wards, new wards, services, documents (their articles under them when
- * opened). With several new wards, only the old wards asked for show and the others fold into one group per new ward, which
- * `open` (new ward ids) unfolds; with one new ward every old ward shows. `docsOpen` holds the documents whose articles show.
+ * Boxes and lines for the four columns of the graph: old wards, new wards, services, documents (articles are not drawn: the
+ * detail panel lists them). Documents are ordered by the mean position of the services that cite them, and the lines
+ * leaving a service or reaching a document are spread a few px apart. With several new wards, only the old wards asked for show and the others fold into one group per new ward, which
+ * `open` (new ward ids) unfolds; with one new ward every old ward shows.
  * `links` are the logical pairs for `related`; `edges` the drawn curves; the new wards reach the services through `trunk`.
  */
-export function graphLayout(view, { open = new Set(), docsOpen = new Set(), metrics = METRICS } = {}) {
+export function graphLayout(view, { open = new Set(), metrics = METRICS } = {}) {
   const m = metrics
   const xs = [0, 1, 2, 3].map((c) => c * (m.col + m.gap))
   const nodes = []
@@ -76,29 +78,51 @@ export function graphLayout(view, { open = new Set(), docsOpen = new Set(), metr
     place({ key: s.id, kind: 'service', x: xs[2], y: m.head + i * (m.node + m.row), w: m.col, h: m.node, name: s.name, note: s.code, href: s.href, aria: `${s.name}, mã ${s.code}` })
     for (const a of merges) links.push([a.area.id, s.id])
     for (const d of s.documents) {
-      if (!docs.has(d.id)) docs.set(d.id, { ...d, articles: new Map(), services: [] })
+      if (!docs.has(d.id)) docs.set(d.id, { ...d, articles: new Map(), cited: [] })
       const doc = docs.get(d.id)
-      doc.services.push(s.id)
+      doc.cited.push(i)
       for (const a of d.articles) doc.articles.set(a.id, a)
       links.push([s.id, d.id])
     }
   })
-  let dy = m.head
-  for (const d of docs.values()) {
-    const opened = docsOpen.has(d.id)
-    place({ key: d.id, kind: 'doc', x: xs[3], y: dy, w: m.col, h: m.node, name: d.code, note: d.title, count: d.articles.size, open: opened, aria: `${d.code}${d.title ? `, ${d.title}` : ''}, ${d.articles.size} điều` })
-    dy += m.node + m.row
-    if (!opened) continue
-    for (const a of d.articles.values()) {
-      place({ key: `${d.id}|${a.id}`, kind: 'article', x: xs[3] + m.indent, y: dy, w: m.col - m.indent, h: m.article, name: a.name, href: a.href })
-      links.push([d.id, `${d.id}|${a.id}`])
-      dy += m.article + m.row / 2
-    }
-  }
+  // A document sits near the services that cite it, so its lines cross as little as possible; the sort is stable, so equal means keep the order they first appeared in.
+  const centre = (d) => d.cited.reduce((sum, i) => sum + i, 0) / d.cited.length
+  const ordered = [...docs.values()].sort((p, q) => centre(p) - centre(q))
+  ordered.forEach((d, i) => {
+    place({ key: d.id, kind: 'doc', x: xs[3], y: m.head + i * (m.node + m.row), w: m.col, h: m.node, name: d.code, note: d.title, count: d.articles.size, aria: `${d.code}${d.title ? `, ${d.title}` : ''}, ${d.articles.size} điều` })
+  })
+
+  const columns = [['old', 'group', 'area'], ['service'], ['doc']]
+  const heights = columns.map((kinds) => Math.max(0, ...nodes.filter((n) => kinds.includes(n.kind)).map((n) => n.y + n.h - m.head)))
+  const band = Math.min(Math.max(...heights), m.band)
+  columns.forEach((kinds, c) => {
+    const shift = Math.max(0, (band - heights[c]) / 2)
+    for (const n of nodes) if (kinds.includes(n.kind)) n.y += shift
+  })
 
   const mid = (n) => n.y + n.h / 2
-  const edges = links.filter(([f, t]) => !(at.get(f)?.kind === 'area' && at.get(t)?.kind === 'service') && at.get(t)?.kind !== 'article')
-    .map(([from, to]) => { const a = at.get(from); const b = at.get(to); return { from, to, d: curve(a.x + a.w, mid(a), b.x, mid(b)) } })
+  // Where the lines between a service and a document meet the boxes: each box splits its lines over a few px around its centre, ordered by the box at the other end.
+  const cites = links.filter(([f, t]) => at.get(f)?.kind === 'service' && at.get(t)?.kind === 'doc')
+  const spreadEnds = (self, far) => {
+    const ends = new Map()
+    const groups = new Map()
+    for (const l of cites) groups.set(l[self], [...(groups.get(l[self]) ?? []), l])
+    for (const [key, list] of groups) {
+      const box = at.get(key)
+      const step = Math.min(6, (box.h - 16) / Math.max(1, list.length - 1))
+      list.sort((p, q) => at.get(p[far]).y - at.get(q[far]).y)
+        .forEach((l, i) => ends.set(`${l[0]}|${l[1]}`, mid(box) + (i - (list.length - 1) / 2) * step))
+    }
+    return ends
+  }
+  const startY = spreadEnds(0, 1)
+  const endY = spreadEnds(1, 0)
+  const edges = links.filter(([f, t]) => !(at.get(f)?.kind === 'area' && at.get(t)?.kind === 'service'))
+    .map(([from, to]) => {
+      const a = at.get(from)
+      const b = at.get(to)
+      return { from, to, d: curve(a.x + a.w, startY.get(`${from}|${to}`) ?? mid(a), b.x, endY.get(`${from}|${to}`) ?? mid(b)) }
+    })
   const areaNodes = nodes.filter((n) => n.kind === 'area')
   const serviceNodes = nodes.filter((n) => n.kind === 'service')
   const trunkX = xs[1] + m.col + m.gap / 2

@@ -22,7 +22,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Files, X } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { conversationFor } from '../../lib/paperSession.js'
-import { answerRows, confirmedBody, initial, leftCount, previewBody, recall, reduce, remember, saidInSession, sheetRows, statusLine } from '../../lib/precheck.js'
+import { answerRows, confirmedBody, initial, leftCount, previewBody, recall, reduce, remember, saidInSession, sheetRows, statusLine, waitingCells, afterSave } from '../../lib/precheck.js'
 import { rememberCode } from '../../lib/recentCodes.js'
 import { useBusy } from '../../lib/useBusy.js'
 import { useSpeech } from '../../lib/useSpeech.js'
@@ -208,7 +208,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
     dispatch({ type: 'saved', code: res.code, questionCode: res.precheck?.questionCode })
     saveKey.current = now
     setSaved({ expiresAt: res.expiresAt, canEmail: Boolean(res.canEmail) })
-    setChecked({ res, key: now })
+    setChecked((c) => ({ res: afterSave(res, c, now), key: now }))
     return res
   }
   // Resolves true when it was saved, so a box that sends an address with it knows.
@@ -270,7 +270,7 @@ export default function Precheck({ serviceCode, name, first, opened }) {
           {state.step === 2 && <PaperStep checklist={checklist} precheck={precheck} state={state} dispatch={dispatch} cards={cards} setCards={setCards} sourceRef={sourceRef} onChanged={() => setPapers((n) => n + 1)} />}
           {state.step === 3 && <FormStep fields={fields} rows={rows} left={left} selected={selected} onSelect={setSelected} dispatch={dispatch} focusSelected />}
           {state.step === 4 && (
-            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech} />
+            <ResultStep checklist={checklist} precheck={precheck} pending={pending} stale={stale} waiting={waitingCells(state)} onGo={go} code={state.code} questionCode={state.questionCode} dirty={dirty} saved={saved} onSave={save} onSend={send} onAsk={() => setAsking(true)} busy={busy} error={error} voice={voice.speak ? voice : null} speech={speech} />
           )}
           <button type="button" className="btn precheck-view" onClick={view}><Files aria-hidden="true" />Xem tờ khai</button>
           <div className="precheck-nav">

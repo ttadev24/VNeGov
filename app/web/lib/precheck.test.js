@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FILE_KEY, answerRows, issuesByCard, confirmedBody, fromPapers, initial, leftCount, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
+import { FILE_KEY, afterSave, answerRows, relabelPending, waitingCells, issuesByCard, confirmedBody, fromPapers, initial, leftCount, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
 
 const memory = () => {
@@ -513,4 +513,36 @@ test('a file keeps the code of its question once it is sent, saved or reopened',
   assert.equal(play(saved, { type: 'saved', code: 'PCB-ABCD-12', questionCode: 'HD-CCCC-DDDD' }).questionCode, 'HD-CCCC-DDDD')
   const opened = play(initial(SERVICE), { type: 'loaded', precheck: { ...savedFile, questionCode: 'HD-EEEE-FFFF' }, checklist: { items: [], extraPapers: [] }, code: 'PCB-ABCD-12' })
   assert.equal(opened.questionCode, 'HD-EEEE-FFFF')
+})
+
+test('a cell with a value waiting for the citizen is not called empty', () => {
+  const issues = [{ kind: 'field', step: 3, key: 'holderName', text: 'Tờ khai còn trống ô: Họ, chữ đệm và tên' }, { kind: 'paper', step: 2, key: 'x', text: 'Căn cước còn thiếu' }]
+  const out = relabelPending(issues, ['holderName'])
+  assert.equal(out[0].text, 'Tờ khai: ô Họ, chữ đệm và tên đang chờ bạn xác nhận')
+  assert.equal(out[0].step, 3)
+  assert.deepEqual(out[1], issues[1])
+  assert.deepEqual(relabelPending(issues, []), issues)
+})
+
+test('waitingCells lists the cells the AI filled and the citizen has not confirmed', () => {
+  let s = initial('1.004873')
+  s = reduce(s, { type: 'fill', from: 'loi', values: [{ field: 'holderName', value: 'Lê Văn An' }, { field: 'purpose', value: 'Đăng ký kết hôn' }] })
+  assert.deepEqual(waitingCells(s).sort(), ['holderName', 'purpose'])
+  s = reduce(s, { type: 'confirmField', field: 'purpose' })
+  assert.deepEqual(waitingCells(s), ['holderName'])
+})
+
+test('"Giữ tất cả ô đã điền" confirms every waiting cell at once', () => {
+  let s = initial('1.004873')
+  s = reduce(s, { type: 'fill', from: 'loi', values: [{ field: 'holderName', value: 'Lê Văn An' }, { field: 'purpose', value: 'Đăng ký kết hôn' }] })
+  s = reduce(s, { type: 'confirmAll' })
+  assert.deepEqual(waitingCells(s), [])
+  assert.deepEqual(s.form, { holderName: 'Lê Văn An', purpose: 'Đăng ký kết hôn' })
+})
+
+test('a save of the body just checked keeps the read-aloud of that check', () => {
+  const checked = { key: 'k1', res: { speech: { result: [{ token: 't' }] } } }
+  assert.deepEqual(afterSave({ code: 'PCB-1', speech: [{ token: 's' }] }, checked, 'k1').speech, { result: [{ token: 't' }] })
+  assert.deepEqual(afterSave({ code: 'PCB-1', speech: [{ token: 's' }] }, checked, 'k2').speech, [{ token: 's' }], 'another body: nothing borrowed')
+  assert.deepEqual(afterSave({ code: 'PCB-1', speech: { result: [] } }, checked, 'k1').speech, { result: [] }, 'a save that brings its own wins')
 })

@@ -68,6 +68,7 @@ function CellEditor({ field, row, dispatch, focus, onConfirm }) {
  * proposed by a paper or the AI, or the box to type in. The source of a value stands under the cell.
  */
 export default function FormStep({ fields, rows, left, selected, onSelect, dispatch, focusSelected }) {
+  const waiting = rows.filter((r) => r.state === 'ai').length
   // "Đúng" removes its own button: the focus goes on to the next cell still open, or to the heading when none is.
   const confirmed = (i) => {
     const following = rows.findIndex((r, j) => j > i && (r.state === 'empty' || r.state === 'ai'))
@@ -77,6 +78,11 @@ export default function FormStep({ fields, rows, left, selected, onSelect, dispa
   return (
     <div className="precheck-form">
       <h3 className="precheck-left" id="precheck-left" tabIndex={-1}>{left === 0 ? 'Đã đủ các ô bắt buộc' : `Còn ${left} ô`}</h3>
+      {waiting > 1 && (
+        <button type="button" className="btn" onClick={() => { dispatch({ type: 'confirmAll' }); onSelect(null) }}>
+          <Check aria-hidden="true" />Giữ tất cả ô đã điền<span className="sr-only">{`, ${waiting} ô đang chờ bạn xác nhận`}</span>
+        </button>
+      )}
       <ul className="precheck-cells" aria-label="Các ô của tờ khai">
         {fields.map((field, i) => {
           const row = rows[i]

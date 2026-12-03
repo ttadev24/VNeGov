@@ -19,13 +19,15 @@
 // ============================================================================
 import { formatDay } from './asOf.js'
 import { curve } from './graphLines.js'
-import { LARGE_METRICS, METRICS } from './graphLayout.js'
 
 // The basis map of Kho tri thức (DESIGN.md section 5, Basis map). As on /do-thi the boxes and the lines come from the same
 // numbers. Columns: procedures, knowledge entries, articles, and what the ended articles became. Only the codes, the links, what
 // is folded and today decide where the first three stand, so changing the day on view never moves them.
 const FOLD_ABOVE = 60
 // The height of an article node for 1, 2 to 4, and 5 or more entries resting on it.
+// Its own box sizes: /do-thi draws smaller boxes beside its detail panel, the basis map keeps the sizes it was drawn with.
+const METRICS = { col: 232, node: 64, row: 12, head: 40, block: 24 }
+const LARGE_METRICS = { col: 300, node: 96, row: 16, head: 52, block: 32 }
 const HEIGHTS = [64, 80, 96]
 const LARGE_HEIGHTS = [96, 120, 144]
 // Worst first, as the server ranks the state of an entry.

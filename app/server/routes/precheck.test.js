@@ -161,9 +161,9 @@ test('guess answers what the model read in the words of the citizen, stores noth
 })
 
 test('fill answers the cells of the approved declaration', async () => {
-  const values = [{ field: 'holderName', value: 'An', quote: 'tên tôi là An' }]
+  const values = [{ field: 'holderName', value: 'Lê Văn An', quote: 'tên tôi là Lê Văn An' }]
   const { gw, calls } = fakeGw()
-  const res = await ask(await build(gw, { chat: async () => tool('dien_to_khai', { values }) }), 'fill', { said: ['tên tôi là An'] })
+  const res = await ask(await build(gw, { chat: async () => tool('dien_to_khai', { values }) }), 'fill', { said: ['tên tôi là Lê Văn An'] })
   assert.equal(res.statusCode, 200)
   assert.equal(res.headers['cache-control'], 'no-store')
   assert.deepEqual(res.json(), { values, down: false })

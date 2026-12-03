@@ -123,6 +123,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }
   }
 
+  /* /do-thi outside Chữ lớn is the second page wider than 1180px (DESIGN.md section 4, Shell): content at most 1640px, the top bar
+     and the as-of banner aligned on it; its footer stays on 1180px. A phone keeps its 16px edges. */
+  .shell:not(.large-text) .shell-content:has(> .graph-page) { max-width: calc(1640px + 48px); }
+  @media (min-width: 1024px) {
+    .shell:not(.large-text) .shell-content:has(> .graph-page) { padding-inline: 24px; }
+    .shell:not(.large-text) .shell-main:has(.graph-page) > :is(.top-bar, .asof-banner) { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
+  }
+
   /* DESIGN.md section 7: every control of the frames is at least 44px high at every width. */
   .asof-panel input { min-height: 44px; }
   .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }
