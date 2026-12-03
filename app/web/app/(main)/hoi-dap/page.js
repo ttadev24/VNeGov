@@ -60,6 +60,7 @@ import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../..
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
+import { layoutPx } from '../../../lib/zoom.js'
 
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?', 'Xác nhận tình trạng hôn nhân cần gì?']
 
@@ -141,6 +142,9 @@ export default function AskPage() {
   const scrollRef = useRef(null) // the conversation, the one part of the frame that scrolls
   const tailRef = useRef(null) // the empty room at the end of the chat that lets the newest question reach the top
   const boxShown = useRef(false) // the conversation was drawn at the last layout: drawing it again opens it at the newest question
+  // The question pinned on opening, held at the top while late fonts and pictures settle the layout, until the citizen moves the
+  // conversation (or a send pins another): the browser's own anchoring does not keep it there under the page zoom.
+  const holdPin = useRef(null)
   // The session column is folded to its button. Read before the first drawing (the page draws only in the browser, after the sign-in
   // check), so a folded column never shows open and the conversation opens at its newest question measured at the folded width.
   const [folded, setFolded] = useState(readFolded)
@@ -217,7 +221,10 @@ export default function AskPage() {
   // a send is brought up (in that order, or the box could not scroll far enough). An answer coming in only shrinks the room.
   useLayoutEffect(() => {
     const shown = !large && !receipt
-    if (shown && !boxShown.current) pinId.current = latest.current.ask ?? null // opened, reloaded, back from Chữ lớn: as just after the last send
+    const opened = shown && !boxShown.current
+    if (opened) pinId.current = latest.current.ask ?? null // opened, reloaded, back from Chữ lớn: as just after the last send
+    if (opened) holdPin.current = pinId.current
+    else if (pinId.current !== null) holdPin.current = null // a send pins its own question
     boxShown.current = shown
     if (!shown) return
     setTail()
@@ -231,8 +238,16 @@ export default function AskPage() {
     // A box that shrinks without a window resize (the ask box grows) also moves the newest question away from its view.
     const chat = box.querySelector('.ask-chat')
     let frame = 0
-    const size = () => { setTail(); measure.current() }
+    const size = () => {
+      setTail()
+      if (holdPin.current !== null) pinTurn(holdPin.current)
+      measure.current()
+    }
     const later = () => { frame = 0; size() }
+    const letGo = () => { holdPin.current = null }
+    const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+    for (const type of moves) box.addEventListener(type, letGo, { passive: true })
+    window.addEventListener('keydown', letGo)
     const watcher = new ResizeObserver((entries) => {
       if (entries.some((e) => e.target === box)) size()
       // The newest turn can also change height by itself (a paper card corrected, the officer form, a late image or font). Sizing
@@ -244,6 +259,8 @@ export default function AskPage() {
     return () => {
       cancelAnimationFrame(frame)
       watcher.disconnect()
+      for (const type of moves) box.removeEventListener(type, letGo)
+      window.removeEventListener('keydown', letGo)
     }
   }, [large, receipt])
 
@@ -346,13 +363,15 @@ export default function AskPage() {
     if (!turn) return false
     const { el, view } = scrollBox()
     const top = pinTopDelta(turn.getBoundingClientRect(), view)
-    if (top) el.scrollBy({ top, behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
+    // Measured on screen, scrolled before the page zoom (DESIGN.md section 4, Scale).
+    if (Math.abs(top) >= 0.5) el.scrollBy({ top: layoutPx(top), behavior: smooth && smoothScroll() ? 'smooth' : 'auto' })
     return true
   }
 
   // A question picked in the session column comes up, and the focus goes to it so the next Tab or arrow starts from there; the
   // scroll is already under way (smooth), which a focus that scrolled too would cut short.
   function showTurn(id) {
+    holdPin.current = null
     pinTurn(id, true)
     document.getElementById(`m-${id}`)?.focus({ preventScroll: true })
   }
@@ -365,7 +384,7 @@ export default function AskPage() {
     const { el } = scrollBox()
     const question = latest.current.ask === undefined ? null : document.getElementById(`m-${latest.current.ask}`)
     const end = tail.previousElementSibling
-    const room = question && end && el === scrollRef.current ? tailSpace(el.clientHeight, end.getBoundingClientRect().bottom - question.getBoundingClientRect().top) : 0
+    const room = question && end && el === scrollRef.current ? tailSpace(el.clientHeight, layoutPx(end.getBoundingClientRect().bottom - question.getBoundingClientRect().top)) : 0
     tail.hidden = room === 0
     tail.style.height = `${room}px`
   }
@@ -374,6 +393,7 @@ export default function AskPage() {
   const pinAsked = (m) => { pinId.current = messages.findLast((x) => x.role === 'user' && x.id < m.id)?.id ?? null }
 
   function jumpToLatest() {
+    holdPin.current = null
     if (latest.current.turn !== undefined) pinTurn(latest.current.turn, true)
     setFresh(false)
   }

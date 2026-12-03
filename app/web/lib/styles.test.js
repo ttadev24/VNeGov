@@ -244,7 +244,8 @@ test('the officer dialog is full screen in Chữ lớn with 64px controls', () =
   const css = read('../app/screens/large.css')
   const box = rules(css, '.officer-dialog[data-size="lg"]').join(' ')
   assert.match(box, /width:\s*100%/)
-  assert.match(box, /height:\s*100dvh/)
+  // A viewport length is divided by the page zoom (DESIGN.md section 4, Scale), which is 1 in Chữ lớn.
+  assert.match(box, /height:\s*(100dvh|calc\(100dvh \/ var\(--zoom\)\))/)
   assert.match(box, /max-width:\s*none/)
   assert.match(box, /font-size:\s*20px/)
   // `rules` splits a selector at its commas, so the :is() lists are read straight from the text.

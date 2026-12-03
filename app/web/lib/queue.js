@@ -82,13 +82,15 @@ export const STATUS_FILTER = { moi: 'Mới', 'lam-ro': 'Làm rõ', 'dang-soan': 
 
 const VIEW_KEY = 'vnegov.queueView'
 export const VIEWS = ['ban', 'bang', 'cot'] // the desk, the table, the lanes of cards
-/** How "Hàng việc" is shown, remembered in this browser only; the desk until the officer picks another view (or when storage is blocked). */
+// The design team's Hàng việc is the list, so a new browser opens on it (DESIGN.md section 5, Queue table).
+const DEFAULT_VIEW = 'bang'
+/** How "Hàng việc" is shown, remembered in this browser only; the table until the officer picks another view (or when storage is blocked). */
 export function queueView(storage = globalThis.localStorage) {
   try {
     const saved = storage?.getItem(VIEW_KEY)
-    return VIEWS.includes(saved) ? saved : VIEWS[0]
+    return VIEWS.includes(saved) ? saved : DEFAULT_VIEW
   } catch {
-    return VIEWS[0]
+    return DEFAULT_VIEW
   }
 }
 

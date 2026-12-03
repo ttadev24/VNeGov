@@ -38,7 +38,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nguon-tile-detail { display: none; font-size: 13px; color: var(--ink-3); overflow-wrap: anywhere; }
   .nguon-summary-wait { display: grid; }
 
-  .nguon-tile:focus-visible, .nguon-filter button:focus-visible, .nguon-scroll:focus-visible, .nguon-province > summary:focus-visible, .nguon-clip summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .nguon-tile:focus-visible, .nguon-filter button:focus-visible, .nguon-scroll:focus-visible, .nguon-province > summary:focus-visible, .nguon-clip summary:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   /* A jump lands its target under the top bar. */
   .nguon-section, .nguon-anchor { scroll-margin-top: 64px; }
 
@@ -250,7 +250,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .src-tabs > button svg { flex: none; width: 20px; height: 20px; }
   .src-tabs > button:hover { color: var(--ink); background: var(--surface-2); }
   .src-tabs > button[aria-selected='true'] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
-  .src-tabs > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .src-tabs > button:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .src-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 48px; }
   .nguon-wide .nguon-top { padding-bottom: 48px; }
   .src-main > .nguon-section { margin: 0; }

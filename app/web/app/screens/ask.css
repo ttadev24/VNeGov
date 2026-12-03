@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   /* Question box (components/ask/Composer.js): used by the home page and Hỏi đáp. */
   .composer { display: grid; gap: 8px; padding: 12px 16px; border: 1.5px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
-  .composer:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .composer:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .composer textarea { min-height: 56px; padding: 4px 0; border: 0; background: transparent; font: 400 17px/1.55 var(--font-body); resize: none; }
   .composer textarea:hover, .composer textarea:focus, .composer textarea:focus-visible { border: 0; outline: none; }
   .composer[data-size='lg'] textarea { min-height: 84px; }
@@ -67,7 +67,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .ask-session-tools > .btn::after, .ask-options-wrap > .btn::after { content: ''; position: absolute; inset: -4px 0; }
   }
   .ask-options-wrap { position: relative; }
-  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(calc(100vw / var(--zoom)) - 32px)); padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .ask-options-group { display: grid; gap: 8px; }
   .ask-options-label { margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; }
   .ask-options-modes { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -107,11 +107,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-layout[data-fold] .ask-side-head { justify-content: center; }
   .ask-fold { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
   .ask-fold:hover { background: var(--surface-2); }
-  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-fold:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-fold svg { width: 20px; height: 20px; }
   /* Chat frame (DESIGN.md, Chat frame): the session bar, the conversation, the ask box. */
   .ask-chatcol { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); }
-  .ask-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-scroll:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-chatcol .ask-chat { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; padding: 24px; }
   .ask-dock { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
   .ask-chatcol .composer { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; }
@@ -219,12 +219,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi cán bộ under the question box: its sent line and the button. */
   .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   /* Ask-officer dialog (DESIGN.md section 5): one modal over a dimmed page; a phone keeps 16px each side, from 640px at most 560px. */
-  .officer-dialog { width: calc(100% - 32px); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 16px; overflow-y: auto;
+  .officer-dialog { width: calc(100% - 32px); max-width: none; max-height: calc(calc(100dvh / var(--zoom)) - 32px); margin: auto; padding: 16px; overflow-y: auto;
     border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); }
   .officer-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .officer-dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
   .officer-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .officer-dialog-head h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  /* The dialogs share the Department look (DESIGN.md section 5, Dialogs): the pink hairline, the large radius, the title on a blush
+     band; in Chữ lớn the dialog fills the screen and keeps its plain head. */
+  .officer-dialog:not([data-size="lg"]) { padding: 0 20px 20px; border: 1px solid var(--blush-line); border-radius: var(--r-lg); box-shadow: var(--glass-lift-hover); }
+  .officer-dialog:not([data-size="lg"]) > .officer-dialog-head { margin: 0 -20px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--blush-line); background: var(--blush-2); }
+  .officer-dialog:not([data-size="lg"]) > .officer-dialog-head h2 { font-size: 17px; font-weight: 800; }
   .officer-dialog-field, .officer-mail { display: grid; gap: 4px; }
   .officer-dialog-field label, .officer-mail label { font-size: 14px; font-weight: 600; }
   .officer-dialog textarea { min-height: 128px; font-size: 17px; line-height: 1.55; }
@@ -366,7 +371,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Procedures (Thủ tục, DESIGN.md section 5): the directory and one procedure, in the shared frame of components.css. */
   .proc-page .btn { min-height: 44px; }
   .find-bar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 680px; min-height: 60px; padding: 6px 7px 6px 16px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--panel-lift); }
-  .find-bar:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .find-bar:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .find-bar > svg { flex: none; width: 22px; height: 22px; color: var(--ink-3); }
   .find-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; font: 400 17px var(--font-body); }
   .find-bar input:hover, .find-bar input:focus, .find-bar input:focus-visible { border: 0; outline: none; }
@@ -515,8 +520,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* From 1024px the shared hero (components.css, .hero-band) stands above the columns, the full width of the window. */
   @media (min-width: 1024px) {
     .ask-page.ask-app { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-    .ask-app > .ask-hero { grid-row: 1; display: block; margin-inline: calc(50% - 50vw); }
-    /* 100vw counts a window's scroll bar: the half of it the hero spills past the page is cut, so the page never scrolls sideways. */
+    .ask-app > .ask-hero { grid-row: 1; display: block; margin-inline: calc(50% - calc(50vw / var(--zoom))); }
+    /* calc(100vw / var(--zoom)) counts a window's scroll bar: the half of it the hero spills past the page is cut, so the page never scrolls sideways. */
     .shell-main:has(.ask-app) { overflow-x: clip; }
     .ask-app > .ask-layout { grid-row: 2; }
   }
@@ -539,9 +544,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-hello { position: relative; display: flex; align-items: center; justify-content: center; gap: 20px; min-height: 112px; margin-inline: -24px; padding: 8px 6%; background: linear-gradient(180deg, color-mix(in srgb, var(--tile-purple) 40%, var(--surface)), color-mix(in srgb, var(--accent-soft) 60%, transparent)); }
   .ask-hello::after { content: ''; position: absolute; inset: 0; background: url('/giao-dien/song-chao.svg') center bottom / 100% 100% no-repeat; opacity: 0.8; pointer-events: none; }
   .ask-hello > * { position: relative; z-index: 1; }
-  .ask-hello img { flex: none; width: clamp(96px, 9vw, 150px); height: auto; }
+  .ask-hello img { flex: none; width: clamp(96px, calc(9vw / var(--zoom)), 150px); height: auto; }
   .ask-hello-bubble { max-width: 580px; padding: 14px 18px; border: 1px solid var(--glass-line); border-radius: var(--r-lg); background: linear-gradient(110deg, color-mix(in srgb, var(--surface) 50%, transparent), color-mix(in srgb, var(--accent-soft) 55%, transparent)); }
-  .ask-hello h2 { margin: 0; font-size: clamp(20px, 1.55vw, 28px); font-weight: 800; line-height: 1.25; letter-spacing: -0.03em; color: var(--ink); }
+  .ask-hello h2 { margin: 0; font-size: clamp(20px, calc(1.55vw / var(--zoom)), 28px); font-weight: 800; line-height: 1.25; letter-spacing: -0.03em; color: var(--ink); }
   .ask-hello h2 em { font-style: normal; color: var(--accent); }
   .ask-hello h2 svg { width: 1em; height: 1em; color: var(--gold-ink); vertical-align: -0.12em; }
   .ask-hello p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
@@ -639,9 +644,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .ask-app .ask-chatcol .ask-chat:has(> .ask-welcome) { padding: 0 4% 13px; }
     .ask-app .ask-welcome { gap: 13px; }
     .ask-app .ask-hello { min-height: 150px; margin-inline: -4.35%; padding: 16px 6%; }
-    .ask-app .ask-hello img { width: clamp(105px, 11vw, 170px); }
+    .ask-app .ask-hello img { width: clamp(105px, calc(11vw / var(--zoom)), 170px); }
     .ask-app .ask-hello-bubble { padding: 15px 17px; }
-    .ask-app .ask-hello h2 { font-size: clamp(19px, 1.55vw, 28px); font-weight: 850; letter-spacing: -0.04em; }
+    .ask-app .ask-hello h2 { font-size: clamp(19px, calc(1.55vw / var(--zoom)), 28px); font-weight: 850; letter-spacing: -0.04em; }
     .ask-app .ask-hello p { font-size: 14.7px; font-weight: 500; line-height: 1.45; }
     .ask-app .ask-features { gap: 12px; }
     .ask-app .ask-feature { gap: 5px; min-height: 132px; padding: 12px 13px 15px; }

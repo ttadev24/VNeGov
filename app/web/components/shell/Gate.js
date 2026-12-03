@@ -19,25 +19,41 @@
 // ============================================================================
 'use client'
 import Link from 'next/link'
+import { BookBookmark, SealCheck, ShieldCheck, SignIn, Tray } from '@phosphor-icons/react'
 import { login } from '../../lib/api.js'
+
+// What the Department area holds, as the sign-in page of the design team shows it (DESIGN.md section 5, Department gate).
+const PARTS = [
+  { Icon: Tray, title: 'Hàng việc', text: 'Tiếp nhận, soạn trả lời' },
+  { Icon: SealCheck, title: 'Duyệt', text: 'Lãnh đạo duyệt, công bố' },
+  { Icon: BookBookmark, title: 'Tri thức', text: 'Câu trả lời có căn cứ' },
+]
 
 // Every page of the department says who it is for instead of hiding (D36). The sentence of the second case is checked by
 // e2e/mcp.spec.mjs word for word.
 export default function Gate({ gate, path }) {
   return (
     <section className="gate" aria-labelledby="h-gate">
-      <h1 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h1>
-      {gate.kind === 'login' ? (
-        <>
-          <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
-          <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
-        </>
-      ) : (
-        <>
-          <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
-          <p><Link href="/">Về trang chủ</Link></p>
-        </>
-      )}
+      <div className="gate-copy">
+        <p className="so-place"><ShieldCheck weight="fill" aria-hidden="true" />Hệ thống nội bộ dành cho cán bộ Sở</p>
+        <h1 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h1>
+        {gate.kind === 'login' ? (
+          <>
+            <p className="gate-lede">Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
+            <p className="gate-act"><button type="button" className="btn btn-primary" onClick={() => login(path)}><SignIn aria-hidden="true" />Đăng nhập</button></p>
+          </>
+        ) : (
+          <>
+            <p className="gate-lede">Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
+            <p className="gate-act"><Link className="btn" href="/">Về trang chủ</Link></p>
+          </>
+        )}
+        <ul className="gate-parts" aria-label="Khu cán bộ Sở có">
+          {PARTS.map(({ Icon, title, text }) => (
+            <li key={title}><span className="gate-part-icon" aria-hidden="true"><Icon weight="duotone" /></span><span><b>{title}</b>{text}</span></li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }

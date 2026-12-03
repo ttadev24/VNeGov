@@ -30,7 +30,9 @@ import Skeleton from '../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../components/ui/EmptyBlock.js'
 import Disclosure from '../../../components/answer/Disclosure.js'
-import { Check, Warning, X } from '@phosphor-icons/react'
+import { Check, ClockCounterClockwise, PlugsConnected, ShieldCheck, ShieldSlash, Warning, X } from '@phosphor-icons/react'
+import SoPageHead from '../../../components/so/SoPageHead.js'
+import StatCards from '../../../components/so/StatCards.js'
 
 const POLL_MS = 10000
 const LOG_PAGE = 20
@@ -345,45 +347,60 @@ export default function McpAccessPage() {
   const off = status && !status.enabled
 
   return (
-    <div className="so-page mcp-page">
-      <header className="so-head">
-        <div>
-          <h1>Truy cập AI</h1>
-          <p className="so-sub">Cấp quyền cho các đơn vị dùng trợ lý qua MCP và xem nhật ký những lần gọi.</p>
-        </div>
+    <div className="so-page so-page-wide mcp-page">
+      <SoPageHead id="h-mcp" title="Truy cập AI" lede="Cấp quyền cho các đơn vị dùng trợ lý qua MCP và xem nhật ký những lần gọi.">
         <StatusStrip status={status} />
-      </header>
+      </SoPageHead>
+      {/* What the table and the log hold now (DESIGN.md section 5, Figure filters, plain figures): counted from what was read. */}
+      {rows && (
+        <StatCards
+          label="Tình hình truy cập AI"
+          cards={[
+            { key: 'all', label: 'Tài khoản đơn vị', count: rows.length, note: 'đã từng được cấp quyền', Icon: PlugsConnected, tone: 'pink' },
+            { key: 'on', label: 'Đang cấp', count: rows.filter((r) => r.chip.tone === 'ok').length, note: 'gọi được công cụ', Icon: ShieldCheck, tone: 'green' },
+            { key: 'off', label: 'Đã thu hồi', count: rows.filter((r) => r.chip.tone !== 'ok').length, note: 'thu hồi hoặc vô hiệu', Icon: ShieldSlash, tone: 'amber' },
+            { key: 'log', label: 'Dòng nhật ký', count: lines?.length ?? 0, note: 'lần gọi gần nhất', Icon: ClockCounterClockwise, tone: 'blue' },
+          ]}
+        />
+      )}
       {failure && <div ref={errorBox} tabIndex={-1}><ErrorBlock message={failure.message} kept="Quyền đã cấp không đổi." onRetry={failure.retry} /></div>}
       {readError && <ErrorBlock message="Không tải lại được danh sách quyền và nhật ký. Những gì dưới đây có thể đã cũ." kept="Quyền đã cấp không đổi." onRetry={() => setTick((t) => t + 1)} />}
       <p className="sr-only" role="status">{said}</p>
 
-      <section className="mcp-section" aria-labelledby="h-mcp-access">
-        <h2 id="h-mcp-access">Quyền đã cấp</h2>
+      <div className="mcp-grid">
+      <div className="mcp-main">
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-access">
+        <h2 id="h-mcp-access" className="sec-title">Quyền đã cấp</h2>
         {rows
           ? <AccessTable rows={rows} busy={busy} onAsk={(action, row) => setPending({ action, row })} onNew={status?.enabled && !issued ? () => document.getElementById(`${grantId}-name`)?.focus() : undefined} />
           : !readError && <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải quyền đã cấp"><Skeleton lines={3} height={44} /></div>}
       </section>
 
-      <section className="mcp-section" aria-labelledby="h-mcp-new">
-        <h2 id="h-mcp-new">Cấp quyền mới</h2>
-        {off ? <McpOff status={status} /> : issued ? <TempPassword issued={issued} onDismiss={dismiss} /> : <GrantForm id={grantId} busy={busy || !status} onCreate={create} />}
-      </section>
-
-      <section className="mcp-section" aria-labelledby="h-mcp-log">
-        <h2 id="h-mcp-log">Nhật ký gần nhất</h2>
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-log">
+        <h2 id="h-mcp-log" className="sec-title">Nhật ký gần nhất</h2>
         <p className="doc-meta">100 dòng gần nhất. Nhật ký chỉ ghi công cụ, kết quả và thời gian; không ghi câu hỏi hay câu trả lời.</p>
         {lines ? <EventLog lines={lines} /> : !readError && <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải nhật ký"><Skeleton lines={3} height={44} /></div>}
+      </section>
+
+      </div>
+      <aside className="mcp-side">
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-new">
+        <h2 id="h-mcp-new" className="sec-title">Cấp quyền mới</h2>
+        {off ? <McpOff status={status} /> : issued ? <TempPassword issued={issued} onDismiss={dismiss} /> : <GrantForm id={grantId} busy={busy || !status} onCreate={create} />}
       </section>
 
       {/* How a unit connects is the operator's setup, so it stays folded under the leader's tables; with MCP off the steps are
           already open in place of the form. */}
       {!off && (
-        <section className="mcp-section" aria-label="Kết nối">
+        <section className="mcp-section so-panel" aria-label="Kết nối">
           <Disclosure title="Cách kết nối cho đơn vị">
             <ol>{connectSteps(status).map((s) => <li key={s}>{s}</li>)}</ol>
           </Disclosure>
         </section>
       )}
+
+      </aside>
+      </div>
 
       {pending && <ConfirmDialog action={pending.action} row={pending.row} running={busy} onCancel={() => setPending(null)} onConfirm={confirm} />}
     </div>

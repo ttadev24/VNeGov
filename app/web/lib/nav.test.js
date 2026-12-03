@@ -25,7 +25,7 @@ import { CV_ROLE, LD_ROLE } from './roles.js'
 const hrefs = (items) => items.map((i) => i.href)
 
 test('visibleSoNav hides Chờ duyệt and Truy cập AI from chuyen-vien-so', () => {
-  assert.deepEqual(visibleSoNav([CV_ROLE]).map((i) => i.label), ['Hàng việc', 'Kho tri thức', 'Xưởng', 'Điều hành'])
+  assert.deepEqual(visibleSoNav([CV_ROLE]).map((i) => i.label), ['Điều hành', 'Hàng việc', 'Kho tri thức', 'Xưởng'])
 })
 
 test('visibleSoNav shows every item to lanh-dao-so and none to a visitor without a department role', () => {

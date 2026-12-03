@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUUpLeft, CheckCircle, Info, SealCheck } from '@phosphor-icons/react'
+import { ArrowUUpLeft, ChatCircleText, CheckCircle, FlowArrow, Info, ListChecks, PuzzlePiece, SealCheck, Stack } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { approvalItems, canApprove, GROUPS, KIND_LABEL, RETURN_PARTS, ruleRows } from '../../../../lib/approvals.js'
 import { citeHref, citeLabel } from '../../../../lib/checklistView.js'
@@ -45,6 +45,8 @@ import ApprovalCover, { WorkflowBody } from '../../../../components/so/ApprovalC
 import RuleCard from '../../../../components/so/RuleCard.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import SoPageHead from '../../../../components/so/SoPageHead.js'
+import StatCards from '../../../../components/so/StatCards.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
 const draftOf = (item) => (item.kind === 'answer' ? item.draft : item.body)
@@ -165,6 +167,15 @@ function Detail({ item, me, reveal, listRef, onChanged, onApproved, onClosed, se
   )
 }
 
+// The figure cards over the list (DESIGN.md section 5, Figure filters): everything waiting, then each kind.
+const CARD_LOOK = {
+  all: { Icon: Stack, tone: 'pink', note: 'mục chờ Lãnh đạo' },
+  answer: { Icon: ChatCircleText, tone: 'blue', note: 'trả lời người dân' },
+  rule: { Icon: PuzzlePiece, tone: 'amber', note: 'quy tắc tính hồ sơ' },
+  procedure: { Icon: ListChecks, tone: 'green', note: 'thủ tục và gói' },
+  workflow: { Icon: FlowArrow, tone: 'blue', note: 'quy trình xử lý' },
+}
+
 // The filter row, the list and the detail, in the shape the loaded screen has (DESIGN.md section 6).
 function Loading() {
   return (
@@ -239,23 +250,34 @@ export default function DuyetPage() {
   }
 
   return (
-    <div className="so-page">
-      <header className="so-head">
-        <div>
-          <h1>Chờ duyệt</h1>
-          <p className="so-sub">Câu trả lời, quy tắc và thủ tục đang chờ Lãnh đạo Sở. Người duyệt phải khác người soạn.</p>
-        </div>
-      </header>
+    <div className="so-page so-page-wide">
+      <SoPageHead id="h-approve" title="Chờ duyệt" lede="Câu trả lời, quy tắc và thủ tục đang chờ Lãnh đạo Sở. Người duyệt phải khác người soạn.">
+        {data && <span className="so-live"><span className="so-live-dot" aria-hidden="true" />{items.length} mục chờ duyệt</span>}
+      </SoPageHead>
+      {data && (
+        <StatCards
+          label="Số mục chờ duyệt theo loại"
+          cards={[{ key: 'all', label: 'Tất cả', count: items.length, ...CARD_LOOK.all }, ...GROUPS.map((g) => ({ key: g.key, label: g.label, count: items.filter((i) => i.group === g.key).length, ...CARD_LOOK[g.key] }))]}
+          shown={group}
+          onShow={setGroup}
+        />
+      )}
       <p ref={noticeRef} tabIndex={-1} className="so-banner" data-tone="ok" role="status" hidden={!notice}><CheckCircle aria-hidden="true" />{notice}</p>
       {error && (
         <ErrorBlock message="Không tải được danh sách chờ duyệt." kept="Các bản thảo vẫn còn nguyên." onRetry={load} />
       )}
       {!data && !error && <Loading />}
       {data && items.length === 0 && !sealedShown && (
-        <EmptyBlock text="Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />
+        <section className="so-list so-panel" aria-labelledby="h-approve-empty">
+          <h2 id="h-approve-empty" className="sec-title">Danh sách chờ duyệt</h2>
+          <EmptyBlock text="Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />
+        </section>
       )}
       {data && (items.length > 0 || sealedShown) && (
-        <div className="so-cq">
+        <section className="so-list so-panel so-cq" aria-labelledby="h-approve-list">
+          <div className="so-list-head">
+            <h2 id="h-approve-list" className="sec-title">Danh sách chờ duyệt</h2>
+          </div>
           <div className="so-toolbar">
             <div className="so-filters" role="group" aria-label="Loại mục chờ duyệt">
               <button type="button" className="so-filter" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>Tất cả {items.length}</button>
@@ -291,7 +313,7 @@ export default function DuyetPage() {
               ? <Detail key={selected.key} item={selected} me={me} reveal={picked} listRef={listRef} onChanged={changed} onApproved={approved} onClosed={focusNotice} />
               : shown.length > 0 && <p className="card so-blank">Chọn một mục để đọc và duyệt.</p>}
           </div>
-        </div>
+        </section>
       )}
     </div>
   )

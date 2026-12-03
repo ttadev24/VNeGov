@@ -22,7 +22,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer screens {
   /* The agent chat of the Xưởng (DESIGN.md, Agent chat): a head, the log that scrolls by itself, the composer under it. */
-  .ag-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(100dvh - 96px); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .ag-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(calc(100dvh / var(--zoom)) - 96px); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
   /* One column: the chat is the page's main stream, and the page scrolls it. */
   .ag-chat[data-inline] { width: 100%; max-width: 880px; max-height: none; margin-inline: auto; }
   .ag-chat[data-over] { border-color: var(--accent); background: var(--accent-soft); }
@@ -31,9 +31,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-head .ag-fold { margin-right: auto; }
   .ag-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
   /* The tools and skills of the assistant: it scrolls by itself, so it never squeezes the log out of the chat. */
-  .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: 50vh; overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+  .ag-info { display: grid; flex: 0 1 auto; gap: 8px; min-height: 0; max-height: calc(50vh / var(--zoom)); overflow-y: auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
   .ag-info[hidden] { display: none; }
-  .ag-info:focus-visible, .ag-info :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-info:focus-visible, .ag-info :focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ag-info p, .ag-info h3 { margin: 0; }
   .ag-info h3 { font-size: 15px; }
   .ag-info ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -50,7 +50,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Positioned: a visually hidden span inside would else be placed against the page, out of the scroll, and stretch it. */
   .ag-log { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
   /* A ring drawn outside a box that scrolls would be clipped. */
-  .ag-log:focus-visible, .ag-log :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-log:focus-visible, .ag-log :focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ag-item { min-width: 0; }
   .ag-item p, .ag-note { margin: 0; }
   /* An earlier run, one fold line. Child selectors: the details inside a card keep their own marker. */
@@ -79,7 +79,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-tool[data-state='loi'] { border-color: var(--accent); }
   .ag-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
   .ag-tool-row:hover { background: var(--surface-2); }
-  .ag-tool-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ag-tool-row:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ag-tool-row svg { flex: none; width: 18px; height: 18px; }
   .ag-tool-title { font-size: 15px; font-weight: 600; }
   .ag-tool-name, .ag-tool-skill { color: var(--ink-3); font-size: 13px; }
@@ -117,7 +117,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-files select { flex: 0 1 14rem; width: auto; min-width: 0; min-height: 44px; }
   .ag-file-error { flex-basis: 100%; margin: 0; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
   .ag-box { display: flex; align-items: flex-end; gap: 8px; padding: 4px; border: 1.5px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); }
-  .ag-box:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ag-box:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .ag-box textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 12rem; padding: 10px 8px; border: 0; background: transparent; line-height: 1.5; resize: none; }
   .ag-box textarea:focus-visible { outline: none; }
   .ag-box .icon-btn { flex: none; width: 44px; height: 44px; }
@@ -132,7 +132,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ag-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(64px, 1fr) 4rem 6.5rem; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; text-align: left; cursor: pointer; }
   .ag-row:hover { background: var(--surface-2); }
   .ag-row[aria-current] { border-color: var(--line-2); background: var(--surface-2); }
-  .ag-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ag-row:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .ag-row-name { font-size: 13px; overflow-wrap: anywhere; }
   .ag-row-track { position: relative; height: 12px; margin-inline: 4px; }
   .ag-row-bar, .ag-row-dot { position: absolute; top: 0; height: 12px; background: var(--ink-3); }

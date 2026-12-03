@@ -85,7 +85,7 @@ export async function sendToOfficer(scope) {
 export async function ask(page, question) {
   const before = await replies(page).count()
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(question)
-  await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   return nextReply(page, before)
 }
 

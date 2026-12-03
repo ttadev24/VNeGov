@@ -25,6 +25,7 @@ import { foldFrames, trayMove } from '../../../../lib/foldTray.js'
 import { nothingChanged } from '../../../../lib/wizard.js'
 import { CitationWarnings } from '../FormParts.js'
 import { Question, SaveLine } from './Question.js'
+import { layoutRect, pageZoom } from '../../../../lib/zoom.js'
 
 // Where a submitted bundle goes, the first one in the window: «Chờ duyệt» in the side bar, else the way back to the list.
 const TRAYS = ['a[href="/so/duyet"]', '#xs-back']
@@ -39,15 +40,19 @@ export function foldCover() {
   const head = document.querySelector('.cover-head .cover-top')
   if (!head?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
   const from = head.getBoundingClientRect()
-  const move = TRAYS.flatMap((selector) => [...document.querySelectorAll(selector)])
+  // Measured on screen, written into a style under the page zoom (DESIGN.md section 4, Scale): the lengths are divided by it.
+  const zoom = pageZoom()
+  const seen = TRAYS.flatMap((selector) => [...document.querySelectorAll(selector)])
     .map((tray) => trayMove(from, tray.getBoundingClientRect()))
     .find(Boolean) ?? null
+  const move = seen && { ...seen, x: seen.x / zoom, y: seen.y / zoom }
+  const at = layoutRect(from, zoom)
   const copy = head.cloneNode(true)
   for (const el of [copy, ...copy.querySelectorAll('[id]')]) el.removeAttribute('id')
   copy.classList.add('cover-fly')
   copy.setAttribute('aria-hidden', 'true')
   copy.inert = true
-  Object.assign(copy.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` })
+  Object.assign(copy.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` })
   document.body.append(copy)
   const drop = () => copy.remove()
   const easing = getComputedStyle(copy).getPropertyValue('--ease').trim() || 'ease-out'
