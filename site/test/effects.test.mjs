@@ -101,3 +101,16 @@ test('text painted by a gradient keeps a plain colour in forced colours and in p
   }
   assert.match(plain, /color:\s*CanvasText/);
 });
+
+// Text painted by background-clip is cut at its box; the tight tracking of the headings put the horn of "ư" in
+// "căn cứ" outside it. The painted box is widened on every side and the line gets the same room back.
+test('the shine paints past the box of its text, without moving the line', () => {
+  const rule = css.match(/\.vg-home \.fx-shine,\s*\.vg-home \.sh h2 em\s*\{([^}]*)\}/);
+  assert.ok(rule, 'no shine rule');
+  const padding = rule[1].match(/padding:\s*([^;]+);/);
+  const margin = rule[1].match(/margin:\s*([^;]+);/);
+  assert.ok(padding && margin, 'the shine has no padding and margin');
+  const values = padding[1].trim().split(/\s+/);
+  assert.ok(values.every((v) => parseFloat(v) > 0), padding[1]);
+  assert.deepEqual(margin[1].trim().split(/\s+/), values.map((v) => `-${v}`));
+});

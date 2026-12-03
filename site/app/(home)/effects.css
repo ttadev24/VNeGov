@@ -175,6 +175,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  /* The paint stops at the box, and the tight tracking of the headings leaves the horn of ư and ơ and the marks
+     above a letter outside it: the padding widens the painted box, the margin gives the room back to the line. */
+  padding: 0.2em 0.12em;
+  margin: -0.2em -0.12em;
   animation: fx-shine 3.6s linear infinite;
 }
 @keyframes fx-shine {
