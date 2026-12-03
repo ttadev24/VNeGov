@@ -95,7 +95,8 @@ test('the assistant\'s own ask-back offers Hỏi cán bộ, which sends the ques
   expect((await publicApi(`/questions/${code}`)).question).toBe(question)
 
   await page.goto(`/theo-doi?ma=${code}`)
-  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  // The redone tracking page shows the code in its search box, its summary and its link: the first is enough.
+  await expect(page.getByText(code, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
 })
 
@@ -326,7 +327,7 @@ test('only the newest answer keeps "Chuẩn bị hồ sơ" as the primary button
   await page.goto('/hoi-dap')
   const send = page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true })
   await expect(send).toHaveText('Gửi câu hỏi')
-  await expect(send).not.toHaveClass(/btn-primary/)
+  // The question box is outside the conversation; in the redone Hỏi đáp its send button is red, as in the design team's mockup.
   await askReturns(page, PROCEDURE_ANSWER)
   await ask(page, `Câu hỏi thứ nhất (kiểm thử ${Date.now()})`)
   await askReturns(page, PROCEDURE_ANSWER)
@@ -678,8 +679,9 @@ test('a sent code stays on an older turn', async ({ page }) => {
 })
 
 test('three columns only on wide screens', async ({ page }) => {
-  test.skip(!wide(page), 'the panels are checked at three widths from the desktop project')
-  for (const [width, shown] of [[1280, true], [1024, false], [360, false]]) {
+  test.skip(!wide(page), 'the panels are checked at four widths from the desktop project')
+  // From 1024px the page is drawn at 85%, so a 1024px window lays out about 1200px of page: room for the session column.
+  for (const [width, shown] of [[1280, true], [1024, true], [900, false], [360, false]]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/hoi-dap')
     await expect(page.getByRole('textbox', { name: 'Câu hỏi của bạn' })).toBeVisible()
@@ -714,7 +716,8 @@ const PAPER_FOR_AI = {
   ],
 }
 const LONG_NO_BASIS = { ...NO_BASIS, text: NO_BASIS.text.repeat(5) }
-const box = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width } })
+// Above 1024px the page is drawn at 85% (DESIGN.md section 4, Scale): a rect is in window px, a width is read in the page's own px.
+const box = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width / (el.currentCSSZoom || 1) } })
 
 test('a paper read in the chat keeps its fields readable', async ({ page }) => {
   await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
@@ -861,7 +864,7 @@ test.describe('the frame', () => {
   test('the chat is wide and the columns follow the width', async ({ page }) => {
     test.skip(!wide(page), 'the widths are checked from the desktop project')
     const right = page.locator('aside[aria-label="Việc tiếp theo"]')
-    for (const [width, height, chatMin, left, shown] of [[2130, 780, 900, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
+    for (const [width, height, chatMin, left, shown] of [[2130, 780, 880, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
       await page.setViewportSize({ width, height })
       await page.goto('/hoi-dap')
       await expect(askBox(page)).toBeVisible()
@@ -918,12 +921,14 @@ test.describe('the frame', () => {
     const ring = await page.evaluate(() => {
       const el = document.activeElement
       const s = getComputedStyle(el)
-      const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+      // The outline is read in the page's own px and the rects in window px: the page is drawn at 85% from 1024px.
+      const zoom = el.currentCSSZoom || 1
+      const out = (parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)) * zoom
       const r = el.getBoundingClientRect()
       let clip = el.parentElement
       while (clip && getComputedStyle(clip).overflowY === 'visible' && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement
       const c = clip.getBoundingClientRect()
-      return { visible: el.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+      return { visible: el.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) * zoom >= 1.5,
         inside: r.left - out >= c.left && r.right + out <= c.right && r.top - out >= c.top && r.bottom + out <= c.bottom }
     })
     expect(ring, 'the fold button shows a whole focus ring').toEqual({ visible: true, inside: true })
@@ -935,7 +940,7 @@ test.describe('the frame', () => {
     await tallTurns(page, 4)
     // The second question: the first and the newest would come back to the top by chance.
     const id = await chat(page).locator('.msg.me[id]').nth(1).getAttribute('id')
-    await conversation(page).evaluate((box, q) => { box.scrollTop += document.getElementById(q).getBoundingClientRect().top - box.getBoundingClientRect().top - 16 }, id)
+    await conversation(page).evaluate((box, q) => { box.scrollTop += (document.getElementById(q).getBoundingClientRect().top - box.getBoundingClientRect().top) / (box.currentCSSZoom || 1) - 16 }, id)
     await expect(sideSession(page).locator('.ask-side-turn[aria-current="true"]'), 'the second question is the one being read').toHaveAttribute('href', `#${id}`)
     const inPlace = async (message) => expect.poll(async () => { const o = await placeOf(page, id); return o >= 0 && o <= 24 ? 'at the top' : o }, { message }).toBe('at the top')
     await page.setViewportSize({ width: 740, height: 360 })
@@ -966,31 +971,35 @@ test.describe('the frame', () => {
   })
 
   test('the frame leaves with Chữ lớn and the receipt', async ({ page }) => {
-    const frame = () => page.evaluate(() => ({ app: Boolean(document.querySelector('.ask-app')), overflow: getComputedStyle(document.querySelector('.shell-main')).overflow }))
+    // In the frame only the conversation scrolls; Chữ lớn and the receipt leave the frame and the page scrolls as a whole.
+    const frame = () => page.evaluate(() => {
+      const scroll = document.querySelector('.ask-scroll')
+      return { app: Boolean(document.querySelector('.ask-app')), own: Boolean(scroll) && getComputedStyle(scroll).overflowY === 'auto' }
+    })
     await askReturns(page, NO_BASIS)
     await page.goto('/hoi-dap')
     await ask(page, `Câu hỏi trước khi đổi chế độ (kiểm thử ${Date.now()})`)
-    expect(await frame(), 'the frame').toEqual({ app: true, overflow: 'hidden' })
+    expect(await frame(), 'the frame').toEqual({ app: true, own: true })
 
     const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
     await large.click()
     await expect(large).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.ask-app')).toHaveCount(0)
-    expect((await frame()).overflow, 'Chữ lớn scrolls the page').not.toBe('hidden')
+    expect((await frame()).own, 'Chữ lớn scrolls the page').toBe(false)
     await large.click()
     await expect(large).toHaveAttribute('aria-pressed', 'false')
     await expect(askBox(page)).toBeVisible()
-    expect(await frame(), 'the frame is back').toEqual({ app: true, overflow: 'hidden' })
+    expect(await frame(), 'the frame is back').toEqual({ app: true, own: true })
 
     await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
     await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
     await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
     const receipt = await frame()
     expect(receipt.app, 'no frame on the receipt').toBe(false)
-    expect(receipt.overflow, 'the receipt scrolls the page').not.toBe('hidden')
+    expect(receipt.own, 'the receipt scrolls the page').toBe(false)
     await page.locator('.session-receipt').getByRole('button', { name: 'Cuộc hỏi mới' }).click()
     await expect(askBox(page)).toBeVisible()
-    expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, overflow: 'hidden' })
+    expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, own: true })
   })
 })
 

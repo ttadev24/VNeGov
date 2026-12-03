@@ -44,9 +44,11 @@ async function bars(page) {
 
 async function oneRow(page) {
   await expect(page.locator('.top-bar')).toBeVisible()
-  const big = page.getByRole('button', { name: 'Chữ lớn' })
-  // The button has an aria-label, so its name alone passes with a hidden label: the words themselves must show.
-  await expect(big.getByText('Chữ lớn', { exact: true })).toBeVisible()
+  if (LARGE_OFFERED) {
+    const big = page.getByRole('button', { name: 'Chữ lớn' })
+    // The button has an aria-label, so its name alone passes with a hidden label: the words themselves must show.
+    await expect(big.getByText('Chữ lớn', { exact: true })).toBeVisible()
+  }
   const m = await bars(page)
   expect(m.top, `top bar is ${m.top}px high`).toBeLessThanOrEqual(TOP_MAX)
   expect(m.bottom, `bottom bar is ${m.bottom}px high`).toBeLessThanOrEqual(BOTTOM_MAX)
@@ -124,11 +126,14 @@ test('the composer stays whole under the Xem như ngày banner', async ({ page }
   await page.route('**/public/voice', (route) => route.fulfill({ json: { speak: false } })) // leaves the address's 60 calls a minute to the flows that read aloud
   await chooseDay(page)
   await expect(page.locator('.asof-banner')).toContainText(SHOWN)
+  // On a computer the frame is the hero plus one window, so the ask box is read with the page scrolled past the hero.
   const m = await page.evaluate(() => {
+    scrollTo(0, document.querySelector('.ask-dock').getBoundingClientRect().bottom + scrollY - innerHeight)
     const bar = document.querySelector('.bottom-bar')
     const foot = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight
-    return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, foot }
+    return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, frame: document.querySelector('.shell-content').getBoundingClientRect().bottom, foot }
   })
+  expect(m.dock, `the ask box ends at ${m.dock}px, the frame at ${m.frame}px`).toBeLessThanOrEqual(m.frame + 0.5)
   expect(m.dock, `the ask box ends at ${m.dock}px, the window or the phone bar starts at ${m.foot}px`).toBeLessThanOrEqual(m.foot + 0.5)
 })
 

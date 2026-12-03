@@ -67,7 +67,7 @@ test('a question sent to the Sở is found by its code and shows where it stands
   await page.getByRole('textbox', { name: 'Mã theo dõi' }).fill(code)
   await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page).toHaveURL(`/theo-doi?ma=${code}`)
-  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  await expect(page.getByText(code, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
   await expect(holder(page, 'Sở đã nhận câu hỏi')).toBeVisible()
 
