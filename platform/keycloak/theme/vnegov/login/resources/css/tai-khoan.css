@@ -19,9 +19,19 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */
-/* The demo account list under the form; colours come from css/vnegov.css, loaded before this file. */
-.tk-box { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--vn-line); color: var(--vn-ink); }
-.tk-title { margin: 0 0 4px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+/* The demo account list under the form, one closed disclosure; colours come from css/vnegov.css, loaded before this file. */
+.tk-box { margin-top: 16px; border: 1px solid var(--vn-line); border-radius: 12px; background: #fff; color: var(--vn-ink); }
+.tk-title {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; color: var(--vn-ink-2);
+  font-size: 15px; font-weight: 700; cursor: pointer; list-style: none;
+}
+.tk-title::-webkit-details-marker { display: none; }
+.tk-title::after { content: ""; width: 8px; height: 8px; margin-left: auto; border: solid var(--vn-ink-3); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.tk-box[open] > .tk-title::after { rotate: -135deg; translate: 0 2px; }
+.tk-title i { order: -1; color: var(--vn-red); }
+.tk-title:hover { color: var(--vn-ink); }
+.tk-title:focus-visible { outline: 3px solid var(--vn-ink); outline-offset: 2px; }
+.tk-body { padding: 0 16px 14px; }
 .tk-hint { margin: 0 0 12px; color: var(--vn-ink-3); font-size: 14px; }
 .tk-search { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 1px solid var(--vn-line-2); border-radius: 8px; font: inherit; }
 .tk-search:focus-visible, .tk-pick:focus-visible, .tk-group summary:focus-visible { outline: 3px solid var(--vn-ink); outline-offset: 2px; }

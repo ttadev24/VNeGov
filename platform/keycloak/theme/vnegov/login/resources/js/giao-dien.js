@@ -52,7 +52,16 @@ function appOrigin() {
   return sessionStorage.getItem(ORIGIN_KEY)
 }
 
-const PAGES = [['/', 'Trang chủ'], ['/hoi-dap', 'Hỏi đáp'], ['/thu-tuc', 'Thủ tục'], ['/phieu', 'Phiếu chuẩn bị'], ['/theo-doi', 'Theo dõi'], ['/nguon', 'Nguồn dữ liệu']]
+// The links of the app's top bar (app/web/lib/nav.js), each with the Font Awesome icon nearest to the app's Phosphor one.
+const PAGES = [
+  ['/', 'Trang chủ', 'fa-home'],
+  ['/hoi-dap', 'Hỏi đáp', 'fa-comment-dots'],
+  ['/thu-tuc', 'Thủ tục', 'fa-file-alt'],
+  ['/phieu', 'Phiếu chuẩn bị', 'fa-clipboard-list'],
+  ['/theo-doi', 'Theo dõi', 'fa-clock'],
+  ['/nguon', 'Nguồn dữ liệu', 'fa-database'],
+]
+const GUIDE = 'https://github.com/ttadev24/VNeGov/blob/main/docs/guides/chuyen-vien-so.md'
 const CARDS = [
   ['fa-inbox', 'Hàng việc', 'Trả lời câu hỏi người dân'],
   ['fa-check-double', 'Duyệt', 'Lãnh đạo duyệt trước khi gửi'],
@@ -67,7 +76,7 @@ function dress() {
   const origin = appOrigin()
 
   const top = el('nav', 'vn-top')
-  top.setAttribute('aria-label', 'VNeGov')
+  top.setAttribute('aria-label', 'Điều hướng chính')
   const brand = el(origin ? 'a' : 'span', 'vn-brand')
   if (origin) brand.href = `${origin}/`
   const name = document.createElement('span')
@@ -76,14 +85,19 @@ function dress() {
   top.append(brand)
   if (origin) {
     const nav = el('ul', 'vn-nav')
-    for (const [path, label] of PAGES) {
-      const a = Object.assign(el('a', '', label), { href: `${origin}${path}` })
+    for (const [path, label, name] of PAGES) {
+      const a = Object.assign(el('a', ''), { href: `${origin}${path}` })
+      a.append(icon(name), label)
       const li = document.createElement('li')
       li.append(a)
       nav.append(li)
     }
     top.append(nav)
   }
+  const guide = Object.assign(el('a', 'vn-guide'), { href: GUIDE })
+  guide.setAttribute('aria-label', 'Hướng dẫn cho cán bộ Sở')
+  guide.append(icon('fa-book-open'), el('span', '', 'Hướng dẫn'))
+  top.append(guide)
   container.before(top)
 
   const pill = el('p', 'vn-pill')
