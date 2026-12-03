@@ -30,9 +30,10 @@ const render = () => {
   if (!host || !accounts.length) return
 
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
-  const box = el('section', { className: 'tk-box' })
-  box.setAttribute('aria-labelledby', 'tk-title')
-  const title = el('h2', { id: 'tk-title', className: 'tk-title', textContent: 'Danh sách tài khoản theo vai trò' })
+  // One closed disclosure under the form, so the card stays one window high (DESIGN.md "Sign-in page").
+  const box = el('details', { className: 'tk-box' })
+  const mark = el('i', { className: 'fas fa-user-friends' })
+  mark.setAttribute('aria-hidden', 'true')
   const hint = el('p', { className: 'tk-hint' })
   hint.textContent = 'Bấm vào tài khoản để điền sẵn tên đăng nhập.'
   const search = el('input', { type: 'search', className: 'tk-search', placeholder: 'Tìm theo tên hoặc tài khoản…' })
@@ -62,7 +63,10 @@ const render = () => {
       details.open = Boolean(q) && shown > 0
     }
   })
-  box.append(title, hint, search, ...groups.map((g) => g.details))
+  const shown = groups.reduce((sum, g) => sum + g.items.length, 0)
+  // The text first, so the summary reads as one name; the icon comes after it and CSS draws it first (order: -1).
+  const title = el('summary', { className: 'tk-title', textContent: `Tài khoản thử theo vai trò (${shown})` }, mark)
+  box.append(title, el('div', { className: 'tk-body' }, hint, search, ...groups.map((g) => g.details)))
   host.after(box)
 }
 // Keycloak loads theme scripts in <head>, before the form exists.
