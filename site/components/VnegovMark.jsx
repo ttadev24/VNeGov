@@ -17,19 +17,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { LOTUS_COLORS, LOTUS_SEAM, LOTUS_SHAPES, LOTUS_VIEW } from './lotus';
+
+// The lotus mark: red petals with white seams round a gold heart. `size` is its height; the width follows the
+// 80x64 view box.
 export function VnegovMark({ size = 28, className }) {
+  const { width, height } = LOTUS_VIEW;
   return (
     <svg
       className={className}
-      width={size}
+      width={Math.round((size * width) / height)}
       height={size}
-      viewBox="0 0 64 64"
-      fill="none"
+      viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M5 18.5 L20.9 26.5 L32 46.5 L43.1 26.5 L59 18.5 L48.5 46 L32 58 L15.5 46 Z" fill="#c81e1e" />
-      <path d="M32 5.5 L42.5 21.5 L32 40.5 L21.5 21.5 Z" fill="#d9a521" />
+      <g fill={LOTUS_COLORS.petal} stroke={LOTUS_COLORS.seam} strokeWidth={LOTUS_SEAM} strokeLinejoin="round">
+        {LOTUS_SHAPES.map(({ d, part }) => (
+          <path key={d} d={d} fill={part === 'bud' ? LOTUS_COLORS.bud : undefined} />
+        ))}
+      </g>
     </svg>
   );
 }
