@@ -147,7 +147,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .shell-main:has(.ask-app) > .shell-content { display: flex; flex-direction: column; flex: none; height: calc(100dvh - 64px); min-height: 0; max-width: calc(1640px + 48px); padding: 0 24px; }
   }
   @media (min-height: 600px) and (min-width: 1024px) {
-    .shell-main:has(.ask-app) > .top-bar, .shell-main:has(.ask-app) > .asof-banner { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
+    /* Only the as-of banner follows the wider frame: the top bar keeps one padding on every page, so it never moves on a page change. */
+    .shell-main:has(.ask-app) > .asof-banner { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
     /* On a computer the frame is the hero plus one window under the top bar (never less than 760px): past the hero, the three columns
        fill the window, and the side panels and the welcome show whole instead of scrolling in a squeezed box. */
     .shell-main:has(.ask-app) > .shell-content { height: calc(var(--hero-h) + max(calc(100dvh - 64px), 760px)); }
@@ -156,12 +157,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (min-height: 600px) and (max-width: 1023px) {
     .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }  }
 
-  /* /do-thi outside Chữ lớn is the second page wider than 1180px (DESIGN.md section 4, Shell): content at most 1640px, the top bar
-     and the as-of banner aligned on it; its footer stays on 1180px. A phone keeps its 16px edges. */
+  /* /do-thi outside Chữ lớn is the second page wider than 1180px (DESIGN.md section 4, Shell): content at most 1640px, the as-of
+     banner aligned on it, the top bar as on every page; its footer stays on 1180px. A phone keeps its 16px edges. */
   .shell:not(.large-text) .shell-content:has(> .graph-page) { max-width: calc(1640px + 48px); }
   @media (min-width: 1024px) {
     .shell:not(.large-text) .shell-content:has(> .graph-page) { padding-inline: 24px; }
-    .shell:not(.large-text) .shell-main:has(.graph-page) > :is(.top-bar, .asof-banner) { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
+    .shell:not(.large-text) .shell-main:has(.graph-page) > .asof-banner { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
   }
 
   /* DESIGN.md section 7: every control of the frames is at least 44px high at every width. */
