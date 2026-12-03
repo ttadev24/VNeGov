@@ -29,16 +29,33 @@ const PAGES = ['/', '/hoi-dap', '/thu-tuc', '/phieu', '/thiet-ke', '/do-thi', '/
   '/so/dieu-hanh', '/so/hang-viec', '/so/duyet', '/so/tri-thuc', '/id/area/26740']
 const STAFF_PAGES = PAGES.filter((p) => p.startsWith('/so/') || p === '/thiet-ke' || p === '/truy-cap-mcp')
 
+// The suite asks from one address, and the public routes take 60 calls a minute from one (app/server/routes/public.js): a page
+// opened while the suite has used them up gets 429s, which say nothing about the page. It is opened again once the minute is over.
+const LIMITED = /status of 429|Bạn hỏi hơi nhanh/
 async function sweep(page, path) {
+  if (!(await sweepOnce(page, path))) {
+    test.info().annotations.push({ type: 'rate limit', description: `${path} was opened again after the suite's minute of public calls` })
+    test.setTimeout(test.info().timeout + 90_000)
+    await page.waitForTimeout(61_000)
+    expect(await sweepOnce(page, path), `${path} still refused after a minute`).toBe(true)
+  }
+}
+
+/** Opens `path` and checks it; false when the only troubles were the public routes' rate limit, so the sweep can wait and retry. */
+async function sweepOnce(page, path) {
   const seen = watch(page)
   const res = await page.goto(path)
   expect(res.status(), path).toBe(200)
   await expect(page.getByRole('main').first()).toBeVisible() // the frame drew: sign-in settled and the page rendered
   await page.waitForLoadState('networkidle') // the page's own first calls have answered
   await expect(page.getByRole('main'), `one main landmark on ${path}`).toHaveCount(1)
+  const limitedOnly = seen.console.length > 0 && seen.console.every((line) => LIMITED.test(line)) && seen.errors.length === 0
+    && seen.requests.every((line) => / 429$/.test(line))
+  if (limitedOnly) return false
   expect(seen.console, `console errors on ${path}`).toEqual([])
   expect(seen.errors, `uncaught errors on ${path}`).toEqual([])
   expect(seen.requests, `failed same-origin requests on ${path}`).toEqual([])
+  return true
 }
 
 test.describe('signed out', () => {
