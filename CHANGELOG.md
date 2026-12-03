@@ -237,6 +237,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã sửa
 - Trang đăng nhập theo đúng mockup của nhóm thiết kế: thanh trên cùng giống ứng dụng (cao 64px, liên kết có biểu tượng ở giữa, nút «Hướng dẫn» mở hướng dẫn cho chuyên viên), tranh nền phủ hết trang kể cả khi trang dài hơn cửa sổ (trước đây phần dưới bị trống), lá cờ lụa ở góc, ba thẻ nhỏ nằm một hàng, con mắt hiện mật khẩu nằm trong ô, danh sách tài khoản thử gói trong một mục «Tài khoản thử theo vai trò (3)» đóng sẵn, nên từ cửa sổ 1280×800 cả trang nằm gọn trong một màn hình.
+- Thanh trên cùng của trang người dân giữ nguyên vị trí khi chuyển trang: trước đây ở «Hỏi đáp» và «Đồ thị», logo, các liên kết và nút «Cán bộ Sở» dịch sang một bên (tới hơn 50px ở cửa sổ hẹp) vì thanh căn theo khung nội dung rộng hơn của hai trang này.
 - Tiền kiểm: ô tờ khai có giá trị AI điền mà người dân chưa xác nhận hiện «đang chờ bạn xác nhận» ở bước Kết quả, không còn bị gọi là «còn trống»; bước Tờ khai có nút «Giữ tất cả ô đã điền»; nút «Đọc to» không còn biến mất sau «Lưu hồ sơ, lấy mã».
 - Phiếu và tiền kiểm không còn liệt kê giấy «Có thể cần» khi người dân đã trả lời câu hỏi làm giấy đó không cần (ví dụ chọn «Không, xin lần đầu» thì không còn «Giấy xác nhận tình trạng hôn nhân đã cấp trước đó», chọn «Tự nộp» thì không còn «Văn bản ủy quyền»).
 - Tiền kiểm: ô «Họ, chữ đệm và tên» không còn được AI điền bằng đại từ hay một chữ đơn lẻ (ví dụ «Tôi» lấy từ câu «Tôi ở phường…»).
