@@ -43,7 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
   input:hover, select:hover, textarea:hover { border-color: var(--ink-400); }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: calc(2px / var(--zoom)) solid var(--accent); outline-offset: 1px; }
   input[type='file'] { padding: 0.45rem; background: var(--surface-2); border-style: dashed; cursor: pointer; }
   input[type='file']::file-selector-button { font: inherit; font-weight: 600; border: 0; border-radius: var(--pill); padding: 0.4rem 0.9rem; margin-right: 0.75rem; background: var(--ink); color: var(--bg); cursor: pointer; }
   textarea { resize: vertical; }
@@ -56,7 +56,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   html { scroll-padding-top: 4.5rem; }
   /* DESIGN.md section 4, Scale: from 1024px every page is drawn at 85%, as a laptop showed it best zoomed out, so a page fits
      the screen at 100%. A phone and a tablet keep 100%, and so does Chữ lớn, which is there to make things bigger. A length in
-     viewport units is divided by the zoom (calc(100dvh / var(--zoom))), since the zoom would shrink it too. */
+     viewport units is divided by the zoom (calc(100dvh / var(--zoom))), since the zoom would shrink it too; so is a focus ring's
+     width (calc(2px / var(--zoom))), which the zoom would otherwise round down to one screen pixel. */
   html { zoom: var(--zoom); }
   @media (min-width: 1024px) { :root { --zoom: 0.85; } }
   :root:has(.large-text) { --zoom: 1; }
@@ -71,7 +72,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3 { font-family: var(--font-heading); text-wrap: balance; letter-spacing: -0.015em; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  :focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   code, kbd, samp, .mono { font-family: var(--font-mono); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

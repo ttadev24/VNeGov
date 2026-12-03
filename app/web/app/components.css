@@ -169,7 +169,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-width: 1023px) {
     .wf-panel { position: sticky; bottom: 0; max-height: calc(50vh / var(--zoom)); overflow: auto; border-radius: var(--r) var(--r) 0 0; box-shadow: var(--shadow); z-index: 2; }
   }
-  .wf-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .wf-chart:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   /* Hours ruler and forks with no label (DESIGN.md, Workflow chart). */
   .wf-ruler-box { padding: 12px 0 0; }
   .wf-ruler { position: relative; height: 22px; margin: 0 12px; border-bottom: 2px solid var(--ink-3); }
@@ -180,14 +180,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .wf-dash[data-fork] { border-color: var(--accent); }
   .wf-fork { position: absolute; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; transform: translate(-50%, calc(-100% - 2px)); border: 2px dashed var(--accent); border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
   .wf-fork svg { width: 16px; height: 16px; flex: none; }
-  .wf-fork:focus-visible, .wf-edges:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .wf-fork:focus-visible, .wf-edges:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .wf-edges:focus { outline: none; }
-  .wf-edges:focus-visible { outline: 2px solid var(--ring); }
+  .wf-edges:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); }
   /* The review list of suggestions (DESIGN.md, Review list of suggestions). */
   .sg { display: grid; gap: 12px; min-width: 0; }
   .sg .reader-head { margin: 0; }
   .sg-box { border-radius: var(--r); }
-  .sg-box:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+  .sg-box:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 4px; }
   .sg-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: sg; }
   .sg-card { display: grid; gap: 8px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; counter-increment: sg; }
   .sg-card[data-selected] { border-color: var(--ink); box-shadow: var(--shadow); }

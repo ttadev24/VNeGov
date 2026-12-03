@@ -118,7 +118,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .so-view button { min-height: 64px; font-size: 17px; }
   .so-view button svg { width: 18px; height: 18px; }
   .so-view button:hover { background: var(--blush-2); color: var(--ink); }
-  .so-view button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .so-view button:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .so-view button[aria-pressed='true'] { background: var(--surface); color: var(--accent-ink); box-shadow: var(--tile-lift); }
   .queue-table-wrap { container: queue / inline-size; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
   .queue-table-wrap[aria-busy='true'] { padding: 12px; }
@@ -463,7 +463,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The number is the link; its ::after covers the card, so the whole card is the target and carries the focus ring. */
   .so-kpi-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
   .so-kpi-link:focus-visible { outline: none; }
-  .so-stat:has(.so-kpi-link:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .so-stat:has(.so-kpi-link:focus-visible) { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .so-kpi-delta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; color: var(--ink-3); font-size: 13px; }
   .so-kpi-delta svg { flex: none; width: 14px; height: 14px; }
   .so-kpi-delta b { font-weight: 700; font-variant-numeric: tabular-nums; }

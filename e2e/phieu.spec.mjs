@@ -67,7 +67,7 @@ test('a sheet opened for a procedure gets a code, a ring, its papers and a QR th
   const other = await page.context().browser().newContext()
   const again = await other.newPage()
   await again.goto(`/phieu?ma=${code}`)
-  await expect(again.getByText(code, { exact: true })).toBeVisible()
+  await expect(again.getByText(code, { exact: true }).first()).toBeVisible()
   await other.close()
 })
 
