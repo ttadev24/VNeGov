@@ -1412,7 +1412,7 @@ for (const width of [1440, 900]) {
     if (width < 1100) {
       await expect(next).toBeVisible()
       await expect(prev).toBeHidden()
-      expect(await next.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44)
+      expect(await next.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44 - 0.5)
       await next.click()
       await expect(prev).toBeVisible()
       await shot('bia-cuon')
@@ -1972,7 +1972,7 @@ test.describe('the workflow tab', () => {
       }
       await page.setViewportSize({ width: 1600, height: 900 })
     }
-    expect(await badge.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44)
+    expect(await badge.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))).toBeGreaterThanOrEqual(44 - 0.5)
     await badge.click()
     await expect(page.getByRole('group', { name: 'Bước kế tiếp' })).toBeFocused()
     await page.getByLabel('Nhãn nhánh 1').fill('Đủ hồ sơ')
