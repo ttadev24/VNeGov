@@ -18,15 +18,32 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Link from 'next/link'
+import { ArrowDown, ArrowRight as Flat, ArrowUp, CaretRight } from '@phosphor-icons/react'
 
-/** One headline number. With `href` the number opens the list it counts. */
-export default function Kpi({ label, value, note, tone, href }) {
-  const number = <span className="so-kpi-v">{value}</span>
+/**
+ * One headline number in the Department look (DESIGN.md section 5, KPI): the icon on its tinted tile (`tone`: pink, blue, amber,
+ * green), the label, the number and one line under it (`noteTone` 'late' or 'ok' colours it). With `href` the number is a link to
+ * the list it counts, and its target covers the card. `delta` ({ text, dir } from lib/dashboard.js) says how the number moved
+ * against `since` (the window before); `better` names the direction that is good news ('up' or 'down'), which colours it.
+ */
+const DIR_ICON = { up: ArrowUp, down: ArrowDown, flat: Flat }
+export default function Kpi({ label, value, note, noteTone, tone = 'pink', Icon, href, delta, better = 'up', since }) {
+  const Arrow = delta && DIR_ICON[delta.dir]
+  const good = delta && (delta.dir === 'flat' ? undefined : delta.dir === better ? 'ok' : 'late')
   return (
-    <div className="card so-kpi">
-      <div className="so-kpi-k">{label}</div>
-      {href ? <Link className="so-kpi-link" href={href}>{number}</Link> : number}
-      {note && <div className="so-kpi-d" data-tone={tone}>{note}</div>}
+    <div className="so-kpi so-stat" data-tone={tone}>
+      {Icon && <span className="so-kpi-tile" aria-hidden="true"><Icon weight="duotone" /></span>}
+      <span className="so-kpi-text">
+        <span className="so-kpi-label">{label}</span>
+        {href ? <Link className="so-kpi-count so-kpi-link" href={href}>{value}</Link> : <span className="so-kpi-count">{value}</span>}
+        {delta && (
+          <span className="so-kpi-delta" data-tone={good}>
+            <Arrow aria-hidden="true" weight="bold" /><b>{delta.text}</b>{since && <small>so với {since}</small>}
+          </span>
+        )}
+        {note && <span className="so-kpi-note" data-tone={noteTone}>{note}</span>}
+      </span>
+      {href && <CaretRight className="so-kpi-go" aria-hidden="true" />}
     </div>
   )
 }

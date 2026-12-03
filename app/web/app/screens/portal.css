@@ -41,7 +41,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .home-examples button svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
   .home-examples button:hover { background: var(--surface); }
   /* The silk flag in the top-left corner of the home hero (public/giao-dien/co-lua.svg). */
-  .hero-flag { position: absolute; top: -15px; left: 0; z-index: -1; width: clamp(130px, 15vw, 250px); height: clamp(83px, 9.3vw, 156px); background: url('/giao-dien/co-lua.svg') left top / contain no-repeat; pointer-events: none; }
+  .hero-flag { position: absolute; top: -15px; left: 0; z-index: -1; width: clamp(130px, calc(15vw / var(--zoom)), 250px); height: clamp(83px, calc(9.3vw / var(--zoom)), 156px); background: url('/giao-dien/co-lua.svg') left top / contain no-repeat; pointer-events: none; }
   @media (max-width: 1023px) { .hero-flag { opacity: 0.4; width: 110px; } }
 
   /* The preview ticket (a .hero-panel): a real procedure's papers, each with what the citizen still has to do, then the fee and the deadline. */
@@ -63,7 +63,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .home-ask-wrap { display: grid; gap: 6px; width: 100%; max-width: 680px; }
   .home-ask { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 7px 6px 16px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--panel-lift); }
   .home-ask .home-ask-spark { color: var(--gold-500); }
-  .home-ask:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .home-ask:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .home-ask-icon { flex: none; width: 22px; height: 22px; color: var(--ink-3); }
   .home-ask input { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; font: 400 17px var(--font-body); }
   .home-ask input:hover, .home-ask input:focus, .home-ask input:focus-visible { border: 0; outline: none; }

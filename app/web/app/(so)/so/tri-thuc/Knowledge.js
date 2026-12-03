@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Flag, ListBullets, MagnifyingGlass, PencilSimpleLine, TreeStructure, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, BookBookmark, CheckCircle, Flag, ListBullets, MagnifyingGlass, PencilSimpleLine, TreeStructure, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { todayVN } from '../../../../lib/asOf.js'
 import { changeDays, itemKey, monthStops } from '../../../../lib/basisMap.js'
@@ -38,6 +38,8 @@ import { Bar } from '../../../../components/so/DraftSkeleton.js'
 import { isStacked, scrollToPane } from '../../../../components/so/reveal.js'
 import CiteLink from '../../../../components/ui/CiteLink.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import SoPageHead from '../../../../components/so/SoPageHead.js'
+import StatCards from '../../../../components/so/StatCards.js'
 import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 import BasisMap from './BasisMap.js'
 import DayScrubber from './DayScrubber.js'
@@ -48,6 +50,14 @@ const FILTERS = [
   { key: 'gan-co', label: 'Gắn cờ' },
   { key: 'da-thay', label: 'Đã thay' },
 ]
+
+// The figure cards over the list (DESIGN.md section 5, Figure filters): one per filter, in the order of the filter row.
+const CARD_LOOK = {
+  all: { Icon: BookBookmark, tone: 'pink', note: 'mục đã duyệt' },
+  'dang-dung': { Icon: CheckCircle, tone: 'green', note: 'trả lời người dân' },
+  'gan-co': { Icon: Flag, tone: 'amber', note: 'cần rà lại theo luật mới' },
+  'da-thay': { Icon: ArrowsClockwise, tone: 'blue', note: 'có bản thay' },
+}
 
 const VIEWS = [
   { key: 'map', label: 'Bản đồ', Icon: TreeStructure },
@@ -340,36 +350,46 @@ export default function Knowledge({ status, itemId }) {
   }
 
   return (
-    <div className="so-page">
-      <header className="so-head">
-        <div>
-          <h1>Kho tri thức</h1>
-          <p className="so-sub">Mọi câu trả lời đã duyệt, mỗi mục có địa chỉ cố định và JSON-LD.{items ? ` ${items.length} mục.` : ''}</p>
-        </div>
-        {view === 'list' && (
-          <div className="so-search">
-            <MagnifyingGlass aria-hidden="true" />
-            <input type="search" aria-label="Tìm mục tri thức" placeholder="Tìm tiêu đề hoặc mã KT" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-        )}
-      </header>
+    <div className="so-page so-page-wide">
+      <SoPageHead id="h-kb" title="Kho tri thức" lede="Mọi câu trả lời đã duyệt, mỗi mục có địa chỉ cố định và JSON-LD.">
+        {items && <span className="so-live"><span className="so-live-dot" aria-hidden="true" />{items.length} mục</span>}
+        {items && count('gan-co') > 0 && <span className="chip" data-tone="warn">{count('gan-co')} mục gắn cờ</span>}
+      </SoPageHead>
+      {items && items.length > 0 && view && (
+        <StatCards
+          label="Số mục theo trạng thái"
+          cards={FILTERS.map((f) => ({ key: f.key, label: f.label, count: count(f.key), ...CARD_LOOK[f.key], noteTone: f.key === 'gan-co' && count('gan-co') ? 'warn' : undefined }))}
+          shown={view === 'list' ? filter : null}
+          onShow={(key) => { setFilter(key); if (view !== 'list') showAs('list') }}
+        />
+      )}
       {error && (
         <ErrorBlock message="Không tải được kho tri thức." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={load} />
       )}
       {(!items || !view) && !error && <Loading view={view} />}
       {items && items.length === 0 && <EmptyBlock text="Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />}
       {items && items.length > 0 && view && (
-        <div className="so-cq">
+        <section className="so-list so-panel so-cq" aria-labelledby="h-kb-list">
+          <div className="so-list-head">
+            <h2 id="h-kb-list" className="sec-title">{view === 'map' ? 'Bản đồ căn cứ' : 'Danh sách mục tri thức'}</h2>
+            <div className="so-view" role="group" aria-label="Cách xem kho tri thức">
+              {VIEWS.map(({ key, label, Icon }) => <button key={key} type="button" aria-pressed={view === key} onClick={() => showAs(key)}><Icon aria-hidden="true" />{label}</button>)}
+            </div>
+          </div>
+          {view === 'list' && (
           <div className="so-toolbar">
             {view === 'list' && (
               <div className="so-filters" role="group" aria-label="Trạng thái mục tri thức">
                 {FILTERS.map((f) => <button key={f.key} type="button" className="so-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label} {count(f.key)}</button>)}
               </div>
             )}
-            <div className="so-view" role="group" aria-label="Cách xem kho tri thức">
-              {VIEWS.map(({ key, label, Icon }) => <button key={key} type="button" aria-pressed={view === key} onClick={() => showAs(key)}><Icon aria-hidden="true" />{label}</button>)}
-            </div>
+            <label className="so-search">
+              <MagnifyingGlass aria-hidden="true" />
+              <span className="visually-hidden">Tìm mục tri thức</span>
+              <input type="search" aria-label="Tìm mục tri thức" placeholder="Tìm tiêu đề hoặc mã KT" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
           </div>
+          )}
           {view === 'map' && <MapView items={items} selected={chosen} onSelect={choose} canRevise={me.isCv} reveal={picked} />}
           {view === 'list' && (
             // Until an item is opened the table takes the whole width; the pane then takes the right column (so.css, .so-kb).
@@ -380,7 +400,7 @@ export default function Knowledge({ status, itemId }) {
               {selected && <Detail key={selected.id} id={selected.id} canRevise={me.isCv} reveal={picked} listRef={listRef} onClose={() => setChosen(null)} />}
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   )

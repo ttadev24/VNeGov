@@ -25,8 +25,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   #app:has(> .shell), #app:has(> .so-shell) { max-width: none; margin: 0; padding: 0; }
 
   /* Citizen portal: a top bar of one 64px row at every width (DESIGN.md section 4), and a bottom bar on a phone. */
-  .shell { min-height: 100dvh; }
-  .shell-main { min-width: 0; display: flex; flex-direction: column; min-height: 100dvh; }
+  .shell { min-height: calc(100dvh / var(--zoom)); }
+  .shell-main { min-width: 0; display: flex; flex-direction: column; min-height: calc(100dvh / var(--zoom)); }
   .shell-content { width: 100%; max-width: calc(1180px + 64px); margin: 0 auto; padding: 28px 32px 64px; }
   .shell.large-text .shell-content { max-width: 56rem; }
 
@@ -87,7 +87,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .asof-banner .btn { color: var(--info); }
 
   .nav-sheet-overlay { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--ink) 40%, transparent); }
-  .nav-sheet { position: fixed; inset: 0 auto 0 0; z-index: 41; width: min(300px, 86vw); overflow-y: auto; background: var(--surface-2); box-shadow: var(--shadow); padding-top: env(safe-area-inset-top, 0px); }
+  .nav-sheet { position: fixed; inset: 0 auto 0 0; z-index: 41; width: min(300px, calc(86vw / var(--zoom))); overflow-y: auto; background: var(--surface-2); box-shadow: var(--shadow); padding-top: env(safe-area-inset-top, 0px); }
   .nav-sheet-close { position: absolute; top: 12px; right: 12px; }
 
   .bottom-bar { display: none; }
@@ -96,7 +96,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      (public/giao-dien/footer-premium.webp) as wide as the band and anchored at its foot, so it scales evenly and the two lotus
      clusters always stand at its corners; one height at a given width (--foot-h) with the words centred in it. The room of the phone's
      bars (--foot-bar) is added under the band, so the band itself is the same on every page. */
-  :root { --foot-h: 400px; --wave-h: clamp(40px, 5.5vw, 82px); }
+  :root { --foot-h: 400px; --wave-h: clamp(40px, calc(5.5vw / var(--zoom)), 82px); }
   @media (min-width: 640px) {
     :root { --foot-h: 320px; }
   }
@@ -144,18 +144,19 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      page marks itself with .ask-app, so Chữ lớn and the session receipt, which leave it out, keep the shell of every other page. A
      window under 600px high has no room for the frame and scrolls as a whole. */
   @media (min-height: 600px) {
-    .shell-main:has(.ask-app) > .shell-content { display: flex; flex-direction: column; flex: none; height: calc(100dvh - 64px); min-height: 0; max-width: calc(1640px + 48px); padding: 0 24px; }
+    .shell-main:has(.ask-app) > .shell-content { display: flex; flex-direction: column; flex: none; height: calc(calc(100dvh / var(--zoom)) - 64px); min-height: 0; max-width: calc(1640px + 48px); padding: 0 24px; }
   }
   @media (min-height: 600px) and (min-width: 1024px) {
     /* Only the as-of banner follows the wider frame: the top bar keeps one padding on every page, so it never moves on a page change. */
     .shell-main:has(.ask-app) > .asof-banner { padding-inline: max(24px, calc((100% - 1640px) / 2)); }
     /* On a computer the frame is the hero plus one window under the top bar (never less than 760px): past the hero, the three columns
        fill the window, and the side panels and the welcome show whole instead of scrolling in a squeezed box. */
-    .shell-main:has(.ask-app) > .shell-content { height: calc(var(--hero-h) + max(calc(100dvh - 64px), 760px)); }
+    .shell-main:has(.ask-app) > .shell-content { height: calc(var(--hero-h) + max(calc(calc(100dvh / var(--zoom)) - 64px), 760px)); }
   }
   /* The bottom bar is fixed over the foot of the window: the frame ends above it. */
   @media (min-height: 600px) and (max-width: 1023px) {
-    .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }  }
+    /* .shell first: it outranks the footer's 32px below (the footer stands under the frame, the ask box above the bar). */
+    .shell .shell-main:has(.ask-app) > .shell-content { padding: 0 0 var(--bottom-bar-h); }  }
 
   /* /do-thi outside Chữ lớn is the second page wider than 1180px (DESIGN.md section 4, Shell): content at most 1640px, the as-of
      banner aligned on it, the top bar as on every page; its footer stays on 1180px. A phone keeps its 16px edges. */
@@ -169,40 +170,124 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .asof-panel input { min-height: 44px; }
   .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }
 
-  /* Department: a left rail with the pages this person may open (DESIGN.md section 4). */
-  .so-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
-  .so-rail { position: sticky; top: 0; height: 100dvh; overflow-y: auto; background: var(--surface-2); border-right: 1px solid var(--line); }
-  .so-rail-in { display: flex; flex-direction: column; gap: 4px; min-height: 100%; padding: 16px 12px; }
-  .so-logo { padding: 4px 12px 16px; color: var(--ink); font: 800 20px/1 var(--font-heading); letter-spacing: -0.03em; text-decoration: none; }
-  .so-logo b { color: var(--accent); }
-  .so-logo span { color: var(--ink-3); font-size: 13px; font-weight: 600; letter-spacing: 0; }
-  .so-nav { display: grid; gap: 2px; }
-  .so-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink-2); font: 600 14px var(--font-body); text-decoration: none; }
-  .so-item svg { flex: none; width: 20px; height: 20px; }
-  .so-item:hover { background: var(--surface); color: var(--ink); }
-  .so-item[aria-current='page'] { background: var(--surface); border-color: var(--line); color: var(--accent-ink); }
+  /* Department (DESIGN.md section 1, the Department look; section 4, Shell): the blush rail with the lotus, the pages this person
+     may open and the team's lotus art at its foot; a glass top bar with the path, the viewed day and the account. */
+  .so-shell { --so-bar-h: 64px; --so-stick: calc(var(--so-bar-h) + 16px); display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: calc(100dvh / var(--zoom)); background: var(--so-canvas); }
+  html:has(.so-shell) { scroll-padding-top: calc(var(--so-bar-h) + 8px); }
+  /* A working area of long lists shows where the page stands: a thin scroll bar for the page only (DESIGN.md section 4,
+     Scrolling); every box inside keeps none. */
+  html:has(.so-shell) { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  /* While the page scrolls, nothing under the resting pointer lights up row after row; hover comes back once it stops. */
+  html[data-scrolling] .so-content { pointer-events: none; }
+  .so-rail { position: sticky; top: 0; height: calc(100dvh / var(--zoom)); overflow-y: auto; background: var(--so-rail-face); border-right: 1px solid var(--blush-line); }
+  .so-rail-in { display: flex; flex-direction: column; gap: 4px; min-height: 100%; padding: 12px 12px 16px; }
+  .so-brand { display: grid; justify-items: center; gap: 2px; margin: 0 8px; padding: 4px 0 12px; border-bottom: 1px solid var(--blush-line); color: var(--ink); text-align: center; text-decoration: none; }
+  .so-brand .head-mark { width: 84px; height: 66px; }
+  .so-brand b { color: var(--accent); font: 800 34px/1.1 var(--font-heading); letter-spacing: -0.04em; }
+  .so-brand span { font-size: 13px; font-weight: 700; }
+  .so-workspace { margin: 0; padding: 12px 8px 16px; color: var(--ink-2); font-size: 13px; line-height: 1.4; text-align: center; }
+  .so-workspace b { display: block; color: var(--ink); font-size: 15px; }
+  .so-nav { position: relative; z-index: 1; display: grid; gap: 4px; }
+  .so-item { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; border-radius: var(--r-sm); color: var(--ink); font: 600 17px var(--font-body); text-decoration: none; }
+  .so-item svg { flex: none; width: 24px; height: 24px; }
+  .so-item:hover { background: var(--blush-2); }
+  .so-item[aria-current='page'] { background: var(--red-face); color: var(--on-accent); box-shadow: var(--red-lift); }
   /* A count of waiting work is information, not an action or an error, so it is neutral (DESIGN.md section 4). */
   .so-count { min-width: 24px; margin-left: auto; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 600; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; }
-  .so-user { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
-  .so-user p { display: grid; margin: 0; font-size: 13px; }
-  .so-user small { color: var(--ink-3); font-size: 12px; }
+  .so-item[aria-current='page'] .so-count { border-color: var(--surface); }
+  .so-rail-art { flex: 1 0 96px; margin: 8px -12px 0; background: url('/giao-dien/rail-sen.webp') center bottom / 100% auto no-repeat; pointer-events: none; }
+  .so-home { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 8px 4px 0; border: 1px solid var(--blush-line); border-radius: var(--pill); background: var(--blush); color: var(--accent-ink); font-size: 14px; font-weight: 700; text-decoration: none; }
+  .so-home svg { width: 18px; height: 18px; color: var(--accent); }
+  .so-home:hover { background: var(--accent-soft); }
   .skip-link { position: absolute; left: 16px; top: 8px; z-index: 50; padding: 12px 16px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-weight: 600; translate: 0 -200%; }
-  .skip-link:focus { translate: 0; outline: 2px solid var(--ring); outline-offset: 2px; }
-  .so-bar-title { display: none; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .skip-link:focus { translate: 0; outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .so-shell-main { min-width: 0; display: flex; flex-direction: column; }
-  /* The Department area ends with the citizen footer too; it has no bottom bar to leave room for. */
   .so-shell-main > .so-content { flex: 1 0 auto; }
-  .so-shell .site-foot { --foot-bar: 0px; }
-  .so-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 32px 0; }
+  .so-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--so-bar-h); padding: 8px 32px; border-bottom: 1px solid var(--blush-line); background: var(--surface); }
+  /* A viewed day adds its banner to the bar; the bar then scrolls away with the page, and what stays in view sits at the top. */
+  .so-bar:has(.asof-banner) { position: relative; }
+  .so-shell:has(.so-bar .asof-banner) { --so-stick: 16px; }
   .so-menu { display: none; }
-  .so-content { width: 100%; max-width: 1312px; margin: 0 auto; padding: 12px 32px 64px; }
-  /* The screen of one procedure in the Xưởng: 1640px of content, as the Hỏi đáp frame (DESIGN.md, Shell). */
-  .so-content-wide { max-width: 1704px; }
+  .so-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; }
+  .so-crumb-home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+  .so-crumb-home svg { width: 20px; height: 20px; color: var(--accent); }
+  .so-crumb-home:hover span { text-decoration: underline; text-underline-offset: 3px; }
+  .so-crumb-sep { flex: none; color: var(--ink-3); font-weight: 400; }
+  .so-bar-title { overflow: hidden; color: var(--accent); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  /* The top bar's search and the bell of waiting work (DESIGN.md section 1, the Department look). */
+  .so-topsearch { position: relative; flex: 0 1 400px; min-width: 200px; margin-left: auto; }
+  .so-topsearch svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
+  .so-topsearch input { width: 100%; min-height: 44px; padding-left: 40px; border-color: var(--line-2); border-radius: var(--r-sm); background: var(--surface); font-size: 14px; }
+  .so-topsearch input:focus-visible { border-color: var(--accent); }
+  .so-topsearch + .asof-toggle { margin-left: 0; }
+  .so-bell { position: relative; border: 0; background: none; color: var(--ink-2); }
+  .so-bell svg { width: 24px; height: 24px; }
+  .so-bell:hover { background: var(--blush-2); color: var(--ink); }
+  .so-bell-dot { position: absolute; top: 8px; right: 9px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: var(--pill); background: var(--accent); }
+  .so-bell-panel { z-index: 45; width: min(320px, calc(calc(100vw / var(--zoom)) - 32px)); padding: 12px; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+  .so-bell-title { margin: 0 4px 8px; font-size: 15px; font-weight: 700; }
+  .so-bell-none { margin: 0 4px 4px; color: var(--ink-3); font-size: 14px; }
+  .so-bell-panel ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .so-bell-panel a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: var(--r-sm); background: var(--blush); color: var(--ink); font-size: 14px; text-decoration: none; }
+  .so-bell-panel a:hover { background: var(--accent-soft); }
+  .so-bell-panel b { color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+  .so-bell-panel a svg { width: 16px; height: 16px; margin-left: auto; color: var(--accent); }
+  .so-account { display: flex; align-items: center; gap: 12px; }
+  .so-avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: var(--avatar-face); color: var(--on-accent); font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+  .so-who { display: grid; margin: 0; line-height: 1.3; white-space: nowrap; }
+  .so-who b { font-size: 15px; }
+  .so-who small { color: var(--ink-3); font-size: 13px; }
+  .so-content { width: 100%; max-width: 1312px; margin: 0 auto; padding: 16px 32px 64px; }
+  /* The screen of one procedure in the Xưởng: 1640px of content, as the Hỏi đáp frame (DESIGN.md, Shell). Hàng việc, after the
+     design team's mockup, takes the same width for its list and the column beside it. */
+  .so-content-wide, .so-content:has(> .so-page-wide) { max-width: 1704px; }
+  .so-sheet { padding: env(safe-area-inset-top, 0px) 0 0; background: var(--so-rail-face); }
+  .so-sheet .so-rail-in { min-height: 100%; padding-top: 56px; }
+  /* In the sheet the account stands under the brand, on phones only: from 640px it is on the bar. */
+  .so-sheet .so-account { flex-wrap: wrap; margin: 4px 8px 8px; padding: 12px; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--surface); }
+  .so-sheet .so-who { display: grid; flex: 1; }
+  .so-sheet .so-logout { flex-basis: 100%; justify-content: center; }
+  @media (min-width: 640px) {
+    .so-sheet .so-account { display: none; }
+  }
+  @media (max-width: 1279px) {
+    .so-who, .so-topsearch { display: none; }
+  }
+  @media (max-width: 639px) {
+    /* The bar keeps one row at 320px: the page name, the viewed day and sign-out; the way home is in the menu. */
+    .so-crumb-home, .so-crumb-sep { display: none; }
+    /* The phone's bar keeps one row down to 320px; who is signed in and sign-out move to the menu sheet. */
+    .so-bar .so-account, .so-bell { display: none; }
+  }
 
-  /* The sign-in or missing-role notice that stands in for a department page. */
-  .gate { display: grid; gap: 12px; max-width: 36rem; margin: 48px auto; padding: 24px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .gate h1 { margin: 0; }
+  /* The sign-in or missing-role notice that stands in for a department page (DESIGN.md section 5, Department gate): the band of
+     the Department look, the words on its left over a scrim, as the design team's sign-in page shows the area. */
+  .gate { position: relative; isolation: isolate; display: flex; align-items: center; min-height: min(560px, calc(calc(100dvh / var(--zoom)) - 160px)); margin: 16px 0; padding: 40px; overflow: hidden; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--blush-2) url('/giao-dien/banner-so.webp') 62% 62% / cover no-repeat; box-shadow: var(--glass-lift); }
+  .gate::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--so-hero-scrim); }
+  .gate-copy { display: grid; justify-items: start; gap: 12px; max-width: min(680px, 60%); }
   .gate p { margin: 0; }
+  .gate .so-place { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--pill-face); box-shadow: var(--pill-lift); color: var(--accent); font-size: 15px; font-weight: 700; }
+  .gate .so-place svg { width: 18px; height: 18px; }
+  .gate h1 { margin: 4px 0 0; font-size: 52px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; text-wrap: balance; }
+  .gate-lede { color: var(--ink-2); font-size: 17px; font-weight: 500; line-height: 1.55; text-shadow: 0 0 12px var(--surface); }
+  .gate-act { padding-top: 4px; }
+  .gate-act .btn { min-width: 200px; min-height: 52px; font-size: 17px; }
+  .gate-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); gap: 12px; width: 100%; margin: 12px 0 0; padding: 0; list-style: none; }
+  .gate-parts li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px; border: 1.5px solid var(--glass-line); border-radius: var(--r); background: var(--glass); box-shadow: var(--glass-lift); color: var(--ink-3); font-size: 13px; line-height: 1.4; }
+  .gate-parts b { display: block; color: var(--ink); font-size: 15px; }
+  .gate-part-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: var(--pill); background: var(--tile-pink-face); color: var(--accent); box-shadow: var(--tile-lift); }
+  .gate-part-icon svg { width: 24px; height: 24px; }
+  @media (max-width: 1279px) {
+    .gate h1 { font-size: 34px; }
+    .gate-copy { max-width: min(560px, 64%); }
+  }
+  @media (max-width: 639px) {
+    .gate { min-height: 0; padding: 24px 16px; background-position: 70% 70%; }
+    .gate::before { background: color-mix(in srgb, var(--surface) 74%, transparent); }
+    .gate-copy { max-width: none; }
+    .gate .so-place { font-size: 13px; }
+    .gate-act, .gate-act .btn { width: 100%; }
+  }
 
   @media (max-width: 1023px) {
     .head-nav { display: none; }
@@ -229,8 +314,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .so-shell { grid-template-columns: minmax(0, 1fr); }
     .so-rail { display: none; }
     .so-menu { display: inline-grid; }
-    .so-bar-title { display: inline; }
-    .so-bar { padding: 8px 16px 0; }
+    .so-bar { gap: 8px; padding: 8px 16px; }
     .so-content { padding: 12px 16px 64px; }
   }
   /* Chữ lớn (DESIGN.md section 7): every control of the frame is 64px high, on the top bar and on the phone's bottom bar; the bar

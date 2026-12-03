@@ -19,6 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { SERVICE, authFile, sendQuestion } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // The plain list of papers: 1.004873 has an approved form and opens the pre-check, which has its own spec (tien-kiem.spec.mjs).
 const LIST_SERVICE = '1.000894'
@@ -43,9 +44,11 @@ async function bars(page) {
 
 async function oneRow(page) {
   await expect(page.locator('.top-bar')).toBeVisible()
-  const big = page.getByRole('button', { name: 'Chữ lớn' })
-  // The button has an aria-label, so its name alone passes with a hidden label: the words themselves must show.
-  await expect(big.getByText('Chữ lớn', { exact: true })).toBeVisible()
+  if (LARGE_OFFERED) {
+    const big = page.getByRole('button', { name: 'Chữ lớn' })
+    // The button has an aria-label, so its name alone passes with a hidden label: the words themselves must show.
+    await expect(big.getByText('Chữ lớn', { exact: true })).toBeVisible()
+  }
   const m = await bars(page)
   expect(m.top, `top bar is ${m.top}px high`).toBeLessThanOrEqual(TOP_MAX)
   expect(m.bottom, `bottom bar is ${m.bottom}px high`).toBeLessThanOrEqual(BOTTOM_MAX)
@@ -123,11 +126,14 @@ test('the composer stays whole under the Xem như ngày banner', async ({ page }
   await page.route('**/public/voice', (route) => route.fulfill({ json: { speak: false } })) // leaves the address's 60 calls a minute to the flows that read aloud
   await chooseDay(page)
   await expect(page.locator('.asof-banner')).toContainText(SHOWN)
+  // On a computer the frame is the hero plus one window, so the ask box is read with the page scrolled to the end of the frame.
   const m = await page.evaluate(() => {
+    scrollTo(0, document.querySelector('.shell-content').getBoundingClientRect().bottom + scrollY - innerHeight)
     const bar = document.querySelector('.bottom-bar')
     const foot = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight
-    return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, foot }
+    return { dock: document.querySelector('.ask-dock').getBoundingClientRect().bottom, frame: document.querySelector('.shell-content').getBoundingClientRect().bottom, foot }
   })
+  expect(m.dock, `the ask box ends at ${m.dock}px, the frame at ${m.frame}px`).toBeLessThanOrEqual(m.frame + 0.5)
   expect(m.dock, `the ask box ends at ${m.dock}px, the window or the phone bar starts at ${m.foot}px`).toBeLessThanOrEqual(m.foot + 0.5)
 })
 
@@ -199,6 +205,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   })
 
   test('on the checklist in Chữ lớn', async ({ page }) => {
+    test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
     await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
     await page.goto(`/phieu?thu-tuc=${LIST_SERVICE}`)
     await largeSummary(page)
@@ -207,6 +214,7 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   })
 
   test('on the answer in Chữ lớn', async ({ page }) => {
+    test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
     await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
     await page.route('**/public/ask', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: ANSWER }) : route.fallback()), { times: 1 })
     await page.goto('/hoi-dap')
@@ -224,9 +232,10 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
   test('"Trình Lãnh đạo Sở" is on the screen of a new draft', async ({ page }) => {
     test.skip(test.info().project.name === 'phone', 'a computer screen; the phone project would only send one more question')
     const { code } = await sendQuestion(`Câu hỏi đo thanh nút của màn soạn (kiểm thử ${Date.now()})`)
-    // The row is found in the table, the view "Bảng" (the desk is the default).
+    // The row is found in the table, the view "Bảng", through the search: the table shows ten rows a page by deadline.
     await page.addInitScript(() => localStorage.setItem('vnegov.queueView', 'bang'))
     await page.goto('/so/hang-viec')
+    await page.getByRole('searchbox', { name: 'Tìm câu hỏi hoặc mã theo dõi' }).fill(code)
     await page.getByRole('table', { name: 'Danh sách câu hỏi' }).getByRole('row').filter({ hasText: code }).getByRole('button').click()
     await page.getByRole('button', { name: 'Soạn trả lời mới' }).click()
     await expect(page.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
@@ -238,6 +247,7 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
 
 // Signed in and in Chữ lớn the bar holds "Vào khu Sở" as well; it stays one row with no sideways scroll at every width.
 test.describe('signed in, in Chữ lớn', () => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   test.use({ storageState: authFile('cv') })
   for (const width of [320, 360, 640, 1024, 1280]) {
     test(`the top bar is one row at ${width}px`, async ({ page }) => {

@@ -122,6 +122,10 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       }
       if (path.startsWith('/data/drafts')) return []
       if (path.startsWith('/data/services?code=eq.')) return []
+      if (path.startsWith('/data/services?code=in.')) {
+        if (state.servicesFail) throw new Error('services unavailable')
+        return SERVICES.filter((sv) => decodeURIComponent(path).includes(sv.code))
+      }
       if (path.startsWith('/data/chunks?') && path.includes('embedding=not.is.null')) {
         if (state.failing === 'probe') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
         const id = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
@@ -500,6 +504,23 @@ test('the detail has no earlier words for a question without history', async (t)
 
 const PRECHECK_RULES = { facts: [{ id: 'tinh-trang-truoc', question: 'Tình trạng trước đây?', options: [{ value: 'co', label: 'Có' }] }], rules: [] }
 const PRECHECK = { others: { 'tinh-trang-truoc': 'ly hôn ở Hàn Quốc' }, papers: ['Bản án nước ngoài'] }
+
+const SERVICES = [{ code: '1.004873', name: 'Đăng ký khai sinh' }]
+
+test('the queue names the procedure of each question, by its published name, so the dashboard can show it', async (t) => {
+  const rows = [row({ context: { serviceCode: '1.004873' } }), row({ id: OTHER, code: 'HD-AAAA-BBBB', context: { serviceCode: '9.999' } }), row({ id: THIRD, code: 'HD-CCCC-DDDD' })]
+  const { call } = await start(t, { rows })
+  const list = (await call('GET', '/api/questions')).json()
+  assert.deepEqual(list.map((q) => q.service), [{ code: '1.004873', name: 'Đăng ký khai sinh' }, { code: '9.999', name: null }, null])
+})
+
+test('the queue still opens when the procedure names cannot be read', async (t) => {
+  const { call, state } = await start(t, { rows: [row({ context: { serviceCode: '1.004873' } })] })
+  state.servicesFail = true
+  const res = await call('GET', '/api/questions')
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json()[0].service, { code: '1.004873', name: null })
+})
 
 test('staffRow names the pre-check as the source', async (t) => {
   const { call } = await start(t, { rows: [row({ context: { precheck: PRECHECK } }), row({ id: OTHER, code: 'HD-AAAA-BBBB', context: { reason: 'x' } })] })

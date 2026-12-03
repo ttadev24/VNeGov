@@ -27,7 +27,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The map keeps most of the width: the detail stands beside it only from 1100px of content, and goes under it when narrower. */
   @container (min-width: 1100px) {
     .bm-kb:has(> .so-pane) { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
-    .bm-kb > .so-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+    .bm-kb > .so-pane { position: sticky; top: var(--so-stick); max-height: calc(calc(100dvh / var(--zoom)) - var(--so-stick) - 16px); overflow-y: auto; }
   }
   .bm-main, .bm-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .bm-wrap[aria-busy] .bm-scroll { cursor: progress; }
@@ -39,8 +39,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .bm-failed { margin: 0; font-size: 14px; color: var(--ink-2); }
   .bm-counts { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  .bm-scroll { overflow: auto; max-height: 70dvh; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .bm-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .bm-scroll { overflow: auto; max-height: calc(70dvh / var(--zoom)); padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .bm-scroll:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .bm-stage { position: relative; }
   .bm-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
   .bm-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
@@ -62,7 +62,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .bm-box[data-focus] { background: var(--surface-2); outline: 1px solid var(--ink); }
   .bm-pick { flex: 1; min-width: 0; display: grid; align-content: center; gap: 2px; overflow: hidden; padding: 2px 8px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
   .bm-pick:hover { background: var(--surface-2); }
-  .bm-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .bm-pick:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .bm-pick[aria-pressed='true'] .bm-name { text-decoration: underline; text-underline-offset: 3px; }
   .bm-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
   .bm-name svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
@@ -77,7 +77,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .bm-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .bm-track { flex: 1 1 280px; min-width: 0; display: grid; font-size: 14px; color: var(--ink-2); }
   .bm-track input { width: 100%; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-  .bm-track input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .bm-track input:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   /* A mark sits under the thumb at its stop: the thumb travels the width less its own 16px. */
   .bm-marks { position: relative; height: 8px; margin-top: -8px; }
   .bm-marks span { position: absolute; top: 0; left: calc(8px + var(--at) * (100% - 16px)); width: 3px; height: 8px; margin-left: -1.5px; background: var(--warn); }
