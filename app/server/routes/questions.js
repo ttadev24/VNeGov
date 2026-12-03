@@ -279,6 +279,20 @@ export default async function questionRoutes(app, {
     return counts
   }
 
+  // Map procedure code -> its name, read in one call for the codes the rows carry. The names are an extra: when they cannot be
+  // read, the log says so and the queue still opens, with the codes alone.
+  async function serviceNames(svc, rows, log) {
+    const codes = [...new Set(rows.map((r) => r.context?.serviceCode).filter((c) => typeof c === 'string' && c))]
+    if (!codes.length) return new Map()
+    try {
+      const list = await gw(svc, `/data/services?code=in.${enc(`(${codes.map((c) => `"${c.replace(/["\\]/g, '')}"`).join(',')})`)}&select=code,name`)
+      return new Map(list.map((sv) => [sv.code, sv.name]))
+    } catch (err) {
+      log.warn({ err: err.message }, 'procedure names unavailable')
+      return new Map()
+    }
+  }
+
   const openRows = async (svc, statuses = OPEN) => gw(svc, `/data/questions?status=in.${enc(`(${statuses.join(',')})`)}&select=${STAFF_COLUMNS},drafted_by&order=due_at.asc,created_at.asc`)
 
   app.get('/api/questions', { preHandler: staffAny }, async (req) => {
@@ -290,9 +304,11 @@ export default async function questionRoutes(app, {
     // Closeness is counted among every open question, not only the filtered ones.
     const counts = await similar.counts(open)
     const at = now()
-    const asked = await lastAskedAt(gw, svc, rows)
-    // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card).
-    return rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
+    const [asked, names] = await Promise.all([lastAskedAt(gw, svc, rows), serviceNames(svc, rows, req.log)])
+    const serviceOf = (r) => (r.context?.serviceCode ? { code: r.context.serviceCode, name: names.get(r.context.serviceCode) ?? null } : null)
+    // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card);
+    // the dashboard names the procedure each question is about.
+    return rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at, service: serviceOf(r) }))
   })
 
   app.get('/api/questions/clusters', { preHandler: staffAny }, async (req) => {
