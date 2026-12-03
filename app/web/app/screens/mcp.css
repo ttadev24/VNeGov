@@ -52,7 +52,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .mcp-form .btn { justify-self: start; }
 
   .mcp-secret { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .mcp-secret:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .mcp-secret:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .mcp-secret h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
   .mcp-secret p { margin: 0; }
   .mcp-secret code { display: block; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-family: var(--font-mono); font-size: 17px; overflow-wrap: anywhere; user-select: all; }

@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   /* Question box (components/ask/Composer.js): used by the home page and Hỏi đáp. */
   .composer { display: grid; gap: 8px; padding: 12px 16px; border: 1.5px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
-  .composer:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .composer:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .composer textarea { min-height: 56px; padding: 4px 0; border: 0; background: transparent; font: 400 17px/1.55 var(--font-body); resize: none; }
   .composer textarea:hover, .composer textarea:focus, .composer textarea:focus-visible { border: 0; outline: none; }
   .composer[data-size='lg'] textarea { min-height: 84px; }
@@ -107,11 +107,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-layout[data-fold] .ask-side-head { justify-content: center; }
   .ask-fold { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
   .ask-fold:hover { background: var(--surface-2); }
-  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-fold:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-fold svg { width: 20px; height: 20px; }
   /* Chat frame (DESIGN.md, Chat frame): the session bar, the conversation, the ask box. */
   .ask-chatcol { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); }
-  .ask-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-scroll:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-chatcol .ask-chat { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; padding: 24px; }
   .ask-dock { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
   .ask-chatcol .composer { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; }
@@ -371,7 +371,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Procedures (Thủ tục, DESIGN.md section 5): the directory and one procedure, in the shared frame of components.css. */
   .proc-page .btn { min-height: 44px; }
   .find-bar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 680px; min-height: 60px; padding: 6px 7px 6px 16px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--panel-lift); }
-  .find-bar:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .find-bar:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .find-bar > svg { flex: none; width: 22px; height: 22px; color: var(--ink-3); }
   .find-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; font: 400 17px var(--font-body); }
   .find-bar input:hover, .find-bar input:focus, .find-bar input:focus-visible { border: 0; outline: none; }

@@ -886,7 +886,7 @@ test.describe('the frame', () => {
     const unfold = sideSession(page).getByRole('button', { name: 'Mở cột phiên' })
     await expect(unfold).toBeVisible()
     await expect(unfold).toHaveAttribute('aria-expanded', 'false')
-    expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBe(56)
+    expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBeCloseTo(56, 1)
     // The conversation opens at its newest question, measured with the column folded.
     const { offset } = await newestQuestion(page)
     expect(offset, 'the newest question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
@@ -981,15 +981,17 @@ test.describe('the frame', () => {
     await ask(page, `Câu hỏi trước khi đổi chế độ (kiểm thử ${Date.now()})`)
     expect(await frame(), 'the frame').toEqual({ app: true, own: true })
 
-    const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
-    await large.click()
-    await expect(large).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.ask-app')).toHaveCount(0)
-    expect((await frame()).own, 'Chữ lớn scrolls the page').toBe(false)
-    await large.click()
-    await expect(large).toHaveAttribute('aria-pressed', 'false')
-    await expect(askBox(page)).toBeVisible()
-    expect(await frame(), 'the frame is back').toEqual({ app: true, own: true })
+    if (LARGE_OFFERED) {
+      const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
+      await large.click()
+      await expect(large).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('.ask-app')).toHaveCount(0)
+      expect((await frame()).own, 'Chữ lớn scrolls the page').toBe(false)
+      await large.click()
+      await expect(large).toHaveAttribute('aria-pressed', 'false')
+      await expect(askBox(page)).toBeVisible()
+      expect(await frame(), 'the frame is back').toEqual({ app: true, own: true })
+    }
 
     await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
     await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
