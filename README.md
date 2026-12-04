@@ -88,15 +88,15 @@ Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị h�
 
 ### Một câu hỏi, từ đầu đến cuối
 
-[![Tour 26 giây trên máy demo: trang chủ, hỏi phường cũ ở Hỏi đáp, trang thủ tục và đồ thị dữ liệu liên kết](docs/assets/vnegov-tour.gif)](docs/assets/vnegov-tour.mp4)
+[![Tour 64 giây trên máy demo: trang chủ, hỏi phường cũ ở Hỏi đáp, danh sách thủ tục, trang Đăng ký kết hôn, phiếu chuẩn bị, đồ thị dữ liệu liên kết, nguồn dữ liệu, rồi Bảng điều hành và Hàng việc của cán bộ Sở](docs/assets/vnegov-tour.gif)](docs/assets/vnegov-tour.mp4)
 
-Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nhận câu trả lời lấy từ dữ liệu địa giới, rồi xem thủ tục và đồ thị từ phường cũ tới điều luật. Quay trên máy demo; bấm vào hình để xem bản MP4.
+Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nhận câu trả lời lấy từ dữ liệu địa giới, rồi xem thủ tục, lập phiếu chuẩn bị và đi qua đồ thị tới nguồn dữ liệu. Cuối tour, Lãnh đạo Sở đăng nhập để xem Bảng điều hành và Hàng việc. Quay trên máy demo, đoạn chờ trợ lý trả lời được cắt ngắn; bấm vào hình để xem bản MP4.
 
 ### Ảnh chụp màn hình
 
 Chụp từ máy demo ở khung 1440 × 900. Bấm vào ảnh để xem cỡ thật.
 
-[![Trang chủ VNeGov: ô hỏi, phiếu chuẩn bị xem trước và bốn thủ tục hỗ trợ](docs/assets/screenshots/home.png)](docs/assets/screenshots/home.png)
+[![Trang chủ VNeGov: ô hỏi, gợi ý nhanh, phiếu chuẩn bị mẫu và các thủ tục hỗ trợ](docs/assets/screenshots/home.png)](docs/assets/screenshots/home.png)
 
 <table>
   <tr>
@@ -104,8 +104,16 @@ Chụp từ máy demo ở khung 1440 × 900. Bấm vào ảnh để xem cỡ th�
     <td width="50%"><strong>Thủ tục kèm điều luật</strong><br /><br /><a href="docs/assets/screenshots/thu-tuc.png"><img src="docs/assets/screenshots/thu-tuc.png" alt="Trang thủ tục Đăng ký kết hôn: lệ phí, thời hạn, nơi nộp và giấy tờ, mỗi dòng có căn cứ" width="100%" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><strong>Đồ thị dữ liệu liên kết</strong><br /><br /><a href="docs/assets/screenshots/do-thi.png"><img src="docs/assets/screenshots/do-thi.png" alt="Đồ thị đi từ các phường cũ, qua phường mới, tới thủ tục và văn bản làm căn cứ" width="100%" /></a></td>
-    <td width="50%"><strong>Nguồn dữ liệu minh bạch</strong><br /><br /><a href="docs/assets/screenshots/nguon.png"><img src="docs/assets/screenshots/nguon.png" alt="Trang Nguồn dữ liệu: khẳng định có nguồn, điều luật đối chiếu và điểm cần xác minh" width="100%" /></a></td>
+    <td width="50%"><strong>Đồ thị dữ liệu liên kết</strong><br /><br /><a href="docs/assets/screenshots/do-thi.png"><img src="docs/assets/screenshots/do-thi.png" alt="Đồ thị quanh Phường Thủ Dầu Một: phường cũ được thay, thủ tục áp dụng và bảng chi tiết thực thể" width="100%" /></a></td>
+    <td width="50%"><strong>Nguồn dữ liệu minh bạch</strong><br /><br /><a href="docs/assets/screenshots/nguon.png"><img src="docs/assets/screenshots/nguon.png" alt="Trang Nguồn dữ liệu: số khẳng định có nguồn, điều luật đối chiếu, điểm cần xác minh và danh mục nguồn" width="100%" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><strong>Phiếu chuẩn bị hồ sơ</strong><br /><br /><a href="docs/assets/screenshots/phieu.png"><img src="docs/assets/screenshots/phieu.png" alt="Phiếu chuẩn bị Đăng ký kết hôn: mã phiếu kèm mã QR, danh sách giấy tờ với trạng thái từng giấy và việc tiếp theo" width="100%" /></a></td>
+    <td width="50%"><strong>Theo dõi câu hỏi</strong><br /><br /><a href="docs/assets/screenshots/theo-doi.png"><img src="docs/assets/screenshots/theo-doi.png" alt="Trang Theo dõi câu hỏi: ô tra cứu bằng mã HD hoặc PCB, không cần tài khoản" width="100%" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><strong>Bảng điều hành của Sở</strong><br /><br /><a href="docs/assets/screenshots/dieu-hanh.png"><img src="docs/assets/screenshots/dieu-hanh.png" alt="Bảng điều hành của Lãnh đạo Sở: câu hỏi 7 ngày, đang chờ Sở, quá hạn, tình trạng hàng việc, câu hỏi mỗi ngày và cảnh báo cần xử lý" width="100%" /></a></td>
+    <td width="50%"><strong>Hàng việc của cán bộ</strong><br /><br /><a href="docs/assets/screenshots/hang-viec.png"><img src="docs/assets/screenshots/hang-viec.png" alt="Hàng việc của cán bộ Sở: số câu theo bước Mới, Làm rõ, Đang soạn, Chờ duyệt, bảng câu hỏi với hạn trả lời và quy trình xử lý" width="100%" /></a></td>
   </tr>
 </table>
 
