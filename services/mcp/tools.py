@@ -17,6 +17,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
+import json
 import re
 import unicodedata
 from datetime import date
@@ -24,12 +25,21 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
+
+from auth import current_identity
+from bff import Refused
 
 ASK = 'hoi_tro_ly'
 NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', ASK,
          'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet', 'xem_thu_tuc_day_du', 'soan_thu_tuc', 'gui_duyet_thu_tuc')
 READ_ONLY = {'readOnlyHint': True}
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+# The size of a draft the Xưởng accepts is 256 KB; the MCP gate (64 KB at APISIX) is the tighter one.
+MAX_SERVICE_BYTES = 60_000
+DASHBOARD_DAYS = (7, 30)
+READ_REFUSED = 'Tài khoản này chỉ được đọc.'
 MAX_RESULTS = 10
 NOTE_LABEL = 'Tham khảo, chưa có căn cứ pháp lý'
 
@@ -272,9 +282,37 @@ def answer(result):
     })
 
 
-def register(mcp, bff, site_url):
+def queue_item(item):
+    item = _dict(item)
+    service = _dict(item.get('service'))
+    return {
+        'ma': _scalar(item.get('id')),
+        'thu_tuc': _clean({'ma': _scalar(service.get('code')), 'ten': _scalar(service.get('name'))}) if service else None,
+        'trang_thai': _scalar(item.get('status')),
+        'han': _scalar(item.get('dueAt')),
+        'nguoi_giu': _scalar(item.get('draftedBy')),
+        'trich': _scalar(item.get('excerpt')),
+    }
+
+
+def approval_item(item):
+    item = _dict(item)
+    return _clean({
+        'loai': _scalar(item.get('kind')), 'ma': _scalar(item.get('ref')), 'nguoi_soan': _scalar(item.get('draftedBy')),
+        'goi': _scalar(item.get('bundle')), 'cap_nhat': _scalar(item.get('updatedAt')),
+    })
+
+
+def register(mcp, bff, site_url, identity=current_identity):
     def uri(kind, code):
         return f'{site_url}/id/{kind}/{quote(code, safe="")}'
+
+    def editor():
+        """The account that may change a draft. The BFF reads its level again at Keycloak; this only spares a call."""
+        who = identity()
+        if not who.get('can_write') or not who.get('username'):
+            raise Refused(READ_REFUSED)
+        return who['username']
 
     @mcp.tool(annotations=READ_ONLY)
     async def tra_phuong(
@@ -337,3 +375,66 @@ def register(mcp, bff, site_url):
         if ngay is not None:
             body['asOf'] = day(ngay)
         return answer(await bff.ask(body))
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def xem_dieu_hanh(
+        so_ngay: Annotated[int, Field(description='Khoảng thống kê tính bằng ngày: 7 hoặc 30')] = 30,
+    ) -> dict:
+        """Xem số liệu điều hành của Sở (dành cho cán bộ): câu hỏi, chuyển cán bộ, trả lời ngay, tỷ lệ đúng hạn, so với khoảng trước, độ phủ bộ quy tắc và các luật sắp đổi hiệu lực kèm thủ tục bị ảnh hưởng."""
+        if isinstance(so_ngay, bool) or so_ngay not in DASHBOARD_DAYS:
+            raise InvalidInput(f"Số ngày phải là {' hoặc '.join(str(d) for d in DASHBOARD_DAYS)}.")
+        return _dict(await bff.internal('GET', '/internal/mcp/dashboard', params={'days': so_ngay}))
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def xem_hang_viec(
+        trang_thai: Annotated[str | None, Field(description='Chỉ xem một trạng thái: moi, dang-soan, lam-ro, cho-dan hoặc cho-duyet; bỏ trống là mọi câu đang mở')] = None,
+    ) -> dict:
+        """Xem hàng việc của cán bộ: số câu hỏi đang mở theo trạng thái và danh sách ngắn (mã, thủ tục, trạng thái, hạn, người đang giữ, trích nội dung câu hỏi); không có thông tin liên hệ hay mã tra cứu của người dân."""
+        params = {'status': text(trang_thai, 'trạng thái', 20)} if trang_thai is not None else None
+        out = _dict(await bff.internal('GET', '/internal/mcp/queue', params=params))
+        items = out.get('items')
+        return {'so_luong': _dict(out.get('counts')), 'danh_sach': [queue_item(i) for i in items] if isinstance(items, list) else []}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def xem_cho_duyet() -> dict:
+        """Xem các bản thảo (thủ tục, quy tắc, quy trình, tri thức) và số câu trả lời đang chờ Lãnh đạo Sở duyệt: loại, mã, người soạn, gói, lần cập nhật cuối."""
+        out = _dict(await bff.internal('GET', '/internal/mcp/approvals'))
+        drafts = out.get('drafts')
+        return {'ban_thao': [approval_item(d) for d in drafts] if isinstance(drafts, list) else [],
+                'cau_hoi_cho_duyet': _scalar(out.get('questions'))}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def xem_thu_tuc_day_du(
+        ma: Annotated[str, Field(description='Mã thủ tục, ví dụ 1.000894')],
+    ) -> dict:
+        """Xem thủ tục đủ các trường Xưởng sửa được (khác xem_thu_tuc chỉ có phần công khai): bản đang dùng (dang_dung, rỗng nếu chưa công bố lần nào) và bản nháp đang soạn (ban_nhap) cùng người soạn."""
+        code = service_code(ma)
+        out = _dict(await bff.internal('GET', f'/internal/mcp/services/{quote(code, safe="")}'))
+        full = {'ma': _scalar(out.get('code')), 'trang_thai': _scalar(out.get('status')),
+                'dang_dung': out.get('live'), 'ban_nhap': out.get('draft'), 'nguoi_soan': _scalar(out.get('draftBy'))}
+        return {k: v for k, v in full.items() if v is not None or k in ('dang_dung', 'ban_nhap')}
+
+    @mcp.tool(annotations=WRITE)
+    async def soan_thu_tuc(
+        ma: Annotated[str, Field(description='Mã thủ tục đã có, ví dụ 1.000894')],
+        thu_tuc: Annotated[dict, Field(description='Toàn bộ thủ tục dạng JSON-LD như Xưởng lưu (lấy từ xem_thu_tuc_day_du rồi sửa), trường identifier phải bằng ma')],
+    ) -> dict:
+        """Lưu bản nháp một thủ tục đã có đứng tên tài khoản này (chỉ tài khoản mức sửa). Chưa có hiệu lực: bản nháp phải được gửi duyệt (gui_duyet_thu_tuc) và Lãnh đạo Sở duyệt trên web. Không ghi đè bản nháp của người khác."""
+        username = editor()
+        code = service_code(ma)
+        if len(json.dumps(thu_tuc, ensure_ascii=False).encode()) > MAX_SERVICE_BYTES:
+            raise InvalidInput(f'Thủ tục quá lớn (tối đa {MAX_SERVICE_BYTES // 1000} KB).')
+        await bff.internal('PUT', f'/internal/mcp/services/{quote(code, safe="")}', json={'username': username, 'service': thu_tuc})
+        return {'ma': code, 'da_luu': True,
+                'luu_y': 'Mới là bản nháp, chưa có hiệu lực. Gọi gui_duyet_thu_tuc để gửi Lãnh đạo Sở duyệt trên web.'}
+
+    @mcp.tool(annotations=WRITE)
+    async def gui_duyet_thu_tuc(
+        ma: Annotated[str, Field(description='Mã thủ tục có bản nháp do tài khoản này soạn')],
+    ) -> dict:
+        """Gửi bản nháp thủ tục do tài khoản này soạn vào Chờ duyệt (chỉ tài khoản mức sửa). Lãnh đạo Sở duyệt trên web mới có hiệu lực; bị từ chối nếu thủ tục còn phần quy tắc, quy trình hay tri thức đang soạn ở Xưởng."""
+        username = editor()
+        code = service_code(ma)
+        out = _dict(await bff.internal('POST', f'/internal/mcp/services/{quote(code, safe="")}/submit', json={'username': username}))
+        sent = out.get('submitted')
+        return _clean({'ma': code, 'goi': _scalar(out.get('bundle')), 'da_gui': _strings(sent)})
