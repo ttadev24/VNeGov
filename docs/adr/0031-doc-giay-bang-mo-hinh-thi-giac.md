@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0031: Đọc giấy tờ bằng mô hình thị giác là tuỳ chọn
 
-Trạng thái: chấp nhận. Sửa phạm vi của [ADR 0030](0030-claude-tuy-chon.md) và bổ sung [ADR 0023](0023-ocr-khoanh-vung.md). Phần «tuỳ chọn, mặc định tắt» được thay bởi [ADR 0034](0034-claude-mac-dinh.md).
+Trạng thái: chấp nhận. Sửa phạm vi của [ADR 0030](0030-claude-tuy-chon.md) và bổ sung [ADR 0023](0023-ocr-khoanh-vung.md). Phần «tuỳ chọn, mặc định tắt» từng bị [ADR 0034](0034-claude-mac-dinh.md) thay, nay có hiệu lực lại theo [ADR 0044](0044-mac-dinh-chay-tren-may.md).
 
 ## Bối cảnh
 

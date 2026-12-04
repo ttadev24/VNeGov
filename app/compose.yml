@@ -102,14 +102,14 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
-      # Claude by default (ADR 0034): needs ANTHROPIC_API_KEY, else Ollama. Set ollama to keep the questions on this machine.
-      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      # Ollama on this machine by default (ADR 0044). Set anthropic, with ANTHROPIC_API_KEY, to answer with Claude.
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       # Claude calls a day (counted in memory, reset at midnight in Vietnam); past it the turn uses Ollama.
       ANTHROPIC_DAILY_CALLS: ${ANTHROPIC_DAILY_CALLS:-2000}
-      # Who reads the photos of papers (ADR 0031, 0034): Claude by default, needs the key above, else local. Set local to keep the photos on this machine; files one chat turn takes.
-      PAPER_PROVIDER: ${PAPER_PROVIDER:-anthropic}
+      # Who reads the photos of papers (ADR 0031, 0044): this machine by default. Set anthropic, with the key above, to send them to Claude; files one chat turn takes.
+      PAPER_PROVIDER: ${PAPER_PROVIDER:-local}
       PAPER_MAX_FILES: ${PAPER_MAX_FILES:-4}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.

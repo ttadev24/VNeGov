@@ -159,9 +159,9 @@ Mọi cấu hình nằm trong `.env` (do `./scripts/init-env.sh` sinh) hoặc bi
 
 | Biến | Tác dụng |
 |---|---|
-| `ANTHROPIC_API_KEY` | Có khoá thì trợ lý và đọc giấy mặc định dùng Claude ([ADR 0034](docs/adr/0034-claude-mac-dinh.md)); câu hỏi được ẩn số định danh, số điện thoại, email trước khi gửi. Không có khoá thì chạy hoàn toàn trên máy bằng Ollama. |
-| `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local` | Giữ mọi câu hỏi và ảnh giấy tờ trên máy của đơn vị, kể cả khi có khoá. |
-| `PAPER_PROVIDER=anthropic` | Ảnh giấy tờ được gửi tới Claude để đọc; cần cho chữ viết tay. |
+| `ANTHROPIC_API_KEY` | Chỉ được dùng khi đặt thêm `LLM_PROVIDER=anthropic` hoặc `PAPER_PROVIDER=anthropic` ([ADR 0044](docs/adr/0044-mac-dinh-chay-tren-may.md)); câu hỏi được ẩn số định danh, số điện thoại, email trước khi gửi. Mặc định mọi thứ chạy trên máy bằng Ollama, kể cả khi có khoá. |
+| `LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local` | Mặc định: giữ mọi câu hỏi và ảnh giấy tờ trên máy của đơn vị. |
+| `LLM_PROVIDER=anthropic`, `PAPER_PROVIDER=anthropic` | Cần `ANTHROPIC_API_KEY`. Trợ lý trả lời bằng Claude; ảnh giấy tờ được gửi tới Claude để đọc, cần cho chữ viết tay. |
 | `COMPOSE_FILE` | Thêm `:compose.no-voice.yml`, `:compose.no-ocr.yml` để tắt dịch vụ trên máy yếu, hoặc `:compose.mcp.yml` để bật MCP. |
 | `PUBLIC_URL` | Địa chỉ in vào mã QR của phiếu và gốc của URI dữ liệu liên kết. |
 | `SMTP_HOST` | Bật gửi phiếu chuẩn bị qua email (tắt theo mặc định). |
@@ -200,7 +200,7 @@ Nhóm ghi cả kết quả chưa đạt, không chỉ phần tốt. Đây là s�
 Những hạn chế quan trọng nhất:
 
 - **Chưa có người có chuyên môn pháp lý rà dữ liệu nào.** Chỉ có 4 thủ tục mẫu của TP.HCM và một thủ tục cấp quốc gia; danh sách cần xác minh ở [docs/du-lieu-can-xac-minh.md](docs/du-lieu-can-xac-minh.md).
-- Khi đặt `ANTHROPIC_API_KEY`, câu hỏi (đã lọc số định danh) và ảnh giấy tờ được gửi tới Anthropic ở nước ngoài. Đặt `LLM_PROVIDER=ollama` và `PAPER_PROVIDER=local` để giữ trên máy.
+- Khi đặt `ANTHROPIC_API_KEY` và chọn Claude (`LLM_PROVIDER=anthropic` cho câu hỏi, `PAPER_PROVIDER=anthropic` cho ảnh giấy tờ), câu hỏi (đã lọc số định danh) hoặc ảnh được gửi tới Anthropic ở nước ngoài. Mặc định (`ollama`, `local`) giữ cả hai trên máy.
 - Tờ khai điền sẵn là bản nháp, không phải mẫu chính thức. Phiếu chuẩn bị không thay hồ sơ nộp; VNeGov không tích hợp VNeID, Cổng Dịch vụ công hay thanh toán lệ phí.
 - Bản cài mặc định chạy Keycloak ở chế độ `start-dev` (HTTP); HTTPS và tên miền thuộc phần hạ tầng của đơn vị triển khai.
 
@@ -263,7 +263,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
 - Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0. Quy tắc hoàn cảnh, danh mục loại giấy, mẫu tờ khai và giấy mẫu (`app/data/rules/`, `doc-types.json`, `forms/`, `sample-papers/`): do nhóm viết, Apache-2.0.
 - Dữ liệu quy trình nội bộ của TP.HCM (`app/data/qtnb/`): trích từ QĐ 3424/QĐ-UBND, tệp đính kèm trên vpub.hochiminhcity.gov.vn; nguồn không nêu giấy phép nhưng yêu cầu ghi rõ nguồn khi phát hành lại, và nguồn được ghi ở `COPYRIGHT.md`, `app/data/README.md` và trang `/nguon`. Các quyết định của tỉnh khác trong bảng so sánh cũng chỉ được dẫn kèm đường dẫn và sha256.
-- Gọi Claude, mặc định khi có `ANTHROPIC_API_KEY` ([ADR 0030](docs/adr/0030-claude-tuy-chon.md), [ADR 0034](docs/adr/0034-claude-mac-dinh.md)): `@anthropic-ai/sdk` 1.8.0 (Apache-2.0) cùng các gói kéo theo `@opentelemetry/api` (Apache-2.0), `json-schema-to-ts`, `ts-algebra`, `@babel/runtime`, `standardwebhooks`, `@stablelib/base64` (MIT) và `fast-sha256` (Unlicense), xem [COPYRIGHT.md](COPYRIGHT.md). Bản thân Claude là dịch vụ của Anthropic, không đóng gói kèm và không phải mã nguồn mở.
+- Gọi Claude, tuỳ chọn, chỉ khi đặt `ANTHROPIC_API_KEY` cùng `LLM_PROVIDER=anthropic` hoặc `PAPER_PROVIDER=anthropic` ([ADR 0030](docs/adr/0030-claude-tuy-chon.md), [ADR 0044](docs/adr/0044-mac-dinh-chay-tren-may.md)): `@anthropic-ai/sdk` 1.8.0 (Apache-2.0) cùng các gói kéo theo `@opentelemetry/api` (Apache-2.0), `json-schema-to-ts`, `ts-algebra`, `@babel/runtime`, `standardwebhooks`, `@stablelib/base64` (MIT) và `fast-sha256` (Unlicense), xem [COPYRIGHT.md](COPYRIGHT.md). Bản thân Claude là dịch vụ của Anthropic, không đóng gói kèm và không phải mã nguồn mở; bản cài mặc định không gọi tới nó.
 - Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, @fastify/websocket, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS, Radix UI, Phosphor Icons, ESLint (chỉ dùng khi phát triển) (MIT); keycloak-js (Apache-2.0); nodemailer (MIT-0, gửi phiếu qua email, [ADR 0032](docs/adr/0032-gui-phieu-qua-email.md)); đọc tài liệu thủ tục: pdfjs-dist (Apache-2.0), mammoth (BSD-2-Clause), xem [ADR 0018](docs/adr/0018-doc-tai-lieu.md). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
 - Font giao diện: Be Vietnam Pro và JetBrains Mono (SIL OFL-1.1), cài qua npm (`@fontsource/*`), xem [ADR 0020](docs/adr/0020-giao-dien-moi.md).
 - Font tờ khai PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).

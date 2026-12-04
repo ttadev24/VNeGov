@@ -69,7 +69,7 @@ const reader = (calls) => async (messages, opts) => {
 
 test('Claude streams three deltas through onContent', async (t) => {
   const { client, sent } = fakeClient(['a', 'b', 'c'])
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   const got = []
   const out = await agent.sketchChat(MESSAGES, { schema: SCHEMA, onContent: (x) => got.push(x), onFallback: () => assert.fail('no fallback') })
   assert.deepEqual(got, ['a', 'b', 'c'])
@@ -83,7 +83,7 @@ test('Claude streams three deltas through onContent', async (t) => {
 
 test('Claude failing mid-stream calls onFallback once, then Ollama streams again', async (t) => {
   const { client } = fakeClient(['a', 'b', 'c'], { failAfter: 2 })
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   const events = []
   const calls = []
   const out = await agent.sketchChat(MESSAGES, {
@@ -102,7 +102,7 @@ test('LLM_PROVIDER=ollama never touches the Claude client', async (t) => {
 
 test('an aborted signal stops Claude without a fallback', async (t) => {
   const client = { messages: { stream: (_b, { signal }) => ({ on() {}, finalMessage: () => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')))) }) } }
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   const ctl = new AbortController()
   const p = agent.sketchChat(MESSAGES, { schema: SCHEMA, signal: ctl.signal, onFallback: () => assert.fail('no fallback'), reader: () => assert.fail('no ollama') })
   ctl.abort()
@@ -110,7 +110,7 @@ test('an aborted signal stops Claude without a fallback', async (t) => {
 })
 
 test('an error thrown by onContent passes through without a fallback', async (t) => {
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, null)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, null)
   const stop = new Error('stop')
   const client2 = { messages: { stream: (_b, { signal }) => {
     let h
@@ -124,8 +124,8 @@ test('an error thrown by onContent passes through without a fallback', async (t)
 })
 
 test('sketchConfig: Claude gets SKETCH_MAX_CHARS (default 120000), Ollama the reader limit', () => {
-  assert.equal(agent.sketchConfig({ ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '' }).maxChars, 120000)
-  assert.equal(agent.sketchConfig({ ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '5000' }).maxChars, 5000)
+  assert.equal(agent.sketchConfig({ LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '' }).maxChars, 120000)
+  assert.equal(agent.sketchConfig({ LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '5000' }).maxChars, 5000)
   assert.equal(agent.sketchConfig({ LLM_PROVIDER: 'ollama', ANTHROPIC_API_KEY: 'k', SKETCH_MAX_CHARS: '5000' }).maxChars, 18000)
   assert.equal(agent.sketchConfig({}).maxChars, 18000)
 })
@@ -137,7 +137,7 @@ const NESTED = {
 
 test('stop_reason max_tokens throws too-long and does not fall back', async (t) => {
   const { client } = fakeClient(['a'], { stop_reason: 'max_tokens' })
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   await assert.rejects(
     agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => assert.fail('no fallback'), reader: () => assert.fail('no ollama') }),
     (err) => err instanceof ReadError && err.code === 'too-long',
@@ -146,7 +146,7 @@ test('stop_reason max_tokens throws too-long and does not fall back', async (t) 
 
 test('stop_reason refusal falls back to Ollama', async (t) => {
   const { client } = fakeClient(['a'], { stop_reason: 'refusal' })
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   let fell = 0
   const out = await agent.sketchChat(MESSAGES, { schema: SCHEMA, onContent() {}, onFallback: () => fell++, reader: reader([]) })
   assert.equal(fell, 1)
@@ -155,7 +155,7 @@ test('stop_reason refusal falls back to Ollama', async (t) => {
 
 test('the schema sent to Claude has additionalProperties:false on every object, and the caller schema is untouched', async (t) => {
   const { client, sent } = fakeClient(['a'])
-  setup(t, { ANTHROPIC_API_KEY: 'k' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }, client)
   await agent.sketchChat(MESSAGES, { schema: NESTED })
   const objects = []
   const walk = (n) => { if (n && typeof n === 'object') { if (n.type === 'object') objects.push(n); Object.values(n).forEach(walk) } }
@@ -181,14 +181,14 @@ const onAbort = (signal, fail) => new Promise((_, rej) => signal.addEventListene
 test('SKETCH_TIMEOUT_SECONDS cuts a stalled Claude stream without a fallback', { timeout: 3000 }, async (t) => {
   keepAlive(t)
   const client = { messages: { stream: (_b, { signal }) => ({ on() {}, finalMessage: () => onAbort(signal, new Error('aborted')) }) } }
-  setup(t, { ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
   await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => assert.fail('no fallback'), reader: () => assert.fail('no ollama') }), /aborted/)
 })
 
 test('the same bound cuts Ollama when Claude has failed fast', { timeout: 3000 }, async (t) => {
   keepAlive(t)
   const { client } = fakeClient(['a'], { failAfter: 0 })
-  setup(t, { ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
+  setup(t, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k', SKETCH_TIMEOUT_SECONDS: '0.05' }, client)
   let fell = 0
   const stalled = (_m, { signal }) => onAbort(signal, new Error('stalled'))
   await assert.rejects(agent.sketchChat(MESSAGES, { schema: SCHEMA, onFallback: () => fell++, reader: stalled }), /stalled/)

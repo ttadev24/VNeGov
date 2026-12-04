@@ -33,20 +33,20 @@ const DAILY_CALLS = 2000
 // An unset or empty value means the default; trimmed and lower-cased so ' Ollama ' in a .env still chooses Ollama.
 const choice = (value) => String(value ?? '').trim().toLowerCase()
 
-/** The configured provider for chat, before the key check: Claude unless LLM_PROVIDER=ollama (ADR 0034). */
-export const llmProvider = (env = process.env) => (choice(env.LLM_PROVIDER) === 'ollama' ? 'ollama' : 'anthropic')
+/** The configured provider for chat, before the key check: Ollama unless LLM_PROVIDER=anthropic (ADR 0044). */
+export const llmProvider = (env = process.env) => (choice(env.LLM_PROVIDER) === 'anthropic' ? 'anthropic' : 'ollama')
 
-/** The configured reader for paper photos, before the key check: Claude unless PAPER_PROVIDER=local (ADR 0034). */
-export const paperChoice = (env = process.env) => (choice(env.PAPER_PROVIDER) === 'local' ? 'local' : 'anthropic')
+/** The configured reader for paper photos, before the key check: this machine unless PAPER_PROVIDER=anthropic (ADR 0044). */
+export const paperChoice = (env = process.env) => (choice(env.PAPER_PROVIDER) === 'anthropic' ? 'anthropic' : 'local')
 
 if (choice(process.env.LLM_PROVIDER) && !['anthropic', 'ollama'].includes(choice(process.env.LLM_PROVIDER))) {
-  console.warn(`LLM_PROVIDER=${choice(process.env.LLM_PROVIDER)} is not anthropic or ollama: the assistant uses the default, anthropic`)
+  console.warn(`LLM_PROVIDER=${choice(process.env.LLM_PROVIDER)} is not anthropic or ollama: the assistant uses the default, ollama`)
 }
 if (choice(process.env.PAPER_PROVIDER) && !['anthropic', 'local'].includes(choice(process.env.PAPER_PROVIDER))) {
-  console.warn(`PAPER_PROVIDER=${choice(process.env.PAPER_PROVIDER)} is not anthropic or local: paper reading uses the default, anthropic`)
+  console.warn(`PAPER_PROVIDER=${choice(process.env.PAPER_PROVIDER)} is not anthropic or local: paper reading uses the default, local`)
 }
 if ((llmProvider() === 'anthropic' || paperChoice() === 'anthropic') && !process.env.ANTHROPIC_API_KEY) {
-  console.warn('Claude is the default provider but ANTHROPIC_API_KEY is empty: the assistant and paper reading run on this machine (Ollama, Tesseract)')
+  console.warn('Claude is chosen but ANTHROPIC_API_KEY is empty: the assistant and paper reading run on this machine (Ollama, Tesseract)')
 }
 
 /**
@@ -64,7 +64,7 @@ const anthropicModel = () => process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
 /** The provider and model chat answers with when nothing goes wrong. */
 export const providerInfo = () => (useAnthropic() ? { provider: 'anthropic', model: anthropicModel() } : { provider: 'ollama', model: MODEL })
 
-/** Who reads paper photos: Claude by default when a key is set, this machine with PAPER_PROVIDER=local or no key (ADR 0031, 0034); read per call. */
+/** Who reads paper photos: Claude with PAPER_PROVIDER=anthropic and a key, else this machine (ADR 0031, 0044); read per call. */
 export const paperProvider = () => (paperChoice() === 'anthropic' && process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'local')
 
 /** How many files one chat turn may carry; PAPER_MAX_FILES, default 4. */
@@ -111,7 +111,7 @@ export const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.sta
 const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content) }))
 
 /**
- * The assistant's model: Claude by default (unless LLM_PROVIDER=ollama) when a key is set and today's
+ * The assistant's model: Claude when LLM_PROVIDER=anthropic, a key is set and today's
  * ANTHROPIC_DAILY_CALLS are not used up, else Ollama through localChat. Claude gets the user turns redacted and the system message (public legal text) as
  * it is; it does not wait in the GPU queue, and any error answers the same turn with Ollama. The message carries the
  * model that answered. options.signal reaches only the Ollama call; Claude keeps its own 20 s bound.
@@ -127,7 +127,7 @@ export async function chat(messages, tools, options) {
 }
 
 /**
- * Reads paper photos with Claude, the default when a key is set (ADR 0031, 0034): the messages carry image blocks and the model must call the tool toolName.
+ * Reads paper photos with Claude, when PAPER_PROVIDER=anthropic and a key is set (ADR 0031, 0044): the messages carry image blocks and the model must call the tool toolName.
  * Nothing is redacted, since redact() cannot reach into an image. The count is chat()'s. Returns null when the paper
  * provider is local, today's calls are used up, or Claude fails or takes over 20 s; the caller then reads the text with
  * Tesseract and localChat().
