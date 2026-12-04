@@ -515,7 +515,7 @@ async def test_soan_thu_tuc_needs_a_username(server, fake, who):
 async def test_soan_thu_tuc_too_large(server, fake):
     big = {**DRAFT, 'x:note': 'ế' * tools.MAX_SERVICE_BYTES}
     async with Client(server) as client:
-        with pytest.raises(ToolError, match='quá lớn'):
+        with pytest.raises(ToolError, match='^Thủ tục quá lớn để sửa qua MCP; hãy sửa ở Xưởng.$'):
             await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': big})
     assert fake.requests == []
 

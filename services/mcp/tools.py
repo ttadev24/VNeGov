@@ -423,7 +423,7 @@ def register(mcp, bff, site_url, identity=current_identity):
         username = editor()
         code = service_code(ma)
         if len(json.dumps(thu_tuc, ensure_ascii=False).encode()) > MAX_SERVICE_BYTES:
-            raise InvalidInput(f'Thủ tục quá lớn (tối đa {MAX_SERVICE_BYTES // 1000} KB).')
+            raise InvalidInput('Thủ tục quá lớn để sửa qua MCP; hãy sửa ở Xưởng.')
         await bff.internal('PUT', f'/internal/mcp/services/{quote(code, safe="")}', json={'username': username, 'service': thu_tuc})
         return {'ma': code, 'da_luu': True,
                 'luu_y': 'Mới là bản nháp, chưa có hiệu lực. Gọi gui_duyet_thu_tuc để gửi Lãnh đạo Sở duyệt trên web.'}
