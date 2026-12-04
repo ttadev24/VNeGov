@@ -52,8 +52,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   <img src="docs/assets/vnegov-banner.gif" alt="Một câu hỏi được gõ ra: Ở Bến Nghé cũ, xin giấy xác nhận độc thân cần gì? Một đường căn cứ nối phường cũ, phường mới, thủ tục 1.004873 và Điều 22 NĐ 123/2015 tới phiếu chuẩn bị: 4.000 đồng lệ phí, 3 ngày làm việc, 2 giấy bắt buộc" width="100%" />
 </div>
 
-Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
-
 ## Vì sao có VNeGov
 
 Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị hành chính cấp xã, không còn cấp huyện. TP.HCM mới gộp TP.HCM, Bình Dương và Bà Rịa - Vũng Tàu: theo dữ liệu dùng ở đây, 441 phường, xã cũ nay thuộc 168 đơn vị cấp xã mới. Người dân không biết phường cũ nay là phường nào, thủ tục nộp ở đâu, cần giấy gì và lệ phí bao nhiêu; cán bộ một cửa phải trả lời lặp lại những câu đó. Nộp hồ sơ thì đã có Cổng Dịch vụ công và VNeID, còn **bước chuẩn bị** trước khi nộp thì chưa ai lo.
@@ -90,11 +88,8 @@ Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị h�
 
 [![Tour 64 giây trên máy demo: trang chủ, hỏi phường cũ ở Hỏi đáp, danh sách thủ tục, trang Đăng ký kết hôn, phiếu chuẩn bị, đồ thị dữ liệu liên kết, nguồn dữ liệu, rồi Bảng điều hành và Hàng việc của cán bộ Sở](docs/assets/vnegov-tour.gif)](docs/assets/vnegov-tour.mp4)
 
-Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nhận câu trả lời lấy từ dữ liệu địa giới, rồi xem thủ tục, lập phiếu chuẩn bị và đi qua đồ thị tới nguồn dữ liệu. Cuối tour, Lãnh đạo Sở đăng nhập để xem Bảng điều hành và Hàng việc. Quay trên máy demo, đoạn chờ trợ lý trả lời được cắt ngắn; bấm vào hình để xem bản MP4.
-
+Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nhận câu trả lời lấy từ dữ liệu địa giới, rồi xem thủ tục, lập phiếu chuẩn bị và đi qua đồ thị tới nguồn dữ liệu. Cuối tour, Lãnh đạo Sở đăng nhập để xem Bảng điều hành và Hàng việc.
 ### Ảnh chụp màn hình
-
-Chụp từ máy demo ở khung 1440 × 900. Bấm vào ảnh để xem cỡ thật.
 
 [![Trang chủ VNeGov: ô hỏi, gợi ý nhanh, phiếu chuẩn bị mẫu và các thủ tục hỗ trợ](docs/assets/screenshots/home.png)](docs/assets/screenshots/home.png)
 
