@@ -69,6 +69,15 @@ export async function storeDraft({ gw, token, code, service, user, exists }) {
   else await gw(token, '/data/services', { method: 'POST', body: [{ code, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'], status: 'nhap', ...edit }] })
 }
 
+/** What the Xưởng refuses in a saved procedure draft before it reads the platform: the code, the name and the place of submission. */
+export function serviceDraftErrors(code, s) {
+  const errors = []
+  if (!CODE.test(code) || s?.identifier !== code) errors.push('Mã thủ tục không hợp lệ hoặc không khớp đường dẫn')
+  if (typeof s?.name !== 'string' || !s.name.trim()) errors.push('Thiếu tên thủ tục')
+  if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
+  return errors
+}
+
 export default async function designerRoutes(app, { gw, bffToken, snapshots, now = () => new Date() }) {
   // Each row also carries the one state the list shows: a returned or waiting part outranks the version in use.
   app.get('/api/designer/services', { preHandler: staffAny }, async () => {
@@ -122,10 +131,7 @@ export default async function designerRoutes(app, { gw, bffToken, snapshots, now
     const s = req.body
     const { code } = req.params
     const svc = await bffToken()
-    const errors = []
-    if (!CODE.test(code) || s?.identifier !== code) errors.push('Mã thủ tục không hợp lệ hoặc không khớp đường dẫn')
-    if (typeof s?.name !== 'string' || !s.name.trim()) errors.push('Thiếu tên thủ tục')
-    if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
+    const errors = serviceDraftErrors(code, s)
     const exists = !errors.length && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length > 0
     if (exists && req.query.new) errors.push(`Mã thủ tục ${code} đã tồn tại`)
     if (errors.length) throw refuse(errors, 'Bản nháp chưa hợp lệ')

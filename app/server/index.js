@@ -33,6 +33,7 @@ import { promoteDueVersions, promoteDueParts, backgroundSync } from './versions.
 import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
+import mcpStaffRoutes from './routes/mcpStaff.js'
 import checklistRoutes from './routes/checklists.js'
 import precheckRoutes from './routes/precheck.js'
 import questionRoutes from './routes/questions.js'
@@ -164,6 +165,7 @@ export async function buildApp(deps = {}) {
   app.register(knowledgeRoutes, ctx)
   app.register(formRoutes, ctx)
   app.register(mcpRoutes, ctx)
+  app.register(mcpStaffRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
