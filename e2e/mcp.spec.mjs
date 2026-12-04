@@ -22,7 +22,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { callTool, decodeJwt, discover, keycloakLogin, oauthLogin, refresh, rpc, within } from './lib/mcpClient.mjs'
+import { CLAUDE_CALLBACK, callTool, decodeJwt, discover, keycloakLogin, oauthLogin, refresh, rpc, within } from './lib/mcpClient.mjs'
 
 // Design 2026-11-11-mcp-cam-rut, section 1 criteria 1-4: grant, plug in, revoke, re-grant, roles, unplug.
 const env = process.env
@@ -34,7 +34,10 @@ const MCP = env.MCP_PUBLIC_URL
 const ISSUER = `${env.KEYCLOAK_PUBLIC_URL ?? `http://localhost:${env.KEYCLOAK_PORT}`}/realms/vnegov`
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONNECTOR = { clientId: 'mcp-claude', clientSecret: env.MCP_CONNECTOR_SECRET }
-const TOOLS = ['hoi_tro_ly', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc']
+const WRITE_TOOLS = ['soan_thu_tuc', 'gui_duyet_thu_tuc']
+const TOOLS = ['hoi_tro_ly', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc', 'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet',
+  'xem_thu_tuc_day_du', ...WRITE_TOOLS].sort()
+const READ_REFUSED = 'Tài khoản này chỉ được đọc.'
 const REVOKE_LIMIT_MS = 6000 // design D4: the 5-second introspection cache plus the revoke itself
 const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (h)
 
@@ -42,6 +45,8 @@ const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (h)
 const stamp = Date.now().toString(36)
 const grantee = { name: `Nguyễn Thử MCP ${stamp}`, email: `syt.${stamp}@e2e.vnegov.local`, unit: 'Sở Y tế (thử)' }
 const username = `mcp.${grantee.email}`
+const EDIT_LEVEL = 'Đọc + sửa thủ tục'
+const READ_LEVEL = 'Chỉ đọc'
 const newPassword = `E2e-${stamp}-Doi-Mat-Khau`
 // Argument text that must never reach the log screen or the event API (design D14).
 const ASK_MARK = `DauVetCauHoi${stamp}`
@@ -79,6 +84,11 @@ async function shot(page, name) {
   await page.setViewportSize({ width: 1280, height: 900 })
 }
 
+/** Every key at any depth of a tool result: the staff queue must carry no contact field whatever the nesting. */
+const keysOf = (value) => (value && typeof value === 'object'
+  ? Object.entries(value).flatMap(([k, v]) => [...(Array.isArray(value) ? [] : [k]), ...keysOf(v)])
+  : [])
+
 /** The checks of criterion 1 with a working token: five tools, sourced answers, a graceful hoi_tro_ly without an LLM. */
 async function plugsIn(token) {
   const init = await rpc(MCP, token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'vnegov-e2e', version: '1' } })
@@ -88,7 +98,7 @@ async function plugsIn(token) {
   const list = await rpc(MCP, token, 'tools/list', {})
   expect(list.status, answer(list)).toBe(200)
   expect(list.body.result.tools.map((t) => t.name).sort()).toEqual(TOOLS)
-  for (const t of list.body.result.tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true)
+  for (const t of list.body.result.tools) expect(t.annotations?.readOnlyHint, t.name).toBe(!WRITE_TOOLS.includes(t.name))
 
   const services = await callTool(MCP, token, 'tim_thu_tuc', { tu_khoa: 'kết hôn' })
   expect(services.status).toBe(200)
@@ -106,7 +116,7 @@ async function plugsIn(token) {
 }
 
 test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ browser }) => {
-  let so, tempPassword, as, first, second
+  let so, tempPassword, as, first, second, edited
 
   await test.step('(a) the Sở leader grants access and sees the temporary password once', async () => {
     so = await webLogin(browser, 'lanhdao.so')
@@ -114,10 +124,12 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 1 })).toBeVisible()
     await expect(page.getByText('MCP đang chạy')).toBeVisible()
     await page.getByText('Cách kết nối cho đơn vị').click() // the operator's setup is folded under the tables
-    await expect(page.getByText(`Địa chỉ máy chủ MCP: ${MCP}`)).toBeVisible()
+    await expect(page.getByText(`Dán địa chỉ máy chủ: ${MCP}`)).toBeVisible()
     await page.getByLabel('Họ tên').fill(grantee.name)
     await page.getByLabel('Email').fill(grantee.email)
     await page.getByLabel('Đơn vị').fill(grantee.unit)
+    await expect(page.getByRole('radio', { name: READ_LEVEL })).toBeChecked() // the safe level is the default
+    await page.getByRole('radio', { name: EDIT_LEVEL }).check()
     await page.getByRole('button', { name: 'Cấp quyền', exact: true }).click()
     const box = page.getByRole('group', { name: `Mật khẩu tạm của ${username}` })
     await expect(box).toBeVisible()
@@ -127,6 +139,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     const row = page.getByRole('row').filter({ hasText: grantee.name })
     await expect(row).toContainText(grantee.unit)
     await expect(row).toContainText('Đang cấp')
+    await expect(row).toContainText(EDIT_LEVEL)
     await shot(page, 'truy-cap-mcp-granted')
 
     await box.getByRole('button', { name: 'Đã lưu, ẩn đi' }).click()
@@ -154,6 +167,22 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     expect(found.as.token_endpoint).toBe(`${ISSUER}/protocol/openid-connect/token`)
     expect(found.as.code_challenge_methods_supported).toContain('S256')
     as = found.as
+  })
+
+  await test.step('(b2) anonymous client registration: Claude\'s callback is accepted, any other host is refused', async () => {
+    expect(as.registration_endpoint).toContain('/clients-registrations/openid-connect')
+    const register = (redirectUri) => fetch(as.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: `e2e ${stamp}`, redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'mcp' }) })
+    const accepted = await register(CLAUDE_CALLBACK)
+    const created = await accepted.json()
+    expect(accepted.status, JSON.stringify(created)).toBe(201)
+    expect(created.client_id).toBeTruthy()
+    const refused = await register('https://evil.example/cb')
+    expect(refused.status, await refused.text()).toBe(403)
+    // The registered client is removed again with the token Keycloak gave back, so a kept stack does not fill the 50-client limit.
+    const removed = await fetch(created.registration_client_uri, { method: 'DELETE', headers: { Authorization: `Bearer ${created.registration_access_token}` } })
+    expect(removed.status).toBe(204)
   })
 
   await test.step('(c) the new account logs in over OAuth, changes the temporary password and calls the tools', async () => {
@@ -200,6 +229,93 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await shot(page, 'truy-cap-mcp-so')
   })
 
+  await test.step('(d2) at the edit level: the staff tools read, a draft is saved and sent, the Sở leader approves it', async () => {
+    const token = first.accessToken
+    const ok = async (name, args) => {
+      const res = await callTool(MCP, token, name, args)
+      expect(res.status, name).toBe(200)
+      expect(res.error, name).toBeNull()
+      expect(res.result.isError, `${name}: ${JSON.stringify(res.result.content)}`).toBeFalsy()
+      return res.result.structuredContent
+    }
+    // A question with an address and a phone number the staff queue must not pass on (the tracking code neither).
+    const email = `dan.${stamp}@e2e.vnegov.local`
+    const asked = await fetch(`${APP}/public/questions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: `Hồ sơ kết hôn cần thêm giấy gì? Số của tôi 0912345678. (kiểm thử MCP ${stamp})`, context: {}, email }) })
+    expect(asked.status, await asked.clone().text()).toBe(200)
+    const trackingCode = (await asked.json()).code
+    expect(trackingCode).toBeTruthy()
+    const queue = await ok('xem_hang_viec', {})
+    expect(keysOf(queue).filter((k) => ['email', 'phone', 'code', 'notify_email', 'notifyEmail'].includes(k))).toEqual([])
+    expect(queue.danh_sach.length).toBeGreaterThan(0)
+    expect(queue.danh_sach.some((i) => i.trich?.includes('kiểm thử MCP'))).toBe(true)
+    const shownQueue = JSON.stringify(queue)
+    for (const secret of [email, '0912345678', trackingCode]) expect(shownQueue).not.toContain(secret)
+    const dashboard = await ok('xem_dieu_hanh', { so_ngay: 7 })
+    expect(Object.keys(dashboard).length).toBeGreaterThan(0)
+    expect(Array.isArray((await ok('xem_cho_duyet', {})).ban_thao)).toBe(true)
+
+    const ma = (await ok('tim_thu_tuc', { tu_khoa: 'kết hôn' })).ket_qua[0].ma
+    const full = await ok('xem_thu_tuc_day_du', { ma })
+    expect(full.dang_dung?.name).toBeTruthy()
+    expect(full.ban_nhap).toBeNull()
+    const renamed = `${full.dang_dung.name} [MCP ${stamp}]`
+    edited = { ...full.dang_dung, name: renamed }
+    const saved = await ok('soan_thu_tuc', { ma, thu_tuc: edited })
+    expect(saved.da_luu).toBe(true)
+    const draft = await ok('xem_thu_tuc_day_du', { ma })
+    expect(draft.ban_nhap.name).toBe(renamed)
+    expect(draft.nguoi_soan).toBe(username)
+    expect(draft.dang_dung.name).toBe(full.dang_dung.name) // saved is not in force
+    const sent = await ok('gui_duyet_thu_tuc', { ma })
+    expect(sent.goi).toBeTruthy()
+    expect(sent.da_gui.length).toBeGreaterThan(0)
+
+    const leaderToken = await directToken('lanhdao.so')
+    const approvals = await (await appGet('/api/approvals', leaderToken)).json()
+    const waiting = approvals.drafts.find((d) => d.kind === 'thu-tuc' && d.ref === ma)
+    expect(waiting, JSON.stringify(approvals.drafts)).toBeTruthy()
+    expect(waiting.draftedBy).toBe(username)
+    expect(waiting.bundle).toBe(sent.goi)
+    const listed = (await ok('xem_cho_duyet', {})).ban_thao.find((d) => d.ma === ma)
+    expect(listed?.nguoi_soan).toBe(username)
+
+    const approved = await fetch(`${APP}/api/bundles/${waiting.bundle}/approve`, { method: 'POST', headers: { Authorization: `Bearer ${leaderToken}` } })
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    await within(15_000, async () => {
+      const res = await fetch(`${APP}/id/service/${ma}`, { headers: { Accept: 'application/ld+json' } })
+      return res.ok && (await res.json()).name === renamed
+    }, { every: 1000, what: 'the approved name being published' })
+
+    const page = so.page
+    await page.reload()
+    const log = page.locator('section[aria-labelledby="h-mcp-log"]')
+    await log.getByLabel('Tài khoản').selectOption(username)
+    await expect(log.getByRole('row').filter({ hasText: `Lưu bản nháp ${ma}` }).filter({ hasText: username }).first()).toBeVisible()
+  })
+
+  await test.step('(d3) the Sở leader lowers the level: a draft is refused within 6 s, reading goes on', async () => {
+    const page = so.page
+    await page.getByRole('button', { name: `Đổi mức ${grantee.name}` }).click()
+    const dialog = page.getByRole('dialog', { name: 'Đổi mức quyền' })
+    await dialog.getByRole('radio', { name: READ_LEVEL }).check()
+    const clicked = Date.now()
+    await dialog.getByRole('button', { name: 'Đổi mức', exact: true }).click()
+    const refused = await within(REVOKE_LIMIT_MS, async () => {
+      const res = await callTool(MCP, first.accessToken, 'soan_thu_tuc', { ma: edited.identifier, thu_tuc: edited })
+      return res.result?.isError ? res : null
+    }, { every: 1000, what: 'soan_thu_tuc being refused at the read level' })
+    console.log(`level: soan_thu_tuc was refused after ${Date.now() - clicked} ms`)
+    expect(refused.value.result.content[0].text).toBe(READ_REFUSED)
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText(READ_LEVEL)
+    expect((await callTool(MCP, first.accessToken, 'xem_dieu_hanh', {})).result.isError).toBeFalsy()
+    await page.reload()
+    const log = page.locator('section[aria-labelledby="h-mcp-log"]')
+    await log.getByLabel('Tài khoản').selectOption(username)
+    await expect(log.getByRole('row').filter({ hasText: 'Đổi mức quyền' }).filter({ hasText: username }).first()).toBeVisible()
+  })
+
   await test.step('(e) the Sở leader revokes: the same access token is refused within 6 s, the refresh token is dead', async () => {
     const page = so.page
     await page.getByRole('button', { name: `Thu hồi ${grantee.name}` }).click()
@@ -236,7 +352,10 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await page.getByRole('button', { name: `Cấp lại ${grantee.name}` }).click()
     const dialog = page.getByRole('dialog', { name: 'Cấp lại quyền' })
     await dialog.getByRole('button', { name: 'Cấp lại', exact: true }).click()
-    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText('Đang cấp')
+    const row = page.getByRole('row').filter({ hasText: grantee.name })
+    await expect(row).toContainText('Đang cấp')
+    await expect(row).toContainText(READ_LEVEL) // a re-grant never brings the edit level back
+    await expect(row).not.toContainText(EDIT_LEVEL)
     const ext = await browser.newContext()
     second = await oauthLogin(await ext.newPage(), { authUrl: as.authorization_endpoint, tokenUrl: as.token_endpoint, ...CONNECTOR,
       username, password: newPassword })
@@ -244,6 +363,9 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     expect(second.passwordChanged).toBe(false)
     expect((await rpc(MCP, second.accessToken, 'tools/list', {})).status).toBe(200)
     expect((await callTool(MCP, second.accessToken, 'tim_thu_tuc', { tu_khoa: 'kết hôn' })).result.isError).toBeFalsy()
+    const write = await callTool(MCP, second.accessToken, 'soan_thu_tuc', { ma: edited.identifier, thu_tuc: edited })
+    expect(write.result.isError).toBe(true)
+    expect(write.result.content[0].text).toBe(READ_REFUSED)
     // The revoke ended the old session, so its token is not brought back by the new grant.
     expect((await rpc(MCP, first.accessToken, 'tools/list', {})).status).toBe(401)
   })
