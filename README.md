@@ -183,7 +183,7 @@ Mã nguồn chia theo thư mục:
 | `services/voice/`, `services/ocr/` | Nhận giọng nói, đọc to và đọc chữ trên giấy tờ, chạy tại chỗ |
 | `services/mcp/` | Máy chủ MCP cho trợ lý AI (tuỳ chọn) |
 | `e2e/`, `scripts/` | Kiểm thử trình duyệt; script cài đặt, kiểm tra và đánh giá |
-| `docs/`, `site/` | Tài liệu, 42 ADR và trang tài liệu Fumadocs |
+| `docs/`, `site/` | Tài liệu, 44 ADR và trang tài liệu Fumadocs |
 
 ## Đánh giá và hạn chế
 

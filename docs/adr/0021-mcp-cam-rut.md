@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0021: Cổng MCP cắm-rút cho AI của đơn vị ngoài
 
-Trạng thái: chấp nhận, bị thay một phần bởi [ADR 0045](0045-mcp-can-bo-hai-muc-quyen.md) (công cụ ghi qua bản nháp, hai mức quyền, DCR mặc định bật)
+Trạng thái: chấp nhận, một phần đã thay bởi [ADR 0045](0045-mcp-can-bo-hai-muc-quyen.md) (công cụ ghi qua bản nháp, hai mức quyền, DCR mặc định bật)
 
 ## Bối cảnh
 

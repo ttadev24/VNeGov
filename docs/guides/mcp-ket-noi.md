@@ -61,7 +61,7 @@ MCP **tắt theo mặc định**: lệnh cài trong README không dựng nó. M�
 
    `init-env.sh` chỉ thêm `MCP_CLIENT_SECRET` và `MCP_CONNECTOR_SECRET` khi chưa có, không đổi giá trị cũ. `upgrade-mcp.sh` cần Keycloak đang chạy; nó tạo hai vai và nhóm `mcp-khach` (Chỉ đọc) và `mcp-sua-thu-tuc` (thêm quyền sửa thủ tục), client scope `mcp` (mapper audience, tên đăng nhập và vai), client `vnegov-mcp` và `mcp-claude`, mở đăng ký client động (mục 5), và đặt lại các thiết lập đó nếu bị sửa tay. Chạy lại bao nhiêu lần cũng được; lần không có gì đổi nó in `MCP access already set up`. `smoke.sh` có hai dòng `ok   mcp: /mcp without token is rejected by the MCP server` và `ok   mcp: the 401 names the resource metadata`.
 
-**Máy đã bật MCP từ bản trước**: chạy `./scripts/upgrade-mcp.sh` rồi `docker compose up -d --build`. Script thêm vai và nhóm `mcp-sua-thu-tuc` và mở đăng ký client động; lệnh `up` áp migration `041_mcp_levels.sql` và `042_service_draft_by.sql`. Tài khoản đã cấp giữ mức «Chỉ đọc».
+**Máy đã bật MCP từ bản trước**: chạy `docker compose up -d --build` rồi `./scripts/upgrade-mcp.sh` (cùng thứ tự với `scripts/deploy-prod.sh`). Lệnh `up` áp migration `041_mcp_levels.sql` và `042_service_draft_by.sql`; script thêm vai và nhóm `mcp-sua-thu-tuc` và mở đăng ký client động. Tài khoản đã cấp giữ mức «Chỉ đọc».
 
 Trang `/` ghi «Cổng MCP cho AI ngoài» là «Đang chạy». `scripts/deploy-prod.sh` tự chạy `upgrade-mcp.sh` khi `COMPOSE_FILE` có `compose.mcp.yml`.
 
@@ -87,7 +87,7 @@ Dịch vụ `mcp` còn đọc `KEYCLOAK_PUBLIC_URL` (issuer công khai của tok
 
 Đăng nhập bằng tài khoản Lãnh đạo Sở (`lanhdao.so`), mở **Truy cập AI** (`/truy-cap-mcp`). Chuyên viên Sở (`chuyenvien.an`, `chuyenvien.binh`) không mở được trang này và API từ chối họ: mọi tuyến `/api/mcp/*` chỉ dành cho vai `lanh-dao-so`.
 
-- **Kết nối**: địa chỉ máy chủ MCP, ID client và các bước cho đơn vị.
+- **Kết nối**: địa chỉ máy chủ MCP (có nút sao chép) và ba bước cho đơn vị thêm connector.
 - **Cấp quyền mới**: nhập Họ tên, Email (tối đa 96 ký tự), Đơn vị, bấm **Cấp quyền**. Chọn **Mức quyền**: «Chỉ đọc» (mặc định) hoặc «Đọc + sửa thủ tục». Hệ thống tạo tài khoản `mcp.<email>` trong nhóm `mcp-khach` (Chỉ đọc) hoặc trong cả `mcp-khach` và `mcp-sua-thu-tuc` (Đọc + sửa thủ tục) và hiện mật khẩu tạm **một lần** («Chỉ hiện một lần»). Bấm **Sao chép**, gửi cho người dùng qua kênh riêng, rồi bấm **Đã lưu, ẩn đi**; sau đó không xem lại được. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. Lần đăng nhập đầu chỉ hỏi đổi mật khẩu tạm: hệ thống đã ghi sẵn họ (từ đầu của Họ tên) và tên, nên Keycloak không hỏi thêm thông tin tài khoản.
 - **Quyền đã cấp**: mỗi tài khoản một dòng với đơn vị, mức quyền, trạng thái («Đang cấp», «Đã thu hồi»), số lệnh gọi 24 giờ và lần gọi cuối; thẻ «Đang cấp» ghi số tài khoản theo mức. **Đổi mức** (hộp «Đổi mức quyền») chuyển một tài khoản đang cấp giữa hai mức mà không phải cấp lại: việc ghi bản nháp dùng mức mới ngay (BFF đọc lại mức ở Keycloak ở mỗi lệnh ghi), các lệnh khác nhận mức mới trong khoảng 5 giây (`MCP_INTROSPECT_TTL_SECONDS`). **Thu hồi** (xác nhận ở hộp «Thu hồi quyền») bỏ tài khoản khỏi **cả hai** nhóm, xoá chấp thuận của mọi client và đăng xuất mọi phiên: token đang dùng bị từ chối trong vài giây (đo được 3,9–4,7 giây) và refresh token không đổi được token mới. **Cấp lại** đưa tài khoản về nhóm `mcp-khach`, tức mức **Chỉ đọc** dù trước đó là mức sửa; Lãnh đạo Sở bấm **Đổi mức** nếu cần nâng lại. Người dùng đăng nhập lại là gọi được.
 - **Nhật ký gần nhất**: 100 dòng (gọi công cụ, tạo, cấp lại, thu hồi, đổi mức, «Bản nháp» kèm mã thủ tục (cả khi lưu lẫn khi gửi duyệt)), có tài khoản, công cụ, kết quả và số ms. Không lưu câu hỏi, câu trả lời, tham số công cụ hay nội dung bản nháp.
@@ -111,6 +111,8 @@ Client `mcp-claude` và `MCP_CONNECTOR_SECRET` vẫn còn cho đơn vị đã c�
 ## 5. Đăng ký client động và ChatGPT
 
 `MCP_ALLOW_DCR` mặc định là `true`: `./scripts/upgrade-mcp.sh` mở đăng ký client động ẩn danh cho Claude và ChatGPT, nên không cần bước nào thêm. Script in ba dòng ở lần đầu: chỉ nhận địa chỉ quay về ở `chatgpt.com`, `claude.ai`, `claude.com`; client tự đăng ký chỉ xin được scope `mcp`; tối đa 50 client. Người dùng thấy màn chấp thuận của Keycloak ở lần đăng nhập đầu.
+
+Đăng ký ẩn danh nghĩa là ai gọi được địa chỉ máy chủ cũng đăng ký được một client, không cần tài khoản; mỗi client chiếm một trong 50 khe. Khi các khe bị dùng hết, hoặc kết nối từ Claude hay ChatGPT báo lỗi đăng ký, hãy liệt kê và xoá bớt client bằng các lệnh ở phần đóng đăng ký ngay dưới đây (bỏ qua bước đặt `MCP_ALLOW_DCR=false` nếu vẫn muốn mở đăng ký). Đăng ký không cấp quyền gì: không đăng nhập được nếu không có tài khoản được cấp.
 
 ChatGPT thêm máy chủ MCP ở chế độ nhà phát triển: chọn thêm máy chủ MCP tuỳ chỉnh, nhập địa chỉ `MCP_PUBLIC_URL` (HTTPS công khai, có đường `/mcp`), chọn xác thực OAuth ([tài liệu của OpenAI](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt), đọc ngày 2026-11-11; tên các mục thay đổi theo thời gian). ChatGPT tự đăng ký client.
 
@@ -181,7 +183,7 @@ Các bước, với `<tệp>` là tệp cấu hình động của Traefik:
 
 Khôi phục: chép bản sao lưu đè lên `<tệp>` rồi nạp lại như bước 4.
 
-Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra Internet. Hai tuyến này chỉ nhận token dịch vụ có `azp = vnegov-mcp` (BFF kiểm bằng JWKS), nên không cần chặn ở Traefik, nhưng đừng nới kiểm tra đó.
+Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra Internet. Các tuyến này (`/internal/mcp/events`, `/internal/mcp/ask`, `/internal/mcp/dashboard`, `/internal/mcp/queue`, `/internal/mcp/approvals`, `/internal/mcp/services/<mã>` và `/internal/mcp/services/<mã>/submit`) chỉ nhận token dịch vụ có `azp = vnegov-mcp` (BFF kiểm bằng JWKS), nên không cần chặn ở Traefik, nhưng đừng nới kiểm tra đó.
 
 ## 8. Hạn mức và giới hạn đã biết
 
