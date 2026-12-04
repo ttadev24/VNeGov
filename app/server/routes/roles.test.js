@@ -113,6 +113,7 @@ const LD_ROUTES = [
   'POST /api/mcp/access',
   'POST /api/mcp/access/:id/grant',
   'POST /api/mcp/access/:id/revoke',
+  'POST /api/mcp/access/:id/level',
 ]
 
 async function start(t, roles) {
