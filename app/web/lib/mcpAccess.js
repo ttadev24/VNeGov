@@ -61,9 +61,9 @@ export function shapeAccess(items) {
   })).map((r) => ({ ...r, levelText: levelLabel(r.level) })).sort((x, y) => x.name.localeCompare(y.name, 'vi'))
 }
 
-/** «2 chỉ đọc · 1 sửa» for the figure of the granted accounts; empty when nobody holds a level. */
+/** «2 chỉ đọc · 1 sửa» for the figure of the accounts in use (the same ones «Đang cấp» counts: a disabled account is left out); empty when nobody holds a level. */
 export function levelTally(rows) {
-  const granted = rows.filter((r) => r.level !== null)
+  const granted = rows.filter((r) => r.level !== null && r.chip.tone === 'ok')
   if (!granted.length) return ''
   return `${granted.filter((r) => r.level === 'doc').length} chỉ đọc · ${granted.filter((r) => r.level === 'sua').length} sửa`
 }

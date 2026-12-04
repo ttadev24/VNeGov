@@ -116,6 +116,9 @@ test('the tally counts the granted accounts of each level', () => {
   const rows = shapeAccess([item({ id: 'a', level: 'doc' }), item({ id: 'b', level: 'doc' }), item({ id: 'c', level: 'sua' }), item({ id: 'd', granted: false, level: 'sua' })])
   assert.equal(levelTally(rows), '2 chỉ đọc · 1 sửa')
   assert.equal(levelTally([]), '')
+  const withDisabled = shapeAccess([item({ id: 'a', level: 'doc' }), item({ id: 'b', level: 'sua', enabled: false })])
+  assert.equal(levelTally(withDisabled), '1 chỉ đọc · 0 sửa')
+  assert.equal(levelTally(shapeAccess([item({ id: 'x', level: 'sua', enabled: false })])), '')
   assert.equal(levelTally(shapeAccess([item({ level: 'doc' })])), '1 chỉ đọc · 0 sửa')
 })
 
