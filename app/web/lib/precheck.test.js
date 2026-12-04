@@ -21,6 +21,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FILE_KEY, afterSave, answerRows, relabelPending, waitingCells, issuesByCard, confirmedBody, fromPapers, initial, leftCount, startFile, maskedParts, officeLines, officeProblem, previewBody, recall, reduce, remember, saidInSession, sealText, sheetRows, statusLine } from './precheck.js'
 import { saveChat } from './intent.js'
+import { addPaper, earlierPapers } from './paperSession.js'
+import { confirmedPaper } from './paperTurn.js'
 
 const memory = () => {
   const data = new Map()
@@ -345,6 +347,16 @@ test('startFile opens a new file with the answers of Hỏi đáp and the cells o
   assert.deepEqual(s.marks.form.holderName, { state: 'ai', value: 'TRẦN THỊ BÍCH PHƯỢNG', from: 'giay', source: 'Căn cước của người yêu cầu (bản chính)' })
   assert.equal(s.marks.form.id_number.value, '099900123456')
   assert.equal(leftCount(fields, s), 3, 'a filled cell waits for the citizen before it counts')
+})
+
+test('a card confirmed in Hỏi đáp reaches the declaration of the file opened afterwards', () => {
+  const tab = memory()
+  const card = { source: 'anh-1', reading: { docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'TRAN THI BICH PHUONG' }, { id: 'id_number', value: '099900123456' }] }, values: { holderName: 'TRẦN THỊ BÍCH PHƯỢNG' } }
+  addPaper(confirmedPaper(card), tab)
+  const s = startFile(SERVICE, { first: opening, papers: earlierPapers(tab) })
+  assert.equal(s.marks.form.holderName.value, 'TRẦN THỊ BÍCH PHƯỢNG', 'the value the citizen corrected on the card')
+  assert.equal(s.marks.form.id_number.value, '099900123456')
+  assert.deepEqual(waitingCells(s).sort(), ['holderName', 'id_number'])
 })
 
 test('startFile keeps what the tab remembers over a paper: a typed cell stays, an empty one is filled', () => {
