@@ -41,6 +41,8 @@ import './screens/checklist.css'
 import './screens/precheck.css'
 import './screens/basis.css'
 import './screens/large.css'
+import { Suspense } from 'react'
+import RouteBar from '../components/shell/RouteBar.js'
 
 // The favicon is app/icon.svg, the mark of components/shell/Mark.js.
 export const metadata = { title: 'Trợ lý thủ tục số · VNeGov' }
@@ -48,7 +50,11 @@ export const metadata = { title: 'Trợ lý thủ tục số · VNeGov' }
 export default function RootLayout({ children }) {
   return (
     <html lang="vi">
-      <body>{children}</body>
+      <body>
+        {/* useSearchParams needs a Suspense boundary in the static export. */}
+        <Suspense fallback={null}><RouteBar /></Suspense>
+        {children}
+      </body>
     </html>
   )
 }

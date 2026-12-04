@@ -342,6 +342,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   /* Under 640px the row holds the mark, "Chữ lớn" with its words and the way to the Department; the wordmark, and the sign-out
      the Department rail also offers, would push it past 320px. */
+  /* Route bar (DESIGN.md section 5, Motion): above every layer, never in the way of a click. */
+  .route-bar { position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; pointer-events: none; opacity: 0; }
+  .route-bar[data-state="loading"] { opacity: 1; }
+  .route-bar-fill { height: 100%; background: var(--accent); transform: scaleX(var(--route-p, 0)); transform-origin: left center; }
+  @media (prefers-reduced-motion: no-preference) {
+    .route-bar[data-state="loading"] .route-bar-fill, .route-bar[data-state="done"] .route-bar-fill { transition: transform 200ms var(--ease); }
+    .route-bar[data-state="done"] { transition: opacity 300ms var(--ease) 200ms; }
+  }
+
   @media (max-width: 639px) {
     .head-brand span, .head-logout { display: none; }
     /* At 320px the mark, "Chữ lớn" and "Cán bộ Sở" fill the row: the user icon shows from 640px. */
