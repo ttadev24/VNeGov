@@ -89,7 +89,7 @@ Nút **Đối soát** (chỉ bạn bấm được) chạy `verify_ledger`: đi l
 Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp, đổi mức và thu hồi quyền cho trợ lý AI của cán bộ hoặc đơn vị ngoài (Claude, ChatGPT). Mỗi tài khoản có một trong hai mức:
 
 - **Chỉ đọc**: chín công cụ đọc (tra phường, tìm và xem thủ tục, đọc điều luật, hỏi trợ lý, số liệu điều hành, hàng việc, danh sách chờ duyệt, thủ tục đầy đủ kể cả bản nháp). Không công cụ nào trả hồ sơ hay thông tin liên hệ của người dân; trích đoạn câu hỏi trong hàng việc đã che email và số điện thoại.
-- **Đọc + sửa thủ tục**: thêm hai công cụ lưu bản nháp một thủ tục đã có và gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và **chưa có hiệu lực**: bạn duyệt hay trả về ở màn Chờ duyệt như mọi bản thảo, và vì người soạn là tài khoản MCP nên bạn duyệt được. Trợ lý không duyệt, không công bố, không xoá và không sửa quy tắc hay quy trình.
+- **Đọc + sửa thủ tục**: thêm hai công cụ lưu bản nháp một thủ tục đã có và gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và **chưa có hiệu lực**: bạn duyệt hay trả về ở màn Chờ duyệt như mọi bản thảo, và bạn duyệt được, trừ khi email của bạn chính là email của tài khoản MCP đã soạn (người duyệt phải khác người soạn); khi đó nhờ một Lãnh đạo Sở khác duyệt. Trợ lý không duyệt, không công bố, không xoá và không sửa quy tắc hay quy trình.
 
 Chuyên viên không mở được trang này và API từ chối họ.
 
