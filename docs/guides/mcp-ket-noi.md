@@ -201,7 +201,7 @@ Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra 
 ./scripts/e2e-mcp.sh
 ```
 
-Script dựng một stack riêng (không mô hình AI, không giọng nói, cổng 8100, 8180, 9180), không đụng `.env`: cấp quyền trên giao diện, đăng nhập OAuth có trình duyệt (Playwright, Chromium headless shell), gọi công cụ, thu hồi, cấp lại, kiểm Chuyên viên Sở bị chặn ở trang và ở API, rút và cắm lại, rồi gỡ stack. In `e2e-mcp: PASS` khi đạt. Cần Docker, Node và npm; lần đầu tải Chromium headless shell.
+Script dựng một stack riêng (không mô hình AI, không giọng nói, cổng 8100, 8180, 9180), không đụng `.env`: cấp quyền trên giao diện ở mức «Đọc + sửa thủ tục», đăng nhập OAuth có trình duyệt (Playwright, Chromium headless shell), gọi công cụ, đăng ký client động (địa chỉ quay về của Claude được nhận, địa chỉ lạ bị từ chối), soạn và gửi duyệt một thủ tục rồi để Lãnh đạo Sở duyệt, hạ về «Chỉ đọc» (lệnh ghi bị từ chối trong 6 giây), thu hồi, cấp lại (về «Chỉ đọc»), kiểm Chuyên viên Sở bị chặn ở trang và ở API, rút và cắm lại, rồi gỡ stack. In `e2e-mcp: PASS` khi đạt. Cần Docker, Node và npm; lần đầu tải Chromium headless shell.
 
 ## Chưa kiểm
 
@@ -209,6 +209,6 @@ Script dựng một stack riêng (không mô hình AI, không giọng nói, cổ
 - **Claude chưa kết nối được tới máy chủ prod, chưa sửa trong mã**: ngày 04/12/2026 hộp thoại thêm connector báo «No response from this URL». Log truy cập Traefik và APISIX không có lượt gọi nào tới `/mcp` lúc người dùng bấm Add, tức yêu cầu của Claude không tới được máy (bị chặn trước máy, hoặc Claude không gọi cổng khác 443); một lần tải từ máy chủ của Anthropic ít phút sau tới được. Cần một địa chỉ HTTPS công khai mà Claude gọi được; việc mở `/mcp` ở cổng 443 hay nhờ người quản trị mạng nằm ngoài kho mã. Nguyên nhân chưa được xác nhận.
 - **Địa chỉ có cổng**: chưa biết Claude có nhận địa chỉ MCP có cổng khác 443 (`https://<tên-miền>:<cổng>/mcp`, như cổng 8443 của prod) không; cổng 8443 chưa được kiểm.
 - **Kết nối chỉ bằng địa chỉ**: chưa thử với Claude thật; chưa xác nhận Claude rơi về đăng ký client động khi Keycloak 26.0.8 không hỗ trợ Client ID Metadata Document.
-- **Công cụ mới với Claude thật**: sáu công cụ cán bộ chỉ được kiểm bằng test đơn vị (`pytest` của `services/mcp`, `node --test` của `app`), chưa qua một cuộc trò chuyện Claude thật.
+- **Công cụ mới với Claude thật**: sáu công cụ cán bộ đã chạy qua `./scripts/e2e-mcp.sh` (client viết bằng script, trên stack thử không có mô hình), nhưng chưa qua một cuộc trò chuyện Claude thật.
 - **`hoi_tro_ly` với LLM thật qua cổng**: stack thử không có mô hình, công cụ trả lỗi «VNeGov trả lỗi, vui lòng thử lại sau.» đúng thiết kế; câu trả lời có trích dẫn qua MCP chưa được xem với mô hình thật.
 - **Đoạn Traefik ở mục 7** chưa chạy thật.

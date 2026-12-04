@@ -37,7 +37,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Thu hồi quyền MCP bỏ tài khoản khỏi cả hai nhóm; cấp lại đưa tài khoản về «Chỉ đọc» (Lãnh đạo Sở bấm «Đổi mức» nếu cần nâng lại). Tài khoản đã cấp giữ mức «Chỉ đọc».
 - Hướng dẫn `docs/guides/mcp-ket-noi.md` viết lại: kết nối ba bước, hai mức quyền, công cụ mới, quy tắc bản nháp; client `mcp-claude` chuyển xuống «Cách cũ (nâng cao)».
 - Chưa kiểm: Claude chưa kết nối được tới máy chủ prod: hộp thoại báo «No response from this URL» và log Traefik, APISIX không có lượt gọi nào tới `/mcp` lúc bấm Add, tức yêu cầu không tới được máy. Chưa sửa trong mã: cần một địa chỉ HTTPS công khai mà Claude gọi được; cổng 8443 chưa được kiểm.
-- Chưa kiểm: chưa thử với Claude hay ChatGPT thật; sáu công cụ mới mới được kiểm bằng test đơn vị.
+- Chưa kiểm: chưa thử với Claude hay ChatGPT thật; sáu công cụ mới đã chạy qua `./scripts/e2e-mcp.sh` nhưng chưa qua một cuộc trò chuyện với Claude thật.
 
 **Nâng cấp:** chạy `./scripts/upgrade-mcp.sh` rồi `docker compose up -d --build` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
 
