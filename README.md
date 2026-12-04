@@ -170,7 +170,7 @@ Bảng đầy đủ hơn 40 biến: [docs/guides/cai-dat-va-cau-hinh.md](docs/gu
 
 ## Kiến trúc
 
-<img src="docs/assets/kien-truc.svg" alt="Sơ đồ kiến trúc VNeGov theo năm dải: người dùng (Cán bộ Sở, người dân, AI của đơn vị ngoài); Tầng 2 app/ (app với web Next.js và BFF Fastify, ollama, asr và tts, ocr, mcp tuỳ chọn); cổng vào và định danh (Keycloak, APISIX); dịch vụ nền (PostgREST, Flowable, SeaweedFS, OpenBao); dữ liệu (PostgreSQL với pgvector và row-level security); máy chủ SMTP tuỳ chọn ở ngoài. Một chấm đỏ chạy theo đường của một câu hỏi: người dân, app, APISIX, PostgREST rồi PostgreSQL" width="100%" />
+<a href="docs/assets/kien-truc.svg"><img src="docs/assets/kien-truc.gif" alt="Sơ đồ kiến trúc VNeGov theo năm dải: người dùng (Cán bộ Sở, người dân, AI của đơn vị ngoài); Tầng 2 app/ (app với web Next.js và BFF Fastify, ollama, asr và tts, ocr, mcp tuỳ chọn); cổng vào và định danh (Keycloak, APISIX); dịch vụ nền (PostgREST, Flowable, SeaweedFS, OpenBao); dữ liệu (PostgreSQL với pgvector và row-level security); máy chủ SMTP tuỳ chọn ở ngoài. Một chấm đỏ chạy theo đường của một câu hỏi: người dân, app, APISIX, PostgREST rồi PostgreSQL" width="100%" /></a>
 
 Hệ thống có hai tầng. **Tầng 1** là nền tảng lõi headless, không biết "phường" hay "thủ tục" là gì: Keycloak, APISIX, PostgreSQL với pgvector và PostgREST, Flowable, SeaweedFS, OpenBao. **Tầng 2** là trợ lý chuẩn bị hồ sơ: web Next.js, BFF Fastify, AI trả lời, giọng nói và đọc giấy tờ chạy tại chỗ. Luồng token, hai luồng dữ liệu từ đầu đến cuối và vai trò từng dịch vụ: [docs/architecture.md](docs/architecture.md).
 
