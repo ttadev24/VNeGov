@@ -21,7 +21,8 @@
 set -euo pipefail
 # The MCP plug-in (compose.mcp.yml) needs Keycloak and OpenBao objects the first start did not make on a machine installed
 # earlier: the admin client vnegov-guest (it manages the MCP accounts) with its user profile and kv/app secret, the mcp-khach
-# role and group, the mcp client scope, the service client vnegov-mcp and the connector client mcp-claude (design D3, D5, D9).
+# and mcp-sua-thu-tuc roles and groups, the mcp client scope, the service client vnegov-mcp and the connector client
+# mcp-claude (design D3, D5, D9).
 # Safe to run again, it prints one line per change. deploy-prod.sh runs it when MCP is on.
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
@@ -76,16 +77,21 @@ if [ "$(jq -r '.guest_client_secret // ""' <<<"$secrets")" = "" ]; then
 fi
 
 # Role and group: accounts are granted by joining the group, since vnegov-guest cannot read realm roles (design D3).
-if ! get roles | jq -e '.[] | select(.name == "mcp-khach")' >/dev/null; then
-  kc "$KCADM create roles -r vnegov -s name=mcp-khach -s 'description=Gọi máy chủ MCP chỉ đọc' >/dev/null"
-  note "added role mcp-khach"
-fi
-if [ -z "$(kc "$KCADM get groups -r vnegov -q search=mcp-khach -q exact=true --fields id --format csv --noquotes")" ]; then
-  kc "$KCADM create groups -r vnegov -s name=mcp-khach >/dev/null"
-  note "added group mcp-khach with the mcp-khach role"
-fi
-# Run every time: a run that stopped after creating the group still ends up complete.
-kc "$KCADM add-roles -r vnegov --gname mcp-khach --rolename mcp-khach"
+# mcp-khach is the read-only level; mcp-sua-thu-tuc is the extra level that may edit procedures.
+role_group() {
+  if ! get roles | jq -e --arg n "$1" '.[] | select(.name == $n)' >/dev/null; then
+    kc "$KCADM create roles -r vnegov -s name=$1 -s 'description=$2' >/dev/null"
+    note "added role $1"
+  fi
+  if [ -z "$(kc "$KCADM get groups -r vnegov -q search=$1 -q exact=true --fields id --format csv --noquotes")" ]; then
+    kc "$KCADM create groups -r vnegov -s name=$1 >/dev/null"
+    note "added group $1 with the $1 role"
+  fi
+  # Run every time: a run that stopped after creating the group still ends up complete.
+  kc "$KCADM add-roles -r vnegov --gname $1 --rolename $1"
+}
+role_group mcp-khach 'Gọi máy chủ MCP chỉ đọc'
+role_group mcp-sua-thu-tuc 'Sửa thủ tục qua máy chủ MCP'
 
 # Client scope mcp: optional, so the MCP audience reaches only tokens that ask for it (design D5).
 scope_id() { get client-scopes | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'; }
@@ -125,10 +131,12 @@ scope_mapper '{"name": "mcp-roles", "protocol": "openid-connect", "protocolMappe
   "config": {"claim.name": "realm_access.roles", "multivalued": "true", "jsonType.label": "String",
     "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false", "introspection.token.claim": "true"}}' \
   "the mcp scope adds the realm roles"
-if ! get "client-scopes/$mcp_scope/scope-mappings/realm" | jq -e '.[] | select(.name == "mcp-khach")' >/dev/null; then
-  get roles/mcp-khach | jq '[.]' | kc "$KCADM create client-scopes/$mcp_scope/scope-mappings/realm -r vnegov -f -"
-  note "the mcp scope carries the mcp-khach role"
-fi
+for role in mcp-khach mcp-sua-thu-tuc; do
+  if ! get "client-scopes/$mcp_scope/scope-mappings/realm" | jq -e --arg n "$role" '.[] | select(.name == $n)' >/dev/null; then
+    get "roles/$role" | jq '[.]' | kc "$KCADM create client-scopes/$mcp_scope/scope-mappings/realm -r vnegov -f -"
+    note "the mcp scope carries the $role role"
+  fi
+done
 
 client_id() { kc "$KCADM get clients -r vnegov -q clientId=$1 --fields id --format csv --noquotes"; }
 # Brings a client's settings back to $2 (a JSON object of top-level fields) when any of them differs.
@@ -209,7 +217,7 @@ if [ "$(jq -r '.unmanagedAttributePolicy // ""' <<<"$profile")" != ADMIN_EDIT ];
   note "the user profile keeps unmanaged attributes"
 fi
 
-# Anonymous dynamic client registration (ChatGPT), off unless MCP_ALLOW_DCR=true (design D9). The realm's own policy
+# Anonymous dynamic client registration (Claude and ChatGPT), on unless MCP_ALLOW_DCR=false (design D9). The realm's own policy
 # components are edited in place, none is added or removed.
 policies=$(kc "$KCADM get components -r vnegov -q type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy" |
   jq '[.[] | select(.subType == "anonymous")]')
@@ -225,7 +233,9 @@ policy() {
     note "$3"
   fi
 }
-if [ "${MCP_ALLOW_DCR:-false}" = true ]; then
+if [ "${MCP_ALLOW_DCR:-true}" = true ]; then
+  # The host check stays "false": Claude registers from Anthropic's servers, not from the claude.ai host, so "true"
+  # would refuse it. The redirect URIs still have to sit under a trusted host (client-uris-must-match).
   policy trusted-hosts '{"trusted-hosts": ["chatgpt.com", "claude.ai", "claude.com"],
     "host-sending-registration-request-must-match": ["false"], "client-uris-must-match": ["true"]}' \
     "anonymous registration accepts redirects to chatgpt.com, claude.ai and claude.com only"
