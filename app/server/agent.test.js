@@ -208,8 +208,8 @@ test('a Claude error answers the same turn with Ollama and logs only the error c
   }
 })
 
-test('without a key, or with Ollama chosen, chat uses Ollama and never Claude', async (t) => {
-  for (const env of [{}, { LLM_PROVIDER: 'anthropic' }, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }, { LLM_PROVIDER: 'ollama', ANTHROPIC_API_KEY: 'test-key' }]) {
+test('without a key, without LLM_PROVIDER=anthropic, or with Ollama chosen, chat uses Ollama and never Claude', async (t) => {
+  for (const env of [{}, { ANTHROPIC_API_KEY: 'test-key' }, { LLM_PROVIDER: 'anthropic' }, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }, { LLM_PROVIDER: 'ollama', ANTHROPIC_API_KEY: 'test-key' }]) {
     const sent = useProvider(t, env)
     ollamaSays(t)
     const message = await agent.chat([{ role: 'user', content: 'x' }])
@@ -220,18 +220,18 @@ test('without a key, or with Ollama chosen, chat uses Ollama and never Claude', 
   }
 })
 
-test('with a key and no LLM_PROVIDER, chat asks Claude', async (t) => {
-  const sent = useProvider(t, { ANTHROPIC_API_KEY: 'test-key' })
+test('with a key and LLM_PROVIDER=anthropic, chat asks Claude', async (t) => {
+  const sent = useProvider(t, ANTHROPIC)
   await agent.chat([{ role: 'user', content: 'x' }])
   assert.equal(sent.length, 1)
   assert.deepEqual(agent.providerInfo(), { provider: 'anthropic', model: 'claude-haiku-5-5' })
 })
 
-test('the provider defaults to anthropic; only ollama or local choose this machine', () => {
-  for (const [v, want] of [[undefined, 'anthropic'], ['', 'anthropic'], ['anthropic', 'anthropic'], ['ollama', 'ollama'], [' Ollama ', 'ollama'], ['openai', 'anthropic']]) {
+test('the provider defaults to this machine; only anthropic chooses Claude', () => {
+  for (const [v, want] of [[undefined, 'ollama'], ['', 'ollama'], ['anthropic', 'anthropic'], [' Anthropic ', 'anthropic'], ['ollama', 'ollama'], ['openai', 'ollama']]) {
     assert.equal(agent.llmProvider(v === undefined ? {} : { LLM_PROVIDER: v }), want, String(v))
   }
-  for (const [v, want] of [[undefined, 'anthropic'], ['', 'anthropic'], ['local', 'local'], [' LOCAL ', 'local'], ['anthropic', 'anthropic'], ['cloud', 'anthropic']]) {
+  for (const [v, want] of [[undefined, 'local'], ['', 'local'], ['local', 'local'], [' LOCAL ', 'local'], ['anthropic', 'anthropic'], ['cloud', 'local']]) {
     assert.equal(agent.paperChoice(v === undefined ? {} : { PAPER_PROVIDER: v }), want, String(v))
   }
 })
@@ -278,8 +278,8 @@ const PAPER_CLOUD = { PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-key'
 const PAPER_TOOL = tool('paper_read')
 const PHOTO = { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Đọc giấy này' }] }
 
-test('paperProvider is anthropic by default with a key, local without one or with PAPER_PROVIDER=local', async (t) => {
-  for (const [env, want] of [[{ ANTHROPIC_API_KEY: 'k' }, 'anthropic'], [{ PAPER_PROVIDER: 'local', ANTHROPIC_API_KEY: 'k' }, 'local'], [{}, 'local'],
+test('paperProvider is anthropic only with PAPER_PROVIDER=anthropic and a key, local otherwise', async (t) => {
+  for (const [env, want] of [[{ ANTHROPIC_API_KEY: 'k' }, 'local'], [{ PAPER_PROVIDER: 'local', ANTHROPIC_API_KEY: 'k' }, 'local'], [{}, 'local'],
     [{ PAPER_PROVIDER: 'anthropic' }, 'local'], [{ PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }, 'local'], [PAPER_CLOUD, 'anthropic'],
     [{ ...PAPER_CLOUD, LLM_PROVIDER: 'ollama' }, 'anthropic']]) {
     useProvider(t, env)
@@ -387,12 +387,14 @@ test('chat hands the signal to the Ollama fallback when Claude fails', async (t)
   assert.equal(fetched.mock.callCount(), 0)
 })
 
-test('start-up warns once per condition: no key under the default, an unknown provider value', () => {
+test('start-up warns once per condition: Claude chosen without a key, an unknown provider value', () => {
   const load = (env) => spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./agent.js')"], { cwd: import.meta.dirname, env: { ...process.env, LLM_PROVIDER: '', PAPER_PROVIDER: '', ANTHROPIC_API_KEY: '', ...env }, encoding: 'utf8' })
-  const noKey = load({})
+  assert.equal(load({}).stderr, '')
+  const noKey = load({ LLM_PROVIDER: 'anthropic', PAPER_PROVIDER: 'anthropic' })
   assert.equal(noKey.status, 0, noKey.stderr)
   assert.match(noKey.stderr, /ANTHROPIC_API_KEY/)
   assert.equal(noKey.stderr.trim().split('\n').length, 1, noKey.stderr)
+  assert.match(load({ PAPER_PROVIDER: 'anthropic' }).stderr, /ANTHROPIC_API_KEY/)
   assert.equal(load({ LLM_PROVIDER: 'ollama', PAPER_PROVIDER: 'local' }).stderr, '')
   assert.match(load({ LLM_PROVIDER: 'gpt', ANTHROPIC_API_KEY: 'k' }).stderr, /LLM_PROVIDER/)
   assert.match(load({ PAPER_PROVIDER: 'cloud', ANTHROPIC_API_KEY: 'k' }).stderr, /PAPER_PROVIDER/)

@@ -50,19 +50,20 @@ const SERVICES = [
 
 const ENV = [
   {
-    tab: 'Có ANTHROPIC_API_KEY',
-    note: '# .env, mặc định dùng Claude khi có khoá (ADR 0034)',
-    vars: [
-      ['ANTHROPIC_API_KEY', '...'],
-      ['PAPER_PROVIDER', 'anthropic'],
-    ],
-  },
-  {
     tab: 'Chạy cục bộ',
-    note: '# .env, không gửi câu hỏi ra ngoài',
+    note: '# .env mặc định, không gửi câu hỏi ra ngoài (ADR 0044)',
     vars: [
       ['LLM_PROVIDER', 'ollama'],
       ['PAPER_PROVIDER', 'local'],
+    ],
+  },
+  {
+    tab: 'Dùng Claude',
+    note: '# .env, đơn vị chọn gửi câu hỏi và ảnh tới Claude',
+    vars: [
+      ['ANTHROPIC_API_KEY', '...'],
+      ['LLM_PROVIDER', 'anthropic'],
+      ['PAPER_PROVIDER', 'anthropic'],
     ],
   },
 ];

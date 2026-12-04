@@ -100,11 +100,12 @@ test('adrStatus: an ADR that replaces part of another stays accepted', () => {
 test('adrStatus labels the real ADRs of the repo', () => {
   const dir = join(root, 'docs', 'adr');
   const label = (name) => adrStatus(readFileSync(join(dir, name), 'utf8'));
-  const partial = ['0006-ollama-qwen3', '0010-thiet-ke-thu-tuc', '0014-openbao', '0025-luong-moi', '0027-vong-tra-loi-flowable', '0030-claude-tuy-chon', '0031-doc-giay-bang-mo-hinh-thi-giac', '0032-gui-phieu-qua-email', '0035-phac-quy-trinh'];
-  const accepted = ['0011-arm64-va-mo-hinh', '0033-chang-lam-ro-trong-flowable', '0034-claude-mac-dinh', '0038-chay-thu-tren-flowable', '0041-tien-kiem-ho-so'];
+  const partial = ['0006-ollama-qwen3', '0010-thiet-ke-thu-tuc', '0014-openbao', '0025-luong-moi', '0027-vong-tra-loi-flowable', '0032-gui-phieu-qua-email', '0035-phac-quy-trinh'];
+  const accepted = ['0011-arm64-va-mo-hinh', '0030-claude-tuy-chon', '0031-doc-giay-bang-mo-hinh-thi-giac', '0033-chang-lam-ro-trong-flowable', '0038-chay-thu-tren-flowable', '0041-tien-kiem-ho-so', '0044-mac-dinh-chay-tren-may'];
   for (const name of partial) assert.equal(label(name + '.md'), 'partial', name);
   for (const name of accepted) assert.equal(label(name + '.md'), 'accepted', name);
   assert.equal(label('0013-goi-thu-tuc-mo.md'), 'superseded');
+  assert.equal(label('0034-claude-mac-dinh.md'), 'superseded');
 });
 
 test('adrStatus throws on a missing or unknown status line', () => {

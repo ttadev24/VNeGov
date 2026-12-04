@@ -95,6 +95,7 @@ const README_STRINGS = [
   './scripts/smoke.sh',
   'ANTHROPIC_API_KEY',
   'PAPER_PROVIDER=anthropic',
+  'LLM_PROVIDER=anthropic',
   'LLM_PROVIDER=ollama',
   'PAPER_PROVIDER=local',
   'Khoảng 12 GB RAM',

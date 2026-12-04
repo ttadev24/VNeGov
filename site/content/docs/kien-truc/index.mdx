@@ -58,7 +58,7 @@ Quyết định công nghệ: [Keycloak](/docs/adr/0001-keycloak), [APISIX](/doc
 | Sở | Chuyên viên Sở, Lãnh đạo Sở | Có (Keycloak) | Hàng việc, soạn và duyệt câu trả lời, kho tri thức, Xưởng, điều hành, truy cập AI |
 | Đơn vị ngoài | Trợ lý AI của một đơn vị (Claude, ChatGPT) | Có (OAuth, vai `mcp-khach`) | Năm công cụ MCP chỉ đọc, tuỳ chọn ([Tích hợp](/docs/tich-hop)) |
 
-BFF là Fastify ở cổng `:8000`; giao diện là Next.js xuất tĩnh ([ADR 0012](/docs/adr/0012-nextjs)). Mô hình chạy qua Ollama (`qwen3:4b-instruct`, `bge-m3`); khi có `ANTHROPIC_API_KEY` thì trợ lý mặc định dùng Claude ([ADR 0034](/docs/adr/0034-claude-mac-dinh)). Ba dịch vụ chạy bằng CPU: `asr`, `tts`, `ocr`.
+BFF là Fastify ở cổng `:8000`; giao diện là Next.js xuất tĩnh ([ADR 0012](/docs/adr/0012-nextjs)). Mô hình chạy qua Ollama (`qwen3:4b-instruct`, `bge-m3`); trợ lý chỉ dùng Claude khi đơn vị đặt `ANTHROPIC_API_KEY` và `LLM_PROVIDER=anthropic` ([ADR 0044](/docs/adr/0044-mac-dinh-chay-tren-may)). Ba dịch vụ chạy bằng CPU: `asr`, `tts`, `ocr`.
 
 ## Luồng token
 

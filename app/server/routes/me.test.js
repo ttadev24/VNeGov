@@ -114,7 +114,7 @@ test('public assistant names the provider and model the assistant answers with, 
   process.env.PAPER_PROVIDER = 'local'
   process.env.ANTHROPIC_API_KEY = 'test-key'
   assert.deepEqual((await read()).json(), { provider: 'anthropic', model: 'claude-haiku-5-5', paperCloud: false, paperMaxFiles: 4, mailOn: false })
-  delete process.env.PAPER_PROVIDER
+  process.env.PAPER_PROVIDER = 'anthropic'
   process.env.PAPER_MAX_FILES = '6'
   const paper = (await read()).json()
   assert.equal(paper.paperCloud, true)

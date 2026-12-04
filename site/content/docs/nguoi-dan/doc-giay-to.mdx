@@ -45,8 +45,8 @@ Mỗi giấy hiện thành một thẻ. Người dân sửa ô sai rồi xác nh
 
 | `PAPER_PROVIDER` | Ai đọc | Ảnh đi đâu |
 |---|---|---|
-| `anthropic` (mặc định khi có `ANTHROPIC_API_KEY`) | Claude nhìn ảnh; máy chủ vẫn kiểm từng giá trị với dòng OCR | Gửi nguyên vẹn tới Anthropic ở nước ngoài, không lưu lại |
-| `local` (khi không có khoá, hoặc đặt rõ) | Tesseract và Ollama trên máy của đơn vị | Không rời máy |
+| `anthropic` (khi đặt rõ và có `ANTHROPIC_API_KEY`) | Claude nhìn ảnh; máy chủ vẫn kiểm từng giá trị với dòng OCR | Gửi nguyên vẹn tới Anthropic ở nước ngoài, không lưu lại |
+| `local` (mặc định, hoặc khi không có khoá) | Tesseract và Ollama trên máy của đơn vị | Không rời máy |
 
 <Callout type="warn">
 
