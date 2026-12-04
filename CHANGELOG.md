@@ -25,6 +25,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-04
+
+Bản lớn thứ hai. Tầng 2 chuyển từ "Trợ lý thủ tục một cửa phường, xã" sang "Trợ lý Thủ Tục Số": người dân hỏi thủ tục có điều luật làm căn cứ, đọc giấy tờ đang có và mang về phiếu chuẩn bị trước khi nộp trên Cổng Dịch vụ công; Sở Tư pháp trả lời và duyệt câu hỏi, giữ kho tri thức theo thời gian và soạn thủ tục ở Xưởng. Nộp và xử lý hồ sơ, ký số, các vai ở phường và nhiều biến môi trường đã bỏ (xem «Đã bỏ»), nên bản này không tương thích ngược với 1.0.0.
+
 ### Đã thêm
 - Số liệu bảng điều hành có thêm phần Sở trả lời (migration `040_dashboard_answered.sql`): `GET /api/dashboard` trả `answered` (số câu Sở đã trả lời trong khoảng, số câu đúng hạn, tỷ lệ), `by_day[].answered` và `previous` (số câu hỏi, chuyển cán bộ, trả lời ngay, phiếu, câu đã trả lời và tỷ lệ đúng hạn của khoảng liền trước). `GET /api/questions` trả thêm `service` (mã và tên thủ tục của mỗi câu); không đọc được tên thủ tục thì hàng việc vẫn mở, chỉ thiếu tên. **Nâng cấp:** `docker compose up -d --build` để chạy migration mới.
 - Trang người dân có chân trang: dải màu kem với tranh hoa sen của nhóm thiết kế, logo «VNeGov» và «Dự án nguồn mở hỗ trợ người dân», câu «VNeGov không phải là Cổng Dịch vụ công trực tuyến và không thực hiện việc nộp hồ sơ.», dòng giấy phép Apache-2.0 kèm «Mã nguồn», «Tài liệu», «Báo lỗi» và «Giấy phép». Trang chủ thêm thẻ «Dành cho cán bộ Sở Tư pháp» cạnh «Vì sao tin được», với nút «Vào khu vực cán bộ».
