@@ -39,7 +39,7 @@ const LOG_PAGE = 20
 const ALL = ''
 const ACTIONS = {
   revoke: { button: 'Thu hồi', title: 'Thu hồi quyền', ask: 'Thu hồi quyền của', effect: 'Tài khoản này sẽ bị đăng xuất và không gọi được MCP nữa; token đang dùng ngừng hiệu lực trong vài giây.', done: 'Đã thu hồi quyền của', failed: 'Không thu hồi được quyền của' },
-  level: { button: 'Đổi mức', title: 'Đổi mức quyền', ask: 'Chọn mức quyền mới cho', effect: 'Mức mới dùng cho các lần gọi MCP sau khi đổi; các lần gọi trước không đổi.', done: 'Đã đổi mức quyền của', failed: 'Không đổi được mức quyền của' },
+  level: { button: 'Đổi mức', title: 'Đổi mức quyền', ask: 'Chọn mức quyền mới cho', effect: 'Việc ghi bản nháp dùng mức mới ngay; các lần gọi MCP khác nhận mức mới trong khoảng 5 giây.', done: 'Đã đổi mức quyền của', failed: 'Không đổi được mức quyền của' },
   grant: { button: 'Cấp lại', title: 'Cấp lại quyền', ask: 'Cấp lại quyền cho', effect: 'Tài khoản này đăng nhập lại được và gọi MCP ở mức Chỉ đọc.', done: 'Đã cấp lại quyền cho', failed: 'Không cấp lại được quyền cho' },
 }
 const dropped = (e) => e?.name === 'AbortError' || e?.superseded === true
@@ -91,7 +91,8 @@ function ConfirmDialog({ action, row, running, onCancel, onConfirm }) {
   function onKeyDown(e) {
     if (e.key === 'Escape' && !running) return onCancel()
     if (e.key !== 'Tab') return
-    const items = [...box.current.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+    // A browser tabs to the checked radio of a group only, so the unchecked ones are not stops of the loop.
+    const items = [...box.current.querySelectorAll('button:not(:disabled), input:checked:not(:disabled)')]
     if (!items.length) return e.preventDefault()
     const first = items[0]
     const last = items[items.length - 1]
