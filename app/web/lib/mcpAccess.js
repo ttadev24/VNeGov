@@ -113,7 +113,7 @@ const MAX_EVENTS = 100
 export function eventView(e) {
   const call = e.kind === 'call'
   const draft = e.kind === 'draft'
-  const what = call ? `Gọi công cụ ${e.tool ?? '?'}` : draft ? `Lưu bản nháp${e.ref ? ` ${e.ref}` : ''}` : KIND[e.kind] ?? 'Sự kiện khác'
+  const what = call ? `Gọi công cụ ${e.tool ?? '?'}` : draft ? `Bản nháp${e.ref ? ` ${e.ref}` : ''}` : KIND[e.kind] ?? 'Sự kiện khác'
   const result = call ? `${e.ok ? 'Thành công' : `Lỗi ${e.status ?? '?'}`} · ${e.ms ?? '?'} ms` : e.actor ? `Bởi ${e.actor}` : ''
   return { at: e.at ?? null, what, who: String(e.username ?? ''), result }
 }

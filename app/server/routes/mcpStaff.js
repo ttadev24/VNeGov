@@ -140,6 +140,13 @@ export default async function mcpStaffRoutes(app, { gw, bffToken, verifyClient, 
     if (!row.draft || authorOf(row) !== username) throw new HttpError(409, 'Bản nháp này không phải của tài khoản này.')
     const other = (await bundleParts({ gw, token: svc, code })).find((p) => p.kind !== 'thu-tuc')
     if (other) throw new HttpError(409, `Thủ tục còn phần ${PART_LABEL[other.kind]} đang soạn ở Xưởng; gửi duyệt ở Xưởng.`)
-    return submitBundle({ gw, token: svc, code, effectiveFrom: null, user: { username }, now: now ? now() : new Date(), log: req.log })
+    const sent = await submitBundle({ gw, token: svc, code, effectiveFrom: null, user: { username }, now: now ? now() : new Date(), log: req.log })
+    // No event kind of its own (the log check allows only 'draft'): a save and a submit both show as «Bản nháp {code}».
+    try {
+      await mcpEvents.record({ kind: 'draft', username, ref: code })
+    } catch (err) {
+      req.log.error({ err, detail: err.detail }, 'could not write the MCP event')
+    }
+    return sent
   })
 }

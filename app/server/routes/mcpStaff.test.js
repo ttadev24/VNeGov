@@ -305,6 +305,15 @@ test('save logs a draft event with the code', async (t) => {
   assert.equal(recorded.length, 1)
 })
 
+test('submit logs a draft event with the code, and a refused submit logs nothing', async (t) => {
+  const { call, recorded } = await start(t, { services: [{ code: 'dv.1', status: 'xuat-ban', jsonld: SERVICE, draft: EDITED, updated_by: MCP_USER }] })
+  assert.equal((await call('POST', '/internal/mcp/services/dv.1/submit', { username: MCP_USER })).statusCode, 200)
+  assert.deepEqual(recorded, [{ kind: 'draft', username: MCP_USER, ref: 'dv.1' }])
+  const other = await start(t, { services: [{ code: 'dv.1', status: 'xuat-ban', jsonld: SERVICE, draft: EDITED, updated_by: 'chuyenvien.an' }] })
+  assert.equal((await other.call('POST', '/internal/mcp/services/dv.1/submit', { username: MCP_USER })).statusCode, 409)
+  assert.deepEqual(other.recorded, [])
+})
+
 test('submit refuses when another part is open', async (t) => {
   for (const [kind, label] of [['quy-tac', 'Quy tắc'], ['quy-trinh', 'Quy trình']]) {
     const { call, calls } = await start(t, {
