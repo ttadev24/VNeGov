@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
+import { publish } from '../designer.js'
 
 const NOW = new Date('2026-11-20T05:00:00Z')
 const MCP_USER = 'mcp.an@x.vn'
@@ -87,6 +88,15 @@ function platform({ services = [], drafts = [], questions = [] } = {}) {
     if (path === '/workflow/runtime/process-instances') return { id: `pi-${randomUUID()}` }
     const table = /^\/data\/(\w+)/.exec(path)?.[1]
     if (!tables[table]) throw new Error(`Unexpected gateway request: ${method} ${path}`)
+    // An upsert of procedures (publish) merges into the row of the same code, as resolution=merge-duplicates does.
+    if (method === 'POST' && table === 'services') {
+      for (const r of body) {
+        const found = tables.services.find((s) => s.code === r.code)
+        if (found) Object.assign(found, structuredClone(r))
+        else tables.services.push(structuredClone(r))
+      }
+      return null
+    }
     if (method === 'POST') {
       const made = { ...draftRow(body.kind), ...structuredClone(body) }
       tables[table].push(made)
@@ -195,6 +205,16 @@ test('queue never returns contact fields or the tracking code', async (t) => {
   assert.equal((await call('GET', '/internal/mcp/queue?status=da-tra-loi')).statusCode, 400)
 })
 
+test('the queue excerpt hides an address or a phone number the citizen typed', async (t) => {
+  const typed = question(1, 'moi', { question: `Tôi là An, email an.nguyen@x.vn, số 0901 234 567, hỏi về khai sinh. ${'y'.repeat(300)}` })
+  const { call } = await start(t, { questions: [typed] })
+  const res = await call('GET', '/internal/mcp/queue')
+  const [item] = res.json().items
+  assert.doesNotMatch(item.excerpt, /an\.nguyen@x\.vn|0901 234 567/)
+  assert.match(item.excerpt, /^Tôi là An, email \[đã ẩn\], số \[đã ẩn\], hỏi về khai sinh\./)
+  assert.equal(item.excerpt.length, 200)
+})
+
 test('approvals lists the waiting drafts without their bodies and counts the waiting questions', async (t) => {
   const bundle = randomUUID()
   const waiting = draftRow('thu-tuc', { status: 'cho-duyet', bundle, body: EDITED, drafted_by: MCP_USER })
@@ -266,7 +286,7 @@ test('save lets the same account continue', async (t) => {
   assert.equal(res.statusCode, 200)
   assert.equal(res.headers['cache-control'], 'no-store')
   assert.deepEqual(res.json(), { code: 'dv.1', saved: true })
-  assert.deepEqual([tables.services[0].draft, tables.services[0].updated_by, tables.services[0].jsonld], [EDITED, MCP_USER, SERVICE])
+  assert.deepEqual([tables.services[0].draft, tables.services[0].draft_by, tables.services[0].updated_by, tables.services[0].jsonld], [EDITED, MCP_USER, MCP_USER, SERVICE])
   // With no draft open, any edit account may start one.
   const fresh = { ...EDITED, identifier: 'dv.2' }
   assert.equal((await call('PUT', '/internal/mcp/services/dv.2', { username: MCP_USER, service: fresh })).statusCode, 200)
@@ -320,4 +340,21 @@ test('submit sends a bundle with no effective date', async (t) => {
   assert.deepEqual(tables.drafts.map((d) => [d.kind, d.ref, d.status, d.effective_from, d.drafted_by, d.bundle]), [['thu-tuc', 'dv.1', 'cho-duyet', null, MCP_USER, bundle]])
   assert.deepEqual(tables.drafts[0].body, EDITED)
   assert.ok(tables.drafts[0].process_instance_id)
+})
+
+test('an approver publishing does not take over the draft of the MCP account', async (t) => {
+  const { call, gw, tables } = await start(t, { services: [{ code: 'dv.1', status: 'xuat-ban', jsonld: SERVICE, draft: null, updated_by: 'chuyenvien.an' }] })
+  assert.equal((await call('PUT', '/internal/mcp/services/dv.1', { username: MCP_USER, service: EDITED })).statusCode, 200)
+  // A Lãnh đạo publishes another body while the account's draft is open: the draft stays, updated_by names the approver.
+  await publish('s', { ...SERVICE, name: 'Đăng ký khai sinh (bản duyệt)' }, 'lanhdao.so', { gw, sync: async () => {} })
+  assert.deepEqual([tables.services[0].draft, tables.services[0].draft_by, tables.services[0].updated_by], [EDITED, MCP_USER, 'lanhdao.so'])
+  assert.equal((await call('GET', '/internal/mcp/services/dv.1')).json().draftBy, MCP_USER)
+  assert.equal((await call('PUT', '/internal/mcp/services/dv.1', { username: MCP_USER, service: EDITED })).statusCode, 200)
+  const sent = await call('POST', '/internal/mcp/services/dv.1/submit', { username: MCP_USER })
+  assert.equal(sent.statusCode, 200, sent.body)
+  // And the account still may not write over a draft another officer saved, whoever published last.
+  tables.services[0].draft_by = 'chuyenvien.an'
+  const taken = await call('PUT', '/internal/mcp/services/dv.1', { username: MCP_USER, service: EDITED })
+  assert.equal(taken.statusCode, 409)
+  assert.equal(taken.json().message, 'Thủ tục đang được chuyenvien.an soạn ở Xưởng.')
 })

@@ -23,6 +23,7 @@ import { listDrafts } from '../drafts.js'
 import { PART_LABEL, bundleParts, submitBundle } from '../bundles.js'
 import { readCrosswalk } from '../crosswalk.js'
 import { todayVN } from '../lawTime.js'
+import { redact } from '../redact.js'
 import { dashboardStats, lawChanges, windowDays } from './dashboard.js'
 import { serviceDraftErrors, storeDraft } from './designer.js'
 
@@ -36,7 +37,9 @@ const QUEUE_MAX = 50
 const EXCERPT = 200
 // Named one by one: never the tracking code (code) or the citizen's address (notify_email); of context only the procedure.
 const QUEUE_COLUMNS = 'id,question,status,due_at,drafted_by,service_code:context->>serviceCode'
-const SERVICE_COLUMNS = 'code,status,jsonld,draft,updated_by'
+const SERVICE_COLUMNS = 'code,status,jsonld,draft,draft_by,updated_by'
+// Who saved the draft: publishing writes the approver into updated_by, so it counts only for a row saved before draft_by existed.
+const authorOf = (row) => row.draft_by ?? row.updated_by ?? null
 
 /**
  * What the staff tools of the MCP service read and write (/internal/mcp/*), behind the same vnegov-mcp client token as
@@ -86,7 +89,8 @@ export default async function mcpStaffRoutes(app, { gw, bffToken, verifyClient, 
         status: r.status,
         dueAt: r.due_at,
         draftedBy: r.drafted_by ?? null,
-        excerpt: r.question.slice(0, EXCERPT),
+        // The citizen may have typed an address or a phone number into the question itself.
+        excerpt: redact(r.question).slice(0, EXCERPT),
       })),
     }
   })
@@ -102,7 +106,7 @@ export default async function mcpStaffRoutes(app, { gw, bffToken, verifyClient, 
     const row = await serviceRow(await bffToken(), req.params.code)
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
     const draft = row.draft ?? null
-    return { code: row.code, status: row.status, live: row.status === 'nhap' ? null : row.jsonld ?? null, draft, draftBy: draft ? row.updated_by ?? null : null }
+    return { code: row.code, status: row.status, live: row.status === 'nhap' ? null : row.jsonld ?? null, draft, draftBy: draft ? authorOf(row) : null }
   })
 
   // Only a procedure the province already has, and never over a draft someone else saved (design 7.10).
@@ -112,7 +116,7 @@ export default async function mcpStaffRoutes(app, { gw, bffToken, verifyClient, 
     const svc = await bffToken()
     const row = await serviceRow(svc, code)
     if (!row) throw new HttpError(404, 'Chưa có thủ tục mã này. Tạo thủ tục mới ở Xưởng.')
-    if (row.draft != null && row.updated_by !== username) throw new HttpError(409, `Thủ tục đang được ${row.updated_by} soạn ở Xưởng.`)
+    if (row.draft != null && authorOf(row) !== username) throw new HttpError(409, `Thủ tục đang được ${authorOf(row)} soạn ở Xưởng.`)
     const s = req.body.service
     const errors = serviceDraftErrors(code, s)
     if (errors.length) throw refuse(errors, 'Bản nháp chưa hợp lệ')
@@ -133,7 +137,7 @@ export default async function mcpStaffRoutes(app, { gw, bffToken, verifyClient, 
     const svc = await bffToken()
     const row = await serviceRow(svc, code)
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    if (!row.draft || row.updated_by !== username) throw new HttpError(409, 'Bản nháp này không phải của tài khoản này.')
+    if (!row.draft || authorOf(row) !== username) throw new HttpError(409, 'Bản nháp này không phải của tài khoản này.')
     const other = (await bundleParts({ gw, token: svc, code })).find((p) => p.kind !== 'thu-tuc')
     if (other) throw new HttpError(409, `Thủ tục còn phần ${PART_LABEL[other.kind]} đang soạn ở Xưởng; gửi duyệt ở Xưởng.`)
     return submitBundle({ gw, token: svc, code, effectiveFrom: null, user: { username }, now: now ? now() : new Date(), log: req.log })

@@ -63,7 +63,7 @@ export async function lookupService({ gw, token, snapshots, code, asOf }) {
  * 'nhap'. The caller has checked the code, the name and the place of submission.
  */
 export async function storeDraft({ gw, token, code, service, user, exists }) {
-  const edit = { draft: service, updated_by: user.username, updated_at: new Date().toISOString() }
+  const edit = { draft: service, draft_by: user.username, updated_by: user.username, updated_at: new Date().toISOString() }
   if (exists) await gw(token, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
   // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
   else await gw(token, '/data/services', { method: 'POST', body: [{ code, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'], status: 'nhap', ...edit }] })
