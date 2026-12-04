@@ -38,6 +38,7 @@ const WRITE_TOOLS = ['soan_thu_tuc', 'gui_duyet_thu_tuc']
 const TOOLS = ['hoi_tro_ly', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc', 'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet',
   'xem_thu_tuc_day_du', ...WRITE_TOOLS].sort()
 const READ_REFUSED = 'Tài khoản này chỉ được đọc.'
+const INTROSPECT_CACHE_MS = 5000
 const REVOKE_LIMIT_MS = 6000 // design D4: the 5-second introspection cache plus the revoke itself
 const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (h)
 
@@ -299,21 +300,38 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await page.getByRole('button', { name: `Đổi mức ${grantee.name}` }).click()
     const dialog = page.getByRole('dialog', { name: 'Đổi mức quyền' })
     await dialog.getByRole('radio', { name: READ_LEVEL }).check()
-    const clicked = Date.now()
     await dialog.getByRole('button', { name: 'Đổi mức', exact: true }).click()
+    // The dialog closes and the row changes only after the server answered, so the level is already lowered when the first call goes out.
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText(READ_LEVEL)
+    const clicked = Date.now()
     const refused = await within(REVOKE_LIMIT_MS, async () => {
       const res = await callTool(MCP, first.accessToken, 'soan_thu_tuc', { ma: edited.identifier, thu_tuc: edited })
       return res.result?.isError ? res : null
     }, { every: 1000, what: 'soan_thu_tuc being refused at the read level' })
     console.log(`level: soan_thu_tuc was refused after ${Date.now() - clicked} ms`)
     expect(refused.value.result.content[0].text).toBe(READ_REFUSED)
-    await expect(dialog).toBeHidden()
-    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText(READ_LEVEL)
     expect((await callTool(MCP, first.accessToken, 'xem_dieu_hanh', {})).result.isError).toBeFalsy()
     await page.reload()
     const log = page.locator('section[aria-labelledby="h-mcp-log"]')
     await log.getByLabel('Tài khoản').selectOption(username)
     await expect(log.getByRole('row').filter({ hasText: 'Đổi mức quyền' }).filter({ hasText: username }).first()).toBeVisible()
+  })
+
+  await test.step('(d4) the Sở leader raises the level again: a draft is saved, so the revoke below starts from the edit level', async () => {
+    const page = so.page
+    await page.getByRole('button', { name: `Đổi mức ${grantee.name}` }).click()
+    const dialog = page.getByRole('dialog', { name: 'Đổi mức quyền' })
+    await dialog.getByRole('radio', { name: EDIT_LEVEL }).check()
+    await dialog.getByRole('button', { name: 'Đổi mức', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText(EDIT_LEVEL)
+    // The token's claims are read again after the 5-second introspection cache (design D4); one call after it, not a poll, keeps
+    // the 6-writes-a-minute limit out of the way.
+    await new Promise((resolve) => setTimeout(resolve, INTROSPECT_CACHE_MS + 500))
+    const saved = await callTool(MCP, first.accessToken, 'soan_thu_tuc', { ma: edited.identifier, thu_tuc: edited })
+    expect(saved.result.isError, JSON.stringify(saved.result.content)).toBeFalsy()
+    expect(saved.result.structuredContent.da_luu).toBe(true)
   })
 
   await test.step('(e) the Sở leader revokes: the same access token is refused within 6 s, the refresh token is dead', async () => {
@@ -409,8 +427,9 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
         const res = await appGet('/public/status')
         return res.ok && (await res.json()).services.find((s) => s.id === 'mcp')?.state === 'down'
       }, { every: 2000, what: '/public/status reporting mcp down' })
+      // The access page reads the status of MCP on its own, cached for 30 seconds apart from /public/status, and re-reads it every 10 seconds.
       await so.page.reload()
-      await expect(so.page.getByText('MCP: Ngừng')).toBeVisible()
+      await expect(so.page.getByText('MCP: Ngừng')).toBeVisible({ timeout: 45_000 })
 
       const smoke = execFileSync('./scripts/smoke.sh', { cwd: ROOT, encoding: 'utf8', env: { ...env, ENV_FILE: env.ENV_FILE } })
       expect(smoke).toContain('ok   mcp: off, the gateway answers /mcp with 503')
