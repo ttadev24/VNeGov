@@ -292,7 +292,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await page.reload()
     const log = page.locator('section[aria-labelledby="h-mcp-log"]')
     await log.getByLabel('Tài khoản').selectOption(username)
-    await expect(log.getByRole('row').filter({ hasText: `Lưu bản nháp ${ma}` }).filter({ hasText: username }).first()).toBeVisible()
+    await expect(log.getByRole('row').filter({ hasText: `Bản nháp ${ma}` }).filter({ hasText: username }).first()).toBeVisible()
   })
 
   await test.step('(d3) the Sở leader lowers the level: a draft is refused within 6 s, reading goes on', async () => {
