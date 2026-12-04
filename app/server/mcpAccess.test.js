@@ -218,6 +218,28 @@ test('revoke leaves both groups', async () => {
   assert.deepEqual(left, [`DELETE /users/u1/groups/${GID}`, `DELETE /users/u1/groups/${WID}`])
 })
 
+test('revoke on a realm without the edit group still leaves the read group, deletes consents and logs out', async () => {
+  const kc = fakeKeycloak({
+    ...base,
+    [`GET ${ADMIN}/groups`]: () => ({ json: [{ id: GID, name: 'mcp-khach' }] }),
+    [`GET ${ADMIN}/users/u1`]: () => ({ json: account }),
+    [`GET ${ADMIN}/users/u1/consents`]: () => ({ json: [{ clientId: 'mcp-claude' }] }),
+  })
+  await admin(kc).revoke('u1')
+  assert.deepEqual(writes(kc), [`DELETE /users/u1/groups/${GID}`, 'DELETE /users/u1/consents/mcp-claude', 'POST /users/u1/logout'])
+})
+
+test('revoke looks both groups up before it changes anything', async () => {
+  let lookups = 0
+  const kc = fakeKeycloak({
+    ...base,
+    [`GET ${ADMIN}/groups`]: () => (++lookups === 2 ? { status: 500 } : { json: [{ id: GID, name: 'mcp-khach' }, { id: WID, name: 'mcp-sua-thu-tuc' }] }),
+    [`GET ${ADMIN}/users/u1`]: () => ({ json: account }),
+  })
+  await assert.rejects(admin(kc).revoke('u1'), (e) => e.status === 502)
+  assert.deepEqual(writes(kc), [])
+})
+
 const inGroups = (...names) => ({ [`GET ${ADMIN}/users/u1/groups`]: () => ({ json: names.map((name) => ({ id: name === 'mcp-khach' ? GID : WID, name })) }) })
 
 test('setLevel moves between levels', async () => {
@@ -258,6 +280,18 @@ test('levelOf answers sua, doc, or null for a non-MCP or revoked account', async
   const none = fakeKeycloak({ ...base, ...find([]) })
   assert.equal(await admin(none).levelOf('mcp.zz@x.vn'), null)
   assert.deepEqual(none.calls.filter((c) => c.path.startsWith(ADMIN)).map((c) => c.path), [`${ADMIN}/users`])
+})
+
+test('list on a realm without the edit group shows everyone at the read level', async () => {
+  const kc = fakeKeycloak({
+    ...base,
+    [`GET ${ADMIN}/groups`]: () => ({ json: [{ id: GID, name: 'mcp-khach' }] }),
+    [`GET ${ADMIN}/users`]: () => ({ json: [account] }),
+    [`GET ${ADMIN}/groups/${GID}/members`]: () => ({ json: [{ id: 'u1' }] }),
+  })
+  const [item] = await admin(kc).list()
+  assert.equal(item.granted, true)
+  assert.equal(item.level, 'doc')
 })
 
 test('list merges the unit, the group state and enabled', async () => {

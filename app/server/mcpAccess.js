@@ -107,15 +107,20 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     if (!res.ok && !ok.includes(res.status)) throw await fail(res, `${method} ${path.split('?')[0]}`)
     return res
   }
-  async function group(name = GROUP) {
+  // optional: a realm made before the edit level has no such group, and nobody can be in it.
+  async function group(name = GROUP, { optional = false } = {}) {
     if (groupIds.has(name)) return groupIds.get(name)
     const found = await (await call('GET', `/groups?search=${name}&exact=true`)).json()
     const hit = found.find((g) => g.name === name)
+    if (!hit && optional) return null
     if (!hit) throw Object.assign(new HttpError(502, UNAVAILABLE), { detail: `group ${name} not found` })
     groupIds.set(name, hit.id)
     return hit.id
   }
-  const members = async (name) => (await call('GET', `/groups/${enc(await group(name))}/members?max=500`)).json()
+  const members = async (name, opts) => {
+    const id = await group(name, opts)
+    return id === null ? [] : (await call('GET', `/groups/${enc(id)}/members?max=500`)).json()
+  }
   const itemOf = (u, granted, level = 'doc') => ({
     id: u.id,
     username: u.username,
@@ -141,7 +146,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
       const [users, readers, editors] = await Promise.all([
         call('GET', '/users?q=mcp_account:true&max=500&briefRepresentation=false').then((r) => r.json()),
         members(GROUP),
-        members(WRITE_GROUP),
+        members(WRITE_GROUP, { optional: true }),
       ])
       const inGroup = new Set(readers.map((m) => m.id))
       const canEdit = new Set(editors.map((m) => m.id))
@@ -181,8 +186,10 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     // Leaving the groups drops the roles from introspection at once; the consents are what kill offline refresh tokens (design D4).
     async revoke(id) {
       const user = await account(id)
-      await call('DELETE', `/users/${enc(id)}/groups/${enc(await group())}`, { ok: [404] })
-      await call('DELETE', `/users/${enc(id)}/groups/${enc(await group(WRITE_GROUP))}`, { ok: [404] })
+      // Both ids first: a lookup that fails after the read group is gone would leave consents and sessions alive.
+      const [readId, writeId] = [await group(), await group(WRITE_GROUP, { optional: true })]
+      await call('DELETE', `/users/${enc(id)}/groups/${enc(readId)}`, { ok: [404] })
+      if (writeId !== null) await call('DELETE', `/users/${enc(id)}/groups/${enc(writeId)}`, { ok: [404] })
       const consents = await (await call('GET', `/users/${enc(id)}/consents`)).json()
       await Promise.all(consents.map(({ clientId }) => call('DELETE', `/users/${enc(id)}/consents/${enc(clientId)}`, { ok: [404] })))
       await call('POST', `/users/${enc(id)}/logout`)
