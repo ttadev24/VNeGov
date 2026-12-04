@@ -39,6 +39,7 @@ Các migration SQL dựng schema `api` cho ứng dụng: bảng, hàm và quyề
 | `014_rules.sql`, `017_service_versions.sql`, `028_service_workflows.sql`, `030_bundles.sql` | Quy tắc, phiên bản thủ tục, quy trình và gói duyệt |
 | `022_dashboard.sql` và các tệp sửa `api.dashboard_stats` (tới `040_dashboard_answered.sql`: câu Sở đã trả lời, tỷ lệ đúng hạn, số của khoảng liền trước) | Số liệu bảng điều hành |
 | `031_trial_runs.sql`, `034_agent_runs.sql` | Lượt chạy thử quy trình, lượt chạy agent của Xưởng |
+| `013_mcp.sql`, `041_mcp_levels.sql`, `042_service_draft_by.sql` | Nhật ký MCP `api.mcp_events`; loại sự kiện đổi mức và lưu bản nháp (cột `ref`); cột `services.draft_by` ghi tài khoản lưu bản nháp |
 | `tests/NNN_tên_test.sql` | Kiểm thử SQL, thường cùng số với migration nó kiểm |
 
 ### Quy ước migration

@@ -97,9 +97,10 @@ role_group mcp-sua-thu-tuc 'Sửa thủ tục qua máy chủ MCP'
 scope_id() { get client-scopes | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'; }
 mcp_scope=$(scope_id mcp)
 if [ -z "$mcp_scope" ]; then
-  jq -n '{name: "mcp", protocol: "openid-connect", description: "Máy chủ MCP chỉ đọc của VNeGov",
+  # Applied only when the scope is first created; a scope that already exists keeps the text it has.
+  jq -n '{name: "mcp", protocol: "openid-connect", description: "Máy chủ MCP của VNeGov",
     attributes: {"include.in.token.scope": "true", "display.on.consent.screen": "true",
-      "consent.screen.text": "Tra cứu dữ liệu công khai của VNeGov qua MCP"}}' |
+      "consent.screen.text": "Tra cứu dữ liệu của VNeGov và, nếu được cấp quyền, soạn bản nháp thủ tục qua MCP"}}' |
     kc "$KCADM create client-scopes -r vnegov -f - >/dev/null"
   mcp_scope=$(scope_id mcp)
   note "added client scope mcp"
@@ -121,8 +122,9 @@ scope_mapper() {
 scope_mapper "$(jq -n --arg url "$MCP_PUBLIC_URL" '{name: "mcp-audience", protocol: "openid-connect", protocolMapper: "oidc-audience-mapper",
   config: {"included.custom.audience": $url, "access.token.claim": "true", "id.token.claim": "false", "introspection.token.claim": "true"}}')" \
   "the mcp scope adds the audience $MCP_PUBLIC_URL"
-# The MCP server reads the account name and the mcp-khach role from these claims. A client registered dynamically gets
-# only the basic scope by default (measured), not profile or roles, so the mcp scope carries both claims itself.
+# The MCP server reads the account name and the realm roles (mcp-khach, and mcp-sua-thu-tuc for the edit level) from these
+# claims. A client registered dynamically gets only the basic scope by default (measured), not profile or roles, so the mcp
+# scope carries both claims itself.
 scope_mapper '{"name": "mcp-username", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
   "config": {"user.attribute": "username", "claim.name": "preferred_username", "jsonType.label": "String",
     "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false", "introspection.token.claim": "true"}}' \
@@ -190,8 +192,9 @@ if [ -n "$extra" ]; then
   exit 1
 fi
 
-# mcp-claude: the client ID and secret a unit types into Claude's connector ("Advanced settings"). Only the mcp-khach role
-# reaches its tokens, through the mcp scope; basic gives them a sub, so each account has its own rate limit.
+# mcp-claude: the client ID and secret a unit types into Claude's connector ("Advanced settings"), the older way to
+# connect. Only the mcp-khach and mcp-sua-thu-tuc roles reach its tokens, through the mcp scope; basic gives them a sub,
+# so each account has its own rate limit.
 connector='{"publicClient": false, "standardFlowEnabled": true, "implicitFlowEnabled": false, "directAccessGrantsEnabled": false,
   "serviceAccountsEnabled": false, "fullScopeAllowed": false, "frontchannelLogout": false,
   "redirectUris": ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"], "webOrigins": []}'

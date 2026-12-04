@@ -86,11 +86,18 @@ Nút **Đối soát** (chỉ bạn bấm được) chạy `verify_ledger`: đi l
 
 ## 4. Truy cập AI (MCP)
 
-Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp và thu hồi quyền cho trợ lý AI của một đơn vị ngoài (Claude, ChatGPT) dùng năm công cụ chỉ đọc của VNeGov: tra phường, tìm thủ tục, xem thủ tục, đọc điều luật và hỏi trợ lý. Công cụ không ghi gì và không trả hồ sơ hay dữ liệu cá nhân. Chuyên viên không mở được trang này và API từ chối họ.
+Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp, đổi mức và thu hồi quyền cho trợ lý AI của cán bộ hoặc đơn vị ngoài (Claude, ChatGPT). Mỗi tài khoản có một trong hai mức:
 
-- **Cấp quyền mới:** nhập Họ tên, Email, Đơn vị, bấm **Cấp quyền**; mật khẩu tạm chỉ hiện một lần, hãy sao chép và gửi qua kênh riêng.
-- **Thu hồi:** có hiệu lực trong vài giây (đo được dưới 6 giây).
-- **Nhật ký** 100 dòng gần nhất: ai gọi công cụ nào, kết quả, thời gian; không lưu câu hỏi hay tham số.
+- **Chỉ đọc**: chín công cụ đọc (tra phường, tìm và xem thủ tục, đọc điều luật, hỏi trợ lý, số liệu điều hành, hàng việc, danh sách chờ duyệt, thủ tục đầy đủ kể cả bản nháp). Không công cụ nào trả hồ sơ hay thông tin liên hệ của người dân; trích đoạn câu hỏi trong hàng việc đã che email và số điện thoại.
+- **Đọc + sửa thủ tục**: thêm hai công cụ lưu bản nháp một thủ tục đã có và gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và **chưa có hiệu lực**: bạn duyệt hay trả về ở màn Chờ duyệt như mọi bản thảo, và vì người soạn là tài khoản MCP nên bạn duyệt được. Trợ lý không duyệt, không công bố, không xoá và không sửa quy tắc hay quy trình.
+
+Chuyên viên không mở được trang này và API từ chối họ.
+
+- **Cấp quyền mới:** nhập Họ tên, Email, Đơn vị, chọn **Mức quyền** («Chỉ đọc» là mặc định), bấm **Cấp quyền**; mật khẩu tạm chỉ hiện một lần, hãy sao chép và gửi qua kênh riêng. Chỉ cấp mức sửa cho cán bộ bạn tin: tài khoản đó soạn được bản nháp thủ tục.
+- **Đổi mức:** bấm **Đổi mức** ở dòng của tài khoản, chọn mức mới. Việc ghi bản nháp dùng mức mới ngay; các lệnh khác nhận mức mới trong khoảng 5 giây.
+- **Thu hồi:** có hiệu lực trong vài giây (đo được dưới 6 giây) và bỏ tài khoản khỏi cả hai mức. **Cấp lại** đưa tài khoản về «Chỉ đọc»; hãy bấm **Đổi mức** nếu cần mức sửa.
+- **Cách kết nối:** ba bước ở cuối trang (mở Customize, Connectors, Add custom connector trong Claude; dán địa chỉ máy chủ bằng nút **Sao chép**; bấm Connect và đăng nhập bằng tài khoản được cấp). Đơn vị không cần ID client hay bí mật.
+- **Nhật ký** 100 dòng gần nhất: ai gọi công cụ nào, kết quả, thời gian, đổi mức, và mỗi lần lưu bản nháp kèm mã thủ tục; không lưu câu hỏi, tham số hay nội dung bản nháp.
 
 MCP tắt theo mặc định; trang ẩn khi chưa bật. Bật, cấu hình và các điều chưa kiểm: [mcp-ket-noi.md](mcp-ket-noi.md).
 

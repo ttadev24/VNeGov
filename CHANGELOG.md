@@ -25,6 +25,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+### Đã thêm
+- MCP cho cán bộ Sở (ADR 0045): sáu công cụ mới. Bốn công cụ đọc, cho cả hai mức quyền: `xem_dieu_hanh` (số liệu điều hành 7 hoặc 30 ngày và luật sắp đổi hiệu lực), `xem_hang_viec` (số câu theo trạng thái và danh sách ngắn, trích đoạn câu hỏi đã che email và số điện thoại, không có mã tra cứu hay thông tin liên hệ), `xem_cho_duyet` (bản thảo và số câu chờ duyệt), `xem_thu_tuc_day_du` (bản đang dùng và bản nháp). Hai công cụ ghi, chỉ cho mức «Đọc + sửa thủ tục»: `soan_thu_tuc` lưu bản nháp của một thủ tục đã có, `gui_duyet_thu_tuc` gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và chưa có hiệu lực: Lãnh đạo Sở duyệt trên web. Không ghi đè bản nháp của người khác, không gửi duyệt khi thủ tục còn bản thảo quy tắc hay quy trình đang mở, không duyệt, công bố hay xoá. Năm công cụ cũ không đổi.
+- Hai mức quyền cho tài khoản MCP: «Chỉ đọc» (nhóm `mcp-khach`) và «Đọc + sửa thủ tục» (thêm nhóm và vai `mcp-sua-thu-tuc`). Trang Truy cập AI có ô chọn mức khi cấp, hộp «Đổi mức» cho tài khoản đang cấp, cột mức và số tài khoản theo mức, và phần «Cách kết nối» ba bước có nút sao chép địa chỉ máy chủ. `POST /api/mcp/access` nhận `level` (`doc` hoặc `sua`, mặc định `doc`); tuyến mới `POST /api/mcp/access/:id/level`; `GET /api/mcp/access` trả `level`. Nhật ký thêm dòng đổi mức và dòng «Lưu bản nháp» kèm mã thủ tục (migration `041_mcp_levels.sql`). Bản nháp thủ tục ghi người lưu ở cột mới `services.draft_by` (migration `042_service_draft_by.sql`).
+- Tuyến nội bộ `/internal/mcp/{dashboard,queue,approvals,services/:code,services/:code/submit}` cho các công cụ trên, chỉ nhận token dịch vụ `vnegov-mcp`; tuyến ghi đọc lại mức của tài khoản ở Keycloak ở mỗi lệnh, nên hạ mức hay thu hồi có hiệu lực ngay với việc ghi.
+- Biến `MCP_WRITE_PER_MIN` (mặc định `6`): hạn lệnh ghi mỗi phút của một tài khoản MCP, tính cả vào 30 lệnh mỗi phút.
+- ADR 0045 «MCP cho cán bộ Sở, hai mức quyền và công cụ ghi qua bản nháp», thay một phần ADR 0021.
+
+### Đã đổi
+- `MCP_ALLOW_DCR` mặc định `true` (trước là `false`): `./scripts/upgrade-mcp.sh` mở đăng ký client động để Claude kết nối chỉ bằng địa chỉ máy chủ, không cần ID client và bí mật. Chính sách giữ nguyên (chỉ địa chỉ quay về ở `chatgpt.com`, `claude.ai`, `claude.com`, chỉ scope `mcp`, tối đa 50 client). Đặt `MCP_ALLOW_DCR=false` rồi chạy lại script để đóng. Client `mcp-claude` và `MCP_CONNECTOR_SECRET` còn nguyên cho cách kết nối cũ.
+- Thu hồi quyền MCP bỏ tài khoản khỏi cả hai nhóm; cấp lại đưa tài khoản về «Chỉ đọc» (Lãnh đạo Sở bấm «Đổi mức» nếu cần nâng lại). Tài khoản đã cấp giữ mức «Chỉ đọc».
+- Hướng dẫn `docs/guides/mcp-ket-noi.md` viết lại: kết nối ba bước, hai mức quyền, công cụ mới, quy tắc bản nháp; client `mcp-claude` chuyển xuống «Cách cũ (nâng cao)».
+- Chưa kiểm: Claude chưa kết nối được tới máy chủ prod: hộp thoại báo «No response from this URL» và log Traefik, APISIX không có lượt gọi nào tới `/mcp` lúc bấm Add, tức yêu cầu không tới được máy. Chưa sửa trong mã: cần một địa chỉ HTTPS công khai mà Claude gọi được; cổng 8443 chưa được kiểm.
+- Chưa kiểm: chưa thử với Claude hay ChatGPT thật; sáu công cụ mới mới được kiểm bằng test đơn vị.
+
+**Nâng cấp:** chạy `./scripts/upgrade-mcp.sh` rồi `docker compose up -d --build` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
+
 ## [2.0.0] - 2026-12-04
 
 Bản lớn thứ hai. Tầng 2 chuyển từ "Trợ lý thủ tục một cửa phường, xã" sang "Trợ lý Thủ Tục Số": người dân hỏi thủ tục có điều luật làm căn cứ, đọc giấy tờ đang có và mang về phiếu chuẩn bị trước khi nộp trên Cổng Dịch vụ công; Sở Tư pháp trả lời và duyệt câu hỏi, giữ kho tri thức theo thời gian và soạn thủ tục ở Xưởng. Nộp và xử lý hồ sơ, ký số, các vai ở phường và nhiều biến môi trường đã bỏ (xem «Đã bỏ»), nên bản này không tương thích ngược với 1.0.0.

@@ -39,7 +39,7 @@ Ba mặt, mỗi mặt một nhóm người dùng:
 
 - **Người dân, không đăng nhập:** hỏi đáp trả lời bằng khối ([ADR 0026](0026-tra-loi-dang-khoi.md)), đọc giấy tờ có khoanh vùng ([ADR 0023](0023-ocr-khoanh-vung.md)), phiếu chuẩn bị, hỏi cán bộ và theo dõi bằng mã.
 - **Sở, đăng nhập:** vòng trả lời trên Flowable với hai vai và kiểm bốn mắt ([ADR 0027](0027-vong-tra-loi-flowable.md)), kho tri thức ([ADR 0028](0028-tri-thuc-json-ld.md)), Xưởng thủ tục và quy tắc, bảng điều hành.
-- **Đơn vị ngoài, qua MCP:** năm công cụ chỉ đọc ([ADR 0021](0021-mcp-cam-rut.md)).
+- **Đơn vị ngoài, qua MCP:** năm công cụ chỉ đọc ([ADR 0021](0021-mcp-cam-rut.md)); từ [ADR 0045](0045-mcp-can-bo-hai-muc-quyen.md) thêm công cụ cho cán bộ và hai mức quyền.
 
 Câu trợ lý không có căn cứ thì đi vào vòng trả lời của Sở; câu trả lời đã duyệt thành một mục tri thức JSON-LD, nên người sau hỏi được trả lời ngay. Đó là vòng khép kín mà giám khảo xem.
 

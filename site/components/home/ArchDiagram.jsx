@@ -48,7 +48,7 @@ const TIER2 = [
   { icon: Cpu, adr: '0006', name: 'Ollama', note: 'qwen3:4b-instruct, bge-m3', logo: siOllama },
   { icon: Scan, adr: '0023', name: 'OCR', note: 'Tesseract, khung toạ độ' },
   { icon: Waveform, adr: '0016', name: 'Giọng nói', note: 'ASR, TTS chạy tại chỗ' },
-  { icon: PlugsConnected, adr: '0021', name: 'MCP', note: 'Cắm rút, chỉ đọc', logo: siModelcontextprotocol },
+  { icon: PlugsConnected, adr: '0021', name: 'MCP', note: 'Cắm rút, theo mức', logo: siModelcontextprotocol },
 ];
 const GATEWAY = {
   ref: 'gw',

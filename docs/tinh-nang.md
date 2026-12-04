@@ -69,7 +69,7 @@ Dữ liệu (chi tiết, cách sinh lại và các điểm cần xác minh: [app
 
 | Dịch vụ lõi | Thành phần | Giấy phép | Việc ở luồng mới |
 |---|---|---|---|
-| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và vai `mcp-khach`; người dân không có tài khoản |
+| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và hai vai MCP (`mcp-khach`, `mcp-sua-thu-tuc`); người dân không có tài khoản |
 | Cổng API (zero-trust) | Apache APISIX 3.11 | Apache-2.0 | Kiểm token cho `/data` và `/workflow`; `/mcp` chỉ đi qua cổng biên, dịch vụ `mcp` tự kiểm token |
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT | Câu hỏi, bản thảo, mục tri thức, quy tắc, phiếu, sổ duyệt, đoạn RAG |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 | Tệp văn bản gốc Sở tải lên và mẫu tờ khai trống; không bao giờ có ảnh của người dân |
@@ -83,7 +83,7 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080` và phải có access 
 | `/data/*` | PostgREST, schema `api` (PostgREST tự kiểm tra lại token và áp row-level security theo claim `role`) |
 | `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`vnegov-bff`) |
 | `/workflow-jobs/*` | Flowable external worker API, chỉ dịch vụ nền tảng |
-| `/mcp` | Máy chủ MCP, chỉ khi bật `compose.mcp.yml` (xem "Tích hợp AI qua MCP") |
+| `/mcp` | Máy chủ MCP, chỉ khi bật `compose.mcp.yml`: chín công cụ đọc và hai công cụ lưu bản nháp thủ tục cho tài khoản mức «Đọc + sửa thủ tục» (xem [hướng dẫn](guides/mcp-ket-noi.md)) |
 
 Tầng 1 không biết gì về phường, xã hay thủ tục: mọi nghiệp vụ nằm trong `app/`.
 
