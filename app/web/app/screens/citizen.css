@@ -365,12 +365,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-page .track-form .find-bar input { flex: 1 1 0; width: auto; }
   @media (min-width: 640px) { .track-page .track-form .find-bar { flex-wrap: nowrap; } }
   .track-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-  .track-page .track-recent, .track-note { padding: 20px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
-  .track-note { display: grid; gap: 6px; border-left: 4px solid var(--info); }
+  .track-page .track-recent { padding: 20px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
   .track-page .track-file { display: grid; gap: 16px; max-width: 760px; padding: 20px; }
-  .track-note h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; }
-  .track-note h2 svg { width: 22px; height: 22px; color: var(--info); }
-  .track-note p { color: var(--ink-2); font-size: 15px; }
   .track-page .card { border: 0; border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
   .track-page .track-holder { padding: 20px; box-shadow: var(--shadow); }
   .track-page .track-holder .track-holder__title { font-size: 24px; font-weight: 800; }

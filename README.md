@@ -103,10 +103,6 @@ Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nh�
     <td width="50%"><strong>Nguồn dữ liệu minh bạch</strong><br /><br /><a href="docs/assets/screenshots/nguon.png"><img src="docs/assets/screenshots/nguon.png" alt="Trang Nguồn dữ liệu: số khẳng định có nguồn, điều luật đối chiếu, điểm cần xác minh và danh mục nguồn" width="100%" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><strong>Phiếu chuẩn bị hồ sơ</strong><br /><br /><a href="docs/assets/screenshots/phieu.png"><img src="docs/assets/screenshots/phieu.png" alt="Phiếu chuẩn bị Đăng ký kết hôn: mã phiếu kèm mã QR, danh sách giấy tờ với trạng thái từng giấy và việc tiếp theo" width="100%" /></a></td>
-    <td width="50%"><strong>Theo dõi câu hỏi</strong><br /><br /><a href="docs/assets/screenshots/theo-doi.png"><img src="docs/assets/screenshots/theo-doi.png" alt="Trang Theo dõi câu hỏi: ô tra cứu bằng mã HD hoặc PCB, không cần tài khoản" width="100%" /></a></td>
-  </tr>
-  <tr>
     <td width="50%"><strong>Bảng điều hành của Sở</strong><br /><br /><a href="docs/assets/screenshots/dieu-hanh.png"><img src="docs/assets/screenshots/dieu-hanh.png" alt="Bảng điều hành của Lãnh đạo Sở: câu hỏi 7 ngày, đang chờ Sở, quá hạn, tình trạng hàng việc, câu hỏi mỗi ngày và cảnh báo cần xử lý" width="100%" /></a></td>
     <td width="50%"><strong>Hàng việc của cán bộ</strong><br /><br /><a href="docs/assets/screenshots/hang-viec.png"><img src="docs/assets/screenshots/hang-viec.png" alt="Hàng việc của cán bộ Sở: số câu theo bước Mới, Làm rõ, Đang soạn, Chờ duyệt, bảng câu hỏi với hạn trả lời và quy trình xử lý" width="100%" /></a></td>
   </tr>

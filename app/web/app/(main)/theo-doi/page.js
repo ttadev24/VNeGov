@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { House, Info, ListChecks, MagnifyingGlass, SealCheck, X } from '@phosphor-icons/react'
+import { House, ListChecks, MagnifyingGlass, SealCheck, X } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { startPolling } from '../../../lib/polling.js'
 import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
@@ -433,13 +433,6 @@ export default function TrackPage() {
 
   const dossier = view && <TrackDossier view={view} onLeave={leave} />
   const mailBox = view && <TrackMail view={view} mail={mail} />
-  // Tracking needs no account: said once beside the recent codes, and beside the dossier of an open question.
-  const noAccount = (
-    <section className="track-note" aria-labelledby="h-no-account">
-      <h2 id="h-no-account"><Info aria-hidden="true" />Không cần tài khoản</h2>
-      <p>Bạn không cần đăng nhập để theo dõi câu hỏi. Hãy giữ mã câu hỏi để tra cứu lại sau.</p>
-    </section>
-  )
   return (
     <section className={view ? 'track-page track-page--open wide-page' : 'track-page wide-page'} aria-labelledby="h-track">
       {status}
@@ -486,7 +479,7 @@ export default function TrackPage() {
               {answerPanel}
               <TrackTimeline view={view} send={sendNote} sending={sending} onHandOver={handOver} />
             </div>
-            {wide ? <div className="track-aside">{dossier}{mailBox}{recentList}{noAccount}</div> : <>{mailBox}{recentList}{noAccount}</>}
+            {wide ? <div className="track-aside">{dossier}{mailBox}{recentList}</div> : <>{mailBox}{recentList}</>}
           </div>
         )}
       </div>
