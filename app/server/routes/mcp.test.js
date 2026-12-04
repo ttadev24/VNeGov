@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { NO_BASIS } from '../assistant.js'
 
 const GOOD = { name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A' }
-const ITEM = { id: 'u1', username: 'mcp.an@x.vn', name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A', enabled: true, granted: true }
+const ITEM = { id: 'u1', username: 'mcp.an@x.vn', name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A', enabled: true, granted: true, level: 'sua' }
 
 function fakeAdmin(over = {}) {
   const calls = []
@@ -34,6 +34,7 @@ function fakeAdmin(over = {}) {
     create: async (body) => { calls.push(['create', body]); return { id: 'u1', username: 'mcp.an@x.vn', tempPassword: 'Tmp-Pass-1' } },
     grant: async (id) => { calls.push(['grant', id]); return ITEM },
     revoke: async (id) => { calls.push(['revoke', id]); return { ...ITEM, granted: false } },
+    setLevel: async (id, level) => { calls.push(['setLevel', id, level]); return { id, username: 'mcp.an@x.vn', level } },
     ...over,
   }
 }
@@ -96,6 +97,26 @@ test('GET /api/mcp/access lists accounts with 24 hour counts and never a passwor
     ['mcp.b@x.vn', 0, null, false],
   ])
   assert.doesNotMatch(res.body, /tempPassword|leak|password/i)
+})
+
+test('GET /api/mcp/access returns level', async (t) => {
+  const { api } = await start(t)
+  assert.deepEqual((await api('GET', '/api/mcp/access')).json().items.map((i) => i.level), ['sua', 'sua'])
+})
+
+test('POST /api/mcp/access/:id/level is ldOnly and logs a level event', async (t) => {
+  const { api, admin, events } = await start(t)
+  const res = await api('POST', '/api/mcp/access/u1/level', { level: 'doc' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { id: 'u1', username: 'mcp.an@x.vn', level: 'doc' })
+  assert.deepEqual(admin.calls, [['setLevel', 'u1', 'doc']])
+  assert.deepEqual(events.recorded, [{ kind: 'level', username: 'mcp.an@x.vn', actor: 'so.an' }])
+  assert.equal((await api('POST', '/api/mcp/access/..%2Fusers/level', { level: 'doc' })).statusCode, 404)
+  const staff = await start(t, { roles: ['chuyen-vien-so'] })
+  assert.equal((await staff.api('POST', '/api/mcp/access/u1/level', { level: 'sua' })).statusCode, 403)
+  assert.deepEqual(staff.admin.calls, [])
+  const off = await start(t, { enabled: false })
+  assert.equal((await off.api('POST', '/api/mcp/access/u1/level', { level: 'sua' })).statusCode, 409)
 })
 
 test('GET /api/mcp/access still lists when the event counts cannot be read', async (t) => {
@@ -222,12 +243,12 @@ test('/internal/mcp/events refuses wrongly typed or oversized values with 400 an
   assert.equal(other.statusCode, 204)
 })
 
-test('/internal/mcp/events accepts each of the five tools and the minimal body', async (t) => {
+test('/internal/mcp/events accepts each tool and the minimal body', async (t) => {
   const { app, events } = await start(t)
-  for (const tool of ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly']) {
+  for (const tool of ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly', 'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet', 'xem_thu_tuc_day_du', 'soan_thu_tuc', 'gui_duyet_thu_tuc']) {
     assert.equal((await post(app, '/internal/mcp/events', { tool, ok: false })).statusCode, 204, tool)
   }
-  assert.equal(events.recorded.length, 5)
+  assert.equal(events.recorded.length, 11)
 })
 
 test('/internal/mcp/ask answers like /public/ask without speech and goes through the MCP gate', async (t) => {

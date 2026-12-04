@@ -23,6 +23,9 @@ import { HttpError } from './forms.js'
 // The group carries the realm role of the same name; vnegov-guest cannot read realm roles, so the role rides on the group.
 // Never taken from input: manage-users could otherwise put an account into any group.
 const GROUP = 'mcp-khach'
+// Edit-level accounts are in this group too (they stay in GROUP): the realm role of the same name lets the MCP service allow the draft tools.
+const WRITE_GROUP = 'mcp-sua-thu-tuc'
+const LEVELS = ['doc', 'sua']
 export const USERNAME_PREFIX = 'mcp.'
 const MAX_TEXT = 80
 // The account name is `mcp.` + email, and the MCP event log keeps usernames of at most 100 characters (routes/mcp.js).
@@ -48,7 +51,9 @@ export function validateGrant(body) {
   const unit = text(b.unit, 'Đơn vị')
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : ''
   if (email.length > MAX_EMAIL || !EMAIL.test(email)) throw new HttpError(400, 'Email không hợp lệ')
-  return { name, email, unit }
+  const level = b.level === undefined ? 'doc' : b.level
+  if (!LEVELS.includes(level)) throw new HttpError(400, 'Mức quyền không hợp lệ')
+  return { name, email, unit, level }
 }
 
 // Keycloak's default user profile requires firstName and lastName, and a missing one sends the first login to «Update
@@ -69,7 +74,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
   const realm = `${keycloak}/realms/vnegov`
   const admin = `${keycloak}/admin/realms/vnegov`
   let cached = null
-  let groupId = null
+  const groupIds = new Map()
 
   // The detail is for the server log only, as with gw; it holds no request body, so no password.
   const fail = async (res, what) => {
@@ -102,15 +107,16 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     if (!res.ok && !ok.includes(res.status)) throw await fail(res, `${method} ${path.split('?')[0]}`)
     return res
   }
-  async function group() {
-    if (groupId) return groupId
-    const found = await (await call('GET', `/groups?search=${GROUP}&exact=true`)).json()
-    const hit = found.find((g) => g.name === GROUP)
-    if (!hit) throw Object.assign(new HttpError(502, UNAVAILABLE), { detail: `group ${GROUP} not found` })
-    groupId = hit.id
-    return groupId
+  async function group(name = GROUP) {
+    if (groupIds.has(name)) return groupIds.get(name)
+    const found = await (await call('GET', `/groups?search=${name}&exact=true`)).json()
+    const hit = found.find((g) => g.name === name)
+    if (!hit) throw Object.assign(new HttpError(502, UNAVAILABLE), { detail: `group ${name} not found` })
+    groupIds.set(name, hit.id)
+    return hit.id
   }
-  const itemOf = (u, granted) => ({
+  const members = async (name) => (await call('GET', `/groups/${enc(await group(name))}/members?max=500`)).json()
+  const itemOf = (u, granted, level = 'doc') => ({
     id: u.id,
     username: u.username,
     name: displayName(u),
@@ -118,6 +124,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     unit: u.attributes?.donvi?.[0] ?? '',
     enabled: u.enabled !== false,
     granted,
+    level,
   })
   // Only accounts made here carry mcp_account: the grant and revoke ids come from the browser.
   async function account(id) {
@@ -131,15 +138,17 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     group: GROUP,
     // Capped at 500 accounts (the Keycloak `max` below); a longer list needs paging here and in the screen.
     async list() {
-      const [users, members] = await Promise.all([
+      const [users, readers, editors] = await Promise.all([
         call('GET', '/users?q=mcp_account:true&max=500&briefRepresentation=false').then((r) => r.json()),
-        group().then((gid) => call('GET', `/groups/${enc(gid)}/members?max=500`)).then((r) => r.json()),
+        members(GROUP),
+        members(WRITE_GROUP),
       ])
-      const inGroup = new Set(members.map((m) => m.id))
-      return users.map((u) => itemOf(u, inGroup.has(u.id)))
+      const inGroup = new Set(readers.map((m) => m.id))
+      const canEdit = new Set(editors.map((m) => m.id))
+      return users.map((u) => itemOf(u, inGroup.has(u.id), canEdit.has(u.id) ? 'sua' : 'doc'))
     },
     async create(input) {
-      const { name, email, unit } = validateGrant(input)
+      const { name, email, unit, level } = validateGrant(input)
       const username = usernameFor(email)
       const password = tempPassword()
       let res
@@ -150,7 +159,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
             email,
             ...splitName(name),
             enabled: true,
-            groups: [GROUP],
+            groups: level === 'sua' ? [GROUP, WRITE_GROUP] : [GROUP],
             attributes: { donvi: [unit], mcp_account: ['true'] },
             credentials: [{ type: 'password', value: password, temporary: true }],
           },
@@ -163,19 +172,40 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
       if (!id) throw Object.assign(new HttpError(502, UNAVAILABLE), { detail: 'Keycloak did not say which user it made' })
       return { id, username, tempPassword: password }
     },
+    // Granting again gives read-only: revoke left both groups, so an old edit level never comes back by itself.
     async grant(id) {
       const user = await account(id)
       await call('PUT', `/users/${enc(id)}/groups/${enc(await group())}`)
       return itemOf(user, true)
     },
-    // Leaving the group drops the role from introspection at once; the consents are what kill offline refresh tokens (design D4).
+    // Leaving the groups drops the roles from introspection at once; the consents are what kill offline refresh tokens (design D4).
     async revoke(id) {
       const user = await account(id)
       await call('DELETE', `/users/${enc(id)}/groups/${enc(await group())}`, { ok: [404] })
+      await call('DELETE', `/users/${enc(id)}/groups/${enc(await group(WRITE_GROUP))}`, { ok: [404] })
       const consents = await (await call('GET', `/users/${enc(id)}/consents`)).json()
       await Promise.all(consents.map(({ clientId }) => call('DELETE', `/users/${enc(id)}/consents/${enc(clientId)}`, { ok: [404] })))
       await call('POST', `/users/${enc(id)}/logout`)
       return itemOf(user, false)
+    },
+    // Only for an account that still has read access: the edit group alone grants nothing, and a revoked account must not look editable.
+    async setLevel(id, level) {
+      if (!LEVELS.includes(level)) throw new HttpError(400, 'Mức quyền không hợp lệ')
+      const user = await account(id)
+      const names = (await (await call('GET', `/users/${enc(id)}/groups`)).json()).map((g) => g.name)
+      if (!names.includes(GROUP)) throw new HttpError(409, 'Tài khoản đã bị thu hồi')
+      await call(level === 'sua' ? 'PUT' : 'DELETE', `/users/${enc(id)}/groups/${enc(await group(WRITE_GROUP))}`, { ok: level === 'sua' ? [] : [404] })
+      return { id: user.id, username: user.username, level }
+    },
+    // The level the MCP service trusts for a call: null unless this is an MCP account made here that still has read access.
+    async levelOf(username) {
+      if (typeof username !== 'string' || !username.startsWith(USERNAME_PREFIX)) return null
+      const found = await (await call('GET', `/users?username=${enc(username)}&exact=true&briefRepresentation=false`)).json()
+      const user = found.find((u) => u.username === username)
+      if (user?.attributes?.mcp_account?.[0] !== 'true') return null
+      const names = (await (await call('GET', `/users/${enc(user.id)}/groups`)).json()).map((g) => g.name)
+      if (!names.includes(GROUP)) return null
+      return names.includes(WRITE_GROUP) ? 'sua' : 'doc'
     },
   }
 }
