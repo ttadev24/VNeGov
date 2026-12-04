@@ -39,7 +39,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Chưa kiểm: Claude chưa kết nối được tới máy chủ prod: hộp thoại báo «No response from this URL» và log Traefik, APISIX không có lượt gọi nào tới `/mcp` lúc bấm Add, tức yêu cầu không tới được máy. Chưa sửa trong mã: cần một địa chỉ HTTPS công khai mà Claude gọi được; cổng 8443 chưa được kiểm.
 - Chưa kiểm: chưa thử với Claude hay ChatGPT thật; sáu công cụ mới đã chạy qua `./scripts/e2e-mcp.sh` nhưng chưa qua một cuộc trò chuyện với Claude thật.
 
-**Nâng cấp:** chạy `./scripts/upgrade-mcp.sh` rồi `docker compose up -d --build` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
+**Nâng cấp:** chạy `docker compose up -d --build` rồi `./scripts/upgrade-mcp.sh` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
 
 ## [2.0.0] - 2026-12-04
 
