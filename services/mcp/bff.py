@@ -35,6 +35,7 @@ EVENT_TIMEOUT = 2
 TOKEN_MARGIN = 30
 BUSY = 'Hệ thống đang bận.'
 RETRY_AFTER = 5
+MAX_REASONS = 10
 
 
 class BffError(ToolError):
@@ -53,6 +54,14 @@ class Busy(RetryLater):
     status = 503
 
 
+class Refused(BffError):
+    """The BFF refused a staff call (403 level, 409 conflict, 422 invalid) and said why in Vietnamese."""
+
+    def __init__(self, message, status=403):
+        super().__init__(message)
+        self.status = status
+
+
 def _retry_after(res):
     value = res.headers.get('retry-after', '')
     return int(value) if value.isdigit() and 1 <= int(value) <= 3600 else RETRY_AFTER
@@ -65,6 +74,22 @@ def _message(res):
         return None
     message = body.get('message') if isinstance(body, dict) else None
     return message if isinstance(message, str) and len(message) <= 300 else None
+
+
+def _reasons(res):
+    """The BFF's message with the reasons it lists in `errors`, joined by "; ", or whichever of the two it has."""
+    try:
+        body = res.json()
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    message = body.get('message') if isinstance(body.get('message'), str) and len(body['message']) <= 300 else None
+    errors = body.get('errors')
+    listed = [e for e in errors if isinstance(e, str) and len(e) <= 300][:MAX_REASONS] if isinstance(errors, list) else []
+    if message and listed:
+        return f"{message}: {'; '.join(listed)}"
+    return message or '; '.join(listed) or None
 
 
 class Bff:
@@ -118,7 +143,9 @@ class Bff:
         if res.status_code == 404:
             raise NotFound(_message(res) or 'Không tìm thấy.')
         if res.status_code == 400:
-            raise BadRequest(_message(res) or 'Yêu cầu không hợp lệ.')
+            raise BadRequest(_reasons(res) or 'Yêu cầu không hợp lệ.')
+        if res.status_code in (403, 409, 422):
+            raise Refused(_reasons(res) or 'VNeGov từ chối yêu cầu này.', res.status_code)
         if res.status_code in (429, 503):
             raise Busy(BUSY, _retry_after(res))
         if res.status_code != 200:
@@ -137,6 +164,12 @@ class Bff:
         self._spend()
         token = await self.service_token()
         return await self._send('POST', '/internal/mcp/ask', ASK_TIMEOUT, json=body,
+                                headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
+
+    async def internal(self, method, path, params=None, json=None):
+        self._spend()
+        token = await self.service_token()
+        return await self._send(method, path, CALL_TIMEOUT, params=params, json=json,
                                 headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
 
     async def post_event(self, event):

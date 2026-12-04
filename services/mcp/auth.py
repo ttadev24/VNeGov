@@ -33,7 +33,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import JSONResponse
 
-from config import CLIENT_ID, ROLE, SCOPE
+from config import CLIENT_ID, ROLE, SCOPE, WRITE_ROLE
 
 log = logging.getLogger('vnegov.mcp.auth')
 
@@ -97,7 +97,8 @@ class KeycloakVerifier(TokenVerifier):
     """
     Spec D4, in this order on every call: the local JWT check (JWKS signature, iss, aud, exp), so a forged or stale
     token never reaches Keycloak; then introspection, remembered for a few seconds when active; then the role and the
-    scope, read from the introspection answer because that is where a revoked role disappears at once.
+    scope, read from the introspection answer because that is where a revoked role disappears at once. The edit role
+    only sets `mcp_write` in the claims; it never opens the door on its own.
     A token that is genuine but lacks the role keeps every scope except `mcp`, so FastMCP answers 403 insufficient_scope.
     """
 
@@ -166,7 +167,8 @@ class KeycloakVerifier(TokenVerifier):
             scopes=scopes,
             expires_at=local.expires_at,
             subject=claims.get('sub'),
-            claims={k: claims[k] for k in ('sub', 'preferred_username', 'azp') if k in claims},
+            claims={**{k: claims[k] for k in ('sub', 'preferred_username', 'azp') if k in claims},
+                    'mcp_write': WRITE_ROLE in data['roles']},
         )
 
 
@@ -207,7 +209,8 @@ def build_auth(config, http, clock=time.monotonic):
 
 def identity_of(access):
     claims = (access.claims or {}) if access else {}
-    return {'sub': claims.get('sub'), 'username': claims.get('preferred_username'), 'client': claims.get('azp')}
+    return {'sub': claims.get('sub'), 'username': claims.get('preferred_username'), 'client': claims.get('azp'),
+            'can_write': claims.get('mcp_write') is True}
 
 
 def current_identity():

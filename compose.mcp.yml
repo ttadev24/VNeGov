@@ -41,6 +41,8 @@ services:
       MCP_RATE_PER_MIN: ${MCP_RATE_PER_MIN:-30}
       MCP_ASK_PER_MIN: ${MCP_ASK_PER_MIN:-6}
       MCP_BFF_PER_MIN: ${MCP_BFF_PER_MIN:-50}
+      # Calls per minute per account to the tools that change a procedure (the mcp-sua-thu-tuc level).
+      MCP_WRITE_PER_MIN: ${MCP_WRITE_PER_MIN:-6}
     depends_on:
       app: { condition: service_started }
       keycloak: { condition: service_healthy }

@@ -182,8 +182,36 @@ async def test_keycloak_down_closes_the_door(config, keycloak, clock):
         await provider.verify_token(keycloak.token())
 
 
-async def test_identity_carries_only_sub_username_and_client(config, keycloak, clock):
+async def test_identity_carries_only_sub_username_client_and_write_level(config, keycloak, clock):
     provider, _ = setup(config, keycloak, clock)
     access = await provider.verify_token(keycloak.token(sub='u-9', username='ngoai.b', azp='mcp-claude'))
-    assert auth.identity_of(access) == {'sub': 'u-9', 'username': 'ngoai.b', 'client': 'mcp-claude'}
-    assert set(access.claims) == {'sub', 'preferred_username', 'azp'}
+    assert auth.identity_of(access) == {'sub': 'u-9', 'username': 'ngoai.b', 'client': 'mcp-claude', 'can_write': False}
+    assert set(access.claims) == {'sub', 'preferred_username', 'azp', 'mcp_write'}
+
+
+async def test_identity_can_write_with_edit_role(config, keycloak, clock):
+    provider, _ = setup(config, keycloak, clock)
+    access = await provider.verify_token(keycloak.token(roles=('mcp-khach', 'mcp-sua-thu-tuc')))
+    assert auth.identity_of(access)['can_write'] is True
+
+
+async def test_identity_read_only_without_edit_role(config, keycloak, clock):
+    provider, _ = setup(config, keycloak, clock)
+    access = await provider.verify_token(keycloak.token(roles=('mcp-khach',)))
+    assert auth.identity_of(access)['can_write'] is False
+
+
+async def test_edit_role_alone_keeps_no_mcp_scope(config, keycloak, clock):
+    provider, app = setup(config, keycloak, clock)
+    token = keycloak.token(roles=('mcp-sua-thu-tuc',))
+    assert 'mcp' not in (await provider.verify_token(token)).scopes
+    assert (await call(app, token)).status_code == 403
+
+
+async def test_edit_role_revoked_after_cache_expiry_drops_write(config, keycloak, clock):
+    provider, _ = setup(config, keycloak, clock)
+    token = keycloak.token(roles=('mcp-khach', 'mcp-sua-thu-tuc'))
+    assert auth.identity_of(await provider.verify_token(token))['can_write'] is True
+    keycloak.state[token]['realm_access'] = {'roles': ['mcp-khach']}
+    clock.at += 5.1
+    assert auth.identity_of(await provider.verify_token(token))['can_write'] is False

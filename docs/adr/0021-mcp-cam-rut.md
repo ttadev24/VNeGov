@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0021: Cổng MCP cắm-rút cho AI của đơn vị ngoài
 
-Trạng thái: chấp nhận
+Trạng thái: chấp nhận, một phần đã thay bởi [ADR 0045](0045-mcp-can-bo-hai-muc-quyen.md) (công cụ ghi qua bản nháp, hai mức quyền, DCR mặc định bật)
 
 ## Bối cảnh
 
@@ -39,7 +39,7 @@ Hướng dẫn bật, tắt và kết nối: [docs/guides/mcp-ket-noi.md](../gui
 - **Kiểm token ở mỗi lệnh gọi, theo thứ tự:** (1) JWT cục bộ bằng JWKS (chữ ký, `iss` công khai, `aud` đúng chuỗi `MCP_PUBLIC_URL`, `exp`), nên token rác không bao giờ tới Keycloak; (2) introspection tại `keycloak:8080` bằng client `vnegov-mcp`, kết quả dương nhớ `MCP_INTROSPECT_TTL_SECONDS` = 5 giây (khoá nhớ là SHA-256 của token, không lưu token), kết quả `active: false` nhớ 2 giây; (3) **vai `mcp-khach` và scope `mcp` đọc từ kết quả introspection**, không từ JWT. Thiếu vai hoặc scope: 403 `insufficient_scope`; `active: false`: 401 `invalid_token`; Keycloak không trả lời: 503 `temporarily_unavailable` kèm `Retry-After: 5` (đóng khi lỗi, và client không xoá token rồi đăng nhập lại liên tục). FastMCP có `IntrospectionTokenVerifier` dựng sẵn nhưng không dùng: nó lấy token thô làm khoá nhớ và trả 401 khi Keycloak ngừng.
 - **Thu hồi = rời nhóm, xoá chấp thuận, đăng xuất.** BFF gọi lần lượt `DELETE users/{id}/groups/{gid}`, `DELETE users/{id}/consents/{clientId}` cho mọi chấp thuận, rồi `POST users/{id}/logout`. Rời nhóm làm vai biến mất khỏi introspection ngay; xoá chấp thuận là bước duy nhất giết phiên offline (`offline_access`), vì đăng xuất không giết phiên offline.
 - **Token và audience:** client scope `mcp` (loại optional, để audience của MCP không lọt vào token của `vnegov-web`) mang ba mapper: `mcp-audience` (Audience = `MCP_PUBLIC_URL`, vì Keycloak 26.0.8 không xử lý tham số `resource` của RFC 8707), `mcp-username` (`preferred_username`) và `mcp-roles` (vai realm), cộng scope-mapping tới vai `mcp-khach`. Hai mapper sau cần cho client tự đăng ký: client đó chỉ nhận scope mặc định `basic`, nên thiếu chúng thì token không có `preferred_username` và `realm_access`. Client `mcp-claude` (bí mật, chỉ mã uỷ quyền, PKCE S256 bắt buộc, `fullScopeAllowed=false`, redirect `https://claude.ai/api/mcp/auth_callback` và `https://claude.com/api/mcp/auth_callback`, scope tuỳ chọn `mcp` và `offline_access`) dùng cho mục «Use your own OAuth client» của connector Claude. Client `vnegov-mcp` chỉ có service account (client credentials), không vai nào; `scripts/upgrade-mcp.sh` thoát lỗi nếu service account của nó mang vai khác.
-- **Đăng ký client động (DCR) là tuỳ chọn**, tắt mặc định, bật bằng `MCP_ALLOW_DCR=true`: `upgrade-mcp.sh` sửa các chính sách ẩn danh có sẵn (Trusted Hosts chỉ `chatgpt.com`, `claude.ai`, `claude.com`; scope cho phép chỉ `mcp`; tối đa 50 client) và trả về mặc định của Keycloak khi biến về `false`.
+- **Đăng ký client động (DCR) là tuỳ chọn**; khi viết ADR này nó tắt mặc định và bật bằng `MCP_ALLOW_DCR=true` (từ [ADR 0045](0045-mcp-can-bo-hai-muc-quyen.md) mặc định là `true`, `MCP_ALLOW_DCR=false` đóng lại): `upgrade-mcp.sh` sửa các chính sách ẩn danh có sẵn (Trusted Hosts chỉ `chatgpt.com`, `claude.ai`, `claude.com`; scope cho phép chỉ `mcp`; tối đa 50 client) và trả về mặc định của Keycloak khi biến về `false`.
 - **Bật tắt bằng `compose.mcp.yml`**, không nằm trong `COMPOSE_FILE` mặc định: lệnh cài từ sạch của README không dựng MCP. BFF thêm tuyến `/api/mcp/*` (Sở ghi, Bộ đọc), `/internal/mcp/{events,ask}` (chỉ token có `azp = vnegov-mcp`), bảng nhật ký `api.mcp_events` không có cột nội dung, một cổng LLM riêng (`MCP_LLM_CONCURRENCY` = 1, chờ tối đa `MCP_LLM_MAX_WAITING` = 5) và dịch vụ `mcp` ở `/public/status`.
 
 ### Giấy phép phụ thuộc của `services/mcp/`
@@ -86,7 +86,7 @@ Trên Keycloak 26.0.8 thật (stack cục bộ dựng với `compose.mcp.yml`, v
 | Thu hồi đủ ba bước ở `/truy-cap-mcp` (e2e, mỗi lần chạy) | cùng access token bị từ chối sau 3,9–4,7 giây với **401** (đăng xuất làm token `active: false`); refresh 400 `invalid_grant` |
 | Token của `mcp-claude` | `iss` công khai, `aud` = `MCP_PUBLIC_URL`, `azp = mcp-claude`, vai chỉ `mcp-khach` và `offline_access`; thiếu PKCE: `invalid_request` |
 | Client tự đăng ký với `scope: "mcp"` | chỉ nhận scope mặc định `basic`; có mapper `mcp-username`, `mcp-roles` thì token có `preferred_username` và vai `mcp-khach`, `tools/list` trả sáu công cụ |
-| DCR mặc định / với `MCP_ALLOW_DCR=true` | 403 «Host not trusted» / redirect `chatgpt.com` 201, `https://evil.example/cb` 403 |
+| DCR đóng (mặc định lúc đó) / với `MCP_ALLOW_DCR=true` | 403 «Host not trusted» / redirect `chatgpt.com` 201, `https://evil.example/cb` 403 |
 | 80 token sai (rác, sai chữ ký, thiếu audience) | 80 × 401, 0 lượt introspection |
 | Host `evil.example` qua cổng; thân 70 KB; 125 lượt liên tiếp | 421; 413; 117 × 401 và 8 × 429 |
 | Introspection ở `keycloak:8080` với token mang `iss` công khai | `active: true` |
@@ -104,4 +104,4 @@ Chưa kiểm: Claude và ChatGPT thật; Claude có chấp nhận địa chỉ c
 - **Cấp quyền theo client** (mỗi đơn vị một client Keycloak có bí mật riêng): thu hồi bằng xoá client, nhưng BFF cần quyền `manage-clients`, lệnh gọi không gắn được với người cụ thể, và mỗi connector Claude chỉ nhận một cặp ID và bí mật. Quyền theo tài khoản cho nhật ký theo người và dùng lại client `vnegov-guest`.
 - **Chỉ kiểm `active` của introspection** (không kiểm vai): đã đo, rời nhóm không làm `active` thành `false`, nên token còn dùng được tới khi hết hạn.
 - **Chỉ đăng xuất khi thu hồi** (không xoá chấp thuận): đã đo, phiên offline sống sót và refresh token vẫn đổi được token mới.
-- **Mở DCR mặc định cho ChatGPT**: tiện, nhưng mở đăng ký client ẩn danh trên Keycloak của hệ thống trong khi đa số triển khai không cần; để tuỳ chọn có giới hạn.
+- **Mở DCR mặc định cho ChatGPT**: tiện, nhưng mở đăng ký client ẩn danh trên Keycloak của hệ thống trong khi đa số triển khai không cần; để tuỳ chọn có giới hạn. (ADR 0045 đảo quyết định này vì Claude không còn nhận ID và bí mật client.)

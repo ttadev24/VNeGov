@@ -30,6 +30,9 @@ from tools import ASK, NAMES
 
 log = logging.getLogger('vnegov.mcp.events')
 
+# The tools that change a draft procedure; they have their own per-account limit.
+WRITE_TOOLS = frozenset({'soan_thu_tuc', 'gui_duyet_thu_tuc'})
+
 
 def status_of(exc):
     if exc is None:
@@ -42,6 +45,12 @@ def status_of(exc):
     if isinstance(exc, ValidationError):
         return 400
     return 500
+
+
+def call_kind(tool):
+    if tool == ASK:
+        return 'ask'
+    return 'write' if tool in WRITE_TOOLS else 'call'
 
 
 def account_key(who):
@@ -76,7 +85,7 @@ class EventLog(Middleware):
         started = self.clock()
         failure = None
         try:
-            self.limits.check(account_key(who), is_ask=tool == ASK)
+            self.limits.check(account_key(who), call_kind(tool))
             return await call_next(context)
         except Exception as exc:
             failure = exc

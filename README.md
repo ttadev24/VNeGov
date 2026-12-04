@@ -125,7 +125,7 @@ Người dân hỏi "Phường Bến Nghé cũ nay là phường nào?" và nh�
 | **Xưởng thủ tục không cần lập trình** | Cán bộ soạn thủ tục, giấy tờ, quy tắc "nếu, thì", phác quy trình từ tài liệu và chạy thử trên Flowable. |
 | **Dữ liệu mở liên kết** | Địa giới, thủ tục, điều luật có URI ổn định, trả HTML hoặc JSON-LD theo `Accept`; tải cả đồ thị tại `/id/graph.jsonld`. |
 | **Giọng nói và chữ lớn** | Nhận giọng nói và đọc to tiếng Việt chạy ngay trên máy; chế độ chữ lớn cho người cao tuổi. |
-| **Kết nối AI qua MCP** | Năm công cụ chỉ đọc cho trợ lý AI của đơn vị khác; Lãnh đạo Sở cấp và thu hồi quyền. Tắt theo mặc định. |
+| **Kết nối AI qua MCP** | Trợ lý AI (Claude, ChatGPT) của cán bộ hoặc đơn vị khác dùng chín công cụ đọc (tra cứu, số liệu điều hành, hàng việc, chờ duyệt, thủ tục đầy đủ) và, ở mức «Đọc + sửa thủ tục», hai công cụ lưu bản nháp thủ tục và gửi vào Chờ duyệt; Lãnh đạo Sở vẫn duyệt trên web. Lãnh đạo Sở cấp, đổi mức và thu hồi quyền. Tắt theo mặc định. |
 
 Mô tả đầy đủ từng tính năng, nguồn dữ liệu và kịch bản demo: [docs/tinh-nang.md](docs/tinh-nang.md).
 
@@ -181,9 +181,9 @@ Mã nguồn chia theo thư mục:
 | `app/` | Tầng 2: web Next.js (`web/`), BFF Fastify (`server/`), dữ liệu (`data/`), SQL, quy trình BPMN, bộ đánh giá |
 | `platform/` | Cấu hình Tầng 1: Keycloak, APISIX, PostgreSQL, OpenBao |
 | `services/voice/`, `services/ocr/` | Nhận giọng nói, đọc to và đọc chữ trên giấy tờ, chạy tại chỗ |
-| `services/mcp/` | Máy chủ MCP chỉ đọc (tuỳ chọn) |
+| `services/mcp/` | Máy chủ MCP cho trợ lý AI (tuỳ chọn) |
 | `e2e/`, `scripts/` | Kiểm thử trình duyệt; script cài đặt, kiểm tra và đánh giá |
-| `docs/`, `site/` | Tài liệu, 42 ADR và trang tài liệu Fumadocs |
+| `docs/`, `site/` | Tài liệu, 44 ADR và trang tài liệu Fumadocs |
 
 ## Đánh giá và hạn chế
 
