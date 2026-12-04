@@ -51,7 +51,7 @@ class FakeSink:
 
 
 def server(sink, limits=None, timeout=2, identity=lambda: WHO):
-    log = EventLog(sink, limits or AccountLimits(30, 6), identity=identity, timeout=timeout)
+    log = EventLog(sink, limits or AccountLimits(30, 6, 6), identity=identity, timeout=timeout)
     mcp = FastMCP('test', middleware=[log])
 
     @mcp.tool
@@ -59,6 +59,10 @@ def server(sink, limits=None, timeout=2, identity=lambda: WHO):
         if tu_khoa == 'sai':
             raise InvalidInput('Từ khoá không hợp lệ')
         return {'ket_qua': [], 'nguon': 'x'}
+
+    @mcp.tool
+    async def soan_thu_tuc(ma: str) -> dict:
+        return {'ok': True}
 
     @mcp.tool
     async def hoi_tro_ly(cau_hoi: str) -> dict:
@@ -95,7 +99,7 @@ async def test_failed_and_unknown_calls_are_logged_too():
 
 async def test_limited_call_is_logged_with_429():
     sink = FakeSink()
-    mcp, log = server(sink, limits=AccountLimits(30, 1))
+    mcp, log = server(sink, limits=AccountLimits(30, 1, 6))
     async with Client(mcp) as client:
         await client.call_tool('hoi_tro_ly', {'cau_hoi': 'a'})
         with pytest.raises(ToolError, match='Retry-After'):
@@ -104,11 +108,25 @@ async def test_limited_call_is_logged_with_429():
     assert [(e['ok'], e['status']) for e in sink.events] == [(True, 200), (False, 429)]
 
 
+async def test_event_log_counts_write_tools_as_write():
+    sink = FakeSink()
+    mcp, log = server(sink, limits=AccountLimits(30, 6, 1))
+    async with Client(mcp) as client:
+        await client.call_tool('soan_thu_tuc', {'ma': 'a'})
+        with pytest.raises(ToolError, match='sửa thủ tục'):
+            await client.call_tool('soan_thu_tuc', {'ma': 'b'})
+        # A read tool is not held back by the write limit.
+        await client.call_tool('tim_thu_tuc', {'tu_khoa': 'a'})
+    await log.drain()
+    assert [(e['tool'], e['status']) for e in sink.events] == [
+        ('soan_thu_tuc', 200), ('soan_thu_tuc', 429), ('tim_thu_tuc', 200)]
+
+
 async def test_tokens_without_sub_are_limited_per_username():
     # A Keycloak client without the "basic" scope issues tokens with no sub; accounts must still not share one window.
     sink = FakeSink()
     who = {'sub': None, 'username': 'ngoai.a', 'client': 'mcp-claude'}
-    mcp, log = server(sink, limits=AccountLimits(30, 1), identity=lambda: who)
+    mcp, log = server(sink, limits=AccountLimits(30, 1, 6), identity=lambda: who)
     async with Client(mcp) as client:
         await client.call_tool('hoi_tro_ly', {'cau_hoi': 'a'})
         who = {**who, 'username': 'ngoai.b'}
@@ -120,7 +138,7 @@ async def test_tokens_without_sub_are_limited_per_username():
 async def test_a_sub_never_shares_a_window_with_an_equal_username():
     sink = FakeSink()
     who = {'sub': 'ngoai.a', 'username': 'x', 'client': 'mcp-claude'}
-    mcp, log = server(sink, limits=AccountLimits(30, 1), identity=lambda: who)
+    mcp, log = server(sink, limits=AccountLimits(30, 1, 6), identity=lambda: who)
     async with Client(mcp) as client:
         await client.call_tool('hoi_tro_ly', {'cau_hoi': 'a'})
         who = {'sub': None, 'username': 'ngoai.a', 'client': 'mcp-claude'}

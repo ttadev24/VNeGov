@@ -42,7 +42,7 @@ INSTRUCTIONS = (
 
 def create_server(config, http, clock=time.monotonic):
     bff = Bff(http, config, clock=clock)
-    limits = AccountLimits(config.rate_per_min, config.ask_per_min, clock=clock)
+    limits = AccountLimits(config.rate_per_min, config.ask_per_min, config.write_per_min, clock=clock)
     mcp = FastMCP('VNeGov', instructions=INSTRUCTIONS, auth=build_auth(config, http, clock=clock),
                   middleware=[EventLog(bff, limits, clock=clock)], mask_error_details=True)
     tools.register(mcp, bff, config.site_url)

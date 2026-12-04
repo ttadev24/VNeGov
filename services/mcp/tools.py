@@ -27,7 +27,8 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 ASK = 'hoi_tro_ly'
-NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', ASK)
+NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', ASK,
+         'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet', 'xem_thu_tuc_day_du', 'soan_thu_tuc', 'gui_duyet_thu_tuc')
 READ_ONLY = {'readOnlyHint': True}
 MAX_RESULTS = 10
 NOTE_LABEL = 'Tham khảo, chưa có căn cứ pháp lý'
