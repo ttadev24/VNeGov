@@ -508,6 +508,24 @@ test('the drafter cannot approve (409)', async (t) => {
   assert.deepEqual(state.rpc, [])
 })
 
+test('a leader cannot approve a draft made through the MCP account of their own email (409)', async (t) => {
+  const mine = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'mcp.Lanhdao.So@vnegov.local', approved_by: null, return_reason: null, process_instance_id: 'pi-9' }
+  const { state, call } = await start(t, { user: { ...LD, email: 'lanhdao.so@VNeGov.local' }, drafts: [mine] })
+  const res = await call('POST', `/api/drafts/${mine.id}/approve`)
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Người duyệt phải khác người soạn')
+  assert.deepEqual(writes(state.calls), [])
+  assert.deepEqual(state.rpc, [])
+})
+
+test('an MCP draft of another email is approved', async (t) => {
+  const theirs = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'mcp.khac@vnegov.local', approved_by: null, return_reason: null, process_instance_id: 'pi-9' }
+  const { state, call } = await start(t, { user: { ...LD, email: 'lanhdao.so@vnegov.local' }, drafts: [theirs] })
+  const res = await call('POST', `/api/drafts/${theirs.id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(state.rpc.length, 1)
+})
+
 test('a database refusal of the same person is also 409', async (t) => {
   // The drafter changed between the BFF read and the call; the database check is the second layer.
   const row = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'khac', approved_by: null, return_reason: null, process_instance_id: 'pi-9' }

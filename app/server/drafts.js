@@ -29,6 +29,7 @@ import { AI_TASKS, sourcedTime, structureErrors } from './luong.js'
 import { evidence } from './readerChecks.js'
 import { redact } from './redact.js'
 import { parseTime } from './qtnb.js'
+import { USERNAME_PREFIX } from './mcpAccess.js'
 
 const enc = encodeURIComponent
 export const PROCESS_KEY = 'duyet-ban-thao'
@@ -43,6 +44,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_ID = /^KT-\d{4,6}$/
 export const ARTICLE_ID = /^[\w./-]+$/
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
+// An MCP account is named after the email of the person it was granted to, so that person drafting through Claude and approving on the web would be one person.
+export function isOwnDraft(row, user) {
+  if (row.drafted_by === user.username) return true
+  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
+  return Boolean(email) && row.drafted_by?.startsWith(USERNAME_PREFIX) && row.drafted_by.slice(USERNAME_PREFIX.length).toLowerCase() === email
+}
 const TAKEN = 'Mục này đang có bản cập nhật của người khác'
 // A revision in one of these states is still on its way: its entry takes no second one.
 const OPEN_REVISION = ['nhap', 'tra-ve', 'cho-duyet']
@@ -316,7 +323,7 @@ const ledgerHash = (row) => (row.kind === 'tri-thuc' ? approvedContent(row.body)
  * the Flowable task. A second call on an approved draft only finishes a task a first call left open.
  */
 export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log, service, onRulesLive }) {
-  if (row.drafted_by === user.username) throw new HttpError(409, SAME_PERSON)
+  if (isOwnDraft(row, user)) throw new HttpError(409, SAME_PERSON)
   const finishTask = async () => {
     const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
     if (task) await completeTask({ gw, token, id: task.id, variables: { decision: 'approve' } })

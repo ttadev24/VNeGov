@@ -217,6 +217,16 @@ test('approveBundle after a partial first run approves the rest and publishes th
   assert.equal(state.publishes.length, 0, 'the procedure approved on the first run is not published again')
 })
 
+test('approveBundle refuses a part drafted through the MCP account of the approver email', async () => {
+  const { args, state, B } = submitted('giay-moi')
+  state.drafts[1].drafted_by = 'mcp.LanhDao.So@vnegov.local'
+  await rejects(approveBundle({ gw: args.gw, token: 't', bundle: B, user: { ...LD, email: 'lanhdao.so@vnegov.local' }, now: NOW }), 409, 'Người duyệt phải khác người soạn')
+  assert.deepEqual(state.rpc, [])
+  state.drafts[1].drafted_by = 'mcp.khac@vnegov.local'
+  await approveBundle({ gw: args.gw, token: 't', bundle: B, user: { ...LD, email: 'lanhdao.so@vnegov.local' }, now: NOW })
+  assert.ok(state.rpc.length > 0)
+})
+
 test('approveBundle refuses the drafter of any part', async () => {
   const { args, state, B } = submitted('giay-moi')
   state.drafts[1].drafted_by = LD.username
