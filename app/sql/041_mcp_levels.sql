@@ -15,10 +15,12 @@
 -- limitations under the License.
 --
 -- SPDX-License-Identifier: Apache-2.0
--- Mức quyền MCP: «level» ghi việc đổi mức (Chỉ đọc hay Sửa thủ tục), «draft» ghi một bản nháp do MCP soạn; ref là mã thủ tục của bản nháp.
+-- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 ALTER TABLE api.mcp_events DROP CONSTRAINT IF EXISTS mcp_events_kind_check;
 ALTER TABLE api.mcp_events ADD CONSTRAINT mcp_events_kind_check CHECK (kind IN ('call', 'grant', 'revoke', 'create', 'level', 'draft'));
 ALTER TABLE api.mcp_events ADD COLUMN IF NOT EXISTS ref text;
+COMMENT ON COLUMN api.mcp_events.ref IS 'Mã thủ tục của bản nháp do MCP soạn (kind = draft)';
 
 -- Quyền của bảng đã có từ 013_mcp.sql và phủ cả cột mới: BFF-only, chỉ thêm, không sửa hay xoá.
 NOTIFY pgrst, 'reload schema';
