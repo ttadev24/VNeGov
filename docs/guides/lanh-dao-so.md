@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 Tài liệu này dành cho vai **Lãnh đạo Sở** (`lanh-dao-so`). Bạn là người duyệt cuối cùng của mọi thứ Sở nói ra với người dân qua VNeGov: câu trả lời cho câu hỏi trợ lý không có căn cứ, bản cập nhật tri thức, quy tắc tính hồ sơ và thông tin thủ tục. Bạn cũng xem điều hành và cấp quyền cho trợ lý AI của đơn vị ngoài. Phần của Chuyên viên ở [chuyen-vien-so.md](chuyen-vien-so.md).
 
-Tài khoản thử: `lanhdao.so`, mật khẩu là `DEMO_USER_PASSWORD` trong `.env`. Bấm **Cán bộ Sở** ở góc trên bên phải của cổng để đăng nhập. Thanh bên có sáu mục: **Hàng việc**, **Chờ duyệt**, **Kho tri thức**, **Xưởng**, **Điều hành** và **Truy cập AI**.
+Tài khoản thử: `lanhdao.so`, mật khẩu là `DEMO_USER_PASSWORD` trong `.env`. Bấm **Cán bộ Sở** ở góc trên bên phải của cổng để đăng nhập. Thanh bên có sáu mục: **Điều hành**, **Hàng việc**, **Chờ duyệt**, **Kho tri thức**, **Xưởng** và **Truy cập AI**.
 
 ## Nguyên tắc bốn mắt
 
@@ -59,7 +59,7 @@ Lưu ý khi duyệt:
 
 ## 2. Hàng việc và Kho tri thức
 
-Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Trang mặc định mở ở kiểu **Bàn thư** (nhóm câu hỏi giống nhau và hạn trả lời); chọn **Cột** để thấy cột **Làm rõ**, nơi gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
+Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại, làm rõ hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ. Trang mặc định mở ở kiểu **Bảng** (mọi câu đang mở xếp theo hạn, kèm bốn thẻ số theo trạng thái và khung **Cần chú ý**); **Bàn thư** nhóm các câu hỏi giống nhau theo hạn trả lời; chọn **Cột** để thấy cột **Làm rõ**, nơi gom các câu Chuyên viên đang hỏi lại người dân: nhãn **Chờ người dân trả lời** (hạn của Sở tạm dừng, không tính là quá hạn), **Người dân đã trả lời** (việc đang ở Chuyên viên, hạn chạy lại) và **Hết hạn chờ** (người dân không trả lời trong hạn chờ; Chuyên viên có thể đóng câu hỏi kèm lý do). Mở một câu ở cột này thì bạn đọc được cả cuộc trao đổi.
 
 **Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN` theo hai cách, đổi bằng công tắc **Bản đồ** và **Danh sách**. Danh sách có bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay** và ô tìm; mỗi mục có địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
 
@@ -67,11 +67,13 @@ Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại
 
 ## 3. Điều hành
 
-Trang `/so/dieu-hanh` có nút chọn **7 ngày** hoặc **30 ngày**. Nó cho thấy:
+Trang `/so/dieu-hanh` có nút chọn **7 ngày** hoặc **30 ngày** và tự tải lại số liệu mỗi phút (dòng «Tự cập nhật mỗi phút · lúc …» ở đầu trang; nút mũi tên xoay để tải ngay). Nó cho thấy:
 
-- **Số câu hỏi theo ngày** và tỉ lệ **trả lời ngay** so với **không có căn cứ** (chuyển cán bộ).
-- **Câu đang chờ Sở** và **quá hạn** (gồm cả câu đang làm rõ; câu đang chờ người dân không bao giờ quá hạn, câu Sở đã đóng không tính).
-- **Phiếu chuẩn bị đã lập** và tỉ lệ có dùng ảnh giấy tờ.
+- Năm thẻ số: **Câu hỏi N ngày**, **Đang chờ Sở**, **Sở đã trả lời**, **Quá hạn** và **Tỷ lệ đúng hạn** (câu trả lời được duyệt không muộn hơn hạn). Dưới số là mức tăng giảm so với khoảng liền trước cùng độ dài, ví dụ «+12,8% so với 7 ngày trước»; tỷ lệ thì tính bằng «điểm %». Khoảng trước không có gì thì không ghi mức thay đổi.
+- **Tiếp nhận và trả lời**: số câu trợ lý chuyển cán bộ và số câu Sở đã trả lời, theo ngày. Rê chuột lên biểu đồ để đọc số từng ngày, hoặc mở **Xem dạng bảng**.
+- **Tình trạng hàng việc**: các câu đang mở theo bước (Mới, Làm rõ, Đang soạn, Chờ duyệt); bấm một bước để mở Hàng việc lọc đúng bước đó.
+- **Câu hỏi mới nhất** (kèm thủ tục), **Câu hỏi mỗi ngày** (hôm nay so với hôm qua, số trả lời ngay, chuyển cán bộ, không có căn cứ, **Phiếu chuẩn bị đã lập**) và **Cảnh báo và việc cần xử lý** (mỗi dòng mở Hàng việc với đúng bộ lọc).
+- **Câu đang chờ Sở** và **quá hạn** gồm cả câu đang làm rõ; câu đang chờ người dân không bao giờ quá hạn, câu Sở đã đóng không tính.
 - **Thủ tục** và **phường** được hỏi nhiều nhất.
 - **Thủ tục thiếu quy tắc**: ba thủ tục mẫu ngoài `1.004873` hiện chưa có bộ quy tắc.
 - **Luật thay đổi**: đếm ngược tới ngày hiệu lực của luật mới, số thủ tục, quy tắc và mục tri thức bị ảnh hưởng, và bảng tác động khi mở ra. Dựa trên bảng đối chiếu làm tay Luật Hộ tịch 2014 sang 2026.
@@ -84,11 +86,18 @@ Nút **Đối soát** (chỉ bạn bấm được) chạy `verify_ledger`: đi l
 
 ## 4. Truy cập AI (MCP)
 
-Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp và thu hồi quyền cho trợ lý AI của một đơn vị ngoài (Claude, ChatGPT) dùng năm công cụ chỉ đọc của VNeGov: tra phường, tìm thủ tục, xem thủ tục, đọc điều luật và hỏi trợ lý. Công cụ không ghi gì và không trả hồ sơ hay dữ liệu cá nhân. Chuyên viên không mở được trang này và API từ chối họ.
+Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp, đổi mức và thu hồi quyền cho trợ lý AI của cán bộ hoặc đơn vị ngoài (Claude, ChatGPT). Mỗi tài khoản có một trong hai mức:
 
-- **Cấp quyền mới:** nhập Họ tên, Email, Đơn vị, bấm **Cấp quyền**; mật khẩu tạm chỉ hiện một lần, hãy sao chép và gửi qua kênh riêng.
-- **Thu hồi:** có hiệu lực trong vài giây (đo được dưới 6 giây).
-- **Nhật ký** 100 dòng gần nhất: ai gọi công cụ nào, kết quả, thời gian; không lưu câu hỏi hay tham số.
+- **Chỉ đọc**: chín công cụ đọc (tra phường, tìm và xem thủ tục, đọc điều luật, hỏi trợ lý, số liệu điều hành, hàng việc, danh sách chờ duyệt, thủ tục đầy đủ kể cả bản nháp). Không công cụ nào trả hồ sơ hay thông tin liên hệ của người dân; trích đoạn câu hỏi trong hàng việc đã che email và số điện thoại.
+- **Đọc + sửa thủ tục**: thêm hai công cụ lưu bản nháp một thủ tục đã có và gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và **chưa có hiệu lực**: bạn duyệt hay trả về ở màn Chờ duyệt như mọi bản thảo, và bạn duyệt được, trừ khi email của bạn chính là email của tài khoản MCP đã soạn (người duyệt phải khác người soạn); khi đó nhờ một Lãnh đạo Sở khác duyệt. Trợ lý không duyệt, không công bố, không xoá và không sửa quy tắc hay quy trình.
+
+Chuyên viên không mở được trang này và API từ chối họ.
+
+- **Cấp quyền mới:** nhập Họ tên, Email, Đơn vị, chọn **Mức quyền** («Chỉ đọc» là mặc định), bấm **Cấp quyền**; mật khẩu tạm chỉ hiện một lần, hãy sao chép và gửi qua kênh riêng. Chỉ cấp mức sửa cho cán bộ bạn tin: tài khoản đó soạn được bản nháp thủ tục.
+- **Đổi mức:** bấm **Đổi mức** ở dòng của tài khoản, chọn mức mới. Việc ghi bản nháp dùng mức mới ngay; các lệnh khác nhận mức mới trong khoảng 5 giây.
+- **Thu hồi:** có hiệu lực trong vài giây (đo được dưới 6 giây) và bỏ tài khoản khỏi cả hai mức. **Cấp lại** đưa tài khoản về «Chỉ đọc»; hãy bấm **Đổi mức** nếu cần mức sửa.
+- **Cách kết nối:** ba bước ở cuối trang (mở Customize, Connectors, Add custom connector trong Claude; dán địa chỉ máy chủ bằng nút **Sao chép**; bấm Connect và đăng nhập bằng tài khoản được cấp). Đơn vị không cần ID client hay bí mật.
+- **Nhật ký** 100 dòng gần nhất: ai gọi công cụ nào, kết quả, thời gian, đổi mức, và mỗi lần lưu bản nháp kèm mã thủ tục; không lưu câu hỏi, tham số hay nội dung bản nháp.
 
 MCP tắt theo mặc định; trang ẩn khi chưa bật. Bật, cấu hình và các điều chưa kiểm: [mcp-ket-noi.md](mcp-ket-noi.md).
 

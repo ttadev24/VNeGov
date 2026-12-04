@@ -22,6 +22,11 @@ import { expect, test } from '@playwright/test'
 import { answerPath, fakeAsk, fakeCheck, fits, holdSpeech, speakOn, taught } from './lib/basis.mjs'
 import { gotoLimited, LLM_MS, MARRIAGE, MARRIED_BEFORE, openFold } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
+
+// Chữ lớn is turned off while the citizen pages are redone (lib/largeText.js, LARGE_OFFERED): ?chu-lon=1 opens the normal layout,
+// so these flows wait until the mode is offered again.
+test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
 
 // Design 2026-11-13-luong-moi, section 6.5 and DESIGN.md section 7: one task per screen, every control at least 64 px high,
 // answers read aloud. Runs at 1280 and 360 px.

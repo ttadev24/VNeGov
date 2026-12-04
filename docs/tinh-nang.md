@@ -35,7 +35,7 @@ Trang này giữ phần mô tả đầy đủ trước đây nằm trong README:
 4. **Bốn mắt:** không ai tự soạn rồi tự duyệt câu trả lời hay quy tắc; máy chủ và cơ sở dữ liệu cùng chặn, mọi lần duyệt ghi vào sổ chỉ thêm ([ADR 0027](adr/0027-vong-tra-loi-flowable.md), [ADR 0028](adr/0028-tri-thuc-json-ld.md)).
 5. **Thủ tục và quy tắc mới không cần lập trình:** Xưởng soạn thông tin thủ tục, giấy tờ, các bước và quy tắc có đoạn trích nguyên văn; thử hoàn cảnh ngay tại chỗ; duyệt xong là có ngay trong danh mục, trang thủ tục, URI và câu trả lời của trợ lý.
 
-**3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ khi không đặt `ANTHROPIC_API_KEY` hoặc đặt `LLM_PROVIDER=ollama` và `PAPER_PROVIDER=local` (không gửi câu hỏi của người dân ra ngoài; có khoá thì mặc định dùng Claude, [ADR 0034](adr/0034-claude-mac-dinh.md)), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử cả stack trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](adr/0011-arm64-va-mo-hinh.md)); riêng dịch vụ `ocr` đã được dựng và đo trên một máy chủ ARM64 ([ADR 0023](adr/0023-ocr-khoanh-vung.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được. Lý do bỏ nộp hồ sơ và ký số, và hạ tầng Tầng 1 làm gì ở luồng mới: [ADR 0025](adr/0025-luong-moi.md).
+**3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ theo mặc định (`LLM_PROVIDER=ollama`, `PAPER_PROVIDER=local`, [ADR 0044](adr/0044-mac-dinh-chay-tren-may.md)), không gửi câu hỏi của người dân ra ngoài; Claude chỉ được gọi khi đơn vị đặt `ANTHROPIC_API_KEY` và chọn `anthropic`; đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử cả stack trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](adr/0011-arm64-va-mo-hinh.md)); riêng dịch vụ `ocr` đã được dựng và đo trên một máy chủ ARM64 ([ADR 0023](adr/0023-ocr-khoanh-vung.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được. Lý do bỏ nộp hồ sơ và ký số, và hạ tầng Tầng 1 làm gì ở luồng mới: [ADR 0025](adr/0025-luong-moi.md).
 
 ### Ba chủ đề OLP trong một chuỗi
 
@@ -69,7 +69,7 @@ Dữ liệu (chi tiết, cách sinh lại và các điểm cần xác minh: [app
 
 | Dịch vụ lõi | Thành phần | Giấy phép | Việc ở luồng mới |
 |---|---|---|---|
-| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và vai `mcp-khach`; người dân không có tài khoản |
+| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và hai vai MCP (`mcp-khach`, `mcp-sua-thu-tuc`); người dân không có tài khoản |
 | Cổng API (zero-trust) | Apache APISIX 3.11 | Apache-2.0 | Kiểm token cho `/data` và `/workflow`; `/mcp` chỉ đi qua cổng biên, dịch vụ `mcp` tự kiểm token |
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT | Câu hỏi, bản thảo, mục tri thức, quy tắc, phiếu, sổ duyệt, đoạn RAG |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 | Tệp văn bản gốc Sở tải lên và mẫu tờ khai trống; không bao giờ có ảnh của người dân |
@@ -83,7 +83,7 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080` và phải có access 
 | `/data/*` | PostgREST, schema `api` (PostgREST tự kiểm tra lại token và áp row-level security theo claim `role`) |
 | `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`vnegov-bff`) |
 | `/workflow-jobs/*` | Flowable external worker API, chỉ dịch vụ nền tảng |
-| `/mcp` | Máy chủ MCP, chỉ khi bật `compose.mcp.yml` (xem "Tích hợp AI qua MCP") |
+| `/mcp` | Máy chủ MCP, chỉ khi bật `compose.mcp.yml`: chín công cụ đọc và hai công cụ lưu bản nháp thủ tục cho tài khoản mức «Đọc + sửa thủ tục» (xem [hướng dẫn](guides/mcp-ket-noi.md)) |
 
 Tầng 1 không biết gì về phường, xã hay thủ tục: mọi nghiệp vụ nằm trong `app/`.
 
@@ -131,12 +131,12 @@ Cấu hình ở mục "Cấu hình" bên dưới; kiến trúc: [docs/architectu
 
 ## Nguồn dữ liệu và chốt chặn hiệu lực
 
-Trang **`/nguon`** (mục «Nguồn» trong «Dữ liệu mở» ở thanh trên, công khai, không cần đăng nhập) trả lời câu hỏi «con số này lấy ở đâu» trong một lần bấm. Dải chữ ở đầu trang nói thẳng: **«Chưa có người có chuyên môn pháp lý rà dữ liệu này.»** Trang có bốn phần:
+Trang **`/nguon`** (mục «Nguồn» trong «Nguồn dữ liệu» ở thanh trên, công khai, không cần đăng nhập) trả lời câu hỏi «con số này lấy ở đâu» trong một lần bấm. Đầu trang có bốn thẻ số liệu, bảng «Danh mục nguồn dữ liệu» (mỗi loại dữ liệu kèm giấy phép và chỗ xem trên trang) và thẻ «Dữ liệu mở liên kết» để tải JSON-LD. Thẻ «Minh bạch và kiểm chứng» nói thẳng: **«Chưa có người có chuyên môn pháp lý rà dữ liệu này.»** Bấm một nguồn trong danh mục để mở trang của nguồn đó (`/nguon?id=…`): thẻ «Tổng quan» rồi các thẻ bằng chứng của nguồn ấy:
 
-- **Bằng chứng:** từng khẳng định về thủ tục 2.000635 và về Luật Hộ tịch 2026 kèm đoạn trích nguyên văn, đường dẫn tới văn bản, và một chip mức kiểm: *khớp văn bản gốc*, *các nguồn lệch nhau* hoặc *chưa đối chiếu được*. Không có mức nào gọi là «đã thẩm định».
-- **Đối chiếu Luật 2014 → 2026:** 26 hàng, mỗi hàng là điều cũ, điều mới, loại thay đổi và độ tin cậy.
-- **Quy trình nội bộ:** các bước và số giờ của 2.000635 ở TP.HCM, Hà Nội, Cao Bằng, Lạng Sơn, An Giang, Huế (Đồng Nai: không tìm thấy văn bản), và 55 quy trình của TP.HCM theo QĐ 3424/QĐ-UBND.
-- **Cần xác minh:** những điểm chỉ người có chuyên môn kết luận được ([docs/du-lieu-can-xac-minh.md](du-lieu-can-xac-minh.md)).
+- **Bằng chứng** (nguồn «Thủ tục hành chính» và «Văn bản pháp luật», mỗi nguồn phần của mình): từng khẳng định về thủ tục 2.000635 và về Luật Hộ tịch 2026 kèm đoạn trích nguyên văn, đường dẫn tới văn bản, và một chip mức kiểm: *khớp văn bản gốc*, *các nguồn lệch nhau* hoặc *chưa đối chiếu được*. Không có mức nào gọi là «đã thẩm định».
+- **Đối chiếu 2014 và 2026** (nguồn «Văn bản pháp luật»): 26 hàng, mỗi hàng là điều cũ, điều mới, loại thay đổi và độ tin cậy.
+- **Quy trình nội bộ** (nguồn «Quy trình nội bộ»): các bước và số giờ của 2.000635 ở TP.HCM, Hà Nội, Cao Bằng, Lạng Sơn, An Giang, Huế (Đồng Nai: không tìm thấy văn bản), và 55 quy trình của TP.HCM theo QĐ 3424/QĐ-UBND.
+- **Cần xác minh** (mọi nguồn trừ địa giới; điểm dựa trên tài liệu của nguồn đó đứng trước): những điểm chỉ người có chuyên môn kết luận được ([docs/du-lieu-can-xac-minh.md](du-lieu-can-xac-minh.md)).
 
 Dữ liệu trang đọc từ `GET /public/evidence`; máy chủ nạp và kiểm các tệp `app/data/evidence/`, `crosswalk/` và `qtnb/` một lần lúc khởi động, tệp sai hình dạng thì không khởi động. Nguồn, sha256 và cách sinh lại: [app/data/README.md](../app/data/README.md).
 

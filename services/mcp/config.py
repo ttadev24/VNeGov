@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 
 CLIENT_ID = 'vnegov-mcp'
 ROLE = 'mcp-khach'
+# The edit level on top of ROLE: lets the account use the tools that change a draft procedure.
+WRITE_ROLE = 'mcp-sua-thu-tuc'
 SCOPE = 'mcp'
 
 
@@ -41,6 +43,7 @@ class Config:
     introspect_ttl: float = 5
     rate_per_min: int = 30
     ask_per_min: int = 6
+    write_per_min: int = 6
     bff_per_min: int = 50
     port: int = 3100
 
@@ -116,6 +119,7 @@ def load(env=os.environ):
         introspect_ttl=_positive(env, 'MCP_INTROSPECT_TTL_SECONDS', 5, float),
         rate_per_min=_positive(env, 'MCP_RATE_PER_MIN', 30),
         ask_per_min=_positive(env, 'MCP_ASK_PER_MIN', 6),
+        write_per_min=_positive(env, 'MCP_WRITE_PER_MIN', 6),
         bff_per_min=_positive(env, 'MCP_BFF_PER_MIN', 50),
         port=_positive(env, 'MCP_PORT', 3100),
     )

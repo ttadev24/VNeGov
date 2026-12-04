@@ -95,6 +95,7 @@ const README_STRINGS = [
   './scripts/smoke.sh',
   'ANTHROPIC_API_KEY',
   'PAPER_PROVIDER=anthropic',
+  'LLM_PROVIDER=anthropic',
   'LLM_PROVIDER=ollama',
   'PAPER_PROVIDER=local',
   'Khoảng 12 GB RAM',
@@ -196,9 +197,9 @@ test('the 404 page is Vietnamese and links back to the home page and the docs', 
   assert.ok(html.includes(`href="${basePath}/docs/"`));
 });
 
-// The description is README's one-line summary, so a README change that rewords it fails here.
+// The description is README's tagline, so a README change that rewords it fails here.
 const SITE_DESCRIPTION =
-  'Bài dự thi OLP Phần mềm Nguồn mở 2026: Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở.';
+  'Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.';
 
 test('the home page has a title and a description, and docs pages keep their own titles', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');
@@ -222,8 +223,8 @@ test('the static search index is exported as JSON', (t) => {
   assert.doesNotThrow(() => JSON.parse(read(file)));
 });
 
-// The mark is copied into the site (it imports nothing from app/), so a change to its shape fails here.
-const MARK_CORE = 'M32 5.5 L42.5 21.5';
+// The lotus is copied into the site (it imports nothing from app/), so a change to its shape fails here.
+const MARK_CORE = 'M40 52C25 37 29 15 40 2c11 13 15 35 0 50Z';
 
 test('the VNeGov lotus mark is in the home and docs navigation', (t) => {
   if (!existsSync(out)) return t.skip('no out/ yet: run npm run build first');

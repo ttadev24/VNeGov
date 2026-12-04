@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useState } from 'react'
-import { SealCheck } from '@phosphor-icons/react'
+import { BookOpen, FileText, Path, Scales, SealCheck, Stack } from '@phosphor-icons/react'
 import ReadAloud from '../ReadAloud.js'
 import PlacePill from './blocks/PlacePill.js'
 import DocsBlock from './blocks/DocsBlock.js'
@@ -55,6 +55,7 @@ export default function AnswerCard({ uid, result, question, facts, read, readPat
   return (
     <article className="answer-card">
       {blocks.filter((b) => b.type === 'place').map((b) => <PlacePill key="place" old={b.old} now={b.now} />)}
+      {!viaOffice && basis.length > 0 && <p className="basis-via"><span className="chip answer-grounded"><BookOpen aria-hidden="true" />Trả lời có căn cứ</span></p>}
       {viaOffice && <p className="basis-via"><span className="chip" data-tone="ok"><SealCheck aria-hidden="true" />Theo câu trả lời Sở đã duyệt</span></p>}
       {read
         ? <ReadAloud text={result.text} speech={read.speech} reading={read.reading} className="answer-text" bar={false} />
@@ -70,10 +71,10 @@ export default function AnswerCard({ uid, result, question, facts, read, readPat
       {quote('facts')}
       {(docs.length > 0 || steps.length > 0 || basisFold || path.length > 0) && (
         <div className="answer-folds">
-          {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length}><DocsBlock items={docs} bare /></Disclosure>}
-          {steps.length > 0 && <Disclosure title="Các bước" count={steps.length}><StepsBlock items={steps} bare /></Disclosure>}
-          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
-          {path.length > 0 && <Disclosure title="Đường căn cứ"><BasisPath steps={path} labels={labels} read={readPath} /></Disclosure>}
+          {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length} icon={FileText}><DocsBlock items={docs} bare /></Disclosure>}
+          {steps.length > 0 && <Disclosure title="Các bước thực hiện" count={steps.length} icon={Stack}><StepsBlock items={steps} bare /></Disclosure>}
+          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length} icon={Scales}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
+          {path.length > 0 && <Disclosure title="Đường căn cứ" icon={Path}><BasisPath steps={path} labels={labels} read={readPath} /></Disclosure>}
         </div>
       )}
       {asOfNote && <p className="asof-note">{asOfNote}</p>}

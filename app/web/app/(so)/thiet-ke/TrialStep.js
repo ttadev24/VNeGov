@@ -27,6 +27,7 @@ import { replay, resultRows, scrollToBox, uploadIds } from '../../../lib/trialVi
 import { viNum } from '../../../lib/luongView.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import WorkflowChart from './WorkflowChart.js'
+import { layoutRect } from '../../../lib/zoom.js'
 
 const enc = encodeURIComponent
 const POLL_MS = 1000
@@ -271,8 +272,9 @@ export default function TrialStep({ code, onLatest, onGo }) {
     const view = chartView.current
     const node = stopAt && view?.querySelector(`g.wf-node[data-id="${CSS.escape(stopAt)}"]`)
     if (!node) return
-    const v = view.getBoundingClientRect()
-    const n = node.getBoundingClientRect()
+    // The box is measured on screen and the scroll is counted before the page zoom (DESIGN.md section 4, Scale).
+    const v = layoutRect(view.getBoundingClientRect())
+    const n = layoutRect(node.getBoundingClientRect())
     const to = scrollToBox(
       { left: n.left - v.left + view.scrollLeft, top: n.top - v.top + view.scrollTop, width: n.width, height: n.height },
       { left: view.scrollLeft, top: view.scrollTop, width: view.clientWidth, height: view.clientHeight },

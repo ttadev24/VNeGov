@@ -25,19 +25,22 @@ import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { startPolling } from '../../../lib/polling.js'
 import { Chip } from '../../../components/ui/Chip.js'
-import { connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
+import { LEVELS, connectSteps, levelLabel, levelTally, mcpNotice, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import EmptyBlock from '../../../components/ui/EmptyBlock.js'
 import Disclosure from '../../../components/answer/Disclosure.js'
-import { Check, Warning, X } from '@phosphor-icons/react'
+import { Check, ClockCounterClockwise, PlugsConnected, ShieldCheck, ShieldSlash, Warning, X } from '@phosphor-icons/react'
+import SoPageHead from '../../../components/so/SoPageHead.js'
+import StatCards from '../../../components/so/StatCards.js'
 
 const POLL_MS = 10000
 const LOG_PAGE = 20
 const ALL = ''
 const ACTIONS = {
   revoke: { button: 'Thu hồi', title: 'Thu hồi quyền', ask: 'Thu hồi quyền của', effect: 'Tài khoản này sẽ bị đăng xuất và không gọi được MCP nữa; token đang dùng ngừng hiệu lực trong vài giây.', done: 'Đã thu hồi quyền của', failed: 'Không thu hồi được quyền của' },
-  grant: { button: 'Cấp lại', title: 'Cấp lại quyền', ask: 'Cấp lại quyền cho', effect: 'Tài khoản này đăng nhập lại được và gọi MCP như trước.', done: 'Đã cấp lại quyền cho', failed: 'Không cấp lại được quyền cho' },
+  level: { button: 'Đổi mức', title: 'Đổi mức quyền', ask: 'Chọn mức quyền mới cho', effect: 'Việc ghi bản nháp dùng mức mới ngay; các lần gọi MCP khác nhận mức mới trong khoảng 5 giây.', done: 'Đã đổi mức quyền của', failed: 'Không đổi được mức quyền của' },
+  grant: { button: 'Cấp lại', title: 'Cấp lại quyền', ask: 'Cấp lại quyền cho', effect: 'Tài khoản này đăng nhập lại được và gọi MCP ở mức Chỉ đọc.', done: 'Đã cấp lại quyền cho', failed: 'Không cấp lại được quyền cho' },
 }
 const dropped = (e) => e?.name === 'AbortError' || e?.superseded === true
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -57,9 +60,29 @@ function keyed(lines) {
   })
 }
 
+/** The radio group of the two levels, shared by the grant form and the «Đổi mức» dialog. */
+function LevelChoice({ name, value, onChange, disabled, error, errorId }) {
+  return (
+    <fieldset className="mcp-level" aria-describedby={error ? errorId : undefined}>
+      <legend>Mức quyền</legend>
+      <div className="mcp-level-options">
+        {LEVELS.map((l) => (
+          <label key={l.value} className="check">
+            <input type="radio" name={name} value={l.value} checked={value === l.value} disabled={disabled} onChange={() => onChange(l.value)} /> {l.label}
+          </label>
+        ))}
+      </div>
+      {error && <p className="mcp-field-error" id={errorId}>{error}</p>}
+    </fieldset>
+  )
+}
+
 function ConfirmDialog({ action, row, running, onCancel, onConfirm }) {
   const box = useRef(null)
   const text = ACTIONS[action]
+  const [level, setLevel] = useState(row.level ?? LEVELS[0].value)
+  // Choosing the level the account already holds changes nothing, so the button waits for a different one.
+  const same = action === 'level' && level === row.level
   useEffect(() => {
     const opener = document.activeElement
     box.current.focus()
@@ -68,7 +91,8 @@ function ConfirmDialog({ action, row, running, onCancel, onConfirm }) {
   function onKeyDown(e) {
     if (e.key === 'Escape' && !running) return onCancel()
     if (e.key !== 'Tab') return
-    const items = [...box.current.querySelectorAll('button:not(:disabled)')]
+    // A browser tabs to the checked radio of a group only, so the unchecked ones are not stops of the loop.
+    const items = [...box.current.querySelectorAll('button:not(:disabled), input:checked:not(:disabled)')]
     if (!items.length) return e.preventDefault()
     const first = items[0]
     const last = items[items.length - 1]
@@ -80,11 +104,12 @@ function ConfirmDialog({ action, row, running, onCancel, onConfirm }) {
       <div className="so-dialog-overlay" />
       <div ref={box} className="so-dialog" role="dialog" aria-modal="true" aria-labelledby="h-mcp-confirm" tabIndex={-1} onKeyDown={onKeyDown}>
         <h2 id="h-mcp-confirm">{text.title}</h2>
-        <p>{text.ask} {row.name} ({row.email})?</p>
+        <p>{text.ask} {row.name} ({row.email}){action === 'level' ? '.' : '?'}</p>
+        {action === 'level' && <LevelChoice name="mcp-dialog-level" value={level} onChange={setLevel} disabled={running} />}
         <p>{text.effect}</p>
         <div className="mcp-dialog-actions">
           <button type="button" className="btn" disabled={running} onClick={onCancel}>Huỷ</button>
-          <button type="button" className={action === 'revoke' ? 'btn btn-danger' : 'btn btn-primary'} disabled={running} onClick={onConfirm}>{running ? 'Đang xử lý…' : text.button}</button>
+          <button type="button" className={action === 'revoke' ? 'btn btn-danger' : 'btn btn-primary'} disabled={running || same} onClick={() => onConfirm(level)}>{running ? 'Đang xử lý…' : text.button}</button>
         </div>
       </div>
     </>,
@@ -121,7 +146,7 @@ function TempPassword({ issued, onDismiss }) {
 }
 
 function GrantForm({ id, busy, onCreate }) {
-  const [form, setForm] = useState({ name: '', email: '', unit: '' })
+  const [form, setForm] = useState({ name: '', email: '', unit: '', level: LEVELS[0].value })
   const [errors, setErrors] = useState({})
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
   // A grant that works replaces this form with the password box, which unmounts it and so clears the fields.
@@ -145,8 +170,41 @@ function GrantForm({ id, busy, onCreate }) {
         {field('email', 'Email', 'email')}
         {field('unit', 'Đơn vị', 'text')}
       </div>
+      <LevelChoice name={`${id}-level`} value={form.level} onChange={(level) => setForm((f) => ({ ...f, level }))} error={errors.level} errorId={`${id}-level-e`} />
       <button type="submit" className="btn btn-primary" disabled={busy}>Cấp quyền</button>
     </form>
+  )
+}
+
+/** The three steps of «Cách kết nối», with a button that copies the address of the server; a warning leads when MCP is off or stopped. */
+function ConnectSteps({ status }) {
+  const [copied, setCopied] = useState('')
+  const notice = mcpNotice(status)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(status.publicUrl)
+      setCopied('Đã sao chép.')
+    } catch {
+      setCopied('Không sao chép được: hãy chọn và chép tay.')
+    }
+  }
+  return (
+    <>
+      {notice && <p>{notice}</p>}
+      <ol className="mcp-steps">
+        {connectSteps(status).map((s, i) => (
+          <li key={s}>
+            {s}
+            {i === 1 && status?.publicUrl && (
+              <div className="mcp-actions">
+                <button type="button" className="btn" onClick={copy}>Sao chép<span className="sr-only"> địa chỉ máy chủ</span></button>
+                {copied && <span className="doc-meta" role="status">{copied}</span>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+    </>
   )
 }
 
@@ -155,7 +213,7 @@ function McpOff({ status }) {
   return (
     <div className="mcp-off">
       <p><span className="chip" data-tone="warn"><Warning aria-hidden="true" />MCP chưa bật</span>Chưa cấp quyền mới được cho tới khi bật MCP theo các bước dưới đây.</p>
-      <ol>{connectSteps(status).map((s) => <li key={s}>{s}</li>)}</ol>
+      <ConnectSteps status={status} />
     </div>
   )
 }
@@ -171,6 +229,7 @@ function AccessTable({ rows, busy, onAsk, onNew }) {
             <th role="columnheader" scope="col">Họ tên</th>
             <th role="columnheader" scope="col">Đơn vị</th>
             <th role="columnheader" scope="col">Trạng thái</th>
+            <th role="columnheader" scope="col">Mức quyền</th>
             <th role="columnheader" scope="col">24 giờ qua</th>
             <th role="columnheader" scope="col">Lần gọi cuối</th>
             <th role="columnheader" scope="col">Thao tác</th>
@@ -182,11 +241,17 @@ function AccessTable({ rows, busy, onAsk, onNew }) {
               <td role="cell" data-label="Họ tên"><span className="mcp-name">{r.name}</span><span className="queue-table-line">{r.email}</span></td>
               <td role="cell" data-label="Đơn vị">{r.unit}</td>
               <td role="cell" data-label="Trạng thái"><ul className="chips"><Chip tone={r.chip.tone} mark={MARK[r.chip.tone]}>{r.chip.label}</Chip></ul></td>
+              <td role="cell" data-label="Mức quyền">{r.levelText || <span className="queue-table-none">Không có</span>}</td>
               <td role="cell" data-label="24 giờ qua" className="queue-table-num">{r.calls}</td>
               <td role="cell" data-label="Lần gọi cuối" className="queue-table-num">{fmtDateTime(r.lastCallAt) || <span className="queue-table-none">Chưa có</span>}</td>
               <td role="cell" data-label="Thao tác">
                 {r.action
-                  ? <button type="button" className={r.action === 'revoke' ? 'btn btn-danger' : 'btn'} disabled={busy} onClick={() => onAsk(r.action, r)}>{ACTIONS[r.action].button}<span className="sr-only"> {r.name}</span></button>
+                  ? (
+                    <div className="mcp-row-actions">
+                      {r.level && <button type="button" className="btn" disabled={busy} onClick={() => onAsk('level', r)}>{ACTIONS.level.button}<span className="sr-only"> {r.name}</span></button>}
+                      <button type="button" className={r.action === 'revoke' ? 'btn btn-danger' : 'btn'} disabled={busy} onClick={() => onAsk(r.action, r)}>{ACTIONS[r.action].button}<span className="sr-only"> {r.name}</span></button>
+                    </div>
+                  )
                   : <span className="queue-table-none">Không có</span>}
               </td>
             </tr>
@@ -326,14 +391,15 @@ export default function McpAccessPage() {
     setSaid(`Đã tạo tài khoản ${result.value.username}.`)
   }
 
-  async function run(action, row) {
-    const result = await act(() => api(`/mcp/access/${encodeURIComponent(row.id)}/${action}`, { method: 'POST', body: {} }), `${ACTIONS[action].failed} ${row.name}.`, () => run(action, row))
-    if (result.ok) setSaid(`${ACTIONS[action].done} ${row.name}.`)
+  async function run(action, row, level) {
+    const body = action === 'level' ? { level } : {}
+    const result = await act(() => api(`/mcp/access/${encodeURIComponent(row.id)}/${action}`, { method: 'POST', body }), `${ACTIONS[action].failed} ${row.name}.`, () => run(action, row, level))
+    if (result.ok) setSaid(`${ACTIONS[action].done} ${row.name}${action === 'level' ? ` thành «${levelLabel(level)}»` : ''}.`)
   }
 
-  async function confirm() {
+  async function confirm(level) {
     const { action, row } = pending
-    await run(action, row)
+    await run(action, row, level)
     setPending(null)
   }
 
@@ -345,45 +411,60 @@ export default function McpAccessPage() {
   const off = status && !status.enabled
 
   return (
-    <div className="so-page mcp-page">
-      <header className="so-head">
-        <div>
-          <h1>Truy cập AI</h1>
-          <p className="so-sub">Cấp quyền cho các đơn vị dùng trợ lý qua MCP và xem nhật ký những lần gọi.</p>
-        </div>
+    <div className="so-page so-page-wide mcp-page">
+      <SoPageHead id="h-mcp" title="Truy cập AI" lede="Cấp quyền cho các đơn vị dùng trợ lý qua MCP và xem nhật ký những lần gọi.">
         <StatusStrip status={status} />
-      </header>
+      </SoPageHead>
+      {/* What the table and the log hold now (DESIGN.md section 5, Figure filters, plain figures): counted from what was read. */}
+      {rows && (
+        <StatCards
+          label="Tình hình truy cập AI"
+          cards={[
+            { key: 'all', label: 'Tài khoản đơn vị', count: rows.length, note: 'đã từng được cấp quyền', Icon: PlugsConnected, tone: 'pink' },
+            { key: 'on', label: 'Đang cấp', count: rows.filter((r) => r.chip.tone === 'ok').length, note: levelTally(rows) || 'gọi được công cụ', Icon: ShieldCheck, tone: 'green' },
+            { key: 'off', label: 'Đã thu hồi', count: rows.filter((r) => r.chip.tone !== 'ok').length, note: 'thu hồi hoặc vô hiệu', Icon: ShieldSlash, tone: 'amber' },
+            { key: 'log', label: 'Dòng nhật ký', count: lines?.length ?? 0, note: 'lần gọi gần nhất', Icon: ClockCounterClockwise, tone: 'blue' },
+          ]}
+        />
+      )}
       {failure && <div ref={errorBox} tabIndex={-1}><ErrorBlock message={failure.message} kept="Quyền đã cấp không đổi." onRetry={failure.retry} /></div>}
       {readError && <ErrorBlock message="Không tải lại được danh sách quyền và nhật ký. Những gì dưới đây có thể đã cũ." kept="Quyền đã cấp không đổi." onRetry={() => setTick((t) => t + 1)} />}
       <p className="sr-only" role="status">{said}</p>
 
-      <section className="mcp-section" aria-labelledby="h-mcp-access">
-        <h2 id="h-mcp-access">Quyền đã cấp</h2>
+      <div className="mcp-grid">
+      <div className="mcp-main">
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-access">
+        <h2 id="h-mcp-access" className="sec-title">Quyền đã cấp</h2>
         {rows
           ? <AccessTable rows={rows} busy={busy} onAsk={(action, row) => setPending({ action, row })} onNew={status?.enabled && !issued ? () => document.getElementById(`${grantId}-name`)?.focus() : undefined} />
           : !readError && <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải quyền đã cấp"><Skeleton lines={3} height={44} /></div>}
       </section>
 
-      <section className="mcp-section" aria-labelledby="h-mcp-new">
-        <h2 id="h-mcp-new">Cấp quyền mới</h2>
-        {off ? <McpOff status={status} /> : issued ? <TempPassword issued={issued} onDismiss={dismiss} /> : <GrantForm id={grantId} busy={busy || !status} onCreate={create} />}
-      </section>
-
-      <section className="mcp-section" aria-labelledby="h-mcp-log">
-        <h2 id="h-mcp-log">Nhật ký gần nhất</h2>
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-log">
+        <h2 id="h-mcp-log" className="sec-title">Nhật ký gần nhất</h2>
         <p className="doc-meta">100 dòng gần nhất. Nhật ký chỉ ghi công cụ, kết quả và thời gian; không ghi câu hỏi hay câu trả lời.</p>
         {lines ? <EventLog lines={lines} /> : !readError && <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải nhật ký"><Skeleton lines={3} height={44} /></div>}
+      </section>
+
+      </div>
+      <aside className="mcp-side">
+      <section className="mcp-section so-panel" aria-labelledby="h-mcp-new">
+        <h2 id="h-mcp-new" className="sec-title">Cấp quyền mới</h2>
+        {off ? <McpOff status={status} /> : issued ? <TempPassword issued={issued} onDismiss={dismiss} /> : <GrantForm id={grantId} busy={busy || !status} onCreate={create} />}
       </section>
 
       {/* How a unit connects is the operator's setup, so it stays folded under the leader's tables; with MCP off the steps are
           already open in place of the form. */}
       {!off && (
-        <section className="mcp-section" aria-label="Kết nối">
+        <section className="mcp-section so-panel" aria-label="Kết nối">
           <Disclosure title="Cách kết nối cho đơn vị">
-            <ol>{connectSteps(status).map((s) => <li key={s}>{s}</li>)}</ol>
+            <ConnectSteps status={status} />
           </Disclosure>
         </section>
       )}
+
+      </aside>
+      </div>
 
       {pending && <ConfirmDialog action={pending.action} row={pending.row} running={busy} onCancel={() => setPending(null)} onConfirm={confirm} />}
     </div>

@@ -108,8 +108,9 @@ export async function fits(scope, target) {
   const controls = scope.locator('summary, .basis-path a, .basis-path button, .read-bar button').filter({ visible: true })
   expect(await controls.count(), 'there are controls to measure').toBeGreaterThan(0)
   for (const control of await controls.all()) {
-    const box = await control.boundingBox()
-    expect(box.height, `"${(await control.textContent()).trim()}" is ${box.height}px high`).toBeGreaterThanOrEqual(target - 0.5)
+    // In the page's own px: from 1024px the page is drawn at 85% (DESIGN.md section 4, Scale).
+    const height = await control.evaluate((el) => el.getBoundingClientRect().height / (el.currentCSSZoom || 1))
+    expect(height, `"${(await control.textContent()).trim()}" is ${height}px high`).toBeGreaterThanOrEqual(target - 0.5)
   }
   expect(await scope.page().evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll').toBe(true)
 }

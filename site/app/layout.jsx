@@ -30,7 +30,7 @@ import './global.css';
 export const metadata = {
   title: { default: 'VNeGov: tài liệu', template: '%s | VNeGov' },
   description:
-    'Bài dự thi OLP Phần mềm Nguồn mở 2026: Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở.',
+    'Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.',
 };
 
 export default function Layout({ children }) {

@@ -34,15 +34,17 @@ from events import EventLog
 from limits import AccountLimits
 
 INSTRUCTIONS = (
-    'Máy chủ chỉ đọc của VNeGov – Trợ Lý Thủ Tục Số: tra phường/xã, thủ tục hành chính, điều luật và hỏi trợ lý '
+    'Máy chủ MCP của VNeGov – Trợ Lý Thủ Tục Số: tra phường/xã, thủ tục hành chính, điều luật và hỏi trợ lý '
     'có trích dẫn. Mỗi kết quả có trường "nguon" là địa chỉ công khai; hãy trích dẫn địa chỉ đó khi trả lời người dùng. '
-    'Không có công cụ ghi và không trả dữ liệu cá nhân.'
+    'Các công cụ cho cán bộ (xem_dieu_hanh, xem_hang_viec, xem_cho_duyet, xem_thu_tuc_day_du) chỉ đọc số liệu điều hành, '
+    'không trả thông tin liên hệ của người dân. Việc sửa (soan_thu_tuc, gui_duyet_thu_tuc) chỉ tạo bản nháp thủ tục đã có, '
+    'chưa có hiệu lực: bản nháp chờ Lãnh đạo Sở duyệt trên web.'
 )
 
 
 def create_server(config, http, clock=time.monotonic):
     bff = Bff(http, config, clock=clock)
-    limits = AccountLimits(config.rate_per_min, config.ask_per_min, clock=clock)
+    limits = AccountLimits(config.rate_per_min, config.ask_per_min, config.write_per_min, clock=clock)
     mcp = FastMCP('VNeGov', instructions=INSTRUCTIONS, auth=build_auth(config, http, clock=clock),
                   middleware=[EventLog(bff, limits, clock=clock)], mask_error_details=True)
     tools.register(mcp, bff, config.site_url)

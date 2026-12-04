@@ -26,6 +26,7 @@ from fastmcp.exceptions import ToolError
 
 import tools
 from bff import Bff
+from events import WRITE_TOOLS
 
 pytestmark = pytest.mark.anyio
 
@@ -94,6 +95,8 @@ class FakeBff:
         self.ask_body = ANSWER
         self.ask_headers = {}
         self.overrides = {}
+        # (method, path) -> (status, body) for the staff routes under /internal/mcp.
+        self.internal = {}
 
     def handler(self, request):
         path = request.url.path
@@ -103,6 +106,9 @@ class FakeBff:
         self.requests.append(request)
         if path in self.overrides:
             return httpx2.Response(200, json=self.overrides[path])
+        if (request.method, path) in self.internal:
+            status, body = self.internal[(request.method, path)]
+            return httpx2.Response(status, json=body)
         if path == '/public/areas':
             return httpx2.Response(200, json=AREAS)
         if path == '/public/services':
@@ -124,10 +130,15 @@ def fake():
 
 
 @pytest.fixture
-def server(config, fake, clock):
+def who():
+    return {'sub': 'u-1', 'username': 'mcp.sua', 'client': 'mcp-claude', 'can_write': True}
+
+
+@pytest.fixture
+def server(config, fake, clock, who):
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(fake.handler))
     mcp = FastMCP('test')
-    tools.register(mcp, Bff(http, config, clock=clock), config.site_url)
+    tools.register(mcp, Bff(http, config, clock=clock), config.site_url, identity=lambda: who)
     return mcp
 
 
@@ -137,14 +148,22 @@ async def call(server, name, args):
     return result.structured_content
 
 
-async def test_five_read_only_tools_with_vietnamese_descriptions(server):
+async def test_tool_list(server):
     async with Client(server) as client:
-        listed = await client.list_tools()
-    assert sorted(t.name for t in listed) == sorted(
-        ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly'])
-    for t in listed:
-        assert t.annotations.read_only_hint is True
-        assert any(ch in t.description for ch in 'ăâđêôơưàáảãạ')
+        listed = {t.name: t for t in await client.list_tools()}
+    assert {n for n, t in listed.items() if t.annotations.read_only_hint is False} == WRITE_TOOLS
+    for name, t in listed.items():
+        assert any(ch in t.description for ch in 'ăâđêôơưàáảãạ'), name
+        if name in WRITE_TOOLS:
+            assert t.annotations.destructive_hint is False
+        else:
+            assert t.annotations.read_only_hint is True
+    old = ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly']
+    assert all(listed[n].annotations.read_only_hint is True for n in old)
+    assert set(listed['xem_dieu_hanh'].input_schema['properties']) == {'so_ngay'}
+    assert set(listed['xem_hang_viec'].input_schema['properties']) == {'trang_thai'}
+    assert set(listed['soan_thu_tuc'].input_schema['properties']) == {'ma', 'thu_tuc'}
+    assert listed['soan_thu_tuc'].input_schema['required'] == ['ma', 'thu_tuc']
 
 
 async def test_tra_phuong_finds_by_name_without_accents_and_by_code(server, fake):
@@ -360,6 +379,192 @@ async def test_bff_budget_reports_busy(config, fake, clock):
     assert len(fake.requests) == 2
     clock.at += 61
     await call(mcp, 'tim_thu_tuc', {'tu_khoa': 'khai sinh'})
+
+
+STAFF = '/internal/mcp'
+QUEUE = {
+    'counts': {'moi': 2, 'dang-soan': 1, 'lam-ro': 0, 'cho-dan': 0, 'cho-duyet': 1},
+    'items': [
+        {'id': 'q-1', 'service': {'code': '1.000894', 'name': 'Đăng ký kết hôn'}, 'status': 'moi',
+         'dueAt': '2026-12-05T09:00:00Z', 'draftedBy': None, 'excerpt': 'Cần giấy gì để kết hôn?'},
+        {'id': 'q-2', 'service': None, 'status': 'cho-duyet', 'dueAt': None, 'draftedBy': 'chuyen.vien', 'excerpt': 'Hỏi chung'},
+    ],
+}
+APPROVALS = {'drafts': [{'kind': 'thu-tuc', 'ref': '1.000894', 'draftedBy': 'mcp.sua', 'bundle': 'b-1', 'updatedAt': '2026-12-04T01:00:00Z'}],
+             'questions': 3}
+FULL = {'code': '1.000894', 'status': 'xuat-ban', 'live': {'identifier': '1.000894', 'name': 'Đăng ký kết hôn', 'x:fields': [{'id': 'cccd'}]},
+        'draft': {'identifier': '1.000894', 'name': 'Đăng ký kết hôn (sửa)'}, 'draftBy': 'mcp.sua'}
+DRAFT = {'identifier': '1.000894', 'name': 'Đăng ký kết hôn (sửa)', 'x:jurisdiction': 'noi-cu-tru'}
+
+
+def staff(fake):
+    return [r for r in fake.requests if r.url.path.startswith(STAFF)]
+
+
+async def test_every_registered_tool_is_named_and_the_write_tools_are_among_them(server):
+    async with Client(server) as client:
+        registered = {t.name for t in await client.list_tools()}
+    assert registered == set(tools.NAMES)
+    assert WRITE_TOOLS <= set(tools.NAMES)
+
+
+async def test_xem_dieu_hanh_passes_the_window_and_the_service_token(server, fake):
+    fake.internal[('GET', f'{STAFF}/dashboard')] = (200, {'asked': 5, 'coverage': {'services': 3}, 'lawChanges': []})
+    out = await call(server, 'xem_dieu_hanh', {})
+    req = staff(fake)[0]
+    assert dict(req.url.params) == {'days': '30'}
+    assert req.headers['authorization'] == 'Bearer svc-1'
+    assert out == {'asked': 5, 'coverage': {'services': 3}, 'lawChanges': []}
+    await call(server, 'xem_dieu_hanh', {'so_ngay': 7})
+    assert dict(staff(fake)[1].url.params) == {'days': '7'}
+
+
+async def test_xem_dieu_hanh_refuses_other_windows(server, fake):
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='7 hoặc 30'):
+            await client.call_tool('xem_dieu_hanh', {'so_ngay': 14})
+    assert staff(fake) == []
+
+
+async def test_xem_hang_viec_shapes_items(server, fake):
+    fake.internal[('GET', f'{STAFF}/queue')] = (200, QUEUE)
+    out = await call(server, 'xem_hang_viec', {})
+    assert staff(fake)[0].url.params.get('status') is None
+    assert out['so_luong'] == QUEUE['counts']
+    assert out['danh_sach'] == [
+        {'ma': 'q-1', 'thu_tuc': {'ma': '1.000894', 'ten': 'Đăng ký kết hôn'}, 'trang_thai': 'moi',
+         'han': '2026-12-05T09:00:00Z', 'nguoi_giu': None, 'trich': 'Cần giấy gì để kết hôn?'},
+        {'ma': 'q-2', 'thu_tuc': None, 'trang_thai': 'cho-duyet', 'han': None, 'nguoi_giu': 'chuyen.vien', 'trich': 'Hỏi chung'},
+    ]
+    await call(server, 'xem_hang_viec', {'trang_thai': 'moi'})
+    assert dict(staff(fake)[1].url.params) == {'status': 'moi'}
+
+
+async def test_xem_hang_viec_passes_the_bff_refusal_of_a_status(server, fake):
+    fake.internal[('GET', f'{STAFF}/queue')] = (400, {'message': 'Trạng thái không hợp lệ'})
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='Trạng thái không hợp lệ'):
+            await client.call_tool('xem_hang_viec', {'trang_thai': 'xyz'})
+
+
+async def test_xem_cho_duyet_shapes_drafts_and_the_question_count(server, fake):
+    fake.internal[('GET', f'{STAFF}/approvals')] = (200, APPROVALS)
+    out = await call(server, 'xem_cho_duyet', {})
+    assert out == {'ban_thao': [{'loai': 'thu-tuc', 'ma': '1.000894', 'nguoi_soan': 'mcp.sua', 'goi': 'b-1',
+                                 'cap_nhat': '2026-12-04T01:00:00Z'}],
+                   'cau_hoi_cho_duyet': 3}
+
+
+async def test_xem_thu_tuc_day_du_has_the_live_version_and_the_draft(server, fake):
+    fake.internal[('GET', f'{STAFF}/services/1.000894')] = (200, FULL)
+    out = await call(server, 'xem_thu_tuc_day_du', {'ma': '1.000894'})
+    assert out == {'ma': '1.000894', 'trang_thai': 'xuat-ban', 'dang_dung': FULL['live'], 'ban_nhap': FULL['draft'],
+                   'nguoi_soan': 'mcp.sua'}
+
+
+async def test_xem_thu_tuc_day_du_of_a_procedure_never_published_has_no_live_version(server, fake):
+    fake.internal[('GET', f'{STAFF}/services/9.000001')] = (200, {'code': '9.000001', 'status': 'nhap', 'live': None,
+                                                                  'draft': {'identifier': '9.000001'}, 'draftBy': None})
+    out = await call(server, 'xem_thu_tuc_day_du', {'ma': '9.000001'})
+    assert out['dang_dung'] is None
+    assert out['ban_nhap'] == {'identifier': '9.000001'}
+    assert 'nguoi_soan' not in out
+
+
+async def test_xem_thu_tuc_day_du_checks_the_code_and_passes_a_404(server, fake):
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='Mã thủ tục không hợp lệ'):
+            await client.call_tool('xem_thu_tuc_day_du', {'ma': '../x'})
+        with pytest.raises(ToolError, match='Không tìm thấy'):
+            await client.call_tool('xem_thu_tuc_day_du', {'ma': '9.999999'})
+    assert [r.url.path for r in staff(fake)] == [f'{STAFF}/services/9.999999']
+
+
+@pytest.mark.parametrize('name,args', [
+    ('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': DRAFT}),
+    ('gui_duyet_thu_tuc', {'ma': '1.000894'}),
+])
+async def test_write_tool_refused_for_read_only(server, fake, who, name, args):
+    who['can_write'] = False
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='Tài khoản này chỉ được đọc.'):
+            await client.call_tool(name, args)
+    assert fake.requests == []
+    assert fake.token_calls == 0
+
+
+async def test_soan_thu_tuc_sends_username_and_service(server, fake):
+    fake.internal[('PUT', f'{STAFF}/services/1.000894')] = (200, {'code': '1.000894', 'saved': True})
+    out = await call(server, 'soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': DRAFT})
+    req = staff(fake)[0]
+    assert json.loads(req.content) == {'username': 'mcp.sua', 'service': DRAFT}
+    assert req.headers['authorization'] == 'Bearer svc-1'
+    assert out['ma'] == '1.000894'
+    assert out['da_luu'] is True
+    assert 'gui_duyet_thu_tuc' in out['luu_y']
+
+
+async def test_soan_thu_tuc_needs_a_username(server, fake, who):
+    who['username'] = None
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='chỉ được đọc'):
+            await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': DRAFT})
+    assert fake.requests == []
+
+
+async def test_soan_thu_tuc_too_large(server, fake):
+    big = {**DRAFT, 'x:note': 'ế' * tools.MAX_SERVICE_BYTES}
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='^Thủ tục quá lớn để sửa qua MCP; hãy sửa ở Xưởng.$'):
+            await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': big})
+    assert fake.requests == []
+
+
+async def test_soan_thu_tuc_checks_the_code_before_calling(server, fake):
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='Mã thủ tục không hợp lệ'):
+            await client.call_tool('soan_thu_tuc', {'ma': '1.0/../2', 'thu_tuc': DRAFT})
+    assert fake.requests == []
+
+
+async def test_soan_thu_tuc_lists_every_reason_of_a_400(server, fake):
+    fake.internal[('PUT', f'{STAFF}/services/1.000894')] = (
+        400, {'message': 'Bản nháp chưa hợp lệ', 'errors': ['Thiếu tên thủ tục', 'Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"']})
+    async with Client(server) as client:
+        with pytest.raises(ToolError) as caught:
+            await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': {'identifier': '1.000894'}})
+    assert 'Bản nháp chưa hợp lệ' in str(caught.value)
+    assert 'Thiếu tên thủ tục; Nơi nộp phải là' in str(caught.value)
+
+
+async def test_a_422_joins_its_reasons_with_a_semicolon(server, fake):
+    fake.internal[('PUT', f'{STAFF}/services/1.000894')] = (422, {'errors': ['một', 'hai']})
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='một; hai'):
+            await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': DRAFT})
+
+
+async def test_soan_thu_tuc_passes_the_bff_refusal_of_a_reduced_level(server, fake):
+    fake.internal[('PUT', f'{STAFF}/services/1.000894')] = (403, {'message': 'Tài khoản này chỉ được đọc.'})
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match='Tài khoản này chỉ được đọc.'):
+            await client.call_tool('soan_thu_tuc', {'ma': '1.000894', 'thu_tuc': DRAFT})
+
+
+async def test_gui_duyet_posts_the_username(server, fake):
+    fake.internal[('POST', f'{STAFF}/services/1.000894/submit')] = (200, {'bundle': 'b-9', 'submitted': ['thu-tuc']})
+    out = await call(server, 'gui_duyet_thu_tuc', {'ma': '1.000894'})
+    assert json.loads(staff(fake)[0].content) == {'username': 'mcp.sua'}
+    assert out == {'ma': '1.000894', 'goi': 'b-9', 'da_gui': ['thu-tuc']}
+
+
+async def test_gui_duyet_passes_bff_409_message(server, fake):
+    message = 'Thủ tục còn phần quy tắc đang soạn ở Xưởng; gửi duyệt ở Xưởng.'
+    fake.internal[('POST', f'{STAFF}/services/1.000894/submit')] = (409, {'message': message})
+    async with Client(server) as client:
+        with pytest.raises(ToolError) as caught:
+            await client.call_tool('gui_duyet_thu_tuc', {'ma': '1.000894'})
+    assert message in str(caught.value)
 
 
 ALLOWED = {

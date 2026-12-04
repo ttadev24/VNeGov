@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0034: Claude là nhà cung cấp mặc định, Ollama khi đơn vị chọn
 
-Trạng thái: chấp nhận. Thay phần "tuỳ chọn, mặc định tắt" của [ADR 0030](0030-claude-tuy-chon.md) và [ADR 0031](0031-doc-giay-bang-mo-hinh-thi-giac.md); các phần khác của hai ADR giữ nguyên.
+Trạng thái: Đã thay bởi [ADR 0044](0044-mac-dinh-chay-tren-may.md). Lý do: bản cài mặc định không được dựa vào một dịch vụ không phải nguồn mở. Khi còn hiệu lực, ADR này thay phần "tuỳ chọn, mặc định tắt" của [ADR 0030](0030-claude-tuy-chon.md) và [ADR 0031](0031-doc-giay-bang-mo-hinh-thi-giac.md); các phần khác của hai ADR giữ nguyên.
 
 Ghi chú: [ADR 0035](0035-phac-quy-trinh.md) nới phạm vi "Không đổi" bên dưới cho việc phác quy trình trong Xưởng, cũng chạy Claude mặc định.
 

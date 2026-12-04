@@ -860,8 +860,14 @@ export default function DesignerPage() {
   const trialNote = lastTrial?.run ? `Đã chạy ${fmtDateTime(lastTrial.run.finishedAt)} bởi ${lastTrial.run.runBy}` : null
 
   return (
-    <section aria-labelledby="h-designer">
-      <h1 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h1>
+    <section className="so-page so-page-wide xw-page" aria-labelledby="h-designer">
+      {/* The head of a Department screen (DESIGN.md section 5, Page head); its lead only over the list of procedures. */}
+      <header className="so-pagehead">
+        <div className="so-pagehead-copy">
+          <h1 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h1>
+          {!s && <p className="so-pagehead-lede">Dựng thủ tục hành chính từ tài liệu Sở có, rà từng phần rồi trình Lãnh đạo Sở duyệt.</p>}
+        </div>
+      </header>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="btn btn-ghost" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (

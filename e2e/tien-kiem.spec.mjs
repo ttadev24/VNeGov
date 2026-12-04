@@ -22,6 +22,7 @@ import { ENTRY, FRESH, QUOTE, SEEDED, SPOKEN, TODAY, dmy, fakeCheck, heard, hold
 import { gotoLimited, LLM_MS, askMarriage } from './lib/citizen.mjs'
 import { ANSWERS, FIRST, FORM, answer, cells, fillForm, heading, next, open } from './lib/precheck.mjs'
 import { SERVICE, lowContrast, sendQuestion, watch } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // Design 2026-11-26-tien-kiem-design, sections 5.2 to 5.6 and 10: the four steps of "Chuẩn bị hồ sơ", the declaration at the side, the check
 // stamp, and the code that is only made when the citizen asks for it. 1.004873 is the procedure with an approved form and rules.
@@ -481,12 +482,12 @@ test('one box opens a PCB code and an HD code', async ({ page }) => {
   const box = page.getByRole('textbox', { name: 'Mã theo dõi hoặc mã hồ sơ' })
   await expect(box).toHaveAttribute('placeholder', 'HD-4F9K-2M7Q hoặc PCB-7K2Q-9M')
   await box.fill('abc-123')
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Mã bắt đầu' })).toContainText('Mã bắt đầu bằng HD- hoặc PCB-')
   await expect(box).toHaveValue('abc-123')
 
   await box.fill(code.toLowerCase().replace(/-/g, ' '))
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(code)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: 'Đã mở hồ sơ' })).toBeVisible()
@@ -497,7 +498,7 @@ test('one box opens a PCB code and an HD code', async ({ page }) => {
   await page.getByRole('button', { name: 'Tra mã khác' }).click()
   await expect(box).toBeFocused()
   await box.fill(question)
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Sở đã nhận câu hỏi' })).toBeVisible()
 })
 
@@ -722,6 +723,7 @@ test('sending saves the file first and shows an HD code', async ({ page }) => {
 })
 
 test('in Chữ lớn "Cán bộ Sở sẽ thấy" covers the screen with 64px controls', async ({ page }) => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   await page.addInitScript(() => localStorage.setItem('vnegov.chu-lon', '1'))
   await fakePreview(page)
   await toUnknown(page)

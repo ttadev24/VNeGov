@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import Link from 'next/link'
-import { CheckCircle, DownloadSimple, Question, Circle } from '@phosphor-icons/react'
+import { CheckCircle, DownloadSimple, Question, Circle, FileText, Files, IdentificationCard } from '@phosphor-icons/react'
 import { formButtonText, itemDetail } from '../../lib/checklistView.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CiteLink from '../ui/CiteLink.js'
@@ -27,8 +27,8 @@ import Disclosure from '../answer/Disclosure.js'
 
 export const STATUS = {
   have: { label: 'Đã có', tone: 'ok', Icon: CheckCircle },
-  missing: { label: 'Chưa có', tone: 'muted', Icon: Circle },
-  maybe: { label: 'Có thể cần', tone: 'info', Icon: Question },
+  missing: { label: 'Chưa có', tone: 'bad', Icon: Circle },
+  maybe: { label: 'Có thể cần', tone: 'warn', Icon: Question },
 }
 
 /**
@@ -46,8 +46,10 @@ export default function ChecklistItems({ items, serviceCode, onPrefill, onTick, 
         const detail = itemDetail(item, { prefilled })
         const have = item.status === 'have'
         const isForm = item.docType === 'to-khai'
+        const PaperIcon = isForm ? FileText : item.docType === 'can-cuoc' ? IdentificationCard : Files
         return (
           <li key={item.key} className="check-item" data-status={item.status}>
+            <PaperIcon className="check-paper" aria-hidden="true" />
             <span className="chip check-state" data-tone={tone}><Icon aria-hidden="true" />{label}</span>
             <div className="check-text">
               <b>{item.title ?? item.name}</b>

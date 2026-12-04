@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { callsLabel, canWrite, connectSteps, eventView, shapeAccess, shapeEvents, statusChip, validateGrantForm } from './mcpAccess.js'
+import { callsLabel, canWrite, connectSteps, eventView, levelLabel, levelTally, mcpNotice, shapeAccess, shapeEvents, statusChip, validateGrantForm } from './mcpAccess.js'
 
 const item = (over = {}) => ({ id: 'u1', username: 'mcp.a@so.vn', name: 'An', email: 'a@so.vn', unit: 'Sở Y tế', enabled: true, granted: true, calls24h: 3, lastCallAt: null, ...over })
 
@@ -65,28 +65,66 @@ test('shapeAccess drops entries that are not accounts and survives a bad payload
   assert.deepEqual(shapeAccess([null, 'x', { name: 'no id' }, item()]).map((r) => r.id), ['u1'])
 })
 
-test('the connection steps give the public address, the client ID and a warning when MCP is off', () => {
-  const on = connectSteps({ enabled: true, running: true, publicUrl: 'https://mcp.example.vn/mcp', clientId: 'mcp-claude' })
-  assert.ok(on.some((s) => s.includes('https://mcp.example.vn/mcp')))
-  assert.ok(on.some((s) => s.includes('mcp-claude')))
-  assert.ok(!on.some((s) => s.startsWith('Chưa bật')))
-  const off = connectSteps({ enabled: false, running: null, publicUrl: null, clientId: 'mcp-claude' })
-  assert.match(off[0], /^Chưa bật MCP/)
-  assert.match(off[0], /compose\.mcp\.yml.*COMPOSE_FILE/)
-  assert.match(off[0], /upgrade-mcp\.sh/)
-  assert.ok(!off[0].includes('MCP_ENABLED'))
-  assert.ok(off.some((s) => s.includes('MCP_PUBLIC_URL')))
-  assert.match(connectSteps(null)[0], /^Chưa bật MCP/)
+test('connectSteps returns three steps with the public URL', () => {
+  const steps = connectSteps({ enabled: true, running: true, publicUrl: 'https://mcp.example.vn/mcp' })
+  assert.deepEqual(steps, [
+    'Trong Claude, mở Customize → Connectors → Add custom connector.',
+    'Dán địa chỉ máy chủ: https://mcp.example.vn/mcp',
+    'Bấm Connect, đăng nhập bằng tài khoản được cấp; lần đầu đổi mật khẩu tạm.',
+  ])
 })
 
-test('a stopped service is called out even when MCP is enabled', () => {
-  const steps = connectSteps({ enabled: true, running: false, publicUrl: 'https://x/mcp', clientId: 'mcp-claude' })
-  assert.match(steps[0], /^Dịch vụ MCP đang ngừng/)
+test('connectSteps without a URL says it is not set', () => {
+  for (const status of [{ enabled: true, publicUrl: null }, {}, null]) {
+    const steps = connectSteps(status)
+    assert.equal(steps.length, 3)
+    assert.equal(steps[1], 'Dán địa chỉ máy chủ: Chưa đặt MCP_PUBLIC_URL')
+  }
+})
+
+test('the notice warns when MCP is off or stopped and is silent when it runs', () => {
+  const off = mcpNotice({ enabled: false, running: null })
+  assert.match(off, /^Chưa bật MCP/)
+  assert.match(off, /compose\.mcp\.yml.*COMPOSE_FILE/)
+  assert.match(off, /upgrade-mcp\.sh/)
+  assert.ok(!off.includes('MCP_ENABLED'))
+  assert.match(mcpNotice(null), /^Chưa bật MCP/)
+  assert.match(mcpNotice({ enabled: true, running: false }), /^Dịch vụ MCP đang ngừng/)
+  assert.equal(mcpNotice({ enabled: true, running: true }), null)
+  assert.equal(mcpNotice({ enabled: true, running: null }), null)
+})
+
+test('levelLabel names the two levels and leaves anything else empty', () => {
+  assert.equal(levelLabel('doc'), 'Chỉ đọc')
+  assert.equal(levelLabel('sua'), 'Đọc + sửa thủ tục')
+  assert.equal(levelLabel(null), '')
+  assert.equal(levelLabel('khac'), '')
+})
+
+test('shapeAccess keeps the level of a granted account and shows none for a revoked one', () => {
+  const rows = shapeAccess([
+    item({ id: 'a', name: 'An', level: 'sua' }),
+    item({ id: 'b', name: 'Bình', level: 'doc' }),
+    item({ id: 'c', name: 'Cúc', granted: false, level: 'doc' }),
+    item({ id: 'd', name: 'Dung', level: 'la' }),
+  ])
+  assert.deepEqual(rows.map((r) => r.level), ['sua', 'doc', null, null])
+  assert.deepEqual(rows.map((r) => r.levelText), ['Đọc + sửa thủ tục', 'Chỉ đọc', '', ''])
+})
+
+test('the tally counts the granted accounts of each level', () => {
+  const rows = shapeAccess([item({ id: 'a', level: 'doc' }), item({ id: 'b', level: 'doc' }), item({ id: 'c', level: 'sua' }), item({ id: 'd', granted: false, level: 'sua' })])
+  assert.equal(levelTally(rows), '2 chỉ đọc · 1 sửa')
+  assert.equal(levelTally([]), '')
+  const withDisabled = shapeAccess([item({ id: 'a', level: 'doc' }), item({ id: 'b', level: 'sua', enabled: false })])
+  assert.equal(levelTally(withDisabled), '1 chỉ đọc · 0 sửa')
+  assert.equal(levelTally(shapeAccess([item({ id: 'x', level: 'sua', enabled: false })])), '')
+  assert.equal(levelTally(shapeAccess([item({ level: 'doc' })])), '1 chỉ đọc · 0 sửa')
 })
 
 test('the grant form needs a name, an email and a unit, and keeps HTML as text', () => {
-  const ok = validateGrantForm({ name: ' An ', email: ' A@So.vn ', unit: 'Sở Y tế' })
-  assert.deepEqual(ok, { ok: true, errors: {}, value: { name: 'An', email: 'a@so.vn', unit: 'Sở Y tế' } })
+  const ok = validateGrantForm({ name: ' An ', email: ' A@So.vn ', unit: 'Sở Y tế', level: 'sua' })
+  assert.deepEqual(ok, { ok: true, errors: {}, value: { name: 'An', email: 'a@so.vn', unit: 'Sở Y tế', level: 'sua' } })
   const empty = validateGrantForm({})
   assert.equal(empty.ok, false)
   assert.deepEqual(Object.keys(empty.errors), ['name', 'email', 'unit'])
@@ -103,6 +141,16 @@ test('the grant form needs a name, an email and a unit, and keeps HTML as text',
   assert.equal(validateGrantForm(null).ok, false)
 })
 
+test('validateGrantForm defaults level to doc', () => {
+  assert.equal(validateGrantForm({ name: 'An', email: 'a@b.vn', unit: 'x' }).value.level, 'doc')
+})
+
+test('validateGrantForm rejects an unknown level', () => {
+  const bad = validateGrantForm({ name: 'An', email: 'a@b.vn', unit: 'x', level: 'admin' })
+  assert.equal(bad.ok, false)
+  assert.equal(bad.errors.level, 'Mức quyền không hợp lệ')
+})
+
 test('an event line says what happened, to whom and how it ended, without any content of the call', () => {
   assert.deepEqual(eventView({ at: '2026-11-11T01:00:00Z', kind: 'call', username: 'mcp.a@so.vn', tool: 'tim_thu_tuc', ok: true, status: 200, ms: 120, actor: null }),
     { at: '2026-11-11T01:00:00Z', what: 'Gọi công cụ tim_thu_tuc', who: 'mcp.a@so.vn', result: 'Thành công · 120 ms' })
@@ -110,6 +158,9 @@ test('an event line says what happened, to whom and how it ended, without any co
   assert.deepEqual(eventView({ kind: 'revoke', username: 'u', actor: 'quantri' }), { at: null, what: 'Thu hồi quyền', who: 'u', result: 'Bởi quantri' })
   assert.equal(eventView({ kind: 'grant', username: 'u' }).what, 'Cấp lại quyền')
   assert.equal(eventView({ kind: 'create', username: 'u', actor: 'q' }).what, 'Tạo tài khoản')
+  assert.equal(eventView({ kind: 'level', username: 'u', actor: 'q' }).what, 'Đổi mức quyền')
+  assert.deepEqual(eventView({ kind: 'draft', username: 'u', ref: 'TT-12' }), { at: null, what: 'Bản nháp TT-12', who: 'u', result: '' })
+  assert.equal(eventView({ kind: 'draft', username: 'u' }).what, 'Bản nháp')
   assert.equal(eventView({ kind: 'lạ', username: '<b>' }).what, 'Sự kiện khác')
   assert.equal(eventView({ kind: 'lạ', username: '<b>' }).who, '<b>')
 })

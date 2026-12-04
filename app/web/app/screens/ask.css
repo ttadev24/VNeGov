@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   /* Question box (components/ask/Composer.js): used by the home page and Hỏi đáp. */
   .composer { display: grid; gap: 8px; padding: 12px 16px; border: 1.5px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
-  .composer:focus-within { border-color: var(--accent); outline: 2px solid var(--ring); outline-offset: 2px; }
+  .composer:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .composer textarea { min-height: 56px; padding: 4px 0; border: 0; background: transparent; font: 400 17px/1.55 var(--font-body); resize: none; }
   .composer textarea:hover, .composer textarea:focus, .composer textarea:focus-visible { border: 0; outline: none; }
   .composer[data-size='lg'] textarea { min-height: 84px; }
@@ -46,12 +46,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .composer-refused { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--accent-ink); font-size: 13px; }
   /* DESIGN.md section 7: every control is 44px high, also the small buttons on a computer; the session bar's 36px buttons keep a
      44px tap area instead. */
-  .ask-page .btn, .proc-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }
+  .ask-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }
 
   /* Hỏi đáp */
   /* The page is a container: the columns follow its width (the margins and the window count), not the window's (DESIGN.md, Breakpoints). */
   .ask-page { container-type: inline-size; display: grid; gap: 16px; padding-top: 16px; }
-  .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
+  .ask-page h1 { font-size: 24px; font-weight: 800; }
   /* Session bar (DESIGN.md, Session bar): the head of the chat column, or the bar above the receipt. Its popover opens inside it,
      above the conversation that follows. */
   .ask-session { position: relative; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
@@ -67,7 +67,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .ask-session-tools > .btn::after, .ask-options-wrap > .btn::after { content: ''; position: absolute; inset: -4px 0; }
   }
   .ask-options-wrap { position: relative; }
-  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+  .ask-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1; display: grid; gap: 16px; box-sizing: border-box; width: min(360px, calc(calc(100vw / var(--zoom)) - 32px)); padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .ask-options-group { display: grid; gap: 8px; }
   .ask-options-label { margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; }
   .ask-options-modes { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -84,7 +84,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .ask-session-tools { flex: 1; min-width: 0; justify-content: space-between; gap: 4px; }
     .ask-session .btn { min-width: 0; padding: 0 8px; gap: 4px; font-size: 14px; }
   }
-  .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
   /* The room under the newest question (page.js sizes it): it takes back the grid gap before it, so it adds only its own height. */
   .ask-tail { margin-top: -16px; }
@@ -108,11 +107,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-layout[data-fold] .ask-side-head { justify-content: center; }
   .ask-fold { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
   .ask-fold:hover { background: var(--surface-2); }
-  .ask-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-fold:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-fold svg { width: 20px; height: 20px; }
   /* Chat frame (DESIGN.md, Chat frame): the session bar, the conversation, the ask box. */
   .ask-chatcol { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); }
-  .ask-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .ask-scroll:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
   .ask-chatcol .ask-chat { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; padding: 24px; }
   .ask-dock { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
   .ask-chatcol .composer { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; }
@@ -148,7 +147,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-height: 599px) {
     .ask-jump { position: fixed; z-index: 5; left: 50%; bottom: calc(var(--bottom-bar-h, 0px) + 12px); translate: -50%; }
   }
-  .ask-side-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .ask-side-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .ask-side-block p { margin: 0; }
   .ask-side-block h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
   .ask-side-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -162,12 +161,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ask-side-code { display: grid; gap: 2px; align-content: center; min-height: 44px; padding: 4px 8px; }
   .ask-side-turn:hover, .ask-side-code:hover, .ask-side-turn[aria-current='true'] { background: var(--surface-2); }
   .ask-side-left a:focus-visible, .ask-side-right a:focus-visible { outline-offset: -2px; }
-  .ask-side-n { flex: none; min-width: 20px; color: var(--ink-3); font: 500 13px var(--font-mono); }
   .ask-side-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ask-side-mono { font: 500 15px var(--font-mono); overflow-wrap: anywhere; }
   .ask-side-note, .ask-side-empty { color: var(--ink-3); font-size: 13px; }
   .ask-side-service-name { font-size: 15px; font-weight: 600; }
-  .ask-side-steps { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
   .ask-side-right .facts-line { display: grid; gap: 4px; }
   .ask-side-right .facts-line div + div::before { content: none; }
   .ask-side-right .btn { justify-self: start; }
@@ -184,8 +181,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .msg-thumbs .msg-thumb-file { width: var(--thumb-h); padding: 8px; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
   .msg-photos .msg.me { max-width: 100%; }
   @media (min-width: 640px) { .msg-thumbs { --thumb-h: 160px; } }
-  .ask-empty { display: grid; gap: 12px; justify-items: start; color: var(--ink-2); }
-  .ask-empty p { margin: 0; }
   .msg-stopped { margin: 0; font-size: 14px; color: var(--ink-3); }
   /* The row under the newest answer (DESIGN.md, Answer tools): light buttons, 44px high. */
   .answer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
@@ -196,13 +191,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .answer-tools-note { margin: 0; font-size: 14px; color: var(--ink-2); }
   .ask-chat .msg-edit { justify-self: end; min-height: 44px; padding-inline: 12px; gap: 6px; font-size: 14px; font-weight: 500; }
   .ask-chat .msg-edit svg { flex: none; width: 16px; height: 16px; }
-  .ask-examples, .home-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .ask-example { min-height: 44px; padding: 0 16px; cursor: pointer; font: 500 14px var(--font-body); color: var(--ink); }
-  .ask-example:hover { border-color: var(--accent); }
   .asof-note { margin: 0; font-size: 13px; color: var(--ink-3); }
 
   /* Waiting and fallbacks (DESIGN.md section 6) */
-  .notice-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .notice-card { display: grid; gap: 8px; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .notice-card p { margin: 0; }
   .notice-card[data-tone='error'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .notice-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
@@ -227,12 +219,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi cán bộ under the question box: its sent line and the button. */
   .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   /* Ask-officer dialog (DESIGN.md section 5): one modal over a dimmed page; a phone keeps 16px each side, from 640px at most 560px. */
-  .officer-dialog { width: calc(100% - 32px); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 16px; overflow-y: auto;
-    border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .officer-dialog { width: calc(100% - 32px); max-width: none; max-height: calc(calc(100dvh / var(--zoom)) - 32px); margin: auto; padding: 16px; overflow-y: auto;
+    border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); }
   .officer-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .officer-dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
   .officer-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .officer-dialog-head h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  /* The dialogs share the Department look (DESIGN.md section 5, Dialogs): the pink hairline, the large radius, the title on a blush
+     band; in Chữ lớn the dialog fills the screen and keeps its plain head. */
+  .officer-dialog:not([data-size="lg"]) { padding: 0 20px 20px; border: 1px solid var(--blush-line); border-radius: var(--r-lg); box-shadow: var(--glass-lift-hover); }
+  .officer-dialog:not([data-size="lg"]) > .officer-dialog-head { margin: 0 -20px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--blush-line); background: var(--blush-2); }
+  .officer-dialog:not([data-size="lg"]) > .officer-dialog-head h2 { font-size: 17px; font-weight: 800; }
   .officer-dialog-field, .officer-mail { display: grid; gap: 4px; }
   .officer-dialog-field label, .officer-mail label { font-size: 14px; font-weight: 600; }
   .officer-dialog textarea { min-height: 128px; font-size: 17px; line-height: 1.55; }
@@ -360,7 +357,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12px; color: var(--ink-3); }
   .blk-note svg { flex: none; width: 16px; height: 16px; color: var(--ok); }
 
-  .blk-choice { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .blk-choice { display: grid; gap: 12px; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .blk-choice-q { margin: 0; font-size: 17px; }
   .blk-choice-options { display: flex; flex-wrap: wrap; gap: 8px; }
   .blk-choice-options .btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; text-align: left; }
@@ -371,30 +368,51 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-choice-type-row input { flex: 1; min-width: 0; }
   .blk-choice-type-row .composer-send { flex: none; min-height: 44px; }
 
-  /* Procedures (Thủ tục) */
-  .proc-page { display: grid; gap: 16px; padding-top: 16px; }
-  .proc-layout { display: grid; gap: 16px; align-items: start; }
-  .proc-list { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
-  .proc-list ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .proc-list a { display: grid; gap: 4px; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
-  .proc-list a b { font-size: 15px; }
-  .proc-list a small { font-size: 13px; color: var(--ink-3); }
-  .proc-list a:hover { background: var(--surface); }
-  .proc-list a[aria-current='page'] { background: var(--surface); border-color: var(--accent); }
-  .proc-search { position: relative; }
-  .proc-search svg { position: absolute; left: 12px; top: 14px; width: 16px; height: 16px; color: var(--ink-3); }
-  .proc-search input { padding-left: 36px; }
+  /* Procedures (Thủ tục, DESIGN.md section 5): the directory and one procedure, in the shared frame of components.css. */
+  .proc-page .btn { min-height: 44px; }
+  .find-bar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 680px; min-height: 60px; padding: 6px 7px 6px 16px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--panel-lift); }
+  .find-bar:focus-within { border-color: var(--accent); outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
+  .find-bar > svg { flex: none; width: 22px; height: 22px; color: var(--ink-3); }
+  .find-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; font: 400 17px var(--font-body); }
+  .find-bar input:hover, .find-bar input:focus, .find-bar input:focus-visible { border: 0; outline: none; }
+  .find-bar .btn { flex: none; gap: 8px; }
+  .find-hints { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: 100%; font-size: 13px; color: var(--ink-2); }
+  .find-hints > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .find-hints > span svg { width: 16px; height: 16px; color: var(--accent); }
+  .find-hints ul { display: flex; flex: 1 1 300px; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .find-hints button { min-height: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); border-radius: var(--pill); background: color-mix(in srgb, var(--accent-soft) 90%, transparent); color: var(--accent-ink); font: 500 13px var(--font-body); cursor: pointer; }
+  .find-hints button:hover { background: var(--accent-soft); }
+  .proc-count { margin: 0; font-size: 13px; color: var(--ink-3); }
+  .proc-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+  .proc-sort select { width: auto; min-height: 44px; }
+  .proc-card-name { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+
+  /* One procedure: a shorter hero with its name, its code and the main button, then the record beside the other procedures. */
+  .proc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; color: var(--ink-2); }
+  .proc-meta .code-tag { padding: 2px 8px; border-radius: var(--r-xs); background: var(--accent-soft); color: var(--accent-ink); font: 500 13px var(--font-mono); }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .proc-split { display: grid; gap: 24px; align-items: start; }
+  .proc-aside { display: grid; gap: 16px; }
+  .proc-grid-1 { grid-template-columns: minmax(0, 1fr); }
+  .proc-grid-1 .proc-card { min-height: 0; }
+  .proc-all { justify-self: start; }
+  .proc-detail-body { display: grid; gap: 16px; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); min-width: 0; }
   .proc-hint { margin: 0; font-size: 13px; color: var(--ink-3); }
-  .proc-detail { display: grid; gap: 16px; min-width: 0; }
-  .proc-back { justify-self: start; }
-  .proc-detail-body { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .proc-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-  .proc-head h2 { margin: 4px 0 0; font-size: 24px; font-weight: 800; }
-  .proc-code { margin: 0; font: 500 13px var(--font-mono); color: var(--ink-3); }
   .proc-notes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
   .proc-open { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .proc-open pre { width: 100%; margin: 0; padding: 12px; overflow-x: auto; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); font: 400 13px/1.55 var(--font-mono); }
   .law-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  @media (max-width: 639px) {
+    .find-bar { flex-wrap: wrap; padding: 8px 8px 8px 14px; }
+    .find-bar .btn { flex: 1 1 100%; }
+  }
+  @media (min-width: 1024px) {
+    .proc-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .proc-grid-1 { grid-template-columns: minmax(0, 1fr); }
+    .proc-split { grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; }
+    .proc-aside { position: sticky; top: 88px; }
+    .proc-detail-body { padding: 24px; }
+  }
 
   @media (min-width: 640px) {
     .answer-card { padding: 24px; }
@@ -402,14 +420,276 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .facts-line div + div::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
   }
   @media (min-width: 1024px) {
-    .ask-page, .proc-page { padding-top: 24px; }
-    .proc-layout { grid-template-columns: 296px minmax(0, 1fr); gap: 24px; }
-    .proc-back { display: none; }
-    .proc-detail-body { padding: 24px; }
+    .ask-page { padding-top: 24px; }
   }
-  /* A phone shows the list or the procedure, never both. */
-  @media (max-width: 1023px) {
-    .proc-layout[data-picked] .proc-list { display: none; }
-    .proc-layout:not([data-picked]) .proc-detail { display: none; }
+
+  /* Hỏi đáp in the design team's look (DESIGN.md section 5, Chat frame): a banner strip, then the three columns as white cards on the
+     sky canvas; the user's words in a pale red bubble, the answer as a card, the choices as red outline pills. */
+  .msg.me { background: var(--accent-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); }
+  .msg.me[data-choice] { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); color: var(--accent-ink); }
+  .answer-card { box-shadow: var(--shadow-1); }
+  .blk-choice { border-color: color-mix(in srgb, var(--warn) 25%, var(--line)); background: var(--warn-soft); }
+  .blk-choice-q { font-weight: 700; }
+  .blk-choice-options .btn:not(:disabled) { border-color: var(--accent); border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); padding-inline: 18px; }
+  .blk-choice-options .btn:not(:disabled):hover { background: var(--accent-soft); }
+  .fold summary { min-height: 48px; }
+  .ask-side-block h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; }
+  .ask-side-block h2::before { content: ''; flex: none; width: 4px; height: 18px; border-radius: var(--pill); background: var(--accent); }
+  @media (min-height: 600px) {
+    .shell-main:has(.ask-app) { background: var(--page-glow); }
+  }
+  /* On a computer the columns stand apart as cards; a phone keeps the chat from edge to edge, with the room of its bottom bar. */
+  @media (min-height: 600px) and (min-width: 1024px) {
+    .shell-main:has(.ask-app) > .shell-content { padding-block: 16px; }
+    .ask-app .ask-layout { gap: 20px; }
+    .ask-app .ask-chatcol { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+    .ask-app .ask-chatcol .ask-session { padding: 12px 20px; border-bottom-color: var(--line); background: var(--surface); }
+    .ask-app .ask-session h1 { font-size: 20px; font-weight: 800; }
+    .ask-app .ask-dock { border-top: 0; background: var(--surface); padding-block: 8px 16px; }
+    .ask-app .ask-dock .composer { border-radius: var(--r); box-shadow: var(--shadow); }
+    .ask-app .ask-side-left, .ask-app .ask-side-right { padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+    .ask-app .ask-side-block { padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--line); background: transparent; }
+    .ask-app .ask-side-block:last-child { padding-bottom: 0; border-bottom: 0; }
+  }
+
+  /* Hỏi đáp after the design team's mockup, second pass: the avatars, "Phiên hỏi đáp" on the left (with "Cuộc hỏi mới", the
+     example questions and "Kết thúc phiên", which the chat's bar then leaves out), "Bước tiếp theo" on the right. */
+  .ask-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent); }
+  .ask-avatar svg { width: 22px; height: 22px; }
+  .ask-session-title { display: flex; align-items: center; gap: 12px; }
+  .ask-session-title h1 { font-size: 22px; font-weight: 800; }
+  .msg-line { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+  .msg-line-me { justify-content: flex-end; }
+  .msg-line-bot > .msg.ai { flex: 1; min-width: 0; }
+  /* citizen.css has a bare .ai (a note under a Sở form) that would grey the answer and shrink it: the chat keeps its own text. */
+  .ask-chat .msg.ai { margin: 0; color: var(--ink); font-size: inherit; }
+  @media (max-width: 639px) {
+    .ask-session-title .ask-avatar { display: none; }
+  }
+  .msg-line .msg.me { max-width: min(640px, 85%); }
+  @media (max-width: 639px) {
+    .msg-line .ask-avatar { display: none; }
+  }
+  .ask-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ask-side-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; font-weight: 800; color: var(--ink); }
+  .ask-side-title svg { width: 28px; height: 28px; color: var(--accent); }
+  .ask-side-end { width: 100%; justify-content: center; }
+  .ask-app .ask-side-block > h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+  .ask-app .ask-side-block > h2::before { content: none; }
+  .ask-side-block > h2 svg { flex: none; width: 22px; height: 22px; color: var(--ink-2); }
+  .ask-side-turns { gap: 6px; }
+  .ask-side-turns .ask-side-turn { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); color: var(--ink); text-decoration: none; box-shadow: var(--glass-lift); }
+  .ask-side-turns .ask-side-turn svg { width: 22px; height: 22px; color: var(--accent); }
+  .ask-side-turns .ask-side-turn[aria-current] { border-color: transparent; border-left: 3px solid var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .ask-side-examples { gap: 8px; }
+  .ask-side-example { display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px; gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 10px 12px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); color: var(--ink); font: 500 15px/1.35 var(--font-body); text-align: left; cursor: pointer; box-shadow: var(--glass-lift); }
+  .ask-side-example:hover { border-color: var(--accent); }
+  .ask-side-example svg:first-child { width: 22px; height: 22px; color: var(--accent); }
+  .ask-side-example svg:last-child { width: 16px; height: 16px; color: var(--ink-3); }
+  .ask-next-steps { display: grid; margin: 0; padding: 0; list-style: none; }
+  .ask-next-steps li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding-bottom: 16px; }
+  .ask-next-steps li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 36px; bottom: 4px; border-left: 2px dotted var(--line-2); }
+  .ask-next-n { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-weight: 700; }
+  .ask-next-steps li[data-state='now'] .ask-next-n { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+  .ask-next-steps li[data-state='done'] .ask-next-n { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+  .ask-next-text b { display: block; font-size: 16px; font-weight: 700; }
+  .ask-next-text span { display: block; font-size: 14px; color: var(--ink-2); }
+  .ask-side-right .ask-next-go { justify-self: stretch; justify-content: center; }
+  .ask-side-help { padding: 16px; border-radius: var(--r-lg); background: var(--cream); }
+  .ask-side-help p { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .ask-side-right .ask-side-help .btn { justify-self: stretch; justify-content: center; }
+  .ask-side-help > h2 svg { color: var(--accent); }
+  .ask-side-disclaimer { display: flex; gap: 8px; margin: 0; font-size: 13px; font-style: italic; color: var(--ink-3); }
+  .ask-side-disclaimer svg { flex: none; width: 18px; height: 18px; }
+  .answer-grounded { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); }
+  .answer-card .answer-folds { display: grid; gap: 8px; }
+  .answer-card .fold { padding-inline: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  .answer-card .fold-icon { flex: none; width: 20px; height: 20px; color: var(--accent); }
+  @container (min-width: 1100px) {
+    .ask-layout { grid-template-columns: 300px minmax(0, 1fr); }
+    .ask-layout:not([data-fold]) .ask-session-move { display: none; }
+    .ask-app .ask-layout:not([data-fold]) .ask-side-left { display: flex; flex-direction: column; gap: 16px; }
+    .ask-app .ask-side-left .ask-side-end { margin-top: auto; }
+  }
+  @container (min-width: 1440px) {
+    .ask-layout { grid-template-columns: 300px minmax(0, 1fr) 320px; }
+  }
+  /* Hỏi đáp, premium pass (DESIGN.md section 5, "Hỏi đáp in the design team's look"): the hero above the columns, the welcome of an
+     empty chat, the red head of the session column and the separate cards of the right column. */
+  .ask-hero { display: none; }
+  /* From 1024px the shared hero (components.css, .hero-band) stands above the columns, the full width of the window. */
+  @media (min-width: 1024px) {
+    .ask-page.ask-app { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+    .ask-app > .ask-hero { grid-row: 1; display: block; margin-inline: calc(50% - calc(50vw / var(--zoom))); }
+    /* calc(100vw / var(--zoom)) counts a window's scroll bar: the half of it the hero spills past the page is cut, so the page never scrolls sideways. */
+    .shell-main:has(.ask-app) { overflow-x: clip; }
+    .ask-app > .ask-layout { grid-row: 2; }
+  }
+
+  /* The session bar: the mascot in a cream disc, the status chip beside the h1. */
+  .ask-avatar-bot { overflow: hidden; background: var(--cream); }
+  .ask-session-title .ask-avatar-bot { width: 44px; height: 44px; }
+  .ask-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .ask-session-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .ask-status { gap: 6px; font-size: 12px; font-weight: 700; }
+  .ask-status-dot { flex: none; width: 8px; height: 8px; border-radius: var(--pill); background: currentColor; }
+  @media (max-width: 639px) {
+    .ask-status { display: none; }
+  }
+
+  /* The empty chat: the greeting band from edge to edge, four ways in, the quick questions. */
+  .ask-chatcol .ask-chat:has(> .ask-welcome) { max-width: none; padding-top: 0; }
+  .ask-welcome { display: grid; gap: 12px; }
+  .ask-chatcol .ask-chat:has(> .ask-welcome) { padding-bottom: 12px; }
+  .ask-hello { position: relative; display: flex; align-items: center; justify-content: center; gap: 20px; min-height: 112px; margin-inline: -24px; padding: 8px 6%; background: linear-gradient(180deg, color-mix(in srgb, var(--tile-purple) 40%, var(--surface)), color-mix(in srgb, var(--accent-soft) 60%, transparent)); }
+  .ask-hello::after { content: ''; position: absolute; inset: 0; background: url('/giao-dien/song-chao.svg') center bottom / 100% 100% no-repeat; opacity: 0.8; pointer-events: none; }
+  .ask-hello > * { position: relative; z-index: 1; }
+  .ask-hello img { flex: none; width: clamp(96px, calc(9vw / var(--zoom)), 150px); height: auto; }
+  .ask-hello-bubble { max-width: 580px; padding: 14px 18px; border: 1px solid var(--glass-line); border-radius: var(--r-lg); background: linear-gradient(110deg, color-mix(in srgb, var(--surface) 50%, transparent), color-mix(in srgb, var(--accent-soft) 55%, transparent)); }
+  .ask-hello h2 { margin: 0; font-size: clamp(20px, calc(1.55vw / var(--zoom)), 28px); font-weight: 800; line-height: 1.25; letter-spacing: -0.03em; color: var(--ink); }
+  .ask-hello h2 em { font-style: normal; color: var(--accent); }
+  .ask-hello h2 svg { width: 1em; height: 1em; color: var(--gold-ink); vertical-align: -0.12em; }
+  .ask-hello p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  .ask-features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .ask-feature { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; box-sizing: border-box; width: 100%; height: 100%; min-height: 108px; padding: 10px 14px 12px; border: 2px solid var(--glass-line); border-radius: var(--r-lg); background: linear-gradient(135deg, var(--surface), var(--tile-blue)); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; box-shadow: var(--tile-lift); }
+  .ask-feature:hover { transform: translateY(-3px); box-shadow: var(--glass-lift-hover); }
+  .ask-feature:active { transform: translateY(-1px); }
+  .ask-feature[data-tone='pink'] { background: linear-gradient(135deg, var(--surface), var(--accent-soft)); }
+  .ask-feature[data-tone='purple'] { background: linear-gradient(135deg, var(--surface), var(--tile-purple)); }
+  .ask-feature[data-tone='green'] { background: linear-gradient(135deg, var(--surface), var(--tile-green)); }
+  .ask-feature-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: color-mix(in srgb, var(--tile-blue-ink) 14%, var(--surface)); color: var(--tile-blue-ink); }
+  .ask-feature[data-tone='pink'] .ask-feature-icon { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
+  .ask-feature[data-tone='purple'] .ask-feature-icon { background: color-mix(in srgb, var(--tile-purple-ink) 14%, var(--surface)); color: var(--tile-purple-ink); }
+  .ask-feature[data-tone='green'] .ask-feature-icon { background: color-mix(in srgb, var(--tile-green-ink) 14%, var(--surface)); color: var(--tile-green-ink); }
+  .ask-feature-icon svg { width: 26px; height: 26px; }
+  .ask-feature b { font-size: 17px; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; }
+  .ask-feature > span:last-child { font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+  @container (max-width: 700px) {
+    .ask-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ask-quick h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 16px; font-weight: 750; }
+  .ask-quick h2 svg { width: 20px; height: 20px; color: var(--warn); }
+  .ask-quick ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .ask-quick li { flex: 1 1 auto; }
+  .ask-quick-chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--surface)); border-radius: var(--pill); background: var(--pill-face); color: var(--accent-ink); font: 700 14px/1.3 var(--font-body); cursor: pointer; box-shadow: var(--pill-lift); }
+  .ask-quick-chip:hover { background: var(--accent-soft); }
+  .ask-quick-icon { display: inline-grid; place-items: center; }
+  .ask-quick-icon svg { width: 20px; height: 20px; }
+
+  /* The ask box opens with a chat icon; in the app frame it is one line that grows with the words. */
+  .composer-input { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 10px; }
+  .composer-input-icon { width: 22px; height: 22px; margin-top: 6px; color: var(--ink-2); }
+  @media (max-width: 639px) {
+    .composer-input { grid-template-columns: minmax(0, 1fr); }
+    .composer-input-icon { display: none; }
+  }
+
+  /* The columns as the premium cards: a pale pink session card under a red head, the right column as separate cards. */
+  .ask-side-new { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--on-accent); cursor: pointer; }
+  .ask-side-new::after { content: ''; position: absolute; inset: -4px; }
+  .ask-side-new:disabled { opacity: 0.55; cursor: not-allowed; }
+  .ask-side-new svg { width: 20px; height: 20px; }
+  .ask-layout:not([data-fold]) .ask-side-head { min-height: 48px; padding: 4px 6px 4px 16px; border-radius: var(--r); background: var(--red-face); box-shadow: var(--red-lift); }
+  .ask-layout:not([data-fold]) .ask-side-title { flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; color: var(--on-accent); }
+  .ask-layout:not([data-fold]) .ask-side-title svg { width: 24px; height: 24px; color: var(--on-accent); }
+  .ask-layout:not([data-fold]) .ask-fold { color: var(--on-accent); }
+  .ask-layout:not([data-fold]) :is(.ask-fold, .ask-side-new:not(:disabled)):hover { background: color-mix(in srgb, var(--on-accent) 18%, transparent); }
+  @media (min-height: 600px) and (min-width: 1024px) {
+    .ask-app .ask-chatcol { border: 1.5px solid var(--glass-line); background: var(--glass); box-shadow: var(--glass-lift); }
+    .ask-app .ask-chatcol .ask-session { background: linear-gradient(110deg, var(--surface), var(--sky)); }
+    .ask-app .ask-dock { background: transparent; }
+    .ask-app .ask-dock .composer textarea { height: 44px; min-height: 0; max-height: 160px; field-sizing: content; }
+    .ask-app .ask-dock { padding-block: 4px 12px; }
+    .ask-app .ask-dock .composer { gap: 4px; padding: 8px 14px; }
+    .ask-app .ask-dock .composer .help-line { text-align: center; font-size: 12px; }
+    .ask-app .ask-side-left { position: relative; overflow-x: hidden; background: linear-gradient(160deg, var(--accent-soft), var(--surface) 56%, var(--cream)); }
+    .ask-app .ask-side-left::before { content: ''; position: absolute; right: 0; bottom: 0; width: 140px; height: 200px; background: url('/giao-dien/trong-dong.svg') 0 0 / 290px 290px no-repeat; opacity: 0.18; pointer-events: none; }
+    .ask-app .ask-side-left > * { position: relative; }
+    .ask-app .ask-side-right { padding: 0 4px 12px; border: 0; background: transparent; box-shadow: none; }
+    .ask-app .ask-side-right > .ask-side-block { padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+    .ask-app .ask-side-right > .ask-side-help { background: linear-gradient(135deg, var(--surface), var(--accent-soft)); }
+    .ask-app .ask-side-right > .ask-side-disclaimer { padding: 0 8px; }
+  }
+  /* The design team's measures for the columns (vnegov-hoi-dap, at 1672px): 12px apart in 17.5 : 58.5 : 22, 3.4% from the window's
+     edges; a compact ask box whose small buttons keep a 44px tap area (DESIGN.md section 7). */
+  @media (min-width: 1024px) {
+    .shell-main:has(.ask-app) > .shell-content { max-width: 1700px; padding-top: 0; padding-inline: 3.4%; }
+    .ask-page.ask-app { padding-top: 0; }
+    .ask-app .ask-layout { gap: 12px; }
+    .ask-app .ask-layout:not([data-fold]) .ask-side-left { gap: 6px; padding: 12px; }
+    .ask-app .ask-layout:not([data-fold]) .ask-side-head { min-height: 44px; margin-bottom: 0; padding: 0 4px 0 14px; border-radius: var(--r-sm); }
+    .ask-app .ask-layout:not([data-fold]) .ask-side-title { font-size: 15px; font-weight: 750; }
+    .ask-app .ask-side-left .ask-side-block { gap: 12px; padding: 16px 6px 18px; border-bottom: 1px solid var(--line); box-shadow: none; }
+    /* The history grows with the session: past five questions, or sooner in a short window, it scrolls in its own box, its foot
+       fading to show there is more, so the suggestions, the codes and "Kết thúc phiên" stay where they are. */
+    .ask-app .ask-side-left .ask-side-block:has(> .ask-side-turns) { display: flex; flex-direction: column; min-height: 0; }
+    .ask-app .ask-side-left .ask-side-block:not(:has(> .ask-side-turns)), .ask-app .ask-side-left .ask-side-head { flex-shrink: 0; }
+    .ask-app .ask-side-left .ask-side-turns { flex: 0 1 auto; gap: 8px; min-height: 104px; max-height: 268px; overflow-y: auto; overscroll-behavior: contain; }
+    .ask-app .ask-side-left .ask-side-turns:has(> li:nth-child(3)) { padding-bottom: 28px; mask-image: linear-gradient(to bottom, var(--ink) calc(100% - 32px), transparent); }
+    .ask-app .ask-side-left .ask-side-turns .ask-side-turn { min-height: 46px; padding: 8px 12px; }
+    .ask-app .ask-side-left .ask-side-empty { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: var(--r); font-size: 13.5px; }
+    .ask-app .ask-side-count { margin-left: auto; padding: 2px 9px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-size: 12.5px; font-weight: 750; }
+    .ask-app .ask-side-left .ask-side-block > h2 { font-size: 17.8px; font-weight: 700; }
+    .ask-app .ask-side-left .ask-side-block > h2 svg { width: 23px; height: 23px; color: var(--ink); }
+    .ask-app .ask-side-left #side-examples svg { color: var(--accent); }
+    .ask-app .ask-side-examples { gap: 8px; margin-inline: -6px; }
+    .ask-app .ask-side-example { min-height: 58px; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--r); background: color-mix(in srgb, var(--surface) 52%, transparent); font: 550 14.7px/1.35 var(--font-body); box-shadow: var(--shadow-1); }
+    .ask-app .ask-side-left .ask-side-end { min-height: 43px; margin-bottom: 1px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 63%, transparent); }
+    .ask-app .ask-chatcol .ask-session { padding: 7px 13px; }
+    .ask-app .ask-session-title { gap: 9px; }
+    .ask-app .ask-session-title .ask-avatar-bot { width: 45px; height: 45px; }
+    .ask-app .ask-session h1 { font-size: 22.3px; }
+    .ask-app .ask-status { padding: 6px 10px; font-size: 11px; }
+    .ask-app .ask-options-wrap > .btn { min-height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 13.7px; font-weight: 550; box-shadow: var(--shadow-1); }
+    .ask-app .ask-chatcol .ask-chat:has(> .ask-welcome) { padding: 0 4% 13px; }
+    .ask-app .ask-welcome { gap: 13px; }
+    .ask-app .ask-hello { min-height: 150px; margin-inline: -4.35%; padding: 16px 6%; }
+    .ask-app .ask-hello img { width: clamp(105px, calc(11vw / var(--zoom)), 170px); }
+    .ask-app .ask-hello-bubble { padding: 15px 17px; }
+    .ask-app .ask-hello h2 { font-size: clamp(19px, calc(1.55vw / var(--zoom)), 28px); font-weight: 850; letter-spacing: -0.04em; }
+    .ask-app .ask-hello p { font-size: 14.7px; font-weight: 500; line-height: 1.45; }
+    .ask-app .ask-features { gap: 12px; }
+    .ask-app .ask-feature { gap: 5px; min-height: 132px; padding: 12px 13px 15px; }
+    .ask-app .ask-feature b { font-size: 16.85px; }
+    .ask-app .ask-feature > span:last-child { font-size: 13.5px; line-height: 1.35; }
+    .ask-app .ask-quick h2 { margin-bottom: 9px; font-size: 15px; }
+    .ask-app .ask-quick-chip { position: relative; min-height: 35px; padding: 6px 12px; font-size: 12.6px; font-weight: 750; }
+    .ask-app .ask-quick-chip::after { content: ''; position: absolute; inset: -5px 0; }
+    .ask-app .ask-dock { padding: 6px 16px 10px; }
+    .ask-app .ask-dock .composer { max-width: none; gap: 4px; padding: 8px 10px; border-radius: var(--r); }
+    .ask-app .ask-dock .composer textarea { height: 36px; padding: 5px 3px; font-size: 15px; line-height: 1.45; }
+    .ask-app .ask-dock .composer .btn { position: relative; min-height: 36px; padding: 0 12px; font-size: 15px; }
+    .ask-app .ask-dock .composer .btn::after { content: ''; position: absolute; inset: -4px 0; }
+    .ask-app .ask-dock .composer-send { min-width: 145px; }
+    .ask-app .ask-dock .composer .help-line { margin-top: 2px; font-size: 11.4px; }
+    .ask-app .ask-side-right { gap: 12px; }
+    .ask-app .ask-side-right > .ask-side-block { gap: 0; padding: 14px 17px; }
+    .ask-app .ask-side-right > .ask-side-block > h2 { margin-bottom: 8px; font-size: 19.6px; font-weight: 750; }
+    .ask-app .ask-side-right #side-next svg { width: 26px; height: 26px; color: var(--accent); }
+    .ask-app .ask-next-steps { padding-top: 7px; }
+    .ask-app .ask-next-steps li { grid-template-columns: 33px minmax(0, 1fr); gap: 13px; padding: 5px 0 15px; }
+    .ask-app .ask-next-steps li:not(:last-child)::before { left: 16px; top: 42px; }
+    .ask-app .ask-next-n { width: 33px; height: 33px; border-width: 1px; font-size: 16.5px; font-weight: 750; color: var(--ink); }
+    .ask-app .ask-next-steps li[data-state='now'] .ask-next-n { border-color: var(--accent); background: var(--red-face); color: var(--on-accent); }
+    .ask-app .ask-next-text b { font-size: 15.65px; font-weight: 800; }
+    .ask-app .ask-next-text span { margin-top: 4px; font-size: 13.7px; line-height: 1.35; }
+    .ask-app .ask-side-right .ask-next-go { min-height: 45px; margin: 0 -17px -14px; border: 0; border-top: 1px solid var(--line); border-radius: var(--r-lg); border-top-left-radius: 0; border-top-right-radius: 0; background: transparent; font-weight: 700; }
+    .ask-app .ask-side-right .ask-next-go:hover { background: var(--accent-soft); }
+    .ask-app .ask-side-right > .ask-side-help { padding: 14px 16px; }
+    .ask-app .ask-side-right > .ask-side-help > h2 { margin-bottom: 7px; font-size: 19.6px; font-weight: 800; }
+    .ask-app .ask-side-help p { margin-bottom: 13px; font-size: 14px; line-height: 1.4; }
+    .ask-app .ask-side-right .ask-side-help .btn { min-height: 42px; font-size: 14.3px; }
+    .ask-app .ask-side-right > .ask-side-disclaimer { padding: 5px 10px 12px; font-size: 13.8px; line-height: 1.45; }
+  }
+  @media (min-height: 600px) and (min-width: 1024px) {
+    .shell-main:has(.ask-app) > .shell-content { padding-bottom: 30px; }
+    .ask-app .ask-side-left, .ask-app .ask-side-right { padding-block: 12px; }
+    .ask-app .ask-side-right { padding: 0; }
+  }
+  @container (min-width: 1100px) {
+    .ask-app .ask-layout:not([data-fold]) { grid-template-columns: minmax(205px, 23fr) minmax(0, 77fr); }
+  }
+  @container (min-width: 1440px) {
+    .ask-app .ask-layout:not([data-fold]) { grid-template-columns: minmax(205px, 17.5fr) minmax(0, 58.5fr) minmax(245px, 22fr); }
   }
 }

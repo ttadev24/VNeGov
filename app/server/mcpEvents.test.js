@@ -45,6 +45,20 @@ test('record keeps the actor of a grant and refuses an unknown kind', async () =
   assert.equal(calls.length, 1)
 })
 
+test('record keeps the ref of a draft and accepts level and draft kinds', async () => {
+  const { calls, events } = fake()
+  await events.record({ kind: 'draft', username: 'mcp.a@x.vn', ref: 'TT-0001', params: { x: 1 } })
+  await events.record({ kind: 'level', username: 'mcp.a@x.vn', actor: 'so.an' })
+  assert.deepEqual(calls[0].body, { kind: 'draft', username: 'mcp.a@x.vn', ref: 'TT-0001' })
+  assert.deepEqual(calls[1].body, { kind: 'level', username: 'mcp.a@x.vn', actor: 'so.an' })
+})
+
+test('recent shows the ref column', async () => {
+  const { calls, events } = fake([])
+  await events.recent(5)
+  assert.match(calls[0].path, /select=[^&]*\bref\b/)
+})
+
 test('recent asks for the newest first and clamps the limit', async () => {
   const { calls, events } = fake([{ kind: 'call' }])
   assert.deepEqual(await events.recent(50), [{ kind: 'call' }])

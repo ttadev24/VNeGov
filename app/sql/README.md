@@ -37,8 +37,9 @@ Các migration SQL dựng schema `api` cho ứng dụng: bảng, hàm và quyề
 | `004_knowledge.sql`, `005_match.sql`, `010_law_validity.sql` | Luật, điều luật, thủ tục, đoạn RAG `api.chunks` và hàm `api.match_chunks`; ngày hết hiệu lực của luật |
 | `018_questions.sql`, `019_knowledge.sql`, `020_approval_ledger.sql`, `021_drafts.sql` | Câu hỏi, mục tri thức, sổ duyệt chỉ-thêm `api.approval_events`, bản thảo và `api.approve_draft` |
 | `014_rules.sql`, `017_service_versions.sql`, `028_service_workflows.sql`, `030_bundles.sql` | Quy tắc, phiên bản thủ tục, quy trình và gói duyệt |
-| `022_dashboard.sql` và các tệp sửa `api.dashboard_stats` | Số liệu bảng điều hành |
+| `022_dashboard.sql` và các tệp sửa `api.dashboard_stats` (tới `040_dashboard_answered.sql`: câu Sở đã trả lời, tỷ lệ đúng hạn, số của khoảng liền trước) | Số liệu bảng điều hành |
 | `031_trial_runs.sql`, `034_agent_runs.sql` | Lượt chạy thử quy trình, lượt chạy agent của Xưởng |
+| `013_mcp.sql`, `041_mcp_levels.sql`, `042_service_draft_by.sql` | Nhật ký MCP `api.mcp_events`; loại sự kiện đổi mức và lưu bản nháp (cột `ref`); cột `services.draft_by` ghi tài khoản lưu bản nháp |
 | `tests/NNN_tên_test.sql` | Kiểm thử SQL, thường cùng số với migration nó kiểm |
 
 ### Quy ước migration

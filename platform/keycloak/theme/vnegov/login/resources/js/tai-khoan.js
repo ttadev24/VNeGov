@@ -30,9 +30,11 @@ const render = () => {
   if (!host || !accounts.length) return
 
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
-  const box = el('section', { className: 'tk-box' })
-  box.setAttribute('aria-labelledby', 'tk-title')
-  const title = el('h2', { id: 'tk-title', className: 'tk-title', textContent: 'Danh sách tài khoản theo vai trò' })
+  // One closed disclosure under the form. Open, its list floats above the line (css/tai-khoan.css), so the card keeps its height
+  // (DESIGN.md "Sign-in page").
+  const box = el('details', { className: 'tk-box' })
+  const mark = el('i', { className: 'fas fa-user-friends' })
+  mark.setAttribute('aria-hidden', 'true')
   const hint = el('p', { className: 'tk-hint' })
   hint.textContent = 'Bấm vào tài khoản để điền sẵn tên đăng nhập.'
   const search = el('input', { type: 'search', className: 'tk-search', placeholder: 'Tìm theo tên hoặc tài khoản…' })
@@ -41,28 +43,49 @@ const render = () => {
     const rows = accounts.filter((a) => a.role === role)
     if (!rows.length) return null
     const items = rows.map((a) => {
-      const button = el('button', { type: 'button', className: 'tk-pick' }, el('strong', { textContent: a.username }), el('span', { textContent: [a.name, a.place].filter(Boolean).join(' · ') }))
+      const button = el('button', { type: 'button', className: 'tk-pick' }, el('strong', { textContent: a.username }), el('span', { textContent: [a.name, a.place].filter(Boolean).join(', ') }))
+      // The initials of the person, drawn by CSS from the attribute, so they stay text and never markup.
+      button.setAttribute('data-initials', a.name.split(' ').filter(Boolean).slice(-2).map((w) => w[0]).join('').toLocaleUpperCase('vi'))
       button.addEventListener('click', () => {
         if (user) { user.value = a.username; user.dispatchEvent(new Event('input', { bubbles: true })) }
+        box.open = false
         document.getElementById('password')?.focus()
       })
       return Object.assign(el('li', {}, button), { searchText: `${a.username} ${a.name} ${a.place ?? ''}`.toLocaleLowerCase('vi') })
     })
-    const details = el('details', { className: 'tk-group' }, el('summary', { textContent: `${label} (${rows.length})` }), el('ul', { className: 'tk-list' }, ...items))
+    const details = el('details', { className: 'tk-group', open: true }, el('summary', { textContent: `${label} (${rows.length})` }), el('ul', { className: 'tk-list' }, ...items))
     return { details, items }
   }).filter(Boolean)
 
-  // A search opens the groups that match and hides the rest; clearing it closes them again.
+  // A search hides the accounts and groups that do not match; clearing it shows them all again.
   search.addEventListener('input', () => {
     const q = search.value.trim().toLocaleLowerCase('vi')
     for (const { details, items } of groups) {
       let shown = 0
       for (const li of items) { li.hidden = Boolean(q) && !li.searchText.includes(q); if (!li.hidden) shown += 1 }
       details.hidden = Boolean(q) && shown === 0
-      details.open = Boolean(q) && shown > 0
+      if (q && shown > 0) details.open = true
     }
   })
-  box.append(title, hint, search, ...groups.map((g) => g.details))
+  const shown = groups.reduce((sum, g) => sum + g.items.length, 0)
+  // A short list is read at a glance; the search only earns its place past SEARCH_FROM accounts.
+  const SEARCH_FROM = 7
+
+  // The floating list closes like a menu: Escape (back to its line), or a press anywhere outside it.
+  const outside = (event) => { if (!box.contains(event.target)) box.open = false }
+  box.addEventListener('toggle', () => {
+    if (box.open) document.addEventListener('pointerdown', outside)
+    else document.removeEventListener('pointerdown', outside)
+  })
+  box.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !box.open) return
+    event.preventDefault()
+    box.open = false
+    title.focus()
+  })
+  // The text first, so the summary reads as one name; the icon comes after it and CSS draws it first (order: -1).
+  const title = el('summary', { className: 'tk-title', textContent: `Tài khoản thử theo vai trò (${shown})` }, mark)
+  box.append(title, el('div', { className: 'tk-body' }, hint, ...(shown >= SEARCH_FROM ? [search] : []), ...groups.map((g) => g.details)))
   host.after(box)
 }
 // Keycloak loads theme scripts in <head>, before the form exists.

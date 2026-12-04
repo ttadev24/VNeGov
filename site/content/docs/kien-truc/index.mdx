@@ -32,7 +32,7 @@ Bảng dưới chép từ mục "Kiến trúc Tầng 1" của README.
 
 | Dịch vụ lõi | Thành phần | Giấy phép | Việc ở luồng mới |
 |---|---|---|---|
-| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và vai `mcp-khach`; người dân không có tài khoản |
+| Định danh, SSO | Keycloak 26 | Apache-2.0 | Hai vai Sở (`chuyen-vien-so`, `lanh-dao-so`) và hai vai MCP (`mcp-khach`, `mcp-sua-thu-tuc`); người dân không có tài khoản |
 | Cổng API (zero-trust) | Apache APISIX 3.11 | Apache-2.0 | Kiểm token cho `/data` và `/workflow`; `/mcp` chỉ đi qua cổng biên, dịch vụ `mcp` tự kiểm token |
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT | Câu hỏi, bản thảo, mục tri thức, quy tắc, phiếu, sổ duyệt, đoạn RAG |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 | Tệp văn bản gốc Sở tải lên và mẫu tờ khai trống; không bao giờ có ảnh của người dân |
@@ -56,16 +56,16 @@ Quyết định công nghệ: [Keycloak](/docs/adr/0001-keycloak), [APISIX](/doc
 |---|---|---|---|
 | Người dân | Người dân và cán bộ xã | Không | Hỏi đáp, đọc giấy tờ, phiếu chuẩn bị, hỏi cán bộ và theo dõi bằng mã, danh mục thủ tục, dữ liệu liên kết |
 | Sở | Chuyên viên Sở, Lãnh đạo Sở | Có (Keycloak) | Hàng việc, soạn và duyệt câu trả lời, kho tri thức, Xưởng, điều hành, truy cập AI |
-| Đơn vị ngoài | Trợ lý AI của một đơn vị (Claude, ChatGPT) | Có (OAuth, vai `mcp-khach`) | Năm công cụ MCP chỉ đọc, tuỳ chọn ([Tích hợp](/docs/tich-hop)) |
+| Đơn vị ngoài | Trợ lý AI của cán bộ hoặc đơn vị (Claude, ChatGPT) | Có (OAuth, vai `mcp-khach`, thêm `mcp-sua-thu-tuc` ở mức sửa) | Chín công cụ MCP đọc, hai công cụ lưu bản nháp thủ tục, tuỳ chọn ([Tích hợp](/docs/tich-hop)) |
 
-BFF là Fastify ở cổng `:8000`; giao diện là Next.js xuất tĩnh ([ADR 0012](/docs/adr/0012-nextjs)). Mô hình chạy qua Ollama (`qwen3:4b-instruct`, `bge-m3`); khi có `ANTHROPIC_API_KEY` thì trợ lý mặc định dùng Claude ([ADR 0034](/docs/adr/0034-claude-mac-dinh)). Ba dịch vụ chạy bằng CPU: `asr`, `tts`, `ocr`.
+BFF là Fastify ở cổng `:8000`; giao diện là Next.js xuất tĩnh ([ADR 0012](/docs/adr/0012-nextjs)). Mô hình chạy qua Ollama (`qwen3:4b-instruct`, `bge-m3`); trợ lý chỉ dùng Claude khi đơn vị đặt `ANTHROPIC_API_KEY` và `LLM_PROVIDER=anthropic` ([ADR 0044](/docs/adr/0044-mac-dinh-chay-tren-may)). Ba dịch vụ chạy bằng CPU: `asr`, `tts`, `ocr`.
 
 ## Luồng token
 
 - **Người dùng của Sở** đăng nhập Keycloak (client `vnegov-web`, PKCE) và gọi tuyến `/api/*` của BFF. BFF kiểm vai trên từng tuyến; thiếu vai nhận 403.
 - **Dịch vụ nền tảng `vnegov-bff`** lấy token bằng client credentials; chỉ token này gọi được `/workflow/*`. Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm quyền trên từng việc.
 - **Người dân** không có token. BFF giới hạn tần suất theo IP và chỉ trả dữ liệu công khai; sau reverse proxy phải đặt `TRUST_PROXY`.
-- **MCP** (chỉ khi bật): dịch vụ `mcp` tự kiểm token của tài khoản MCP; APISIX chỉ là cổng biên cho `/mcp` ([ADR 0021](/docs/adr/0021-mcp-cam-rut)).
+- **MCP** (chỉ khi bật): dịch vụ `mcp` tự kiểm token của tài khoản MCP; APISIX chỉ là cổng biên cho `/mcp` ([ADR 0021](/docs/adr/0021-mcp-cam-rut), [ADR 0045](/docs/adr/0045-mcp-can-bo-hai-muc-quyen)).
 
 <Callout>
 

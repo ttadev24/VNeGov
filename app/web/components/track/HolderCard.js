@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import Link from 'next/link'
-import { ArrowUp, ChatCircleDots } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowUp, ChatCircleDots, Headset, PencilSimpleLine, SealCheck, Tray, User, UsersThree, XCircle } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
 import ErrorBlock from '../ui/ErrorBlock.js'
 import { fmtDateTime } from '../../lib/helpers.js'
@@ -42,6 +42,42 @@ export function RoleStrip({ view, large }) {
   )
 }
 
+// The three roles as the cards of "Ai đang giữ câu hỏi" (the design team's Theo dõi mockup), the holder's card marked.
+const ROLE_LOOK = {
+  ban: { Icon: User, text: 'Gửi câu hỏi, trả lời khi Sở hỏi lại' },
+  'chuyen-vien': { Icon: Headset, text: 'Soạn câu trả lời' },
+  'lanh-dao': { Icon: UsersThree, text: 'Duyệt câu trả lời' },
+}
+
+export function RoleCards({ view }) {
+  if (isEnded(view)) return null
+  const holder = holderRole(view)
+  return (
+    <section className="track-roles-sec" aria-labelledby="h-roles">
+      <h2 id="h-roles" className="sec-title">Ai đang giữ câu hỏi</h2>
+      <ol className="track-role-cards" aria-labelledby="h-roles">
+        {ROLES.map((role) => {
+          const { Icon, text } = ROLE_LOOK[role]
+          return (
+            <li key={role} aria-current={role === holder ? 'true' : undefined}>
+              <Icon aria-hidden="true" />
+              <span><b>{ROLE_LABEL[role]}</b><small>{role === holder ? 'Đang giữ câu hỏi' : text}</small></span>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+// The icon and tone of the holder card, by who holds the question.
+const HOLDER_LOOK = {
+  'cho-ban': { Icon: ChatCircleDots, tone: 'amber' },
+  'da-tra-loi': { Icon: SealCheck, tone: 'green' },
+  'da-dong': { Icon: XCircle, tone: 'pink' },
+  'so-nhan': { Icon: Tray, tone: 'blue' },
+}
+
 /** A send that failed: with "Thử lại" when trying again may pass, as one line when the server refused it (or the question moved on). */
 export function SendError({ error, kept, onRetry }) {
   if (!error) return null
@@ -55,7 +91,7 @@ export function SendError({ error, kept, onRetry }) {
  * reply is { text, setText, sendText(), choose(value), sending, error, retry(), note, setNote, headingRef, boxRef }, kept by the
  * page: headingRef lets it move the focus to the sentence after an answer, boxRef to the box.
  */
-export default function HolderCard({ view, reply, large = false }) {
+export default function HolderCard({ view, reply, large = false, strip = true }) {
   // The box is there whenever the Sở waits, even if its message was purged; the question and choices come with the message.
   const asking = view.holder === 'cho-ban'
   const options = view.ask?.options ?? []
@@ -65,9 +101,22 @@ export default function HolderCard({ view, reply, large = false }) {
   const askedAt = fmtDateTime(view.messages?.findLast((m) => m.from === 'so')?.at)
   return (
     <section className="card track-holder" aria-labelledby="h-holder">
-      <RoleStrip view={view} large={large} />
-      <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view, large ? 'bác' : 'bạn')}</h2>
-      {sub && <p className="track-holder__sub">{sub}</p>}
+      {strip && <RoleStrip view={view} large={large} />}
+      {strip ? (
+        <>
+          <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view, large ? 'bác' : 'bạn')}</h2>
+          {sub && <p className="track-holder__sub">{sub}</p>}
+        </>
+      ) : (
+        <div className="track-holder__top">
+          <span className="tile" data-tone={(HOLDER_LOOK[view.holder] ?? { tone: 'amber' }).tone} aria-hidden="true">{(() => { const { Icon } = HOLDER_LOOK[view.holder] ?? { Icon: PencilSimpleLine }; return <Icon /> })()}</span>
+          <div>
+            <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view, 'bạn')}</h2>
+            {sub && <p className="track-holder__sub">{sub}</p>}
+          </div>
+          {!isEnded(view) && <span className="chip track-live"><ArrowClockwise aria-hidden="true" />Tự động cập nhật</span>}
+        </div>
+      )}
       {view.holder === 'da-dong' && (
         <>
           {reasonLine(view) && <p>{reasonLine(view)}</p>}

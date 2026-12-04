@@ -43,7 +43,7 @@ test('a sheet opened for a procedure gets a code, a ring, its papers and a QR th
   const code = new URL(page.url()).searchParams.get('ma')
   await expect(page.getByRole('heading', { level: 1, name: 'Đăng ký kết hôn' })).toBeVisible()
   await expect(page.getByRole('img', { name: /giấy bắt buộc/ })).toBeVisible() // the progress ring
-  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  await expect(page.getByText(code, { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp')).toBeVisible()
 
   // The page names the one next thing to do and gives it the only primary button; the portal link beside it is a plain button.
@@ -67,7 +67,7 @@ test('a sheet opened for a procedure gets a code, a ring, its papers and a QR th
   const other = await page.context().browser().newContext()
   const again = await other.newPage()
   await again.goto(`/phieu?ma=${code}`)
-  await expect(again.getByText(code, { exact: true })).toBeVisible()
+  await expect(again.getByText(code, { exact: true }).first()).toBeVisible()
   await other.close()
 })
 
@@ -182,7 +182,7 @@ test('the e-mail part is hidden when the server has no SMTP', async ({ page }) =
   const { canEmail } = await publicApi(`/checklists/${code}`)
   test.skip(canEmail, 'this stack has SMTP_HOST set, so the e-mail box is meant to show')
   // The rest of "Giữ phiếu" is there, so a missing e-mail button is not a missing block.
-  await expect(page.getByRole('heading', { name: 'Giữ phiếu' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mã phiếu chuẩn bị' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'In phiếu' })).toBeVisible()
   await expect(page.getByRole('button', { name: /email/i })).toHaveCount(0)
   await expect(page.getByRole('main').getByText(/e-?mail/i)).toHaveCount(0)

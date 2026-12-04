@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ListChecks, MagnifyingGlass, SealCheck } from '@phosphor-icons/react'
+import { House, Info, ListChecks, MagnifyingGlass, SealCheck, X } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { startPolling } from '../../../lib/polling.js'
 import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
@@ -36,7 +36,8 @@ import Skeleton from '../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import CiteLink from '../../../components/ui/CiteLink.js'
 import Disclosure from '../../../components/answer/Disclosure.js'
-import HolderCard, { MAX_REPLY } from '../../../components/track/HolderCard.js'
+import TrackStart from '../../../components/track/TrackStart.js'
+import HolderCard, { MAX_REPLY, RoleCards } from '../../../components/track/HolderCard.js'
 import TrackDossier from '../../../components/track/TrackDossier.js'
 import TrackTimeline from '../../../components/track/TrackTimeline.js'
 import FileTrack from '../../../components/track/FileTrack.js'
@@ -73,6 +74,7 @@ export default function TrackPage() {
   const [view, setView] = useState(null)
   const [file, setFile] = useState(null) // a pre-check file opened by its PCB code
   const [error, setError] = useState('')
+  const [missing, setMissing] = useState(null) // the code the server did not know (404), for the "Không tìm thấy" card
   const [loading, setLoading] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [news, setNews] = useState('')
@@ -157,6 +159,7 @@ export default function TrackPage() {
         if (!live) return
         setLoading(false)
         setError(e.message)
+        setMissing(e.status === 404 ? shown.code : null)
         setShown(null)
       },
     )
@@ -173,6 +176,7 @@ export default function TrackPage() {
   // A PCB code opens a file, an HD code a question; anything else is told at once and nothing is asked.
   function open(next) {
     const kind = codeKind(next)
+    setMissing(null)
     setCode(next)
     setFile(null)
     setView(null)
@@ -210,8 +214,14 @@ export default function TrackPage() {
         setTimeout(() => setNews(`Đã mở hồ sơ ${found.code}`), 100)
         requestAnimationFrame(() => fileHeading.current?.focus())
       },
-      (e) => { if (fileStamp.current === mine) { setLoading(false); setError(e.message) } },
+      (e) => { if (fileStamp.current === mine) { setLoading(false); setError(e.message); setMissing(e.status === 404 ? next : null) } },
     )
+  }
+
+  function focusCode() {
+    const box = document.getElementById('code')
+    box?.focus()
+    box?.select()
   }
 
   function lookUp(e) {
@@ -228,6 +238,7 @@ export default function TrackPage() {
     current.current = null
     setShown(null)
     setError('')
+    setMissing(null)
     setReading(null)
     setReplyError(null)
     setNews('')
@@ -382,10 +393,23 @@ export default function TrackPage() {
 
   if (file) {
     return (
-      <section className="track-page" aria-labelledby="h-track">
+      <section className="track-page wide-page" aria-labelledby="h-track">
         {status}
-        <h1 id="h-track" ref={fileHeading} tabIndex={-1}>Theo dõi hồ sơ <span className="mono">{file.code}</span></h1>
-        <FileTrack file={file} onLeave={leave} />
+        <div className="hero-band">
+          <div className="page-in hero-in">
+            <div className="hero-copy">
+              <ol className="crumbs" aria-label="Vị trí">
+                <li><Link href="/"><House aria-hidden="true" weight="fill" />Trang chủ</Link></li>
+                <li><button type="button" className="crumbs-btn" onClick={leave}>Theo dõi</button></li>
+                <li><span aria-current="page" className="mono">{file.code}</span></li>
+              </ol>
+              <h1 id="h-track" ref={fileHeading} tabIndex={-1}>Theo dõi hồ sơ <span className="mono">{file.code}</span></h1>
+            </div>
+          </div>
+        </div>
+        <div className="page-in page-body">
+          <div className="card track-file"><FileTrack file={file} onLeave={leave} /></div>
+        </div>
       </section>
     )
   }
@@ -409,41 +433,63 @@ export default function TrackPage() {
 
   const dossier = view && <TrackDossier view={view} onLeave={leave} />
   const mailBox = view && <TrackMail view={view} mail={mail} />
+  // Tracking needs no account: said once beside the recent codes, and beside the dossier of an open question.
+  const noAccount = (
+    <section className="track-note" aria-labelledby="h-no-account">
+      <h2 id="h-no-account"><Info aria-hidden="true" />Không cần tài khoản</h2>
+      <p>Bạn không cần đăng nhập để theo dõi câu hỏi. Hãy giữ mã câu hỏi để tra cứu lại sau.</p>
+    </section>
+  )
   return (
-    <section className={view ? 'track-page track-page--open' : 'track-page'} aria-labelledby="h-track">
+    <section className={view ? 'track-page track-page--open wide-page' : 'track-page wide-page'} aria-labelledby="h-track">
       {status}
       {dialog}
-      <h1 id="h-track">Theo dõi câu hỏi</h1>
-
-      {!view && (
-        <>
-          <p className="track-lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở hoặc khi lưu hồ sơ. Không cần đăng nhập.</p>
-          <form className="track-form" onSubmit={lookUp}>
-            <label htmlFor="code">Mã theo dõi hoặc mã hồ sơ</label>
-            <div className="track-line">
-              <input id="code" className="mono" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q hoặc PCB-7K2Q-9M" required onChange={(e) => setCode(e.target.value)} />
-              <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" />Xem tiến độ</button>
-            </div>
-          </form>
-          {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={3} /></div>}
-          {error && <ErrorBlock message={error} kept="Mã bạn nhập vẫn còn trong ô." onRetry={lookUp} />}
-          {!loading && recentList}
-        </>
-      )}
-
-      {view && (
-        // Drawn once each, in the order they are on screen so the Tab key follows it: on a phone the dossier, the main, the e-mail
-        // box; from 1024px the main, then the right column that keeps the dossier and the e-mail box together under the top bar.
-        <div className="track-layout">
-          {!wide && dossier}
-          <div className="track-main">
-            <HolderCard view={view} reply={reply} />
-            {answerPanel}
-            <TrackTimeline view={view} send={sendNote} sending={sending} onHandOver={handOver} />
+      <div className="hero-band">
+        <div className="page-in hero-in">
+          <div className="hero-copy">
+            <ol className="crumbs" aria-label="Vị trí">
+              <li><Link href="/"><House aria-hidden="true" weight="fill" />Trang chủ</Link></li>
+              {view ? <><li><button type="button" className="crumbs-btn" onClick={leave}>Theo dõi</button></li><li><span aria-current="page" className="mono">{view.code}</span></li></> : <li><span aria-current="page">Theo dõi</span></li>}
+            </ol>
+            <h1 id="h-track">Theo dõi câu hỏi</h1>
+            <p className="hero-lede">Tra cứu tiến độ và trao đổi với Sở Tư pháp.</p>
+            <form className="track-form" onSubmit={lookUp}>
+              <label htmlFor="code" className="visually-hidden">Mã theo dõi hoặc mã hồ sơ</label>
+              <div className="track-line find-bar">
+                <MagnifyingGlass aria-hidden="true" />
+                <input id="code" className="mono" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q hoặc PCB-7K2Q-9M" required onChange={(e) => setCode(e.target.value)} />
+                {code && <button type="button" className="track-clear" aria-label="Xoá mã" onClick={() => { setCode(''); focusCode() }}><X aria-hidden="true" /></button>}
+                <button type="submit" className="btn btn-primary" disabled={loading}><MagnifyingGlass aria-hidden="true" />Tra cứu</button>
+              </div>
+            </form>
           </div>
-          {wide ? <div className="track-aside">{dossier}{mailBox}</div> : mailBox}
         </div>
-      )}
+      </div>
+
+      <div className="page-in page-body">
+        {!view && (
+          <>
+            {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={3} /></div>}
+            {error && !missing && <ErrorBlock message={error} kept="Mã bạn nhập vẫn còn trong ô." onRetry={lookUp} />}
+            {!loading && <TrackStart missing={missing} onFocusCode={focusCode} onRetry={lookUp} recent={recentList} />}
+          </>
+        )}
+
+        {view && (
+          // Drawn once each, in the order they are on screen so the Tab key follows it: on a phone the dossier, the main, the e-mail
+          // box; from 1024px the main, then the right column that keeps the dossier and the e-mail box together under the top bar.
+          <div className="track-layout">
+            {!wide && dossier}
+            <div className="track-main">
+              <HolderCard view={view} reply={reply} strip={false} />
+              <RoleCards view={view} />
+              {answerPanel}
+              <TrackTimeline view={view} send={sendNote} sending={sending} onHandOver={handOver} />
+            </div>
+            {wide ? <div className="track-aside">{dossier}{mailBox}{recentList}{noAccount}</div> : <>{mailBox}{recentList}{noAccount}</>}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

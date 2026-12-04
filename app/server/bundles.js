@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError, isCalendarDate } from './forms.js'
 import { contentHash } from './knowledge.js'
 import { pendingSuggestions } from './pending-suggestions.js'
-import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, unprocessable, RETURN_PARTS } from './drafts.js'
+import { COLUMNS, createDraft, updateDraft, draftErrors, submitDraft, approveDraft, returnDraft, isOwnDraft, unprocessable, RETURN_PARTS } from './drafts.js'
 import { SERVICE_ERROR_PART } from './designer.js'
 
 const enc = encodeURIComponent
@@ -194,7 +194,7 @@ async function loadBundle({ gw, token, bundle }) {
  */
 export async function approveBundle({ gw, token, bundle, user, now = new Date(), sync, putFile, log, onRulesLive }) {
   const rows = await loadBundle({ gw, token, bundle })
-  if (rows.some((r) => r.drafted_by === user.username)) throw new HttpError(409, 'Người duyệt phải khác người soạn')
+  if (rows.some((r) => isOwnDraft(r, user))) throw new HttpError(409, 'Người duyệt phải khác người soạn')
   if (rows.some((r) => !['cho-duyet', 'da-duyet'].includes(r.status))) throw new HttpError(409, 'Gói chưa chờ duyệt')
   if (rows.some((r) => r.status === 'cho-duyet' && !r.process_instance_id)) throw new HttpError(409, 'Gói chưa sẵn sàng để duyệt, thử lại sau ít giây')
   const service = bodyOf(rows)

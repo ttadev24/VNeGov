@@ -23,6 +23,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   .mcp-page { container: mcp / inline-size; }
   .mcp-section { display: grid; gap: 12px; min-width: 0; }
+  /* The Department look (DESIGN.md section 5, Truy cập AI): the figures, then the access table and the log beside the form that
+     grants a new access and the way to connect; one column when the page is narrow. */
+  .mcp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  .mcp-main, .mcp-side { display: grid; gap: 20px; min-width: 0; }
+  .mcp-section.so-panel { padding: 20px 22px 22px; }
+  .mcp-section > h2.sec-title { font-size: 20px; }
+  @container mcp (max-width: 1000px) { .mcp-grid { grid-template-columns: minmax(0, 1fr); } }
   .mcp-section > h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
   .mcp-section > p { margin: 0; }
   .mcp-section .fold { border-top: 1px solid var(--line); }
@@ -45,11 +52,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .mcp-form .btn { justify-self: start; }
 
   .mcp-secret { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .mcp-secret:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .mcp-secret:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .mcp-secret h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
   .mcp-secret p { margin: 0; }
   .mcp-secret code { display: block; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-family: var(--font-mono); font-size: 17px; overflow-wrap: anywhere; user-select: all; }
-  .mcp-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .mcp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mcp-steps .mcp-actions { margin-top: 8px; }
+  .mcp-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .mcp-level { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .mcp-level legend { padding: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .mcp-level-options { display: flex; flex-wrap: wrap; gap: 0 20px; }
 
   .mcp-off { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .mcp-off p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }

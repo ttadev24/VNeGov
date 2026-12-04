@@ -17,10 +17,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-export const EVENT_KINDS = ['call', 'grant', 'revoke', 'create']
+export const EVENT_KINDS = ['call', 'grant', 'revoke', 'create', 'level', 'draft']
 // The columns of api.mcp_events; the table has none for a question, an answer or tool parameters (design D14).
-const FIELDS = ['kind', 'username', 'actor', 'tool', 'ok', 'status', 'ms', 'client']
-const SHOWN = 'at,kind,username,tool,ok,status,ms,actor'
+const FIELDS = ['kind', 'username', 'actor', 'tool', 'ok', 'status', 'ms', 'client', 'ref']
+const SHOWN = 'at,kind,username,tool,ok,status,ms,actor,ref'
 const DEFAULT_LIMIT = 100
 const MAX_LIMIT = 200
 const DAY_MS = 24 * 3600e3

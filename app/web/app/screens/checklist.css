@@ -21,16 +21,21 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* The preparation sheet (/phieu), DESIGN.md sections 5 to 7: progress ring, notes, the next step, warnings, one row for each paper, fee and deadline beside, then the code, the QR and the e-mail box. */
-  .check-page { display: grid; gap: 16px; min-width: 0; }
+  /* The preparation sheet (/phieu), DESIGN.md sections 5 to 7: one card with the progress bar, notes, warnings and one row for each paper; beside it the code, the QR and the e-mail box, the next step, fee and deadline. */
+  .check-page { min-width: 0; }
+  .check-body { gap: 20px; }
   .check-head { display: flex; align-items: center; gap: 16px; }
+  .check-head h1 { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+  .check-head .ring { width: 72px; height: 72px; padding: 6px; border-radius: var(--pill); background: var(--surface); box-shadow: var(--shadow-1); }
+  .check-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; }
+  .check-meta .code-tag { padding: 4px 10px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font: 500 13px var(--font-mono); }
+  .check-disclaimer { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 20px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); border-radius: var(--r); background: var(--warn-soft); color: var(--warn); font-size: 15px; font-style: italic; font-weight: 600; }
+  .check-disclaimer svg { flex: none; width: 22px; height: 22px; }
+  /* A sheet not opened yet: open one by its code, or start one from a procedure. */
   .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .check-kicker { margin: 0; color: var(--ink-3); font-size: 14px; }
   .check-promise { margin: 0; color: var(--ink-2); font-size: 15px; }
   .check-status { margin: 0; color: var(--ink-2); font-size: 15px; }
-  .check-empty { margin: 0; font-size: 17px; }
-  .check-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .check-open input { flex: 1 1 200px; width: auto; }
   .check-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .check-skeleton { --sk-h: 160px; border-radius: var(--r); }
 
@@ -43,10 +48,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   .check-grid { display: grid; gap: 16px; min-width: 0; }
   .check-main { display: grid; align-content: start; gap: 16px; min-width: 0; }
-  .check-items { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .check-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 12px 16px; }
+  .check-items { display: grid; margin: 0; padding: 4px 0; list-style: none; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  /* One paper: its icon, its name and rule, its state as a pill, then what can be done about it (DESIGN.md section 5, Paper row). */
+  .check-item { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: 8px 14px; padding: 16px 20px; }
   .check-item + .check-item { border-top: 1px solid var(--line); }
-  .check-state { flex: none; }
+  .check-paper { grid-row: 1; grid-column: 1; width: 30px; height: 30px; margin-top: 2px; color: var(--ink-2); }
+  .check-item .check-text { grid-row: 1; grid-column: 2; }
+  .check-state { grid-row: 1; grid-column: 3; flex: none; }
+  .check-row-actions { grid-column: 2 / -1; }
+  .check-text b { font-size: 17px; font-weight: 700; line-height: 1.3; }
   .check-row-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 8px; }
   .check-rule { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
   .check-text .fold { width: 100%; border-bottom: 0; }
@@ -61,10 +71,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-extra li { display: grid; gap: 2px; }
   .check-extra b { color: var(--ink); font-size: 15px; font-weight: 600; }
   .check-label { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 600; }
-  .check-notes { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .check-notes { display: grid; gap: 4px; padding: 14px 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .check-notes ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: 15px; }
 
-  .check-next { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .check-next { display: grid; gap: 8px; padding: 20px; border: 1.5px solid var(--glass-line); border-left: 4px solid var(--accent); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .check-next .check-label { color: var(--accent-ink); font-size: 13px; letter-spacing: 0.02em; }
   .check-next-text { margin: 0; font: 700 17px/1.3 var(--font-heading); }
   .check-next-detail { margin: 0; color: var(--ink); font-size: 15px; }
   .check-next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
@@ -78,7 +89,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-issue-seen { color: var(--ink-3); }
   .check-more { margin: 0; color: var(--ink-2); font-size: 14px; }
 
-  .check-aside { display: grid; align-content: start; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .check-aside { display: grid; align-content: start; gap: 16px; padding: 20px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .check-facts { display: grid; gap: 16px; margin: 0; }
   .check-facts dt, .check-sub { color: var(--ink-3); font-size: 13px; }
   .check-facts dd { margin: 0; font-size: 15px; }
@@ -88,9 +99,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-legal dt { color: var(--ink-2); font-size: 13px; font-weight: 600; }
   .check-legal dd { margin: 0; }
   .check-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .check-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
-  .check-keep { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .check-keep h2 { margin: 0; font: 700 17px/1.2 var(--font-heading); }
+  /* The column shrinks to the window: a long button wraps its words instead of widening the column (320px phones). */
+  .check-side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-width: 0; }
+  .check-side > * { min-width: 0; }
+  .check-next-actions .btn { max-width: 100%; white-space: normal; text-align: center; }
+  .check-keep { display: grid; gap: 12px; padding: 20px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .check-keep h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 20px/1.2 var(--font-heading); }
+  .check-keep h2::before { content: ''; flex: none; width: 4px; height: 20px; border-radius: var(--pill); background: var(--accent); }
   .check-keep-help { margin: 0; color: var(--ink-2); font-size: 14px; }
   .check-keep-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .check-mail { display: grid; gap: 8px; }
@@ -99,19 +114,124 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-mail-row input { flex: 1 1 auto; min-width: 0; }
   .check-mail-result { margin: 0; font-size: 14px; }
   .check-mail-error { padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
-  .check-code { display: flex; align-items: center; gap: 12px; }
-  .check-code img { flex: none; padding: 6px; border-radius: var(--r-sm); background: var(--surface); }
-  .check-code > div { display: grid; gap: 2px; min-width: 0; }
+  /* The code under its QR, in a pale red pill, as the design team draws the sheet's code. */
+  .check-code { display: grid; justify-items: center; gap: 10px; text-align: center; }
+  .check-code img { flex: none; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  .check-code > div { display: grid; justify-items: center; gap: 4px; min-width: 0; }
   .check-code-line { margin: 0; }
-  .check-code-text { font-size: 17px; }
+  .check-code-text { display: inline-block; padding: 4px 16px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); font-size: 20px; font-weight: 700; }
+  .check-keep-actions { justify-content: center; }
 
+  @media (max-width: 639px) {
+    .check-head { align-items: flex-start; }
+    .check-head h1 { font-size: 24px; }
+    .check-head .ring { width: 56px; height: 56px; }
+    .check-item { grid-template-columns: 24px minmax(0, 1fr); padding: 14px 16px; }
+    .check-paper { width: 24px; height: 24px; }
+    .check-state { grid-row: 2; grid-column: 2; justify-self: start; }
+  }
+  @media (min-width: 640px) {
+  }
   @media (min-width: 1024px) {
-    .check-grid { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 24px; }
+    .check-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 32px; }
   }
   @media print {
     /* The sheet on paper: no controls, the e-mail box and the action bar; the folded rules are opened by useFoldsOpenOnPrint. */
+    .hero-band { background: none; }
+    .hero-band::before, .crumbs { display: none; }
     .top-bar, .bottom-bar, .action-bar, .check-next-actions, .check-row-actions, .check-keep-actions, .check-mail, .check-mail-result, .fold-caret { display: none; }
     .check-grid { grid-template-columns: minmax(0, 1fr); }
     .check-item, .check-issues li, .check-notes, .check-next, .check-keep { break-inside: avoid; }
   }
+
+  /* The sheet after the design team's second mockup: the page's title in the hero, one card with the procedure, its progress bar
+     and the papers, the code, the next step and the figures on the right. */
+  .check-card { display: grid; gap: 16px; min-width: 0; padding: 20px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+  .check-card .check-head { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .check-card .check-head > .tile { width: 56px; height: 56px; }
+  .check-card .check-head > .tile svg { width: 30px; height: 30px; }
+  .check-card .check-head h1 { font-size: 24px; }
+  .check-card .check-meta .chip { background: var(--surface-2); border-color: var(--line); color: var(--ink-2); }
+  .check-card .check-progress { grid-column: 1 / -1; display: grid; justify-items: stretch; gap: 8px; }
+  .check-progress p { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .check-bar { display: block; height: 10px; border-radius: var(--pill); background: var(--line); overflow: hidden; }
+  .check-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--ok); transition: width var(--base) var(--ease); }
+  .check-card .check-items { box-shadow: none; }
+  .check-card .check-notes { border: 0; background: var(--surface-2); box-shadow: none; }
+  .check-card .sec-title { margin: 0; }
+  /* The state of a paper as a filled pill, as in the mockup. */
+  .check-card .check-state { gap: 6px; padding: 6px 14px; border-color: transparent; font-size: 14px; font-weight: 700; }
+  .check-card .check-state svg { width: 18px; height: 18px; }
+  @media (min-width: 640px) {
+    .check-card { padding: 24px; }
+    .check-card .check-head { grid-template-columns: 64px minmax(0, 1fr) minmax(200px, 280px); }
+    .check-card .check-head > .tile { width: 64px; height: 64px; }
+    .check-card .check-progress { grid-column: 3; padding-left: 20px; border-left: 1px solid var(--line); }
+    .check-card .check-head h1 { font-size: 28px; }
+  }
+
+  /* /phieu with no sheet open, after the design team's vnegov-phieu-landing mockup: its own hero art (the red flag ribbon), the
+     title with the sheet art, three aims (on the shared hero art of every page); the code box and the red "Lập phiếu mới" card rising
+     over the hero's edge; four steps; what the sheet is good for. */
+  .check-aims { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .check-aims li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--pill); background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: 14px; font-weight: 600; }
+  .check-aims li svg { width: 18px; height: 18px; }
+  .check-aims li[data-tone='pink'] { color: var(--accent-ink); background: color-mix(in srgb, var(--accent-soft) 92%, transparent); }
+  .check-aims li[data-tone='blue'] { color: var(--tile-blue-ink); background: color-mix(in srgb, var(--tile-blue) 92%, transparent); }
+  .check-aims li[data-tone='green'] { color: var(--tile-green-ink); background: color-mix(in srgb, var(--tile-green) 92%, transparent); }
+  .check-landing-body { display: grid; gap: 28px; }
+  .check-landing-cards { display: grid; gap: 16px; margin-top: -56px; position: relative; }
+  .check-find, .check-new { display: grid; gap: 14px 16px; padding: 22px; border-radius: var(--r-lg); box-shadow: var(--shadow); }
+  .check-find { grid-template-columns: 56px minmax(0, 1fr); align-content: start; border: 1px solid var(--line); background: linear-gradient(135deg, var(--surface), color-mix(in srgb, var(--accent-soft) 45%, var(--surface))); }
+  .check-find > .tile { width: 56px; height: 56px; }
+  .check-find h2, .check-new h2 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
+  .check-find p { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; }
+  .check-find-form { grid-column: 1 / -1; }
+  .check-find-form .find-bar input { flex: 1 1 0; min-width: 0; width: auto; }
+  .check-find-form .find-bar > svg { color: var(--ink-3); }
+  .check-new { grid-template-columns: minmax(0, 1fr); justify-items: start; align-items: center; color: var(--on-accent); background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--brand-400) 70%, transparent) 0%, transparent 55%), linear-gradient(135deg, var(--brand-500) 0%, var(--brand-600) 55%, var(--brand-800) 100%); }
+  .check-new img { width: 120px; height: auto; filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--brand-900) 30%, transparent)); }
+  .check-new h2 { color: var(--on-accent); }
+  .check-new p { margin: 6px 0 14px; color: color-mix(in srgb, var(--on-accent) 92%, transparent); font-size: 15px; line-height: 1.5; }
+  .check-new-go { gap: 8px; border-color: var(--surface); background: var(--surface); color: var(--accent-ink); font-weight: 700; }
+  .check-new-go:hover { background: var(--accent-soft); }
+  .check-new-go svg { width: 20px; height: 20px; }
+  .check-flow { display: grid; gap: 14px; }
+  .check-flow .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .check-flow .sec-title { margin: 0; }
+  .check-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+  .check-steps li { position: relative; display: grid; grid-template-columns: 28px 48px minmax(0, 1fr); gap: 12px; align-items: center; padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .check-steps .tile { width: 48px; height: 48px; }
+  .check-steps .tile svg { width: 26px; height: 26px; }
+  .check-step-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; }
+  .check-steps li[data-tone='blue'] .check-step-n { background: var(--tile-blue); color: var(--tile-blue-ink); }
+  .check-steps li[data-tone='purple'] .check-step-n { background: var(--tile-purple); color: var(--tile-purple-ink); }
+  .check-steps li[data-tone='green'] .check-step-n { background: var(--tile-green); color: var(--tile-green-ink); }
+  .check-steps b, .check-gains b { display: block; font-size: 16px; font-weight: 800; }
+  .check-steps small, .check-gains small { display: block; margin-top: 2px; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
+  .check-gains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 18px; list-style: none; border-radius: var(--r-lg); background: linear-gradient(135deg, var(--surface), color-mix(in srgb, var(--accent-soft) 55%, var(--surface))); box-shadow: var(--shadow-1); }
+  .check-gains li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .check-gains .tile { width: 44px; height: 44px; border-radius: var(--pill); }
+  .check-gains .tile svg { width: 22px; height: 22px; }
+  .check-gains b { color: var(--accent-ink); }
+  @media (min-width: 640px) {
+    .check-new { grid-template-columns: 150px minmax(0, 1fr); }
+    .check-new img { width: 150px; }
+  }
+  @media (min-width: 1024px) {
+    .check-landing-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+    .check-find, .check-new { padding: 28px; }
+    .check-new { grid-template-columns: 180px minmax(0, 1fr); }
+    .check-new img { width: 180px; }
+    .check-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+    .check-steps li { grid-template-columns: 48px minmax(0, 1fr); padding-top: 22px; }
+    .check-step-n { position: absolute; top: -12px; left: 14px; }
+    .check-steps li + li::before { content: ''; position: absolute; left: -26px; top: 50%; width: 20px; border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); }
+    .check-gains { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 20px 28px; }
+    .check-gains li + li { padding-left: 16px; border-left: 1px solid var(--line); }
+  }
+  @media (max-width: 639px) {
+    .check-gains { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  }
+  @media print { .check-landing-cards, .check-gains { box-shadow: none; } }
 }

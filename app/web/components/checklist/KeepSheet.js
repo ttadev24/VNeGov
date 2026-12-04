@@ -18,22 +18,32 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { EnvelopeSimple, Printer } from '@phosphor-icons/react'
+import { useState } from 'react'
+import { Copy, EnvelopeSimple, Printer } from '@phosphor-icons/react'
 import { expiryText } from '../../lib/checklistView.js'
 import { useMailSend } from '../../lib/useMailSend.js'
 
 /**
- * The last block of the sheet (DESIGN.md section 5, Keep the sheet): the QR and the code that reopen it, how long it is kept,
- * print, and, when the server can send mail, an address box in place. onSend resolves when the mail left and rejects with a
+ * The first block of the sheet's side column, "Mã phiếu chuẩn bị" (DESIGN.md section 5, Keep the sheet): the QR and the code that
+ * reopen it, how long it is kept, copy, print, and, when the server can send mail, an address box in place. onSend resolves when the mail left and rejects with a
  * sentence for the citizen; the address lives only in this form and in the sentence that says where the mail went.
  */
 export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, busy = false }) {
   const { open, setOpen, email, setEmail, sending, sentTo, failure, input, toggle, send } = useMailSend(onSend)
   const expiry = expiryText(expiresAt)
+  const [copied, setCopied] = useState(false)
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+    } catch (e) {
+      console.error('keep: copy failed', e)
+    }
+  }
 
   return (
     <section className="check-keep" aria-labelledby="check-keep-title">
-      <h2 id="check-keep-title">Giữ phiếu</h2>
+      <h2 id="check-keep-title">Mã phiếu chuẩn bị</h2>
       <div className="check-code">
         <img src={`/public/checklists/${encodeURIComponent(code)}/qr.svg`} alt={`Mã QR mở lại phiếu ${code}`} width="96" height="96" />
         <div>
@@ -48,7 +58,8 @@ export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, b
             <EnvelopeSimple aria-hidden="true" />Gửi vào email
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
+        <button type="button" className="btn btn-line" onClick={copyCode}><Copy aria-hidden="true" />{copied ? 'Đã chép mã' : 'Sao chép mã'}</button>
+        <button type="button" className="btn btn-line" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
       </div>
       {canEmail && open && (
         <form className="check-mail" id="check-mail" onSubmit={send}>

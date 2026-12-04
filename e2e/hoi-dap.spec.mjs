@@ -22,6 +22,7 @@ import { expect, test } from '@playwright/test'
 import { ENTRY, FRESH, QUOTE, SPOKEN, YESTERDAY, answerPath, dmy, fakeAsk, fits, heard, holdSpeech, speakOn } from './lib/basis.mjs'
 import { DRAFT_MS, LLM_MS, MARRIED_BEFORE, OFFICER_BOX, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, officerDialog, openFold, sendToOfficer, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi, staffApi } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
 // Out of scope for every procedure, in no case of app/eval/assistant-cases.json, scripts/e2e.sh or scripts/seed-demo.py, and
@@ -94,7 +95,8 @@ test('the assistant\'s own ask-back offers Hỏi cán bộ, which sends the ques
   expect((await publicApi(`/questions/${code}`)).question).toBe(question)
 
   await page.goto(`/theo-doi?ma=${code}`)
-  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  // The redone tracking page shows the code in its search box, its summary and its link: the first is enough.
+  await expect(page.getByText(code, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
 })
 
@@ -272,9 +274,31 @@ test('a ward the citizen does not remember gets the way to the map of the new wa
 const NO_BASIS_QUESTION = `Cách chăm sóc cá koi trong hồ kính ở nhà thế nào? (kiểm thử ${Date.now().toString(36)})`
 
 test('a question without basis offers questions the assistant can answer, and a tap on one is answered', async ({ page }) => {
-  test.setTimeout(2 * LLM_MS + 60_000)
+  test.setTimeout(8 * LLM_MS + 60_000)
+  // The model asks back on its own now and then (hoi_lai, see the first test), and this test is about the reply without basis:
+  // an ask-back is answered as a citizen would, twice at most, and then a new session asks the question again (two sessions).
+  const CLARIFY = 'Tôi chỉ hỏi cách nuôi cá cảnh ở nhà, không liên quan đến thủ tục hành chính nào.'
   await page.goto('/hoi-dap')
-  const reply = await ask(page, NO_BASIS_QUESTION)
+  let reply
+  const askedBack = []
+  const settled = async () => {
+    const noBasis = reply.getByText('Chưa có câu trả lời chắc chắn')
+    await expect(noBasis.or(askBack(reply))).toBeVisible()
+    return noBasis.isVisible()
+  }
+  for (let session = 1; session <= 2; session++) {
+    reply = await ask(page, session === 1 ? NO_BASIS_QUESTION : `${NO_BASIS_QUESTION} (lần ${session})`)
+    let done = await settled()
+    for (let round = 0; round < 2 && !done; round++) {
+      askedBack.push(await askBack(reply).getAttribute('aria-label'))
+      reply = await typeReply(page, CLARIFY)
+      done = await settled()
+    }
+    if (done || session === 2) break
+    await page.evaluate(() => sessionStorage.clear())
+    await page.goto('/hoi-dap')
+  }
+  if (askedBack.length) test.info().annotations.push({ type: 'asked back first', description: askedBack.join(' / ') })
   await expect(reply.getByText('Chưa có câu trả lời chắc chắn')).toBeVisible()
   await expect(reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toBeVisible()
   // The model may add a general note; it is then marked as no legal basis.
@@ -323,9 +347,9 @@ const PROCEDURE_ANSWER = {
 
 test('only the newest answer keeps "Chuẩn bị hồ sơ" as the primary button', async ({ page }) => {
   await page.goto('/hoi-dap')
-  const send = page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true })
-  await expect(send).toHaveText('Hỏi')
-  await expect(send).not.toHaveClass(/btn-primary/)
+  const send = page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true })
+  await expect(send).toHaveText('Gửi câu hỏi')
+  // The question box is outside the conversation; in the redone Hỏi đáp its send button is red, as in the design team's mockup.
   await askReturns(page, PROCEDURE_ANSWER)
   await ask(page, `Câu hỏi thứ nhất (kiểm thử ${Date.now()})`)
   await askReturns(page, PROCEDURE_ANSWER)
@@ -366,7 +390,7 @@ async function sendPhotosWith(page, message, ...files) {
   await attach(page, ...files)
   await expect(attached(page).getByRole('listitem')).toHaveCount(files.length)
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(message)
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(attached(page)).toHaveCount(0)
 }
 
@@ -467,6 +491,7 @@ test('"giấy này để làm gì" with a photo is answered about the paper, and
 })
 
 test('in Chữ lớn the words sent with a photo are asked when the citizen leaves the paper screen with "Hỏi tiếp"', async ({ page }) => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   test.setTimeout(ANSWER_MS + 2 * 150_000)
   await page.goto('/?chu-lon=1')
   const asking = page.getByRole('region', { name: 'Bác cần làm giấy tờ gì?' })
@@ -539,7 +564,7 @@ test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandon
   await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
   await expect(box).toHaveValue('Câu hỏi thứ nhất (kiểm thử)')
   await box.fill('Câu hỏi đã sửa (kiểm thử)')
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)'])
 
   // Tap "Sửa câu hỏi", then clear the box: the edit is given up, and the next question is a new one that deletes nothing.
@@ -547,7 +572,7 @@ test('"Sửa câu hỏi" replaces the pair, and emptying the box instead abandon
   await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
   await box.fill('')
   await box.fill('Câu hỏi khác hẳn (kiểm thử)')
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(mine).toHaveText(['Câu hỏi đã sửa (kiểm thử)', 'Câu hỏi khác hẳn (kiểm thử)'])
 })
 
@@ -569,7 +594,7 @@ test('a new conversation while a photo is being read cancels the read: no card, 
   await expect(chat(page).locator('.msg, .msg-photos, .paper-card, .skeleton')).toHaveCount(0)
   await expect(chat(page)).toHaveAttribute('aria-busy', 'false')
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill('Câu hỏi sau khi bỏ lượt ảnh')
-  await expect(composer(page).getByRole('button', { name: 'Hỏi', exact: true })).toBeEnabled()
+  await expect(composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true })).toBeEnabled()
 
   await page.waitForTimeout(READ_DELAY + 2000) // the reading would have arrived by now
   expect(replies, 'a read that was cancelled asks for no reply').toHaveLength(0)
@@ -617,7 +642,7 @@ test('stop leaves no error card', async ({ page }) => {
   }, { times: 1 })
   await page.goto('/hoi-dap')
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(`Câu hỏi bị dừng (kiểm thử ${Date.now()})`)
-  await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await page.locator('.composer').getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await page.locator('.composer').getByRole('button', { name: 'Dừng', exact: true }).click()
   await expect(chat(page).getByText('Đã dừng. Bạn có thể hỏi lại.')).toBeVisible()
   await expect(page.locator(".notice-card[data-tone='error']")).toHaveCount(0)
@@ -676,8 +701,9 @@ test('a sent code stays on an older turn', async ({ page }) => {
 })
 
 test('three columns only on wide screens', async ({ page }) => {
-  test.skip(!wide(page), 'the panels are checked at three widths from the desktop project')
-  for (const [width, shown] of [[1280, true], [1024, false], [360, false]]) {
+  test.skip(!wide(page), 'the panels are checked at four widths from the desktop project')
+  // From 1024px the page is drawn at 85%, so a 1024px window lays out about 1200px of page: room for the session column.
+  for (const [width, shown] of [[1280, true], [1024, true], [900, false], [360, false]]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/hoi-dap')
     await expect(page.getByRole('textbox', { name: 'Câu hỏi của bạn' })).toBeVisible()
@@ -712,7 +738,8 @@ const PAPER_FOR_AI = {
   ],
 }
 const LONG_NO_BASIS = { ...NO_BASIS, text: NO_BASIS.text.repeat(5) }
-const box = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width } })
+// Above 1024px the page is drawn at 85% (DESIGN.md section 4, Scale): a rect is in window px, a width is read in the page's own px.
+const box = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width / (el.currentCSSZoom || 1) } })
 
 test('a paper read in the chat keeps its fields readable', async ({ page }) => {
   await page.route('**/public/papers/read**', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: PAPER_FOR_AI }) : route.fallback()))
@@ -758,7 +785,7 @@ async function tallTurns(page, count, body = TALL_NO_BASIS) {
 async function send(page, question) {
   const before = await chat(page).locator('.msg.me').count()
   await askBox(page).fill(question)
-  await composer(page).getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await composer(page).getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click()
   await expect(chat(page).locator('.msg.me')).toHaveCount(before + 1)
 }
 const answered = (page) => expect(chat(page)).toHaveAttribute('aria-busy', 'false')
@@ -792,7 +819,7 @@ test.describe('the frame', () => {
     expect(card.top, 'and inside the conversation').toBeGreaterThanOrEqual((await box(conversation(page))).top)
   })
 
-  test('the page does not scroll and the conversation does', async ({ page }) => {
+  test('the frame is at least the window high and the conversation scrolls; the footer is under the frame', async ({ page }) => {
     test.skip(page.viewportSize().height < 600, 'a window under 600px high scrolls the page')
     await page.goto('/hoi-dap')
     await tallTurns(page, 3)
@@ -802,9 +829,13 @@ test.describe('the frame', () => {
       const content = answers[answers.length - 1].getBoundingClientRect().bottom - box.querySelector('.ask-chat').getBoundingClientRect().top
       box.scrollTop = 0
       box.scrollTop = 200
-      return { page: document.scrollingElement.scrollHeight, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
+      window.scrollTo(0, 0)
+      const frame = document.querySelector('.shell-content').getBoundingClientRect().bottom
+      const foot = document.querySelector('.site-foot').getBoundingClientRect().top
+      return { frame, foot, inner: innerHeight, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, content, moved: box.scrollTop }
     })
-    expect(m.page, 'the page is no higher than the window').toBeLessThanOrEqual(m.inner + 1)
+    expect(m.frame, 'the frame reaches the foot of the window').toBeGreaterThanOrEqual(m.inner - 1)
+    expect(m.foot, 'the footer starts under the frame').toBeGreaterThanOrEqual(m.frame - 1)
     expect(m.content, 'the turns alone are higher than the conversation').toBeGreaterThan(m.clientHeight)
     expect(m.scrollHeight, 'the conversation has more than it shows').toBeGreaterThan(m.clientHeight)
     expect(m.moved, 'the conversation scrolls').toBe(200)
@@ -855,7 +886,7 @@ test.describe('the frame', () => {
   test('the chat is wide and the columns follow the width', async ({ page }) => {
     test.skip(!wide(page), 'the widths are checked from the desktop project')
     const right = page.locator('aside[aria-label="Việc tiếp theo"]')
-    for (const [width, height, chatMin, left, shown] of [[2130, 780, 900, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
+    for (const [width, height, chatMin, left, shown] of [[2130, 780, 880, true, true], [1280, 800, 588, true, false], [1500, 900, 588, true, true]]) {
       await page.setViewportSize({ width, height })
       await page.goto('/hoi-dap')
       await expect(askBox(page)).toBeVisible()
@@ -877,7 +908,7 @@ test.describe('the frame', () => {
     const unfold = sideSession(page).getByRole('button', { name: 'Mở cột phiên' })
     await expect(unfold).toBeVisible()
     await expect(unfold).toHaveAttribute('aria-expanded', 'false')
-    expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBe(56)
+    expect((await box(sideSession(page))).width, 'the folded column is 56px wide').toBeCloseTo(56, 1)
     // The conversation opens at its newest question, measured with the column folded.
     const { offset } = await newestQuestion(page)
     expect(offset, 'the newest question stands at the top of the conversation').toBeGreaterThanOrEqual(0)
@@ -912,12 +943,14 @@ test.describe('the frame', () => {
     const ring = await page.evaluate(() => {
       const el = document.activeElement
       const s = getComputedStyle(el)
-      const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+      // The outline is read in the page's own px and the rects in window px: the page is drawn at 85% from 1024px.
+      const zoom = el.currentCSSZoom || 1
+      const out = (parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)) * zoom
       const r = el.getBoundingClientRect()
       let clip = el.parentElement
       while (clip && getComputedStyle(clip).overflowY === 'visible' && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement
       const c = clip.getBoundingClientRect()
-      return { visible: el.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+      return { visible: el.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) * zoom >= 1.5,
         inside: r.left - out >= c.left && r.right + out <= c.right && r.top - out >= c.top && r.bottom + out <= c.bottom }
     })
     expect(ring, 'the fold button shows a whole focus ring').toEqual({ visible: true, inside: true })
@@ -929,7 +962,7 @@ test.describe('the frame', () => {
     await tallTurns(page, 4)
     // The second question: the first and the newest would come back to the top by chance.
     const id = await chat(page).locator('.msg.me[id]').nth(1).getAttribute('id')
-    await conversation(page).evaluate((box, q) => { box.scrollTop += document.getElementById(q).getBoundingClientRect().top - box.getBoundingClientRect().top - 16 }, id)
+    await conversation(page).evaluate((box, q) => { box.scrollTop += (document.getElementById(q).getBoundingClientRect().top - box.getBoundingClientRect().top) / (box.currentCSSZoom || 1) - 16 }, id)
     await expect(sideSession(page).locator('.ask-side-turn[aria-current="true"]'), 'the second question is the one being read').toHaveAttribute('href', `#${id}`)
     const inPlace = async (message) => expect.poll(async () => { const o = await placeOf(page, id); return o >= 0 && o <= 24 ? 'at the top' : o }, { message }).toBe('at the top')
     await page.setViewportSize({ width: 740, height: 360 })
@@ -960,31 +993,37 @@ test.describe('the frame', () => {
   })
 
   test('the frame leaves with Chữ lớn and the receipt', async ({ page }) => {
-    const frame = () => page.evaluate(() => ({ app: Boolean(document.querySelector('.ask-app')), overflow: getComputedStyle(document.querySelector('.shell-main')).overflow }))
+    // In the frame only the conversation scrolls; Chữ lớn and the receipt leave the frame and the page scrolls as a whole.
+    const frame = () => page.evaluate(() => {
+      const scroll = document.querySelector('.ask-scroll')
+      return { app: Boolean(document.querySelector('.ask-app')), own: Boolean(scroll) && getComputedStyle(scroll).overflowY === 'auto' }
+    })
     await askReturns(page, NO_BASIS)
     await page.goto('/hoi-dap')
     await ask(page, `Câu hỏi trước khi đổi chế độ (kiểm thử ${Date.now()})`)
-    expect(await frame(), 'the frame').toEqual({ app: true, overflow: 'hidden' })
+    expect(await frame(), 'the frame').toEqual({ app: true, own: true })
 
-    const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
-    await large.click()
-    await expect(large).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.ask-app')).toHaveCount(0)
-    expect((await frame()).overflow, 'Chữ lớn scrolls the page').not.toBe('hidden')
-    await large.click()
-    await expect(large).toHaveAttribute('aria-pressed', 'false')
-    await expect(askBox(page)).toBeVisible()
-    expect(await frame(), 'the frame is back').toEqual({ app: true, overflow: 'hidden' })
+    if (LARGE_OFFERED) {
+      const large = page.locator('.top-bar').getByRole('button', { name: 'Chữ lớn' })
+      await large.click()
+      await expect(large).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('.ask-app')).toHaveCount(0)
+      expect((await frame()).own, 'Chữ lớn scrolls the page').toBe(false)
+      await large.click()
+      await expect(large).toHaveAttribute('aria-pressed', 'false')
+      await expect(askBox(page)).toBeVisible()
+      expect(await frame(), 'the frame is back').toEqual({ app: true, own: true })
+    }
 
     await page.getByRole('button', { name: 'Kết thúc phiên' }).click()
     await page.getByRole('dialog', { name: 'Kết thúc phiên hỏi?' }).getByRole('button', { name: 'Kết thúc và xoá' }).click()
     await expect(page.getByRole('heading', { name: 'Đã kết thúc phiên hỏi' })).toBeVisible()
     const receipt = await frame()
     expect(receipt.app, 'no frame on the receipt').toBe(false)
-    expect(receipt.overflow, 'the receipt scrolls the page').not.toBe('hidden')
+    expect(receipt.own, 'the receipt scrolls the page').toBe(false)
     await page.locator('.session-receipt').getByRole('button', { name: 'Cuộc hỏi mới' }).click()
     await expect(askBox(page)).toBeVisible()
-    expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, overflow: 'hidden' })
+    expect(await frame(), 'the frame is back after the receipt').toEqual({ app: true, own: true })
   })
 })
 

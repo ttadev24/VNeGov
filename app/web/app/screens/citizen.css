@@ -42,7 +42,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .hint { color: var(--ok); font-size: 13px; }
   .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   /* Forms. */
-  .sheet { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: clamp(1.1rem, 3vw, 2.25rem); }
+  .sheet { background: var(--glass); border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); padding: clamp(1.1rem, calc(3vw / var(--zoom)), 2.25rem); box-shadow: var(--glass-lift); }
   .sheet[data-domain] { background-image: linear-gradient(var(--d-accent), var(--d-accent)); background-repeat: no-repeat; background-size: 100% 6px; }
   .sheet > h3:first-child, .sheet > .doc-meta + h3 { font-size: 20px; margin-bottom: 0.75rem; }
   .field { display: grid; gap: 0.35rem; align-content: start; }
@@ -51,8 +51,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .field label small { font-weight: 400; color: var(--ink-3); }
   .actions .choices { justify-content: end; }
   /* Cards in lists: white tile, a pastel icon by procedure family, a status pill. */
-  .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
-    padding: 1rem 1.25rem; margin-bottom: 0.75rem; width: 100%; text-align: left; animation: rise 320ms var(--ease) both; }
+  .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: var(--glass); border: 1.5px solid var(--glass-line); border-radius: var(--r-lg);
+    padding: 1rem 1.25rem; margin-bottom: 0.75rem; width: 100%; text-align: left; animation: rise 320ms var(--ease) both; box-shadow: var(--glass-lift); }
   .row > div { flex: 1; min-width: 0; }
   .row.done { background: var(--surface-2); }
   .row h3 { margin: 0.1rem 0 0.15rem; }
@@ -85,7 +85,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   a.chip::before { content: '§' / ''; font-weight: 700; }
   a.chip:hover { background: var(--info-soft); transform: translateY(-1px); }
   .chips .chip button { margin-left: 0.15rem; text-decoration: none; padding: 0 0.25rem; font-size: 15px; line-height: 1; }
-  .ask-form label { font-size: 14px; font-weight: 600; }
   .ask-line { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
   .ask-line input { flex: 1; min-width: 0; }
   /* Tap-to-talk: a round button the size of a phone touch target, red while it listens. */
@@ -174,7 +173,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader { margin: 0.5rem 0 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
   .reader legend { font-family: var(--font-body); font-size: 14px; font-weight: 700; }
   /* DESIGN 9: one focus ring in the reader, over the app's own blue one. */
-  .reader :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .reader :focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
   .large-text { font-size: 1.25rem; line-height: 1.55; }
   @media (prefers-reduced-motion: reduce) { .large-text *, .large-text *::before, .large-text *::after { animation: none !important; transition: none !important; } }
   .step h1 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }
@@ -191,7 +190,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
   .basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
   .step-input { width: 100%; min-height: 64px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--line-2); border-radius: var(--r); background: var(--surface); }
-  .step-input:focus { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
+  .step-input:focus { border-color: var(--accent); outline: calc(3px / var(--zoom)) solid var(--accent); outline-offset: 2px; }
   .large-text .field label { font-size: 1.25rem; }
   .large-text .note, .large-text .mic-note, .large-text .hint, .large-text .doc-meta, .large-text .read-note { font-size: 17px; }
   .large-text h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }
@@ -262,13 +261,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      view under the top bar (64px) while the page scrolls, so the e-mail box never moves with the length of the progress. Every
      grid that holds text has a minmax(0, 1fr) track, or a long word widens it. */
   .track-layout, .track-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
-  .track-layout .track-mail { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .track-layout .track-mail { padding: 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
   .track-main .track-answer, .track-progress.card { padding: 16px; }
   @media (min-width: 1024px) {
     .track-page--open { max-width: none; }
     .track-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
     .track-main { grid-column: 1; grid-row: 1; gap: 24px; }
-    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(100dvh - 88px); overflow-y: auto; }
+    .track-aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 88px; max-height: calc(calc(100dvh / var(--zoom)) - 88px); overflow-y: auto; }
   }
 
   /* DESIGN.md section 5, Dossier. */
@@ -355,4 +354,199 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nguon-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
   .nguon-table .chips { margin: 0; }
   .nguon-search .doc-meta { margin: 0; }
+
+  /* Theo dõi in the design team's look (vnegov-theo-doi): the shared frame, a compact hero with the look-up box, then the holder
+     card, progress and the dossier as white cards on the sky canvas. Chữ lớn keeps its own screen (large.css). */
+  .track-page.wide-page { display: flex; flex-direction: column; gap: 0; max-width: none; padding-top: 0; }
+  .track-page.wide-page .page-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .crumbs-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; cursor: pointer; }
+  .crumbs-btn:hover { color: var(--accent); text-decoration: underline; }
+  .track-page .hero-copy .track-form { width: min(620px, 100%); margin-top: 8px; }
+  .track-page .track-form .find-bar input { flex: 1 1 0; width: auto; }
+  @media (min-width: 640px) { .track-page .track-form .find-bar { flex-wrap: nowrap; } }
+  .track-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .track-page .track-recent, .track-note { padding: 20px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+  .track-note { display: grid; gap: 6px; border-left: 4px solid var(--info); }
+  .track-page .track-file { display: grid; gap: 16px; max-width: 760px; padding: 20px; }
+  .track-note h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; }
+  .track-note h2 svg { width: 22px; height: 22px; color: var(--info); }
+  .track-note p { color: var(--ink-2); font-size: 15px; }
+  .track-page .card { border: 0; border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+  .track-page .track-holder { padding: 20px; box-shadow: var(--shadow); }
+  .track-page .track-holder .track-holder__title { font-size: 24px; font-weight: 800; }
+  .track-page .track-progress h2, .track-page .track-mail h2, .track-page .track-recent h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+  .track-page .track-progress h2::before, .track-page .track-mail h2::before, .track-page .track-recent h2::before { content: ''; flex: none; width: 4px; height: 22px; border-radius: var(--pill); background: var(--accent); }
+  .track-page .track-progress.card, .track-page .track-dossier { padding: 20px; }
+  .track-page .track-layout .track-mail { padding: 20px; border: 0; border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+  .track-page .track-code { padding: 2px 10px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); }
+  /* The roles of the mockup's "Ai đang giữ câu hỏi": three boxes, the holder in pale red. */
+  .track-page .track-roles { gap: 8px; font-size: 14px; }
+  .track-page .track-roles li + li::before { width: 16px; margin: 0 6px 0 0; border-top-color: var(--ink-3); }
+  .track-page .track-roles span { padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); }
+  .track-page .track-roles [aria-current] span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+  /* Progress: a step done is green, the step now red, as in the mockup. */
+  .track-page .track-step[data-state='done'] .track-step__seal { border-color: var(--ok); background: var(--ok); }
+  .track-page .track-step[data-state='done']::before { border-left-color: var(--ok); }
+  .track-page .track-step[data-state='now'] .track-step__seal { border-color: var(--accent); background: var(--surface); color: var(--accent); outline-color: var(--accent-soft); }
+  .track-page .track-step[data-state='now'] .track-step__name, .track-page .track-step__where, .track-page .track-step[data-state='now'] .track-step__role { color: var(--accent-ink); }
+  .track-page .track-step[data-wait='you'] .track-step__seal { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+  .track-page .track-step[data-wait='you'] .track-step__name, .track-page .track-step[data-wait='you'] .track-step__where { color: var(--warn); }
+  .track-page .track-choices .btn { border-color: var(--accent); border-radius: var(--pill); color: var(--accent-ink); }
+  .track-page .track-filter { border-radius: var(--pill); }
+  .track-page .track-filter button[aria-pressed='true'] { background: var(--accent); }
+  .track-page .track-msg[data-from='dan'] { background: var(--accent-soft); border-color: transparent; }
+  /* Second pass, after the design team's reference image: the holder card as a status banner with its icon and "Tự động cập
+     nhật", the roles as three cards, the steps without the role column and the current one on pale red, the dossier titled. */
+  .track-holder__top { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px 16px; align-items: center; justify-self: stretch; }
+  .track-holder__top > .tile { width: 56px; height: 56px; }
+  .track-holder__top > .tile svg { width: 30px; height: 30px; }
+  .track-holder__top > div { display: grid; gap: 4px; min-width: 0; }
+  .track-live { grid-column: 1 / -1; justify-self: start; gap: 6px; background: var(--surface-2); border-color: var(--line); color: var(--ink-2); }
+  .track-live svg { width: 16px; height: 16px; }
+  .track-roles-sec { display: grid; gap: 12px; }
+  .track-roles-sec .sec-title { margin: 0; }
+  .track-role-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .track-role-cards li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px 16px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .track-role-cards li > svg { width: 30px; height: 30px; color: var(--ink-2); }
+  .track-role-cards b { display: block; font-size: 16px; }
+  .track-role-cards small { display: block; font-size: 13px; color: var(--ink-3); }
+  .track-role-cards li[aria-current] { border-color: var(--accent); background: var(--accent-soft); }
+  .track-role-cards li[aria-current] > svg, .track-role-cards li[aria-current] b { color: var(--accent-ink); }
+  .track-dossier__title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 20px; font-weight: 800; }
+  .track-dossier__title::before { content: ''; flex: none; width: 4px; height: 22px; border-radius: var(--pill); background: var(--accent); }
+  .track-page .track-step__role { display: none; }
+  .track-page .track-step__line { justify-content: space-between; }
+  .track-page .track-step[data-state='now'] .track-step__body { margin: -6px -10px 0; padding: 6px 10px 8px; border-radius: var(--r-sm); background: var(--accent-soft); }
+  @media (max-width: 639px) {
+    .track-page .track-holder__top .track-holder__title { font-size: 22px; }
+  }
+  @media (min-width: 640px) {
+    .track-holder__top { grid-template-columns: 64px minmax(0, 1fr) auto; }
+    .track-holder__top > .tile { width: 64px; height: 64px; }
+    .track-live { grid-column: 3; }
+    .track-role-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+    .track-role-cards li + li::before { content: ''; position: absolute; left: -24px; top: 50%; width: 16px; border-top: 2px solid var(--ink-3); }
+    .track-role-cards li + li::after { content: ''; position: absolute; left: -14px; top: calc(50% - 4px); width: 8px; height: 8px; border-top: 2px solid var(--ink-3); border-right: 2px solid var(--ink-3); transform: rotate(45deg); }
+    .track-page .track-step { grid-template-columns: 28px minmax(0, 1fr); }
+    .track-page .track-step::before { left: 13px; }
+  }
+  @media (min-width: 640px) {
+    .track-start { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1024px) {
+    .track-page.wide-page .page-body { gap: 24px; }
+    .track-page .track-aside { top: 88px; }
+  }
+
+  /* Thủ tục after the design team's second mockup: the categories on the left from 1024px, the procedures as rows. */
+  .proc-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+  .proc-cats { display: none; }
+  .proc-dir { display: grid; gap: 16px; min-width: 0; }
+  .proc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .proc-toolbar .proc-pills { flex: 1 1 100%; }
+  .proc-toolbar .proc-count { margin: 0; color: var(--ink-3); font-size: 14px; }
+  .proc-toolbar .proc-sort { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+  .proc-toolbar .proc-sort span { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
+  .proc-toolbar .proc-sort svg { width: 18px; height: 18px; }
+  .proc-rows { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .proc-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px 16px; align-items: center; padding: 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); transition: box-shadow var(--base) var(--ease); }
+  .proc-row:hover { box-shadow: var(--shadow); }
+  .proc-row > .tile { width: 56px; height: 56px; }
+  .proc-row > .tile svg { width: 30px; height: 30px; }
+  .proc-row-main { display: grid; gap: 4px; min-width: 0; }
+  .proc-row h3 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; }
+  .proc-row h3 a { color: var(--ink); text-decoration: none; }
+  .proc-row h3 a:hover { color: var(--accent-ink); text-decoration: underline; }
+  .proc-row-main > p { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .proc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+  .proc-tags .code-tag { padding: 2px 8px; border-radius: var(--r-xs); background: var(--accent-soft); color: var(--accent-ink); font: 500 12px var(--font-mono); }
+  /* The hints flow on one line with their label, as in the mockup. */
+  .proc-page .find-hints ul { display: contents; }
+  .proc-tag { padding: 2px 10px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; font-weight: 600; }
+  .proc-row-time { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink-2); }
+  .proc-row-time svg { flex: none; width: 20px; height: 20px; color: var(--ink-3); }
+  .proc-row-time small { display: block; font-size: 13px; color: var(--ink-3); }
+  .proc-row-time b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .proc-row-go { grid-column: 1 / -1; justify-content: center; }
+  .proc-row-go svg { width: 16px; height: 16px; }
+  .proc-cats h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding-left: 12px; border-left: 4px solid var(--accent); font-size: 20px; font-weight: 800; }
+  .proc-cats h2 svg { width: 26px; height: 26px; color: var(--accent); }
+  .proc-cats ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .proc-cats ul button { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 16px; gap: 12px; align-items: center; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); font: 500 16px var(--font-body); text-align: left; cursor: pointer; }
+  .proc-cats ul button:hover { background: var(--surface-2); }
+  .proc-cats ul button svg { width: 22px; height: 22px; color: var(--ink-2); }
+  .proc-cats ul button svg:last-child { width: 16px; height: 16px; color: var(--ink-3); }
+  .proc-cats ul button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+  .proc-cats ul button[aria-pressed='true'] svg { color: var(--accent); }
+  .proc-cat-n { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .proc-cats ul button[aria-pressed='true'] .proc-cat-n { padding: 0 8px; border-radius: var(--pill); background: var(--surface); color: var(--accent-ink); }
+  .proc-cats-help { display: grid; grid-template-columns: 32px minmax(0, 1fr) 16px; gap: 12px; align-items: center; margin-top: 16px; padding: 14px 16px; border-radius: var(--r); background: var(--accent-soft); color: var(--ink); text-decoration: none; }
+  .proc-cats-help svg { width: 30px; height: 30px; color: var(--accent); }
+  .proc-cats-help svg:last-child { width: 16px; height: 16px; }
+  .proc-cats-help b { display: block; color: var(--accent-ink); }
+  .proc-cats-help small { display: block; font-size: 13px; color: var(--ink-2); }
+  @media (min-width: 640px) {
+    .proc-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+    .proc-row > .tile { width: 64px; height: 64px; }
+    .proc-row-time { grid-column: 2; }
+    .proc-row-go { grid-column: 3; grid-row: 1 / span 2; }
+  }
+  @media (min-width: 1024px) {
+    .proc-layout { grid-template-columns: 300px minmax(0, 1fr); padding-bottom: 48px; }
+    .proc-cats { display: block; position: sticky; top: 88px; padding: 20px 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+    .proc-toolbar .proc-pills { display: none; }
+    .proc-row { grid-template-columns: 72px minmax(0, 1fr) 200px auto; padding: 18px 20px; }
+    .proc-row > .tile { width: 72px; height: 72px; }
+    .proc-row-time { grid-column: 3; grid-row: 1; padding-left: 20px; border-left: 1px solid var(--line); }
+    .proc-row-go { grid-column: 4; grid-row: 1; }
+  }
+
+  /* /theo-doi before a question opens, after the design team's vnegov-theo-doi-v2 mockup: the start card (art, words, actions),
+     the same card as an alert when the code was not found, "Bạn có thể" and the note on the two code forms. */
+  .track-page .track-clear { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--pill); background: transparent; color: var(--ink-3); cursor: pointer; }
+  .track-page .track-clear:hover { background: var(--surface-2); color: var(--ink); }
+  .track-page .track-clear svg { width: 20px; height: 20px; }
+  .track-start-v2 { display: grid; gap: 24px; }
+  .track-start-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: center; padding: 24px 20px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); text-align: center; }
+  .track-start-art { width: min(220px, 70%); height: auto; }
+  .track-start-copy { display: grid; gap: 10px; justify-items: center; min-width: 0; }
+  .track-start-copy h2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
+  .track-start-copy h2 .tile { width: 44px; height: 44px; }
+  .track-start-copy h2 .tile svg { width: 24px; height: 24px; }
+  .track-start-copy p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+  .track-start-code { display: inline-block; margin-left: 4px; padding: 2px 12px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-size: 17px; font-weight: 700; }
+  .track-start-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 100%; margin-top: 6px; }
+  .track-start-actions .btn { justify-content: center; }
+  .track-start-actions .btn svg { width: 18px; height: 18px; }
+  .track-start-v2 .track-recent { margin: 0; }
+  .track-next { display: grid; gap: 12px; }
+  .track-next .sec-title { margin: 0; }
+  .track-next ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .track-next-card { display: grid; grid-template-columns: 56px minmax(0, 1fr) 20px; gap: 14px; align-items: center; height: 100%; padding: 16px 18px; border: 1.5px solid var(--glass-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); color: var(--ink); text-decoration: none; transition: transform var(--base) var(--ease), box-shadow var(--base) var(--ease); }
+  .track-next-card[data-tone='pink'] { background: linear-gradient(135deg, var(--surface), var(--accent-soft)); }
+  .track-next-card[data-tone='blue'] { background: linear-gradient(135deg, var(--surface), var(--tile-blue)); }
+  .track-next-card[data-tone='green'] { background: linear-gradient(135deg, var(--surface), var(--tile-green)); }
+  .track-next-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .track-next-card .tile { width: 56px; height: 56px; }
+  .track-next-card b { display: block; font-size: 17px; font-weight: 800; }
+  .track-next-card small { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+  .track-next-card > svg { width: 20px; height: 20px; color: var(--accent); }
+  .track-next-card[data-tone='blue'] > svg { color: var(--tile-blue-ink); }
+  .track-next-card[data-tone='green'] > svg { color: var(--tile-green-ink); }
+  .track-codes-note { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 14px 18px; border: 1px solid color-mix(in srgb, var(--info) 22%, transparent); border-radius: var(--r-lg); background: var(--info-soft); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .track-codes-note > svg { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--info); }
+  .track-codes-note b:first-child { color: var(--info); }
+  @media (prefers-reduced-motion: reduce) { .track-next-card { transition: none; } .track-next-card:hover { transform: none; } }
+  @media (min-width: 640px) {
+    .track-start-actions { display: flex; flex-wrap: wrap; justify-content: center; width: auto; }
+  }
+  @media (min-width: 1024px) {
+    .track-start-card { grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: center; justify-items: stretch; padding: 28px 32px; text-align: left; }
+    .track-start-art { justify-self: center; width: 240px; }
+    .track-start-copy { justify-items: start; padding-left: 32px; border-left: 1px solid var(--line); }
+    .track-start-copy h2 { justify-content: flex-start; font-size: 28px; }
+    .track-start-copy p { padding-left: 56px; }
+    .track-start-actions { justify-content: flex-start; padding-left: 0; }
+    .track-next ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
 }

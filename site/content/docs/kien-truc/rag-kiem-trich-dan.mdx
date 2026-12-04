@@ -44,7 +44,7 @@ Máy chủ đổ số liệu vào các khối từ JSON-LD của thủ tục và
 
 ## Mô hình
 
-Mặc định trên máy là `qwen3:4b-instruct` qua Ollama ([ADR 0006](/docs/adr/0006-ollama-qwen3), [ADR 0011](/docs/adr/0011-arm64-va-mo-hinh)). Khi có `ANTHROPIC_API_KEY`, trợ lý dùng Claude; lỗi phía Anthropic hoặc quá `ANTHROPIC_DAILY_CALLS` thì lượt đó dùng Ollama ([ADR 0030](/docs/adr/0030-claude-tuy-chon), [ADR 0034](/docs/adr/0034-claude-mac-dinh)).
+Mặc định trên máy là `qwen3:4b-instruct` qua Ollama ([ADR 0006](/docs/adr/0006-ollama-qwen3), [ADR 0011](/docs/adr/0011-arm64-va-mo-hinh)). Khi đặt `LLM_PROVIDER=anthropic` và có `ANTHROPIC_API_KEY`, trợ lý dùng Claude; lỗi phía Anthropic hoặc quá `ANTHROPIC_DAILY_CALLS` thì lượt đó dùng Ollama ([ADR 0030](/docs/adr/0030-claude-tuy-chon), [ADR 0044](/docs/adr/0044-mac-dinh-chay-tren-may)).
 
 <Callout type="warn">
 

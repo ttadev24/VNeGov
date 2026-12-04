@@ -21,7 +21,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, CaretLeft, CaretRight, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { startPolling } from '../../../../lib/polling.js'
 import { checkItems, readyToSubmit } from '../../../../lib/draftChecks.js'
@@ -38,6 +38,9 @@ import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import Exchange, { Situation } from '../../../../components/so/Exchange.js'
 import SourceChip from '../../../../components/so/SourceChip.js'
+import CycleSteps from '../../../../components/so/CycleSteps.js'
+import UnsavedConfirm from '../../../../components/so/UnsavedConfirm.js'
+import { neighbours } from '../../../../lib/queueList.js'
 import ClarifyPane from './ClarifyPane.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
@@ -120,6 +123,13 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   // What the officer typed and has not saved: in the draft (touched) or in the Clarify pane's box.
   const [touched, setTouched] = useState(false)
   const [clarifyTyped, setClarifyTyped] = useState(false)
+  // Where this question stands in the list the officer came from, read after the first paint (sessionStorage), and the question a
+  // "Câu trước" or "Câu sau" waits to open while unsaved text is asked about (DESIGN.md section 5, Drafting head).
+  const [near, setNear] = useState(null)
+  const [goAsk, setGoAsk] = useState(null)
+  useEffect(() => { if (!embedded) setNear(neighbours(id)) }, [id, embedded])
+  const openOther = (other) => router.push(`/so/hang-viec?id=${encodeURIComponent(other)}`)
+  const goTo = (other) => (other ? (touched || clarifyTyped ? setGoAsk(other) : openOther(other)) : undefined)
   // The title as last read or saved: one that differs was typed, and stays unsaved text after an AI draft, which keeps it.
   const cleanTitle = useRef('')
   const saveButton = useRef(null)
@@ -281,14 +291,25 @@ export default function Compose({ id, embedded = false, onDone, onDirty }) {
   const aiText = row.aiDraft ?? null
   return (
     <div className={embedded ? 'so-slip' : 'so-page'}>
-      {!embedded && <header className="so-head">
+      {!embedded && <header className="so-head so-subhero">
         <div>
           <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
           <h1>{CLARIFY.includes(row.status) ? 'Làm rõ với người dân' : 'Soạn trả lời'}</h1>
           {/* The Clarify pane carries the code and the deadline itself. */}
           {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /> {row.status !== 'moi' && <SourceChip source={row.source} />}</p>}
         </div>
+        <div className="so-subhero-side">
+          <CycleSteps status={row.status} />
+          {near && (
+            <nav className="so-step-nav" aria-label="Câu trong danh sách hàng việc">
+              <button type="button" className="btn btn-sm" aria-disabled={!near.prev} onClick={() => goTo(near.prev)}><CaretLeft aria-hidden="true" />Câu trước</button>
+              <span className="so-step-pos">Câu {near.index}/{near.total}</span>
+              <button type="button" className="btn btn-sm" aria-disabled={!near.next} onClick={() => goTo(near.next)}>Câu sau<CaretRight aria-hidden="true" /></button>
+            </nav>
+          )}
+        </div>
       </header>}
+      {goAsk && <UnsavedConfirm onDiscard={() => openOther(goAsk)} onKeep={() => setGoAsk(null)} />}
 
       {row.status === 'moi' ? (
         <ClassifyPane row={row} canAct={me.isCv} embedded={embedded} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : leave())} />

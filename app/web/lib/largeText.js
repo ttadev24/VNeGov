@@ -18,6 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 export const LARGE_KEY = 'vnegov.chu-lon'
+// Chữ lớn is turned off for now (2026-12-03) while the citizen pages are redone after the design team's mockups: no button, and a
+// choice kept on the device or asked by ?chu-lon=1 opens the normal layout. Set it back to true to offer the mode again.
+export const LARGE_OFFERED = false
 // The citizen pages the mode applies to. Hỏi đáp, the sheet and the tracking page draw their own one-task screens; the others,
 // and the law pages under /id/ a citation chip opens, keep their layout with 64px buttons and larger text, and keep the button
 // that turns the mode off (DESIGN.md section 7).

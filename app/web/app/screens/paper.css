@@ -34,7 +34,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Papers in the chat (DESIGN.md section 5): one card per photo with its numbered frames, the fields to check and confirm,
      and the warnings of the reply. The checklist page shares the title and button rules. */
-  .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
+  .check-page :not(.hero-copy) > h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
   .check-page .btn, .paper-card .btn { height: auto; min-height: 44px; }
 
   .paper-turn { display: grid; gap: 12px; min-width: 0; }
@@ -131,8 +131,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .sheet mark.sheet-plain { box-shadow: inset 0 -1px var(--ink-3); }
   .sheet mark.seal-tint { background: var(--accent-soft); }
   .sheet mark[data-cell] { cursor: pointer; }
-  .sheet [data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
-  .sheet [data-cell]:focus-visible, .sheet-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sheet [data-selected] { outline: calc(2px / var(--zoom)) solid var(--ink); outline-offset: 1px; }
+  .sheet [data-cell]:focus-visible, .sheet-row:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ink); outline-offset: 2px; }
   .sheet-reading:empty { display: none; }
   .sheet-reading { position: absolute; z-index: 1; top: 8px; left: 8px; margin: 0; padding: 2px 8px; border-radius: var(--r-xs); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; }
   .sheet-page .notice { margin: 16px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }

@@ -78,17 +78,23 @@ class SlidingWindow:
 class AccountLimits:
     """Spec D11: limits per account (`sub`), not per address, since every MCP call reaches the BFF from one container."""
 
-    def __init__(self, per_min, ask_per_min, clock=time.monotonic):
+    def __init__(self, per_min, ask_per_min, write_per_min, clock=time.monotonic):
         self.calls = SlidingWindow(per_min, clock)
         self.asks = SlidingWindow(ask_per_min, clock)
+        self.writes = SlidingWindow(write_per_min, clock)
 
-    def check(self, key, is_ask):
+    def check(self, key, kind):
+        """`kind` is 'call' (read), 'ask' (the assistant) or 'write' (changes a draft); each also counts as a call."""
         key = key or 'anonymous'
         wait = self.calls.wait(key)
         if wait:
             raise RateLimited(f'Tài khoản đã dùng hết {self.calls.limit} lệnh gọi mỗi phút.', wait)
-        if is_ask:
+        if kind == 'ask':
             wait = self.asks.take(key)
             if wait:
                 raise RateLimited(f'Tài khoản đã hỏi trợ lý {self.asks.limit} lần trong một phút.', wait)
+        elif kind == 'write':
+            wait = self.writes.take(key)
+            if wait:
+                raise RateLimited(f'Tài khoản đã sửa thủ tục {self.writes.limit} lần trong một phút.', wait)
         self.calls.take(key)

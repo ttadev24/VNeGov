@@ -25,7 +25,7 @@ export function baseOptions() {
     nav: {
       title: (
         <>
-          <VnegovMark size={22} />
+          <VnegovMark size={24} />
           {appName}
         </>
       ),

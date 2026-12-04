@@ -46,9 +46,9 @@ Câu hỏi gửi Sở có thể chứa thông tin cá nhân người dân tự g
 
 ## Khi dữ liệu rời máy
 
-<Callout type="warn" title="Claude là mặc định khi có khoá">
+<Callout type="warn" title="Khi đơn vị chọn Claude">
 
-Khi có `ANTHROPIC_API_KEY`, mặc định `LLM_PROVIDER=anthropic` và `PAPER_PROVIDER=anthropic` ([ADR 0034](/docs/adr/0034-claude-mac-dinh)):
+Mặc định mọi thứ ở trên máy ([ADR 0044](/docs/adr/0044-mac-dinh-chay-tren-may)). Khi đặt `ANTHROPIC_API_KEY` cùng `LLM_PROVIDER=anthropic` (câu hỏi) hoặc `PAPER_PROVIDER=anthropic` (ảnh giấy tờ):
 
 - Câu hỏi của người dân được gửi tới máy chủ của Anthropic ở nước ngoài. Bộ lọc `redact()` chỉ ẩn dãy từ 9 chữ số trở lên và email; tên người, địa chỉ hay số viết bằng chữ vẫn đi qua.
 - Ảnh giấy tờ, kể cả số giấy tờ trên ảnh, được gửi nguyên vẹn; `redact()` không áp được lên ảnh ([ADR 0031](/docs/adr/0031-doc-giay-bang-mo-hinh-thi-giac)).
@@ -57,6 +57,6 @@ Khi có `ANTHROPIC_API_KEY`, mặc định `LLM_PROVIDER=anthropic` và `PAPER_P
 
 </Callout>
 
-Nhận giọng nói và đọc to luôn chạy trên máy ([ADR 0016](/docs/adr/0016-giong-noi-tai-cho)). Máy chủ MCP không có công cụ ghi và không trả hồ sơ hay dữ liệu cá nhân ([ADR 0021](/docs/adr/0021-mcp-cam-rut)).
+Nhận giọng nói và đọc to luôn chạy trên máy ([ADR 0016](/docs/adr/0016-giong-noi-tai-cho)). Máy chủ MCP không trả hồ sơ hay thông tin liên hệ của người dân; công cụ ghi của nó chỉ lưu bản nháp thủ tục để Lãnh đạo Sở duyệt trên web ([ADR 0021](/docs/adr/0021-mcp-cam-rut), [ADR 0045](/docs/adr/0045-mcp-can-bo-hai-muc-quyen)).
 
 Danh sách đầy đủ: mục "Hạn chế đã biết" của README và mục "Đọc giấy tờ của người dân" trong [Kiến trúc (bản đầy đủ)](/docs/tham-khao/kien-truc-day-du).

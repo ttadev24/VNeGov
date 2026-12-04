@@ -23,8 +23,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   .so-page { display: grid; gap: 16px; }
   .so-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
-  .so-head h1, .so-page > h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 800; text-wrap: balance; }
-  .so-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--ink-3); font-size: 14px; }
+  /* The head of any other Department screen takes the Page head's title (DESIGN.md section 5, Page head). */
+  .so-head h1, .so-page > h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+  .so-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--ink-3); font-size: 15px; }
   .so-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; font-weight: 600; }
   .so-back svg { width: 16px; height: 16px; }
   .so-label { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 600; }
@@ -55,14 +56,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @container (min-width: 960px) {
     /* The second column is the classify pane; without it the queue takes the whole width. */
     .so-board:has(> .so-pane) { grid-template-columns: minmax(0, 1fr) 340px; }
-    .so-board > .so-pane { grid-column: 2; grid-row: 1; position: sticky; top: 16px; }
+    .so-board > .so-pane { grid-column: 2; grid-row: 1; position: sticky; top: var(--so-stick); }
     .so-board > .so-lanes-wrap { grid-column: 1; grid-row: 1; }
   }
   /* Drafting, approval and knowledge split from 700px of content, which a 1024px window with the sidebar gives (DESIGN.md section 4). */
   @container (min-width: 700px) {
     .so-compose { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
     /* The sources stay beside the part of the draft being read. */
-    .so-compose > .so-sources { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+    .so-compose > .so-sources { position: sticky; top: var(--so-stick); max-height: calc(calc(100dvh / var(--zoom)) - var(--so-stick) - 16px); overflow-y: auto; }
     .so-approve { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); }
     .so-kb:has(> .so-pane) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   }
@@ -72,8 +73,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Queue */
   .so-search { position: relative; flex: 1 1 240px; max-width: 360px; }
+  .so-list .so-search { display: block; flex: 1 1 220px; max-width: none; min-width: 0; }
   .so-search svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
   .so-search input { padding-left: 40px; }
+  .so-list .so-search input { width: 100%; min-height: 44px; border-color: var(--blush-line); background: var(--surface); }
   /* The four lanes: one column on a phone, 2 by 2 from 640px, side by side once the lanes themselves have 1100px (the classify
      pane open beside them counts, as for the Xưởng columns). */
   .so-lanes-wrap { container: lanes / inline-size; display: grid; gap: 12px; }
@@ -88,11 +91,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .so-lanes { grid-template-columns: minmax(0, 1fr); }
     .so-lane:not([data-shown]) { display: none; }
   }
-  .so-lane { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .so-lane { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--blush); }
   .so-lane h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; font-size: 15px; font-weight: 700; }
   .so-lane h2 span { color: var(--ink-3); font-size: 13px; font-weight: 600; }
   .queue-card { display: grid; gap: 8px; width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--font-body); text-align: left; cursor: pointer; }
-  .queue-card:hover { border-color: var(--line-2); background: var(--surface-2); }
+  .queue-card:hover { border-color: var(--line-2); background: var(--blush); }
   .queue-card[data-mine] { border-left: 3px solid var(--accent); }
   .queue-card[aria-current='true'] { border-color: var(--ink-3); background: var(--surface-2); }
   .queue-card[data-mine][aria-current='true'] { border-left-color: var(--accent); }
@@ -100,7 +103,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .queue-card-source { display: inline-flex; align-items: center; gap: 4px; }
   .queue-card-source svg { width: 14px; height: 14px; }
   @media (prefers-reduced-motion: no-preference) {
-    .queue-card { transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+    .queue-card { transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), transform var(--base) var(--ease); }
+    .queue-card:hover { transform: translateY(-2px); }
   }
   .queue-card-title { font-weight: 600; overflow-wrap: anywhere; }
   .queue-card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -108,46 +112,74 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* The queue table, its status filter and the Bảng / Cột switch (DESIGN.md section 5, Queue table). */
   .so-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-  .so-view { display: inline-flex; margin-left: auto; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
-  .so-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; background: var(--surface); color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
+  .so-list .so-toolbar { margin-bottom: 0; }
+  .so-view { display: inline-flex; gap: 2px; margin-left: auto; padding: 2px; border: 1px solid var(--blush-line); border-radius: var(--pill); background: var(--blush); }
+  .so-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--pill); background: transparent; color: var(--ink-2); font: 600 14px var(--font-body); cursor: pointer; }
   .large-text .so-view button { min-height: 64px; font-size: 17px; }
-  .so-view button + button { border-left: 1px solid var(--line-2); }
   .so-view button svg { width: 18px; height: 18px; }
-  .so-view button:hover { background: var(--surface-2); color: var(--ink); }
-  .so-view button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  .so-view button[aria-pressed='true'] { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink-3); }
-  .queue-table-wrap { container: queue / inline-size; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+  .so-view button:hover { background: var(--blush-2); color: var(--ink); }
+  .so-view button:focus-visible { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: -2px; }
+  .so-view button[aria-pressed='true'] { background: var(--surface); color: var(--accent-ink); box-shadow: var(--tile-lift); }
+  .queue-table-wrap { container: queue / inline-size; border: 1px solid var(--blush-line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
   .queue-table-wrap[aria-busy='true'] { padding: 12px; }
   .queue-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.4; }
-  .queue-table th { padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 13px; font-weight: 600; text-align: left; white-space: nowrap; }
-  .queue-table td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  .queue-table th { padding: 12px 10px; background: var(--blush-2); color: var(--ink); font-size: 13px; font-weight: 700; text-align: left; white-space: nowrap; }
+  .queue-table td { padding: 12px 10px; border-top: 1px solid var(--blush-line); vertical-align: top; }
   .queue-table tbody tr:first-child td { border-top: 0; }
+  /* Every table of the Department: the first column takes the width left, the others keep to one line. */
   .queue-table td:not(:first-child) { padding-top: 18px; white-space: nowrap; }
   .queue-table td:first-child { width: 100%; min-width: 240px; }
   .queue-table tr[data-mine] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-  .queue-table tbody tr:hover td, .queue-table tr[data-selected] td { background: var(--surface-2); }
+  .queue-table tbody tr:hover td, .queue-table tr[data-selected] td { background: var(--blush); }
   .queue-table-open { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 14px/1.4 var(--font-body); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
   .queue-table-open:hover { text-decoration: underline; text-underline-offset: 3px; }
   .queue-table-open:focus-visible { border-radius: var(--r-xs); }
-  .queue-table-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink-3); font-size: 13px; }
-  .queue-table-line + .chip { margin-top: 8px; }
+  /* The list of Hàng việc (QueueTable, data-list): the code first, the question second, the action pill last (DESIGN.md section 5,
+     Queue table). Its rules stay under data-list, so the knowledge base, "Truy cập AI" and the law change card keep theirs. */
+  .queue-table[data-list] td, .queue-table[data-list] td:not(:first-child) { padding-block: 10px; vertical-align: middle; }
+  .queue-table[data-list] td:first-child { width: auto; min-width: 0; white-space: nowrap; }
+  .queue-table[data-list] td:nth-child(2) { width: 100%; min-width: 200px; white-space: normal; }
+  .queue-table[data-list] tbody tr { position: relative; }
+  /* Above the row's overlay, so the code can be selected and copied. */
+  .queue-table-code { position: relative; z-index: 1; color: var(--ink); font: 600 12px var(--font-mono); user-select: all; }
+  /* Two lines of the question; the button keeps the whole question as its name, and the row is its 44px target. */
+  .queue-table[data-list] .queue-table-open { display: -webkit-box; min-height: 0; overflow: hidden; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .queue-table[data-list] .queue-table-open:hover { text-decoration: none; }
+  /* The title covers its row, so the action pill and any blank of the row open the question too; it stays the row's one stop. */
+  .queue-table[data-list] .queue-table-open::after { content: ''; position: absolute; inset: 0; }
+  .queue-table-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; color: var(--ink-3); font-size: 13px; }
+  .queue-table-line .chip { min-height: 22px; padding-block: 0; }
   .queue-table-none { color: var(--ink-3); }
-  .queue-table-num { font-variant-numeric: tabular-nums; }
-  .queue-table-empty { margin: 0; padding: 16px 12px; color: var(--ink-3); font-size: 14px; }
+  .queue-table-num { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .queue-table-num small { display: block; color: var(--ink-3); font-size: 12px; }
+  .queue-table-act { width: 1%; text-align: center; }
+  th.queue-table-act { text-align: center; }
+  .queue-act { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; }
+  .queue-act[data-act='Tiếp nhận'] { border-color: var(--accent); background: var(--blush); color: var(--accent-ink); }
+  /* Only the row under the pointer or the keyboard says it opens; the colours of a row stay as they are. */
+  .queue-table tr:is(:hover, :focus-within) .queue-act { border-color: var(--accent); color: var(--accent-ink); }
+  .queue-table-empty { margin: 0; padding: 24px 12px; color: var(--ink-3); font-size: 14px; text-align: center; }
   /* Narrower than 800px (a phone, a tablet, or a desktop with the classify pane open) each row is a block and each cell carries
      its header, so no column is cut and nothing scrolls sideways. The table's own width decides, not the window's. */
   @container queue (max-width: 799px) {
     .queue-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .queue-table, .queue-table tbody, .queue-table tr, .queue-table td { display: block; }
-    .queue-table tr { padding: 4px 0 8px; border-top: 1px solid var(--line); }
+    .queue-table tr { padding: 4px 0 8px; border-top: 1px solid var(--blush-line); }
     .queue-table tbody tr:first-child { border-top: 0; }
     .queue-table tr[data-mine] { box-shadow: inset 3px 0 0 var(--accent); }
     .queue-table tr[data-mine] td:first-child { box-shadow: none; }
-    .queue-table tr[data-selected] { background: var(--surface-2); }
-    .queue-table td, .queue-table td:not(:first-child) { padding: 4px 12px; border-top: 0; white-space: normal; }
+    .queue-table tr[data-selected] { background: var(--blush); }
+    .queue-table td { padding: 4px 12px; border-top: 0; white-space: normal; }
     .queue-table td:first-child { min-width: 0; }
     .queue-table td[data-label]:not(:first-child) { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
     .queue-table td[data-label]:not(:first-child)::before { content: attr(data-label); color: var(--ink-3); font-size: 13px; font-weight: 600; }
+    /* The list of Hàng việc: the code heads the block and the question follows it, both without a label. */
+    .queue-table[data-list] td:first-child { padding-top: 8px; }
+    .queue-table[data-list] td:nth-child(2) { display: block; min-width: 0; }
+    .queue-table[data-list] td:nth-child(2)::before { content: none; }
+    .queue-table-when { text-align: end; }
+    .queue-table-num small { display: inline; margin-left: 8px; }
+    .queue-table td.queue-table-act { display: flex; justify-content: flex-end; width: auto; padding-bottom: 4px; }
   }
 
   /* The Deadline desk (DESIGN.md section 5): the due strip, the cluster cards and the cluster pane. The desk measures its own
@@ -157,7 +189,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .desk-board > * { min-width: 0; }
   @container desk (min-width: 1100px) {
     .desk-board:has(> .desk-pane) { grid-template-columns: minmax(0, 1fr) minmax(400px, 460px); }
-    .desk-board > .desk-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; border-radius: var(--r); }
+    .desk-board > .desk-pane { position: sticky; top: var(--so-stick); max-height: calc(calc(100dvh / var(--zoom)) - var(--so-stick) - 16px); overflow-y: auto; border-radius: var(--r); }
     /* The pane scrolls inside itself, which would clip a ring drawn outside (DESIGN.md section 7). */
     .desk-pane :focus-visible { outline-offset: -2px; }
   }
@@ -260,7 +292,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-msg { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
   .so-msg[data-from='so'] { background: var(--info-soft); }
   .so-msg small { color: var(--ink-3); font-size: 12px; font-weight: 600; }
-  .queue-table-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 
   /* The Clarify pane: the question, its procedure, the exchange, the suggestions and the compose box in one column (DESIGN.md
      section 5, Clarify pane and Suggestion). */
@@ -315,9 +346,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Approval and knowledge */
   .so-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-  .so-filter { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font: 600 13px var(--font-body); cursor: pointer; }
-  .so-filter:hover { background: var(--surface-2); }
-  .so-filter[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .so-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border: 1px solid var(--blush-line); border-radius: var(--pill); background: var(--blush); color: var(--ink); font: 600 14px var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .so-filter svg { width: 18px; height: 18px; }
+  .so-filter:hover { background: var(--blush-2); }
+  .so-filter[aria-pressed='true'] { border-color: transparent; background: var(--red-face); color: var(--on-accent); box-shadow: var(--red-lift); }
   .so-approve-list { display: grid; gap: 8px; align-content: start; }
   .so-pane h2:focus:not(:focus-visible) { outline: none; }
   .so-cites { display: grid; gap: 8px; }
@@ -387,9 +419,208 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-effect svg { width: 20px; height: 20px; color: var(--ink-2); }
 
   /* Return dialog: the one raised layer, so it carries the shadow */
-  .so-dialog-overlay { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--ink) 40%, transparent); }
-  .so-dialog { position: fixed; z-index: 41; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
-  .so-dialog h2 { margin: 0; font-size: 20px; line-height: 1.2; }
-  .so-dialog > p { margin: 0; color: var(--ink-2); font-size: 14px; }
+  /* A Department dialog (DESIGN.md section 5, Dialogs): a white panel on the pink hairline with the large radius, its title on a
+     blush band with an accent mark, over a dimmed page. */
+  .so-dialog-overlay { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--ink) 42%, transparent); }
+  .so-dialog { position: fixed; z-index: 41; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 14px; width: min(540px, calc(calc(100vw / var(--zoom)) - 32px)); max-height: calc(calc(100dvh / var(--zoom)) - 32px); overflow-y: auto; padding: 0 22px 22px; border: 1px solid var(--blush-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--glass-lift-hover); }
+  .so-dialog h2 { display: flex; align-items: center; gap: 10px; margin: 0 -22px; padding: 16px 22px; border-bottom: 1px solid var(--blush-line); background: var(--blush-2); font-size: 17px; font-weight: 800; line-height: 1.3; }
+  .so-dialog h2::before { content: ''; flex: none; width: 4px; height: 20px; border-radius: var(--pill); background: var(--accent); }
+  .so-dialog > p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
   .so-dialog-form { display: grid; gap: 12px; }
+
+  /* Hàng việc after the design team's mockup (DESIGN.md section 5, Queue hero, Queue figures, Queue table): the hero band, the four
+     lane figures, the list in a panel and, beside the table, the answer cycle and what needs attention. The page measures itself. */
+  .so-queue { container: queue-page / inline-size; gap: 20px; }
+  .so-panel { border: 1px solid var(--blush-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+
+  /* The head of a Department screen (DESIGN.md section 5, Page head): no banner, so the work starts high on the screen. The title
+     and one lead at the left, what the page holds now or its view controls at the right; it wraps under the title when narrow. */
+  .so-pagehead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+  .so-pagehead-copy { display: grid; gap: 4px; min-width: 0; }
+  .so-pagehead h1 { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+  .so-pagehead h1:focus:not(:focus-visible) { outline: none; }
+  .so-pagehead-lede { margin: 0; color: var(--ink-3); font-size: 15px; line-height: 1.5; }
+  .so-pagehead-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .so-subhero { position: relative; border: 1px solid var(--blush-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .so-live { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; border: 1px solid var(--blush-line); border-radius: var(--pill); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .so-live-dot { position: relative; width: 8px; height: 8px; border-radius: var(--pill); background: var(--ok); }
+
+  .so-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  /* Figure cards of any number (StatCards): as many on a row as fit at 200px. */
+  .so-kpis.so-kpis-fit { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  /* A figure that is not a button (Bảng điều hành, StatCards without a filter): a figure is not a button, so only one that links lifts; its number is ink, a late count is red. */
+  .so-stat { position: relative; cursor: default; }
+  .so-stat:not(:has(.so-kpi-link)):hover { border-color: var(--blush-line); box-shadow: var(--glass-lift); }
+  .so-kpi.so-stat[data-tone] .so-kpi-count { color: var(--ink); }
+  .so-kpis-fit .so-kpi-note { white-space: normal; line-height: 1.4; }
+  /* The whole card is the link's target, so it needs no arrow of its own. */
+  .so-stat .so-kpi-go { display: none; }
+  .so-stat .so-kpi-label { white-space: normal; line-height: 1.3; }
+  .so-stat .so-kpi-note { white-space: normal; line-height: 1.4; }
+  .so-stat[data-tone="red"] .so-kpi-tile { background: var(--tile-pink-face); color: var(--accent); }
+  .so-kpi.so-stat[data-tone="red"] .so-kpi-count { color: var(--accent); }
+  .so-kpi-link { color: inherit; text-decoration: none; }
+  /* The number is the link; its ::after covers the card, so the whole card is the target and carries the focus ring. */
+  .so-kpi-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
+  .so-kpi-link:focus-visible { outline: none; }
+  .so-stat:has(.so-kpi-link:focus-visible) { outline: calc(2px / var(--zoom)) solid var(--ring); outline-offset: 2px; }
+  .so-kpi-delta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; color: var(--ink-3); font-size: 13px; }
+  .so-kpi-delta svg { flex: none; width: 14px; height: 14px; }
+  .so-kpi-delta b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .so-kpi-delta small { margin-left: 2px; color: var(--ink-3); font-size: 12px; }
+  .so-kpi-delta[data-tone="ok"] { color: var(--ok); }
+  .so-kpi-delta[data-tone="late"] { color: var(--accent-ink); }
+
+  .so-kpi { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 104px; padding: 16px 20px; border: 1px solid var(--blush-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .so-kpi:hover { border-color: var(--accent); box-shadow: var(--glass-lift-hover); }
+  .so-kpi[aria-pressed='true'] { border-color: var(--accent); background: var(--surface); box-shadow: var(--glass-lift), inset 0 0 0 1px var(--accent); }
+  .so-kpi-tile { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: var(--r); box-shadow: var(--tile-lift); }
+  .so-kpi-tile svg { width: 32px; height: 32px; }
+  .so-kpi[data-tone='pink'] .so-kpi-tile { background: var(--tile-pink-face); color: var(--accent); }
+  .so-kpi[data-tone='blue'] .so-kpi-tile { background: var(--tile-blue-face); color: var(--tile-blue-ink); }
+  .so-kpi[data-tone='amber'] .so-kpi-tile { background: var(--tile-amber-face); color: var(--gold-ink); }
+  .so-kpi[data-tone='green'] .so-kpi-tile { background: var(--tile-green-face); color: var(--tile-green-ink); }
+  .so-kpi-text { display: grid; flex: 1; min-width: 0; }
+  .so-kpi-label { overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .so-kpi-count { font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .so-kpi[data-tone='pink'] .so-kpi-count { color: var(--accent); }
+  .so-kpi[data-tone='blue'] .so-kpi-count { color: var(--tile-blue-ink); }
+  .so-kpi[data-tone='amber'] .so-kpi-count { color: var(--gold-ink); }
+  .so-kpi[data-tone='green'] .so-kpi-count { color: var(--tile-green-ink); }
+  .so-kpi-note { overflow: hidden; color: var(--ink-3); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+  .so-kpi-note[data-tone='late'] { color: var(--accent-ink); font-weight: 600; }
+  .so-kpi-note[data-tone='warn'] { color: var(--warn); font-weight: 600; }
+  .so-kpi-go { flex: none; width: 20px; height: 20px; color: var(--ink-3); }
+  .so-kpi:hover .so-kpi-go, .so-kpi[aria-pressed='true'] .so-kpi-go { color: var(--accent); }
+
+  .so-queue-grid { display: grid; gap: 20px; align-items: start; }
+  .so-queue-grid > * { min-width: 0; }
+  .so-list { display: grid; gap: 16px; padding: 20px 24px 24px; }
+  /* The desk needs 1100px to stand its cluster pane beside the cards (Deadline desk), which a 1440px window gives only with thin
+     sides. */
+  .so-list:has(.desk) { padding-inline: 12px; }
+  .so-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .so-select { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; white-space: nowrap; padding: 0 4px 0 12px; border: 1px solid var(--blush-line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-3); font-size: 13px; font-weight: 600; }
+  .so-select svg { flex: none; width: 18px; height: 18px; color: var(--ink-2); }
+  .so-select select { min-height: 42px; padding: 0 8px; border: 0; background: transparent; color: var(--ink); font: 600 14px var(--font-body); cursor: pointer; }
+  .so-select:focus-within { border-color: var(--accent); }
+  .so-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+  .so-pager-count { margin: 0; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .so-pager-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .so-per select { min-width: 64px; }
+  /* The key of the search, a hint for the keyboard; the field's aria-keyshortcuts says it to a screen reader. */
+  .so-key { position: absolute; right: 10px; top: 50%; translate: 0 -50%; min-width: 24px; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: var(--r-xs); background: var(--surface-2); color: var(--ink-3); font: 600 12px/1.2 var(--font-mono); text-align: center; pointer-events: none; }
+  .so-search input:focus + .so-key, .so-search input:not(:placeholder-shown) + .so-key { display: none; }
+  /* On a long page of the list the head stays under the top bar; the card clips instead of scrolling so it can. */
+  .queue-table-wrap:has(> .queue-table[data-list]) { overflow: clip; }
+  .queue-table[data-list] th { position: sticky; top: calc(var(--so-stick) - 16px); z-index: 2; box-shadow: inset 0 -1px 0 var(--blush-line); }
+  .so-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .so-pg { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 8px; border: 1px solid var(--blush-line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: 600 14px var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .so-pg:hover:not([aria-disabled='true']) { border-color: var(--accent); color: var(--accent-ink); }
+  .so-pg[aria-current='page'] { border-color: transparent; background: var(--red-face); color: var(--on-accent); box-shadow: var(--red-lift); }
+  .so-pg[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
+  .so-pg svg { width: 18px; height: 18px; }
+  .so-pg-gap { padding: 0 4px; color: var(--ink-3); }
+
+  /* Beside the table from 1180px of page, so the table itself keeps its columns; narrower, the two panels stand under the list. */
+  .so-queue-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; align-items: start; }
+  @container queue-page (min-width: 1180px) {
+    .so-queue-grid[data-side] { grid-template-columns: minmax(0, 1fr) 340px; }
+    /* The column stays beside the list while it scrolls, never taller than the window (it scrolls inside itself then). */
+    .so-queue-grid[data-side] > .so-queue-side { grid-template-columns: minmax(0, 1fr); position: sticky; top: var(--so-stick); max-height: calc(calc(100dvh / var(--zoom)) - var(--so-stick) - 16px); overflow-y: auto; }
+  }
+  .so-side { overflow: hidden; }
+  .so-side-head { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 20px; background: var(--blush-2); font-size: 20px; font-weight: 800; line-height: 1.2; }
+  .so-side-head svg { flex: none; width: 24px; height: 24px; color: var(--accent); }
+  .so-flow { display: grid; gap: 20px; margin: 0; padding: 20px; list-style: none; }
+  .so-flow-step { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; }
+  /* The line from one step to the next; a light runs down it a few times when the page opens, then rests. */
+  .so-flow-step:not(:last-child)::after { content: ''; position: absolute; left: 23px; top: 54px; bottom: -16px; border-left: 2px dashed var(--blush-line); }
+  .so-flow-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--pill); background: var(--tile-pink-face); color: var(--accent); box-shadow: var(--tile-lift); }
+  .so-flow-icon svg { width: 26px; height: 26px; }
+  .so-flow-text { display: grid; gap: 4px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+  .so-flow-text b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink); font-size: 15px; line-height: 1.3; }
+  .so-flow-n { color: var(--accent); }
+  .so-flow-count { margin-left: auto; padding: 0 10px; border-radius: var(--pill); background: var(--blush-2); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 24px; font-variant-numeric: tabular-nums; }
+  .so-alerts { margin: 0; padding: 4px 12px 8px; list-style: none; }
+  .so-alerts li + li { border-top: 1px solid var(--blush-line); }
+  .so-alert { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: 500 14px/1.45 var(--font-body); text-align: left; cursor: pointer; }
+  .so-alert:hover { background: var(--blush); }
+  .so-alert > svg:first-child { flex: none; width: 22px; height: 22px; color: var(--accent); }
+  .so-alert b { color: var(--accent-ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .so-alert-go { flex: none; width: 16px; height: 16px; margin-left: auto; color: var(--accent); }
+  .so-calm { display: flex; align-items: center; gap: 10px; margin: 0; padding: 16px 20px; color: var(--ink-2); font-size: 14px; }
+  .so-calm svg { flex: none; width: 22px; height: 22px; color: var(--ok); }
+
+  /* The drafting screen's head: a plain panel with the way back, the title, and where the question stands. */
+  .so-subhero { align-items: center; gap: 16px 24px; padding: 16px 24px; }
+  .so-subhero h1 { font-size: 34px; letter-spacing: -0.02em; }
+  .so-subhero .so-back { min-height: 44px; padding: 0 14px 0 8px; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--pill-face); box-shadow: var(--pill-lift); color: var(--accent-ink); text-decoration: none; }
+  .so-subhero .so-sub { color: var(--ink-2); }
+  .so-subhero-side { display: grid; justify-items: end; gap: 8px; }
+  /* The questions before and after this one in the list the officer came from, so the work goes on without a trip back. */
+  .so-step-nav { display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--glass); box-shadow: var(--glass-lift); }
+  .so-step-nav .btn { border-radius: var(--pill); }
+  .so-step-nav .btn[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
+  .so-step-pos { color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .so-cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 6px; border: 1px solid var(--glass-line); border-radius: var(--pill); background: var(--glass); box-shadow: var(--glass-lift); list-style: none; }
+  .so-cycle-step { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: var(--pill); color: var(--ink-3); font-size: 14px; font-weight: 600; }
+  .so-cycle-step + .so-cycle-step::before { content: ''; width: 16px; height: 2px; margin-left: -4px; border-radius: var(--pill); background: var(--blush-line); }
+  .so-cycle-dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--pill); background: var(--surface-2); }
+  .so-cycle-dot svg { width: 18px; height: 18px; }
+  .so-cycle-step[data-state='done'] { color: var(--ink-2); }
+  .so-cycle-step[data-state='done'] .so-cycle-dot { background: var(--ok-soft); color: var(--ok); }
+  .so-cycle-step[data-state='now'] { background: var(--surface); color: var(--accent-ink); box-shadow: var(--pill-lift); }
+  .so-cycle-step[data-state='now'] .so-cycle-dot { background: var(--red-face); color: var(--on-accent); }
+
+  /* The panes, the draft and the desk in the Department look: glass on the blush canvas, pink hairlines. */
+  .so-page :is(.card.so-main, .so-pane.card, .clarify-pane.card) { border-color: var(--blush-line); border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .so-sources, .cluster-pane { border-color: var(--blush-line); border-radius: var(--r-lg); background: var(--blush); }
+  .so-source, .cluster-card, .due-group { border-color: var(--blush-line); }
+  .cluster-card { border-radius: var(--r-lg); background: var(--glass); box-shadow: var(--glass-lift); }
+  .cluster-card:hover { box-shadow: var(--glass-lift-hover); }
+  .due-group { border-radius: var(--r); background: var(--glass); }
+  .due-group:hover { background: var(--blush); }
+  .due-group[aria-pressed='true'] { border-color: transparent; background: var(--red-face); color: var(--on-accent); box-shadow: var(--red-lift); }
+  .due-group[aria-pressed='true'] .due-dot { background: var(--on-accent); }
+  .due-group[aria-pressed='true'] .due-more { color: var(--on-accent); }
+  .due-group[data-group='qua-han'] .due-group-count { color: var(--accent); }
+  .due-group[data-group='qua-han'][aria-pressed='true'] .due-group-count { color: var(--on-accent); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .so-kpi, .so-alert, .so-pg, .cluster-card { transition: transform var(--base) var(--ease), box-shadow var(--base) var(--ease), border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
+    .so-kpi:hover { transform: translateY(-2px); }
+    .so-kpi:active, .so-pg:active:not([aria-disabled='true']) { transform: translateY(1px); }
+    .cluster-card:hover { transform: translateY(-2px); }
+    .so-alert:hover .so-alert-go { transform: translateX(2px); }
+    .so-alert-go { transition: transform var(--base) var(--ease); }
+    .so-live-dot::after { content: ''; position: absolute; inset: 0; border-radius: var(--pill); background: var(--ok); animation: so-ping 1.6s var(--ease) 3; }
+    @keyframes so-ping { to { opacity: 0; transform: scale(2.6); } }
+    .so-flow-step:not(:last-child)::before { content: ''; position: absolute; z-index: 1; left: 20px; top: 54px; width: 8px; height: 8px; border-radius: var(--pill); background: var(--accent); opacity: 0; animation: so-flow-run 2.4s var(--ease) 0.6s 2; }
+    @keyframes so-flow-run { 15%, 80% { opacity: 1; } to { top: calc(100% + 8px); opacity: 0; } }
+  }
+
+  @media (max-width: 1279px) {
+    .so-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 639px) {
+    .so-queue { gap: 16px; }
+    .so-pagehead h1 { font-size: 24px; }
+    .so-pagehead-lede { font-size: 14px; }
+    .so-kpis { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .so-kpi { min-height: 72px; padding: 12px 16px; }
+    .so-kpi-tile { width: 44px; height: 44px; }
+    .so-kpi-tile svg { width: 26px; height: 26px; }
+    .so-kpi-text { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; }
+    .so-kpi-count { grid-row: 1 / 3; grid-column: 2; font-size: 24px; }
+    .so-list { padding: 16px 12px; border-radius: var(--r); }
+    .so-list-head .so-view { margin-left: 0; }
+    .so-select, .so-mine { flex: 1 1 100%; }
+    .so-select select { flex: 1; }
+    .so-subhero { padding: 16px; }
+    .so-subhero h1 { font-size: 24px; }
+    .so-cycle-step { padding-right: 8px; font-size: 13px; }
+    .so-subhero-side { justify-items: start; }
+    .so-pager { justify-content: center; }
+  }
 }

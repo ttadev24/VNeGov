@@ -19,6 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
+import { LARGE_OFFERED } from '../app/web/lib/largeText.js'
 
 // Design 2026-11-13-luong-moi, section 6.4, and 2026-11-16-lam-ro-voi-nguoi-dan, section 6.5: the citizen follows a question by
 // its code, without an account, sees who holds it, answers the Sở in place and writes more to it. The Sở's side is driven through
@@ -64,9 +65,9 @@ test('a question sent to the Sở is found by its code and shows where it stands
 
   await page.goto('/theo-doi')
   await page.getByRole('textbox', { name: 'Mã theo dõi' }).fill(code)
-  await page.getByRole('button', { name: 'Xem tiến độ' }).click()
+  await page.getByRole('button', { name: 'Tra cứu', exact: true }).click()
   await expect(page).toHaveURL(`/theo-doi?ma=${code}`)
-  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  await expect(page.getByText(code, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(question)).toBeVisible()
   await expect(holder(page, 'Sở đã nhận câu hỏi')).toBeVisible()
 
@@ -105,7 +106,7 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(steps.filter({ hasText: 'Làm rõ' })).toHaveAttribute('aria-current', 'step')
     await expect(steps.filter({ hasText: 'Làm rõ' })).toContainText('Đang chờ bạn')
     // The strip of roles on the holder card marks the citizen as the one who holds the question.
-    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Bạn')
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Bạn')
     // A second message in the same wait is added to the exchange; the wait goes on.
     await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn cho biết thêm bạn cần hộ chiếu để làm gì.' })
     await expect(thread(page).getByRole('listitem')).toHaveCount(2)
@@ -131,7 +132,7 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeFocused()
     await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
     await expect(thread(page).getByRole('listitem').last()).not.toContainText('Bạn chọn')
-    await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
+    await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Chuyên viên Sở')
     // A typed answer is a message, never a fact.
     expect((await staffApi('cv', `/questions/${id}`)).context.facts ?? {}).toEqual({})
   })
@@ -243,7 +244,7 @@ test('a choice the citizen taps is kept in the exchange as "Bạn chọn", and t
   await expect(answer).toContainText(CHOICES[1])
   await expect(answer).toContainText('Bạn chọn')
   await expect(thread(page).getByRole('listitem').first()).not.toContainText('Bạn chọn')
-  await expect(roleStrip(page).locator(':scope > [aria-current="true"]')).toHaveText('Chuyên viên Sở')
+  await expect(roleStrip(page).locator(':scope > [aria-current="true"] b')).toHaveText('Chuyên viên Sở')
 })
 
 test('the codes opened on this device are listed under the code box, and "Xoá khỏi máy này" forgets them', async ({ page }) => {
@@ -284,6 +285,7 @@ test('a server without SMTP shows no word about e-mail on the tracking page', as
 
 // DESIGN.md section 7, Tracking in Chữ lớn: one task per screen, the citizen called "bác", every control at least 64 px high.
 test('in Chữ lớn the holder screen asks bác, takes a tap on a choice, and its controls are at least 64 px high', async ({ page }) => {
+  test.skip(!LARGE_OFFERED, 'Chữ lớn is turned off (LARGE_OFFERED in app/web/lib/largeText.js)')
   const { code, id } = await newQuestion('Tôi già rồi, xin hộ chiếu có phải đi xa không?')
   await post('cv', `/questions/${id}/classify`, { action: 'clarify' })
   await post('cv', `/questions/${id}/ask-citizen`, { text: ASK, options: CHOICES })

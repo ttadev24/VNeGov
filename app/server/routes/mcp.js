@@ -25,7 +25,7 @@ const CLIENT = 'vnegov-mcp'
 const CONNECTOR_CLIENT = 'mcp-claude'
 const NOT_ENABLED = 'MCP chưa bật'
 const NO_ADMIN = 'Chưa cấu hình quản lý quyền MCP'
-const TOOLS = new Set(['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly', 'other'])
+const TOOLS = new Set(['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly', 'xem_dieu_hanh', 'xem_hang_viec', 'xem_cho_duyet', 'xem_thu_tuc_day_du', 'soan_thu_tuc', 'gui_duyet_thu_tuc', 'other'])
 const CONTROL = /\p{Cc}/u
 const ID = /^[\w-]{1,64}$/
 
@@ -97,7 +97,7 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
     // Fields are listed one by one: whatever the admin returns, a password never reaches a list.
     return {
       items: accounts.map((a) => ({
-        id: a.id, username: a.username, name: a.name, email: a.email, unit: a.unit, enabled: a.enabled, granted: a.granted,
+        id: a.id, username: a.username, name: a.name, email: a.email, unit: a.unit, enabled: a.enabled, granted: a.granted, level: a.level,
         calls24h: counts[a.username]?.calls ?? 0,
         lastCallAt: counts[a.username]?.lastAt ?? null,
       })),
@@ -123,6 +123,15 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
       return item
     })
   }
+
+  app.post('/api/mcp/access/:id/level', { preHandler: ldOnly, bodyLimit: 256 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    needEnabled()
+    validId(req.params.id)
+    const item = await admin().setLevel(req.params.id, req.body?.level)
+    await note(req, { kind: 'level', username: item.username })
+    return item
+  })
 
   app.get('/api/mcp/events', { preHandler: ldOnly }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
