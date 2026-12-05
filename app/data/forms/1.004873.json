@@ -1,6 +1,7 @@
 {
   "code": "1.004873",
   "source": {
+    "title": "Phụ lục 5, Văn bản hợp nhất 3884/VBHN-BTP ngày 12/7/2024 của Bộ Tư pháp (Thông tư 04/2020/TT-BTP, sửa đổi bởi Thông tư 04/2024/TT-BTP)",
     "document": "Văn bản hợp nhất 3884/VBHN-BTP ngày 12/7/2024 của Bộ Tư pháp (Thông tư 04/2020/TT-BTP, sửa đổi bởi Thông tư 04/2024/TT-BTP), Phụ lục 5: Tờ khai đăng ký hộ tịch được đăng tải trên Cổng thông tin điện tử của Bộ Tư pháp, cơ quan đăng ký hộ tịch, người dân tự in, sử dụng",
     "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2024/8/3884-vbhn-btp.pdf",
     "sha256": "835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945",
@@ -9,7 +10,21 @@
       70
     ],
     "checked": "2026-12-05",
-    "note": "Tệp PDF là bản quét, không có lớp chữ: chữ được chép từ ảnh trang và đối chiếu bằng mắt, giữ nguyên cả lỗi của bản gốc. Số chú thích của văn bản hợp nhất (ở chân trang quét) không chép. Chưa kiểm được văn bản ban hành sau 12/7/2024 có sửa Phụ lục 5 hay không."
+    "note": "Tệp PDF là bản quét, không có lớp chữ: chữ được chép từ ảnh trang và đối chiếu bằng mắt, giữ nguyên cả lỗi của bản gốc. Số chú thích của văn bản hợp nhất (ở chân trang quét) không chép. Thông tư 08/2025/TT-BTP (bản quét 144 trang, đọc bằng OCR rồi đối chiếu trang 6–7 bằng mắt) không ban hành mẫu tờ khai hộ tịch mới; phụ lục của nó là mẫu chứng thực, đấu giá, trọng tài, luật sư, thừa phát lại. Chưa kiểm văn bản sau 12/6/2025.",
+    "amendedBy": {
+      "title": "Thông tư 08/2025/TT-BTP ngày 12/6/2025 của Bộ Tư pháp, Điều 12",
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/tt-08-ban-cuoi.pdf",
+      "sha256": "b42a7be081a4c827fdbc34692223d7730d54f3063a91ec56681814abe449143f",
+      "pages": [
+        6,
+        7
+      ],
+      "checked": "2026-12-05",
+      "points": [
+        "Cụm từ “chứng minh nhân dân” hoặc “CMND” tại các biểu mẫu được ban hành kèm theo Thông tư số 04/2020/TT-BTP được điều chỉnh thành cụm từ “Thẻ Căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước” (khoản 2 Điều 12); trong mẫu này cụm từ đã được thay.",
+        "Việc ghi địa giới hành chính trong các biểu mẫu được thực hiện theo 02 cấp hành chính hiện hành (khoản 3 Điều 12)."
+      ]
+    }
   },
   "nationalHeader": true,
   "title": "TỜ KHAI CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN",
@@ -116,10 +131,10 @@
   ],
   "notes": [
     "(1) Ghi rõ tên cơ quan cấp giấy XNTTHN.",
-    "(2) Chỉ ghi trong trường hợp người có yêu cầu đăng ký hộ tịch chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/chứng minh nhân dân.",
+    "(2) Chỉ ghi trong trường hợp người có yêu cầu đăng ký hộ tịch chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/Thẻ Căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước.",
     "Trường hợp phải cung cấp thông tin “Nơi cư trú” thì ghi theo nơi đăng ký thường trú; nếu không có nơi đăng ký thường trú thì ghi theo nơi đăng ký tạm trú; trường hợp không có nơi đăng ký thường trú và nơi đăng ký tạm trú thì ghi theo nơi ở hiện tại.",
-    "(3) Ghi số định danh cá nhân/căn cước công dân/thẻ căn cước (ví dụ: Căn cước công dân số 025188001010 do Cục Cảnh sát QLHC về TTXH cấp ngày 20/11/2021). Trường hợp không có số định danh cá nhân/căn cước công dân/thẻ căn cước thì ghi giấy tờ hợp lệ thay thế (hộ chiếu, chứng minh nhân dân,...).",
-    "(4) Chỉ ghi trong trường hợp người phải cung cấp thông tin chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/chứng minh nhân dân.",
+    "(3) Ghi số định danh cá nhân/căn cước công dân/thẻ căn cước (ví dụ: Căn cước công dân số 025188001010 do Cục Cảnh sát QLHC về TTXH cấp ngày 20/11/2021). Trường hợp không có số định danh cá nhân/căn cước công dân/thẻ căn cước thì ghi giấy tờ hợp lệ thay thế (hộ chiếu, Thẻ Căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước,...).",
+    "(4) Chỉ ghi trong trường hợp người phải cung cấp thông tin chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/Thẻ Căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước.",
     "Trường hợp phải cung cấp thông tin thì ghi như sau:",
     "- Nếu chưa bao giờ kết hôn thì ghi rõ là hiện tại chưa đăng ký kết hôn với ai.",
     "- Nếu đang có vợ/chồng thì ghi rõ là hiện tại đang có vợ/chồng là bà/ông... (Giấy chứng nhận kết hôn số..., do... cấp ngày... tháng... năm...).",
