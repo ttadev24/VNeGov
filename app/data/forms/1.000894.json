@@ -1,0 +1,129 @@
+{
+  "code": "1.000894",
+  "source": {
+    "document": "Văn bản hợp nhất 3884/VBHN-BTP ngày 12/7/2024 của Bộ Tư pháp (Thông tư 04/2020/TT-BTP, sửa đổi bởi Thông tư 04/2024/TT-BTP), Phụ lục 5: Tờ khai đăng ký hộ tịch được đăng tải trên Cổng thông tin điện tử của Bộ Tư pháp, cơ quan đăng ký hộ tịch, người dân tự in, sử dụng",
+    "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2024/8/3884-vbhn-btp.pdf",
+    "sha256": "835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945",
+    "pages": [
+      35,
+      36
+    ],
+    "checked": "2026-12-05",
+    "note": "Tệp PDF là bản quét, không có lớp chữ: chữ được chép từ ảnh trang và đối chiếu bằng mắt, giữ nguyên cả lỗi của bản gốc. Số chú thích của văn bản hợp nhất (ở chân trang quét) không chép. Chưa kiểm được văn bản ban hành sau 12/7/2024 có sửa Phụ lục 5 hay không."
+  },
+  "photos": [
+    "(1)",
+    "(2)"
+  ],
+  "nationalHeader": true,
+  "title": "TỜ KHAI ĐĂNG KÝ KẾT HÔN",
+  "blocks": [
+    {
+      "line": "Kính gửi:",
+      "note": "(3)",
+      "indent": 90
+    },
+    {
+      "table": {
+        "head": [
+          "Thông tin",
+          "Bên nữ",
+          "Bên nam"
+        ],
+        "rows": [
+          {
+            "label": "Họ, chữ đệm, tên",
+            "lines": 2,
+            "fields": [
+              [
+                "bride_name"
+              ],
+              [
+                "groom_name"
+              ]
+            ]
+          },
+          {
+            "label": "Ngày, tháng, năm sinh",
+            "fields": [
+              [
+                "bride_birth_date"
+              ],
+              [
+                "groom_birth_date"
+              ]
+            ]
+          },
+          {
+            "label": "Dân tộc",
+            "note": "(4)"
+          },
+          {
+            "label": "Quốc tịch",
+            "note": "(4)"
+          },
+          {
+            "label": "Nơi cư trú",
+            "note": "(4)",
+            "lines": 2
+          },
+          {
+            "label": "Giấy tờ tùy thân",
+            "note": "(5)",
+            "lines": 2,
+            "fields": [
+              [
+                "bride_id_number"
+              ],
+              [
+                "groom_id_number"
+              ]
+            ]
+          },
+          {
+            "label": "Kết hôn lần thứ mấy"
+          }
+        ]
+      }
+    },
+    {
+      "text": "Chúng tôi cam đoan những lời khai trên đây là đúng sự thật, việc kết hôn của chúng tôi là tự nguyện, không vi phạm quy định của Luật hôn nhân và gia đình Việt Nam.",
+      "indent": 28
+    },
+    {
+      "text": "Chúng tôi chịu hoàn toàn trách nhiệm trước pháp luật về nội dung cam đoan của mình.",
+      "indent": 28
+    },
+    {
+      "text": "Đề nghị Quý cơ quan đăng ký.",
+      "indent": 28
+    },
+    {
+      "text": "........................................, ngày ............tháng ........... năm..............",
+      "align": "right"
+    },
+    {
+      "sign": [
+        {
+          "title": "Bên nữ",
+          "hint": "(Ký, ghi rõ họ, chữ đệm, tên)"
+        },
+        {
+          "title": "Bên nam",
+          "hint": "(Ký, ghi rõ họ, chữ đệm, tên)"
+        }
+      ]
+    },
+    {
+      "copies": "(6)"
+    }
+  ],
+  "notes": [
+    "(1) (2) Trường hợp làm thủ tục đăng ký kết hôn có yếu tố nước ngoài, thì phải dán ảnh của hai bên nam, nữ.",
+    "(3) Ghi rõ tên cơ quan đăng ký kết hôn.",
+    "(4) Chỉ ghi trong trường hợp người có yêu cầu đăng ký hộ tịch chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/chứng minh nhân dân.",
+    "Trường hợp phải cung cấp thông tin “Nơi cư trú” thì ghi theo nơi đăng ký thường trú; nếu không có nơi đăng ký thường trú thì ghi theo nơi đăng ký tạm trú; trường hợp không có nơi đăng ký thường trú và nơi đăng ký tạm trú thì ghi theo nơi ở hiện tại.",
+    "(5) Ghi số định danh cá nhân/căn cước công dân/thẻ căn cước (ví dụ: Căn cước công dân số 025188001010 do Cục Cảnh sát QLHC về TTXH cấp ngày 20/11/2021). Trường hợp không có số định danh cá nhân/căn cước công dân/thẻ căn cước thì ghi giấy tờ hợp lệ thay thế (hộ chiếu, chứng minh nhân dân,...).",
+    "(6) Đề nghị đánh dấu X vào ô nếu có yêu cầu cấp bản sao và ghi rõ số lượng."
+  ]
+}

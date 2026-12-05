@@ -41,21 +41,52 @@ const textOf = (bytes) => {
 }
 const service = JSON.parse(readFileSync(new URL('../data/services/1.004873.jsonld', import.meta.url), 'utf8'))
 
-test('renders the 1.004873 layout (draft until the official annex is checked) for 1.004873 with the holder name', { skip }, async () => {
-  const layout = await layoutFor(service)
-  assert.equal(layout.draft, true) // labels not yet checked against the official annex
-  assert.ok(layout.source.checked)
-  const text = textOf(await renderToKhai({ service, layout, values: { holderName: 'Nguyễn Văn Á', purpose: 'Đăng ký kết hôn' } }))
-  assert.match(text, /CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM/)
-  assert.match(text, /Tờ khai cấp Giấy xác nhận tình trạng hôn nhân/)
-  assert.match(text, /Nguyễn Văn Á/)
-  assert.match(text, /Đăng ký kết hôn/)
-  assert.ok(text.includes(DRAFT_NOTE))
+const serviceOf = (code) => JSON.parse(readFileSync(new URL(`../data/services/${code}.jsonld`, import.meta.url), 'utf8'))
+const OFFICIAL = ['1.000894', '1.001193', '1.004746', '1.004873', '1.004884']
+
+test('the five civil status procedures have the official annex layout: no draft, source with its pages, only fields the procedure declares', async () => {
+  for (const code of OFFICIAL) {
+    const svc = serviceOf(code)
+    const layout = await layoutFor(svc)
+    assert.equal(layout.draft, undefined, code)
+    assert.match(layout.source.url, /^https:\/\/datafiles\.chinhphu\.vn\/cpp\/files\/vbpq\/2024\/8\/3884-vbhn-btp\.pdf$/, code)
+    assert.equal(layout.source.sha256, '835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945', code)
+    assert.equal(layout.source.pages.length, 2, code)
+    assert.ok(layout.blocks.length > 5 && layout.notes.length > 2, code)
+    const declared = new Set(svc['x:fields'].map((f) => f.id))
+    for (const id of formFieldIds(layout)) assert.ok(declared.has(id), `${code}: ${id} is not a field of the procedure`)
+  }
+})
+
+test('the marriage form is the annex table: both sides side by side, the pledge, two signatures and the notes', { skip }, async () => {
+  const marriage = serviceOf('1.000894')
+  const layout = await layoutFor(marriage)
+  assert.deepEqual(formFieldIds(layout), ['bride_name', 'groom_name', 'bride_birth_date', 'groom_birth_date', 'bride_id_number', 'groom_id_number'])
+  const text = textOf(await renderToKhai({ service: marriage, layout, values: { bride_name: 'Trần Thị Mai', groom_name: 'Lê Văn Nam', bride_id_number: '079301000001' } }))
+  for (const words of ['CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'TỜ KHAI ĐĂNG KÝ KẾT HÔN', 'Bên nữ', 'Bên nam', 'Kết hôn lần thứ mấy', 'Luật hôn nhân và gia đình Việt Nam', 'Đề nghị cấp bản sao', 'Chú thích:', 'Trần Thị Mai', 'Lê Văn Nam', '079301000001']) {
+    assert.ok(text.includes(words), words)
+  }
+  assert.ok(!text.includes(DRAFT_NOTE))
+})
+
+test('the marital status form carries the holder and the purpose in the annex wording', { skip }, async () => {
+  const text = textOf(await renderToKhai({ service, layout: await layoutFor(service), values: { holderName: 'Nguyễn Văn Á', purpose: 'Đăng ký kết hôn' } }))
+  for (const words of ['TỜ KHAI CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN', 'Mục đích sử dụng Giấy xác nhận tình trạng hôn nhân:', 'Người yêu cầu', 'Nguyễn Văn Á', 'Đăng ký kết hôn', 'Ghi rõ tên cơ quan cấp giấy XNTTHN.']) {
+    assert.ok(text.includes(words), words)
+  }
+  assert.ok(!text.includes(DRAFT_NOTE))
+})
+
+test('a value too long for its dotted line goes on to the next lines, nothing is cut', { skip }, async () => {
+  const long = 'Đăng ký kết hôn với ông Nguyễn Văn Bình sinh ngày 01/01/1990 quốc tịch Việt Nam tại Ủy ban nhân dân phường Sài Gòn Thành phố Hồ Chí Minh'
+  const text = textOf(await renderToKhai({ service, layout: await layoutFor(service), values: { purpose: long } }))
+  assert.ok(text.includes('Thành phố Hồ Chí Minh') && text.includes('Đăng ký kết hôn với ông'))
 })
 
 test('blank template has the labels and no values', { skip }, async () => {
   const text = textOf(await renderToKhai({ service, layout: await layoutFor(service) }))
   assert.match(text, /Ngày, tháng, năm sinh/)
+  assert.match(text, /Kính gửi:/)
   assert.doesNotMatch(text, /Nguyễn/)
 })
 
