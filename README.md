@@ -197,7 +197,7 @@ Những hạn chế quan trọng nhất:
 
 - **Chưa có người có chuyên môn pháp lý rà dữ liệu nào.** Chỉ có 7 thủ tục mẫu của TP.HCM và một thủ tục cấp quốc gia; danh sách cần xác minh ở [docs/du-lieu-can-xac-minh.md](docs/du-lieu-can-xac-minh.md).
 - Khi đặt `ANTHROPIC_API_KEY` và chọn Claude (`LLM_PROVIDER=anthropic` cho câu hỏi, `PAPER_PROVIDER=anthropic` cho ảnh giấy tờ), câu hỏi (đã lọc số định danh) hoặc ảnh được gửi tới Anthropic ở nước ngoài. Mặc định (`ollama`, `local`) giữ cả hai trên máy.
-- Tờ khai điền sẵn là bản nháp, không phải mẫu chính thức. Phiếu chuẩn bị không thay hồ sơ nộp; VNeGov không tích hợp VNeID, Cổng Dịch vụ công hay thanh toán lệ phí.
+- Tờ khai của năm thủ tục hộ tịch (đăng ký khai sinh, kết hôn, đăng ký lại khai sinh, đăng ký lại kết hôn, cấp Giấy xác nhận tình trạng hôn nhân) được vẽ lại theo mẫu ở Phụ lục 5 văn bản hợp nhất 3884/VBHN-BTP; chữ chép từ bản quét nên cần đối chiếu khi nộp, và chưa kiểm được văn bản sau 12/7/2024 có sửa các mẫu này không. Hai thủ tục chứng thực không có mẫu tờ khai nên tờ khai của chúng vẫn là bản nháp. Phiếu chuẩn bị không thay hồ sơ nộp; VNeGov không tích hợp VNeID, Cổng Dịch vụ công hay thanh toán lệ phí.
 - Bản cài mặc định chạy Keycloak ở chế độ `start-dev` (HTTP); HTTPS và tên miền thuộc phần hạ tầng của đơn vị triển khai.
 
 Danh sách đầy đủ: [docs/han-che.md](docs/han-che.md).
