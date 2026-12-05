@@ -44,7 +44,7 @@ test('the old Luật Hộ tịch ends on 2027-02-28, and a law with an end day s
 })
 
 test('every service cites at least one article that exists in the law files', () => {
-  assert.equal(data.services.length, 4)
+  assert.equal(data.services.length, 7)
   for (const s of data.services) {
     assert.ok(s.legislation.length > 0, s.identifier)
     for (const id of s.legislation) assert.ok(articles.has(id), `${s.identifier} cites missing ${id}`)
@@ -152,12 +152,12 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
   const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => { syncs++; return {} }, publish })
   assert.ok(writes.every((w) => w.method === 'POST' && w.prefer === 'resolution=merge-duplicates'))
   assert.ok(writes.find((w) => w.path.startsWith('/data/law_articles')).body.some((r) => r.id === 'nq-18-2026-hdnd-hcm/phu-luc' && r.number === null))
-  assert.deepEqual(published.map((p) => p.code).sort(), ['1.000894', '1.004873', '2.000815'])
+  assert.deepEqual(published.map((p) => p.code).sort(), ['1.000894', '1.004746', '1.004873', '1.004884', '2.000815', '2.000884'])
   assert.ok(published.every((p) => p.svc === 'token' && p.actor === 'seed'))
   assert.equal(syncs, 1)
   const rows = writes.find((w) => w.path.startsWith('/data/law_articles')).body
   assert.ok(rows.some((r) => r.id === 'luat-ho-tich-2014/dieu-16' && r.law_slug === 'luat-ho-tich-2014' && r.number === 16))
-  assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 3 })
+  assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 6 })
 })
 
 test('seed logs and goes on when a blank form cannot be stored', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
