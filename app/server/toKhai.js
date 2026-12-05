@@ -290,6 +290,19 @@ function drawNotes(pen, notes) {
   for (const note of notes) paragraph(pen, note, { size: 10.5, lead: 14, indent: 24 })
 }
 
+// Where the template was copied from and what amended it, so whoever holds the paper can check it against the original.
+function drawSource(pen, { title, pages = [], url, amendedBy }) {
+  const small = { size: 8.5, lead: 11 }
+  pen.room(small.lead * 3 + 20)
+  pen.y -= 4
+  pen.rule(MARGIN, MARGIN + 160, pen.y)
+  pen.y -= 14
+  paragraph(pen, `Nguồn mẫu: ${title}, trang ${pages.join('–')}: ${url}`, small)
+  if (!amendedBy) return
+  paragraph(pen, `Điều chỉnh theo ${amendedBy.title}: ${amendedBy.url}`, small)
+  for (const point of amendedBy.points ?? []) paragraph(pen, `- ${point}`, small)
+}
+
 // A generic layout: one label and its answer per row, the label in a column on the left.
 function drawRows(pen, layout, values, service) {
   for (const row of layout.rows) {
@@ -340,6 +353,7 @@ export async function renderToKhai({ service, layout, values = {}, draft = false
   if (layout.blocks) drawBlocks(pen, layout.blocks, values)
   else drawRows(pen, layout, values, service)
   if (layout.notes?.length) drawNotes(pen, layout.notes)
+  if (layout.source?.url) drawSource(pen, layout.source)
   return pdf.save()
 }
 

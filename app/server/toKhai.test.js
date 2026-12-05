@@ -53,6 +53,10 @@ test('the five civil status procedures have the official annex layout: no draft,
     assert.equal(layout.source.sha256, '835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945', code)
     assert.equal(layout.source.pages.length, 2, code)
     assert.ok(layout.blocks.length > 5 && layout.notes.length > 2, code)
+    assert.equal(layout.source.amendedBy.url, 'https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/tt-08-ban-cuoi.pdf', code)
+    assert.equal(layout.source.amendedBy.sha256, 'b42a7be081a4c827fdbc34692223d7730d54f3063a91ec56681814abe449143f', code)
+    assert.ok(!JSON.stringify([layout.blocks, layout.notes]).includes('chứng minh nhân dân'), `${code}: TT 08/2025 Điều 12 khoản 2 replaced the phrase`)
+    assert.ok(layout.source.amendedBy.points.some((p) => p.includes('02 cấp hành chính hiện hành')), `${code}: TT 08/2025 Điều 12 khoản 3`)
     const declared = new Set(svc['x:fields'].map((f) => f.id))
     for (const id of formFieldIds(layout)) assert.ok(declared.has(id), `${code}: ${id} is not a field of the procedure`)
   }
@@ -67,6 +71,18 @@ test('the marriage form is the annex table: both sides side by side, the pledge,
     assert.ok(text.includes(words), words)
   }
   assert.ok(!text.includes(DRAFT_NOTE))
+})
+
+test('every official form prints where its template comes from: the annex pages, the amending circular and both addresses', { skip }, async () => {
+  for (const code of OFFICIAL) {
+    const svc = serviceOf(code)
+    const layout = await layoutFor(svc)
+    const text = textOf(await renderToKhai({ service: svc, layout }))
+    for (const words of ['Nguồn mẫu:', '3884/VBHN-BTP', `trang ${layout.source.pages.join('–')}`, 'datafiles.chinhphu.vn/cpp/files/vbpq/2024/8/3884-vbhn-btp.pdf', 'Thông tư 08/2025/TT-BTP', 'tt-08-ban-cuoi.pdf', '02 cấp hành chính hiện hành']) {
+      assert.ok(text.includes(words), `${code}: ${words}`)
+    }
+    assert.ok(text.includes('Thẻ Căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước'), code)
+  }
 })
 
 test('the marital status form carries the holder and the purpose in the annex wording', { skip }, async () => {
