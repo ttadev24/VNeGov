@@ -254,6 +254,21 @@ export function fromPapers(fields, papers, typeNames) {
   })
 }
 
+/** The name of each paper type of the checklist, for the cells a paper fills: Map of docType to name. */
+export const paperTypeNames = (checklist) => new Map(checklist.items.filter((i) => i.docType).map((i) => [i.docType, i.title ?? i.name]))
+
+/**
+ * A new file: what this tab remembers (or an empty file), the answers Hỏi đáp settled for the procedure, and the cells of the papers
+ * confirmed there. `first` is the page's first check ({ checklist, precheck }); `said` the facts of Hỏi đáp; `papers` the confirmed papers.
+ */
+export function startFile(serviceCode, { first, recalled = null, said = {}, papers = [] }) {
+  const answered = first.precheck.questions.reduce((s, q) => {
+    const value = said[q.id]
+    return !Object.hasOwn(s.marks.facts, q.id) && q.options.some((o) => o.value === value) ? reduce(s, { type: 'answer', fact: q.id, value }) : s
+  }, recalled ?? initial(serviceCode))
+  return reduce(answered, { type: 'fill', from: 'giay', values: fromPapers(first.precheck.fields, papers, paperTypeNames(first.checklist)) })
+}
+
 const cellState = (mark) => (!mark || blank(mark.value) ? 'empty' : mark.state)
 
 function noteOf(mark) {

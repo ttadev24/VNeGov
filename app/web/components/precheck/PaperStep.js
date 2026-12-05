@@ -24,7 +24,7 @@ import { publicApi } from '../../lib/api.js'
 import { itemDetail } from '../../lib/checklistView.js'
 import { addPaper, confirmed, earlierPapers } from '../../lib/paperSession.js'
 import { confirmedPaper, pickFiles, readFailure, settled, takeSource } from '../../lib/paperTurn.js'
-import { fromPapers, issuesByCard } from '../../lib/precheck.js'
+import { fromPapers, issuesByCard, paperTypeNames } from '../../lib/precheck.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CiteLink from '../ui/CiteLink.js'
 import PaperCard from '../paper/PaperCard.js'
@@ -63,7 +63,7 @@ export default function PaperStep({ checklist, precheck, state, dispatch, cards,
   const labels = useLawLabels()
   const inputs = useRef({})
   const items = checklist.items.filter((i) => i.docType !== 'to-khai')
-  const typeNames = new Map(checklist.items.filter((i) => i.docType).map((i) => [i.docType, i.title ?? i.name]))
+  const typeNames = paperTypeNames(checklist)
   const { of: issuesOf, homeless } = issuesByCard(items, checklist.issues ?? [])
 
   const patch = (key, change) => setCards((all) => ({ ...all, [key]: { ...all[key], ...(typeof change === 'function' ? change(all[key]) : change) } }))

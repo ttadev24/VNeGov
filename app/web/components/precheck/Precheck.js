@@ -21,8 +21,8 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Files, X } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { conversationFor } from '../../lib/paperSession.js'
-import { answerRows, confirmedBody, initial, leftCount, previewBody, recall, reduce, remember, saidInSession, sheetRows, statusLine, waitingCells, afterSave } from '../../lib/precheck.js'
+import { conversationFor, earlierPapers } from '../../lib/paperSession.js'
+import { answerRows, confirmedBody, initial, leftCount, previewBody, recall, reduce, remember, saidInSession, sheetRows, startFile, statusLine, waitingCells, afterSave } from '../../lib/precheck.js'
 import { rememberCode } from '../../lib/recentCodes.js'
 import { useBusy } from '../../lib/useBusy.js'
 import { useSpeech } from '../../lib/useSpeech.js'
@@ -42,12 +42,7 @@ const CHECK_AGAIN_MS = 12_000
 // A reopened file is read as saved; a new one starts from what this tab remembers, then from what Hỏi đáp settled for the procedure.
 function start(serviceCode, opened, first) {
   if (opened) return reduce(initial(serviceCode), { type: 'loaded', ...opened })
-  const base = recall(serviceCode) ?? initial(serviceCode)
-  const said = conversationFor(serviceCode).facts
-  return first.precheck.questions.reduce((s, q) => {
-    const value = said[q.id]
-    return !Object.hasOwn(s.marks.facts, q.id) && q.options.some((o) => o.value === value) ? reduce(s, { type: 'answer', fact: q.id, value }) : s
-  }, base)
+  return startFile(serviceCode, { first, recalled: recall(serviceCode), said: conversationFor(serviceCode).facts, papers: earlierPapers() })
 }
 
 /**
