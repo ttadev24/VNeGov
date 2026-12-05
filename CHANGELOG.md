@@ -25,6 +25,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-05
+
+Bản bổ sung, tương thích với 2.0.0: MCP cho cán bộ Sở với hai mức quyền và công cụ ghi qua bản nháp, ba thủ tục mới có căn cứ, tờ khai năm thủ tục hộ tịch theo mẫu chính thức kèm nguồn, thanh tải trang và các sửa lỗi bên dưới. Năm công cụ MCP cũ giữ nguyên tên và tham số; xem «Nâng cấp» cuối mục.
+
 ### Đã thêm
 - Ba thủ tục mới, đọc từng trang công khai trên Cổng Dịch vụ công (không quét hàng loạt) và có căn cứ chép nguyên văn: 1.004884 Đăng ký lại khai sinh, 1.004746 Đăng ký lại kết hôn, 2.000884 Chứng thực chữ ký trong các giấy tờ, văn bản. Kho điều luật thêm NĐ 123/2015 Điều 24–27 và NĐ 23/2015 Điều 24–25 từ văn bản hợp nhất 401 và 753/VBHN-BTP (sha256 ghi trong `app/data/README.md`). Thời hạn theo văn bản hợp nhất sau NĐ 18/2026 (05 ngày làm việc); trang Cổng còn ghi mức «không quá 25 ngày» khi phải xác minh đã bị bãi bỏ. Kho điều luật thêm Luật Hộ tịch 2014 Điều 26–28 (thay đổi, cải chính hộ tịch) từ Công báo, để Sở có căn cứ trả lời câu hỏi về đổi tên trong giấy khai sinh.
 - Thanh tải trang: khi bấm sang trang khác, một thanh đỏ mảnh chạy dọc mép trên cửa sổ cho tới khi trang mới hiện ra. Máy bật «giảm chuyển động» thì thanh hiện rồi tắt, không chạy.
@@ -38,7 +42,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `MCP_ALLOW_DCR` mặc định `true` (trước là `false`): `./scripts/upgrade-mcp.sh` mở đăng ký client động để Claude kết nối chỉ bằng địa chỉ máy chủ, không cần ID client và bí mật. Chính sách giữ nguyên (chỉ địa chỉ quay về ở `chatgpt.com`, `claude.ai`, `claude.com`, chỉ scope `mcp`, tối đa 50 client). Đặt `MCP_ALLOW_DCR=false` rồi chạy lại script để đóng. Client `mcp-claude` và `MCP_CONNECTOR_SECRET` còn nguyên cho cách kết nối cũ.
 - Thu hồi quyền MCP bỏ tài khoản khỏi cả hai nhóm; cấp lại đưa tài khoản về «Chỉ đọc» (Lãnh đạo Sở bấm «Đổi mức» nếu cần nâng lại). Tài khoản đã cấp giữ mức «Chỉ đọc».
 - Hướng dẫn `docs/guides/mcp-ket-noi.md` viết lại: kết nối ba bước, hai mức quyền, công cụ mới, quy tắc bản nháp; client `mcp-claude` chuyển xuống «Cách cũ (nâng cao)».
-- Chưa kiểm: Claude chưa kết nối được tới máy chủ prod: hộp thoại báo «No response from this URL» và log Traefik, APISIX không có lượt gọi nào tới `/mcp` lúc bấm Add, tức yêu cầu không tới được máy. Chưa sửa trong mã: cần một địa chỉ HTTPS công khai mà Claude gọi được; cổng 8443 chưa được kiểm.
+- Giới hạn đã biết: Claude (claude.ai) chưa kết nối được tới máy demo, vì trình kết nối tuỳ chỉnh của claude.ai chỉ gọi máy chủ công khai ở cổng 443, còn máy demo mở ở cổng 8443; log Traefik, APISIX không có lượt gọi nào tới `/mcp` lúc bấm Add. Cần một địa chỉ HTTPS công khai ở cổng 443; mã không phải sửa.
 - Chưa kiểm: chưa thử với Claude hay ChatGPT thật; sáu công cụ mới đã chạy qua `./scripts/e2e-mcp.sh` nhưng chưa qua một cuộc trò chuyện với Claude thật.
 
 ### Đã bỏ
