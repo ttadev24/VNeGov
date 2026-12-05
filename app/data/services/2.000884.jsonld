@@ -1,0 +1,69 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "2.000884",
+  "name": "Chứng thực chữ ký trong các giấy tờ, văn bản",
+  "serviceType": "Chứng thực",
+  "provider": "UBND cấp xã",
+  "offers": {
+    "@type": "Offer",
+    "price": 10000,
+    "priceCurrency": "VND",
+    "description": "10.000 đồng/trường hợp; trường hợp là một hoặc nhiều chữ ký trong cùng một giấy tờ, văn bản (Thông tư 226/2016/TT-BTC Điều 4)."
+  },
+  "processingTime": "P1D",
+  "x:processingTimeNote": "Ngay trong ngày tiếp nhận yêu cầu hoặc trong ngày làm việc tiếp theo nếu tiếp nhận sau 15 giờ (Nghị định 23/2015/NĐ-CP Điều 7).",
+  "x:steps": [
+    {
+      "title": "Xuất trình giấy tờ tùy thân và giấy tờ, văn bản sẽ ký"
+    },
+    {
+      "title": "Ký trước mặt người thực hiện chứng thực",
+      "note": "người yêu cầu phải minh mẫn, nhận thức và làm chủ được hành vi của mình"
+    },
+    {
+      "title": "Nhận giấy tờ đã chứng thực chữ ký",
+      "note": "ngay trong ngày, hoặc ngày làm việc tiếp theo nếu tiếp nhận sau 15 giờ"
+    }
+  ],
+  "documentsRequired": [
+    {
+      "name": "Một trong các giấy tờ: Căn cước điện tử; bản chính hoặc bản sao Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước, Hộ chiếu, giấy tờ xuất nhập cảnh hoặc giấy tờ có giá trị đi lại quốc tế còn giá trị sử dụng (Nghị định 23/2015/NĐ-CP Điều 24 khoản 1 điểm a)",
+      "x:shortName": "Căn cước của người ký (bản chính)",
+      "key": "can-cuoc",
+      "docType": "can-cuoc",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ, văn bản mà người yêu cầu sẽ ký; không chứng thực chữ ký trong giấy tờ có nội dung là giao dịch, trừ Giấy ủy quyền không có thù lao, không có nghĩa vụ bồi thường và không liên quan đến chuyển quyền sở hữu tài sản, quyền sử dụng bất động sản (Nghị định 23/2015/NĐ-CP Điều 24 khoản 1 điểm b, khoản 4 điểm d; Điều 25 khoản 4)",
+      "x:shortName": "Giấy tờ, văn bản sẽ ký",
+      "key": "van-ban-se-ky",
+      "docType": null,
+      "required": true
+    }
+  ],
+  "legislation": [
+    "nd-23-2015/dieu-5",
+    "nd-23-2015/dieu-7",
+    "nd-23-2015/dieu-15",
+    "nd-23-2015/dieu-24",
+    "nd-23-2015/dieu-25",
+    "tt-226-2016-btc/dieu-4"
+  ],
+  "x:jurisdiction": "bat-ky",
+  "x:fields": [
+    {
+      "id": "document_name",
+      "label": "Tên giấy tờ, văn bản cần chứng thực chữ ký",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "signer_count",
+      "label": "Số người ký trong giấy tờ",
+      "type": "number",
+      "required": true
+    }
+  ],
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=2886",
+  "x:portalUrl": "https://dichvucong.gov.vn/thu-tuc-hanh-chinh/019d2bfd-8e2e-7359-b42f-d5dc8d74741b"
+}

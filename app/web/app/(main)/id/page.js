@@ -30,7 +30,7 @@ import { Chip } from '../../../components/ui/Chip.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 
-const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
+const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật', Question: 'Câu hỏi Sở đã trả lời' }
 
 // Only the crosswalk is wanted from the evidence answer. A failed or unreadable answer is an error the page says in words.
 async function fetchCrosswalk(signal) {

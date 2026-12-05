@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Ba thủ tục mới, đọc từng trang công khai trên Cổng Dịch vụ công (không quét hàng loạt) và có căn cứ chép nguyên văn: 1.004884 Đăng ký lại khai sinh, 1.004746 Đăng ký lại kết hôn, 2.000884 Chứng thực chữ ký trong các giấy tờ, văn bản. Kho điều luật thêm NĐ 123/2015 Điều 24–27 và NĐ 23/2015 Điều 24–25 từ văn bản hợp nhất 401 và 753/VBHN-BTP (sha256 ghi trong `app/data/README.md`). Thời hạn theo văn bản hợp nhất sau NĐ 18/2026 (05 ngày làm việc); trang Cổng còn ghi mức «không quá 25 ngày» khi phải xác minh đã bị bãi bỏ. Kho điều luật thêm Luật Hộ tịch 2014 Điều 26–28 (thay đổi, cải chính hộ tịch) từ Công báo, để Sở có căn cứ trả lời câu hỏi về đổi tên trong giấy khai sinh.
 - Thanh tải trang: khi bấm sang trang khác, một thanh đỏ mảnh chạy dọc mép trên cửa sổ cho tới khi trang mới hiện ra. Máy bật «giảm chuyển động» thì thanh hiện rồi tắt, không chạy.
 - MCP cho cán bộ Sở (ADR 0045): sáu công cụ mới. Bốn công cụ đọc, cho cả hai mức quyền: `xem_dieu_hanh` (số liệu điều hành 7 hoặc 30 ngày và luật sắp đổi hiệu lực), `xem_hang_viec` (số câu theo trạng thái và danh sách ngắn, trích đoạn câu hỏi đã che email và số điện thoại, không có mã tra cứu hay thông tin liên hệ), `xem_cho_duyet` (bản thảo và số câu chờ duyệt), `xem_thu_tuc_day_du` (bản đang dùng và bản nháp). Hai công cụ ghi, chỉ cho mức «Đọc + sửa thủ tục»: `soan_thu_tuc` lưu bản nháp của một thủ tục đã có, `gui_duyet_thu_tuc` gửi nó vào Chờ duyệt. Bản nháp đứng tên tài khoản MCP (`mcp.<email>`) và chưa có hiệu lực: Lãnh đạo Sở duyệt trên web. Không ghi đè bản nháp của người khác, không gửi duyệt khi thủ tục còn bản thảo quy tắc hay quy trình đang mở, không duyệt, công bố hay xoá. Năm công cụ cũ không đổi.
 - Hai mức quyền cho tài khoản MCP: «Chỉ đọc» (nhóm `mcp-khach`) và «Đọc + sửa thủ tục» (thêm nhóm và vai `mcp-sua-thu-tuc`). Trang Truy cập AI có ô chọn mức khi cấp, hộp «Đổi mức» cho tài khoản đang cấp, cột mức và số tài khoản theo mức, và phần «Cách kết nối» ba bước có nút sao chép địa chỉ máy chủ. `POST /api/mcp/access` nhận `level` (`doc` hoặc `sua`, mặc định `doc`); tuyến mới `POST /api/mcp/access/:id/level`; `GET /api/mcp/access` trả `level`. Nhật ký thêm dòng đổi mức và dòng «Bản nháp» kèm mã thủ tục (cả khi lưu lẫn khi gửi duyệt) (migration `041_mcp_levels.sql`). Bản nháp thủ tục ghi người lưu ở cột mới `services.draft_by` (migration `042_service_draft_by.sql`). Lãnh đạo Sở không duyệt được bản nháp do tài khoản MCP mang email của chính mình soạn (409, «Người duyệt phải khác người soạn»).
@@ -42,6 +43,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã bỏ
 - Trang Theo dõi bỏ thẻ «Không cần tài khoản» ở cột bên.
+
+### Đã sửa
+- Nút «Nộp trên Cổng Dịch vụ công» mở đúng trang của thủ tục trên Cổng mới (`dichvucong.gov.vn/thu-tuc-hanh-chinh/…`, nơi chọn phường, xã và bấm «Nộp hồ sơ») thay vì trang chủ của Cổng; bảy thủ tục mẫu có thêm khoá `x:portalUrl`.
+- Thẻ «Việc tiếp theo» không còn nút «Chụp giấy tờ» khi thiếu một giấy chụp được; giấy vẫn chụp trong Hỏi đáp, và «Chụp lại giấy tờ» khi có chỗ cần xem lại giữ nguyên.
+- Trang của một mục tri thức (`/id/hoi-dap/KT-…`) hiện nội dung câu trả lời đã duyệt và căn cứ của nó (trước đây dòng «acceptedAnswer» để trống), ngày tạo dạng dd/mm/yyyy, người duyệt và loại «Câu hỏi Sở đã trả lời» bằng tiếng Việt.
+- Phiếu chuẩn bị: giấy đã bấm «Xác nhận, thêm vào phiếu» trong Hỏi đáp điền ngay các ô tờ khai khi mở phiếu (trước đây chỉ ảnh chụp ở bước Giấy tờ mới điền), vẫn chờ người dân xác nhận; ô người dân đã gõ giữ nguyên.
 
 **Nâng cấp:** chạy `docker compose up -d --build` rồi `./scripts/upgrade-mcp.sh` (migration 041 và 042; script thêm vai, nhóm `mcp-sua-thu-tuc` và mở đăng ký client động).
 
