@@ -295,8 +295,14 @@ test('the check answer holds no HD code and no uuid', async () => {
   assert.equal(key, 'thong-tin-ly-hon')
   assert.deepEqual([steps.at(-1).kind, steps.at(-1).id, steps.at(-1).today], ['knowledge', 'KT-0007', true])
   assert.equal(steps.find((s) => s.kind === 'rule').approvedOn, '2027-02-01')
-  // A token is random base64: its words are read below, the rest of the body here.
-  assert.doesNotMatch(JSON.stringify(body, (name, value) => (name === 'token' ? undefined : value)), INTERNAL)
+  // A token is random base64: its words are read below, the rest of the body here. The portal link carries the national
+  // portal's own public page id, not a record of ours, so it is checked on its own.
+  const portalUrls = []
+  assert.doesNotMatch(JSON.stringify(body, (name, value) => {
+    if (name === 'portalUrl') { portalUrls.push(value); return undefined }
+    return name === 'token' ? undefined : value
+  }), INTERNAL)
+  for (const url of portalUrls) assert.match(url, /^https:\/\/dichvucong\.gov\.vn\/thu-tuc-hanh-chinh\/[0-9a-f-]{36}$/)
   const places = (pieces) => pieces.map(({ start, end }) => ({ start, end }))
   assert.deepEqual(places(body.speech.paths[key]), places(speechFor(pathText(steps), signer)))
   const said = body.speech.paths[key].map((piece) => signer.verify(piece.token)).join(' ')
