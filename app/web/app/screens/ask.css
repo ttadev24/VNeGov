@@ -620,9 +620,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .ask-app .ask-layout:not([data-fold]) .ask-side-head { min-height: 44px; margin-bottom: 0; padding: 0 4px 0 14px; border-radius: var(--r-sm); }
     .ask-app .ask-layout:not([data-fold]) .ask-side-title { font-size: 15px; font-weight: 750; }
     .ask-app .ask-side-left .ask-side-block { gap: 12px; padding: 16px 6px 18px; border-bottom: 1px solid var(--line); box-shadow: none; }
-    /* The history grows with the session: past five questions, or sooner in a short window, it scrolls in its own box, its foot
-       fading to show there is more, so the suggestions, the codes and "Kết thúc phiên" stay where they are. */
-    .ask-app .ask-side-left .ask-side-block:has(> .ask-side-turns) { display: flex; flex-direction: column; min-height: 0; }
+    /* The history grows with the session: past five questions it scrolls in its own box, its foot fading to show there is more,
+       so the suggestions, the codes and "Kết thúc phiên" stay where they are. It never shrinks below its heading, papers and list:
+       a short window scrolls the whole column instead, where a shrunk history spilled its papers over "Câu hỏi gợi ý". */
+    .ask-app .ask-side-left .ask-side-block:has(> .ask-side-turns) { display: flex; flex-direction: column; }
     .ask-app .ask-side-left .ask-side-block:not(:has(> .ask-side-turns)), .ask-app .ask-side-left .ask-side-head { flex-shrink: 0; }
     .ask-app .ask-side-left .ask-side-turns { flex: 0 1 auto; gap: 8px; min-height: 104px; max-height: 268px; overflow-y: auto; overscroll-behavior: contain; }
     .ask-app .ask-side-left .ask-side-turns:has(> li:nth-child(3)) { padding-bottom: 28px; mask-image: linear-gradient(to bottom, var(--ink) calc(100% - 32px), transparent); }

@@ -725,6 +725,30 @@ test('the left panel stays inside its column with a long question', async ({ pag
   for (const { block, column: width } of column) expect(block, 'a block is no wider than its column').toBeLessThanOrEqual(width)
 })
 
+// Fix of 2026-12-05: in a short window the history shrank below its own heading and papers, which spilled over "Câu hỏi gợi ý".
+test('in a short window the history holds its papers and questions above the suggestions', async ({ page }) => {
+  test.skip(!wide(page), 'the panels show on wide screens only')
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await stubPapers(page)
+  await askReturns(page, NO_BASIS)
+  await page.goto('/hoi-dap')
+  // Three sheet codes of this tab fill "Mã của bạn", so the column has less room than it needs and has to share it.
+  await page.evaluate(() => sessionStorage.setItem('vnegov.phieu', JSON.stringify({ '1.004746': 'PCB-KT01-AA', '1.000894': 'PCB-KT02-BB', '1.001193': 'PCB-KT03-CC' })))
+  await ask(page, `Câu hỏi trước khi gửi giấy (kiểm thử ${Date.now()})`)
+  await sendPhotosWith(page, 'đây là gì', 'can-cuoc.png')
+  await page.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' }).click()
+  await expect(sideSession(page).getByRole('heading', { name: 'Giấy tờ đã đọc' })).toBeVisible()
+  await expect(sideSession(page).getByRole('heading', { name: 'Mã của bạn' })).toBeVisible()
+  const history = sideSession(page).locator('section[aria-labelledby="side-session"]')
+  const { bottom, contentBottom, next } = await history.evaluate((block) => ({
+    bottom: block.getBoundingClientRect().bottom,
+    contentBottom: Math.max(...[...block.children].map((c) => c.getBoundingClientRect().bottom)),
+    next: block.nextElementSibling.getBoundingClientRect().top,
+  }))
+  expect(contentBottom, 'the papers and questions stay inside the history').toBeLessThanOrEqual(bottom + 1)
+  expect(next, '"Câu hỏi gợi ý" starts below the history').toBeGreaterThanOrEqual(bottom)
+})
+
 // Fix of 2026-11-18: in the reading column a paper's fields were squeezed to one letter a line, and a new turn landed behind the ask
 // box. A field the AI read alone carries the long chip "AI đọc, hãy kiểm tra lại".
 const PAPER_FOR_AI = {
