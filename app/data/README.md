@@ -63,9 +63,9 @@ Law file: `{ slug, number, title, issuer, effectiveFrom, effectiveTo?, checkedAt
 
 | File | Document | Text taken from |
 |---|---|---|
-| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 5, 11, 13, 16, 17, 18; Điều 32, 33, 34 on khai tử added 28/11/2026; Điều 48, 50 on ghi chú ly hôn added 26/11/2026) | Công báo số 1165+1166/2014 (PDF on congbao.chinhphu.vn, sha256 `0fcaae3feaa15b873847ed7d5c25879e453cb95d4ccd8e077bc4aad0f478a359`; the vanban.chinhphu.vn PDF is a scan; Điều 32, 33, 34 chép từ thuvienphapluat.vn/van-ban/Quyen-dan-su/Luat-Ho-tich-2014-259727.aspx, đối chiếu bản PDF OCR trên pbgdpl.haiphong.gov.vn, chưa đối chiếu Công báo) |
-| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 2, 3, 9, 21, 22, 23; Điều 37, 38, 39 on ghi chú ly hôn added 26/11/2026) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn (sha256 `58bb8e86d56860d23366139980ed33ca1cfe540169d1c9af997c9f239711cd42`) |
-| `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 21, 22) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn |
+| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 5, 11, 13, 16, 17, 18; Điều 32, 33, 34 on khai tử added 28/11/2026; Điều 48, 50 on ghi chú ly hôn added 26/11/2026; Điều 26, 27, 28 on thay đổi, cải chính hộ tịch added 02/12/2026, read from the text layer of the same Công báo PDF at congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2014/11/5264/10513-1-201411651166-602014qh13pdf, sha256 not checked again) | Công báo số 1165+1166/2014 (PDF on congbao.chinhphu.vn, sha256 `0fcaae3feaa15b873847ed7d5c25879e453cb95d4ccd8e077bc4aad0f478a359`; the vanban.chinhphu.vn PDF is a scan; Điều 32, 33, 34 chép từ thuvienphapluat.vn/van-ban/Quyen-dan-su/Luat-Ho-tich-2014-259727.aspx, đối chiếu bản PDF OCR trên pbgdpl.haiphong.gov.vn, chưa đối chiếu Công báo) |
+| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 2, 3, 9, 21, 22, 23; Điều 37, 38, 39 on ghi chú ly hôn added 26/11/2026; Điều 24, 25, 26, 27 on đăng ký lại khai sinh, kết hôn added 02/12/2026, read from the same PDF, sha256 checked again, footnote numbers left out) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn (sha256 `58bb8e86d56860d23366139980ed33ca1cfe540169d1c9af997c9f239711cd42`) |
+| `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 21, 22; Điều 24, 25 on chứng thực chữ ký added 02/12/2026, footnote numbers left out) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn (https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/01/753-vbhn-btp.pdf, sha256 `f90527020016496908f56ac8d763757adcdc16aae0c7f352be1f21fca012c26d`, read 02/12/2026) |
 | `luat-hon-nhan-gia-dinh-2014.json` | Luật Hôn nhân và gia đình 52/2014/QH13 (Điều 8) | Công báo số 681+682/2014 |
 | `nd-120-2025.json` | NĐ 120/2025/NĐ-CP, phân định thẩm quyền chính quyền 2 cấp (Điều 4, 5) | Công báo số 777+778/2025 |
 | `nq-18-2026-hdnd-hcm.json` | Nghị quyết 18/2026/NQ-HĐND TP.HCM, lệ phí hộ tịch (Điều 1, 3, Phụ lục) | PDF on hdnd.hochiminhcity.gov.vn |
@@ -84,6 +84,9 @@ Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, docume
 | 1.004873 | Cấp Giấy xác nhận tình trạng hôn nhân (giấy có giá trị 6 tháng: NĐ 123 Điều 23) | `noi-cu-tru` |
 | 1.000894 | Đăng ký kết hôn | `noi-cu-tru` |
 | 2.000815 | Chứng thực bản sao từ bản chính | `bat-ky` (NĐ 23 Điều 5 khoản 5) |
+| 1.004884 | Đăng ký lại khai sinh (page read 02/12/2026; the page still gives the 25-day ceiling for verification that NĐ 18/2026 removed, the file follows the decree) | `noi-cu-tru` |
+| 1.004746 | Đăng ký lại kết hôn (page read 02/12/2026, the H44 province version of the national procedure; same note on the 25-day ceiling) | `noi-cu-tru` |
+| 2.000884 | Chứng thực chữ ký trong các giấy tờ, văn bản (page read 02/12/2026) | `bat-ky` |
 
 ### Chốt chặn hiệu lực
 

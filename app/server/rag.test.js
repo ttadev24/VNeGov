@@ -30,7 +30,7 @@ const sources = chunkSources({ articles, services: data.services.map((s) => ({ c
 test('chunkSources produces one chunk per article/service/ward with stable source_id', () => {
   const count = (kind) => new Set(sources.filter((c) => c.source_kind === kind).map((c) => sourceIdOf(c.source_id))).size
   assert.equal(count('article'), articles.length)
-  assert.equal(count('service'), 4)
+  assert.equal(count('service'), 7)
   assert.equal(count('area'), 1)
   assert.ok(sources.some((c) => c.source_kind === 'service' && sourceIdOf(c.source_id) === '1.000894'))
   assert.ok(sources.some((c) => c.source_kind === 'area' && c.source_id === '25750'))
