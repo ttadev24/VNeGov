@@ -97,13 +97,16 @@ test('citeLabel names the law from the loaded labels, else in the short form of 
 
 const CHAT = '/hoi-dap?dinh-kem=1&thu-tuc=1.000689'
 
-test('nextAction: a warning or a missing paper that can be photographed leads to the chat', () => {
+test('nextAction: a warning leads to the chat to photograph the paper again', () => {
   assert.deepEqual(nextAction({ action: 'retake' }, { serviceCode: '1.000689' }), { label: 'Chụp lại giấy tờ', kind: 'link', href: CHAT })
-  assert.deepEqual(nextAction({ action: 'photo' }, { serviceCode: '1.000689' }), { label: 'Chụp giấy tờ', kind: 'link', href: CHAT })
+})
+
+test('nextAction: a missing paper that can be photographed has no button on the card', () => {
+  assert.equal(nextAction({ action: 'photo' }, { serviceCode: '1.000689' }), null)
 })
 
 test('nextAction: the code of the procedure is escaped in the address', () => {
-  assert.equal(nextAction({ action: 'photo' }, { serviceCode: 'a b' }).href, '/hoi-dap?dinh-kem=1&thu-tuc=a%20b')
+  assert.equal(nextAction({ action: 'retake' }, { serviceCode: 'a b' }).href, '/hoi-dap?dinh-kem=1&thu-tuc=a%20b')
 })
 
 test('nextAction: a paper without a category is ticked by hand', () => {
