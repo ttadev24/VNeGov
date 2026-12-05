@@ -46,6 +46,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã sửa
 - Nút «Nộp trên Cổng Dịch vụ công» mở đúng trang của thủ tục trên Cổng mới (`dichvucong.gov.vn/thu-tuc-hanh-chinh/…`, nơi chọn phường, xã và bấm «Nộp hồ sơ») thay vì trang chủ của Cổng; bảy thủ tục mẫu có thêm khoá `x:portalUrl`.
+- Thẻ «Việc tiếp theo» không còn nút «Chụp giấy tờ» khi thiếu một giấy chụp được; giấy vẫn chụp trong Hỏi đáp, và «Chụp lại giấy tờ» khi có chỗ cần xem lại giữ nguyên.
 - Trang của một mục tri thức (`/id/hoi-dap/KT-…`) hiện nội dung câu trả lời đã duyệt và căn cứ của nó (trước đây dòng «acceptedAnswer» để trống), ngày tạo dạng dd/mm/yyyy, người duyệt và loại «Câu hỏi Sở đã trả lời» bằng tiếng Việt.
 - Phiếu chuẩn bị: giấy đã bấm «Xác nhận, thêm vào phiếu» trong Hỏi đáp điền ngay các ô tờ khai khi mở phiếu (trước đây chỉ ảnh chụp ở bước Giấy tờ mới điền), vẫn chờ người dân xác nhận; ô người dân đã gõ giữ nguyên.
 
