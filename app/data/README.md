@@ -137,6 +137,23 @@ Các điểm do M06 thêm (nguồn, lý do và chỗ phải sửa của từng �
 - QĐ 3424/QĐ-UBND: 201 tệp Word không có số, ngày hay chữ ký riêng; chỉ PDF quyết định có ký số, và Cổng Văn phòng UBND Thành phố là nơi đăng chứ không phải Công báo nên chưa loại trừ được quyết định mới hơn. Mã `1.004884` xuất hiện hai lần trong nguồn (B.20 đăng ký lại khai sinh và B.30 đăng ký lại kết hôn).
 - Đồng Nai: không tìm thấy văn bản quy trình nội bộ hộ tịch cấp xã (QĐ 2151/2025 và QĐ 390/2026 chỉ công bố danh mục); hàng Đồng Nai của bảng so sánh ghi «không tìm thấy văn bản».
 
+## forms/*.json
+
+Bố cục tờ khai của năm thủ tục hộ tịch (đăng ký khai sinh, kết hôn, đăng ký lại khai sinh, đăng ký lại kết hôn, cấp Giấy xác nhận tình trạng hôn nhân), để `server/toKhai.js` vẽ tờ khai điền sẵn và mẫu trống. Mỗi tệp chép nguyên văn một mẫu ở Phụ lục 5 «Tờ khai đăng ký hộ tịch được đăng tải trên Cổng thông tin điện tử của Bộ Tư pháp, cơ quan đăng ký hộ tịch, người dân tự in, sử dụng» của văn bản hợp nhất 3884/VBHN-BTP ngày 12/7/2024 (Thông tư 04/2020/TT-BTP, sửa đổi bởi Thông tư 04/2024/TT-BTP): <https://datafiles.chinhphu.vn/cpp/files/vbpq/2024/8/3884-vbhn-btp.pdf>, 72 trang, sha256 `835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945`, đọc 05/12/2026.
+
+| Tệp | Mẫu | Trang (mẫu, chú thích) |
+|---|---|---|
+| `1.001193.json` | Tờ khai đăng ký khai sinh | 33, 34 |
+| `1.000894.json` | Tờ khai đăng ký kết hôn | 35, 36 |
+| `1.004884.json` | Tờ khai đăng ký lại khai sinh | 59, 60 |
+| `1.004746.json` | Tờ khai đăng ký lại kết hôn | 61, 62 |
+| `1.004873.json` | Tờ khai cấp Giấy xác nhận tình trạng hôn nhân | 69, 70 |
+
+- PDF là bản quét, không có lớp chữ: chữ được chép từ ảnh trang và đối chiếu bằng mắt, giữ cả lỗi của bản gốc (ví dụ «và và» ở chú thích (4) của tờ khai khai sinh). Số chú thích của văn bản hợp nhất ở chân mỗi trang quét không chép.
+- Dạng tệp: `source` (văn bản, `url`, `sha256`, `pages`, `checked`, `note`), `nationalHeader`, `photos` (hai ô dán ảnh của tờ khai kết hôn), `title`, `blocks` và `notes`. Một khối là `line` (nhãn và dòng chấm; `note` là số chú thích in nhỏ sau nhãn, `fields` là trường điền vào dòng, `more` là số dòng chấm thêm), `row` (nhiều `line` trên một dòng), `heading`, `text` (`align: "right"` cho dòng nơi làm và ngày), `table` (`head` và `rows`, mỗi hàng có `fields` theo cột), `sign` (người ký) hoặc `copies` (ô «Đề nghị cấp bản sao»). `notes` in thành trang «Chú thích:».
+- Mọi trường trong `fields` phải là trường `x:fields` của thủ tục (`server/toKhai.test.js` kiểm). Giá trị dài hơn dòng chấm xuống các dòng tiếp theo.
+- Không lấy được bản Word của văn bản: vbpl.vn trả 403, vbpl.moj.gov.vn không phân giải được, và Cổng Dịch vụ công không đính tệp mẫu cho năm mã này. Chưa kiểm được văn bản ban hành sau 12/7/2024 có sửa Phụ lục 5 hay không.
+
 ## Ảnh chụp thủ tục quốc gia (`snapshots/services/*.jsonld`)
 
 Bản chép giá trị quốc gia của bốn thủ tục (1.000894, 1.004873, 2.000815 và 2.000635), **chưa thẩm định và không có chữ ký**. Máy chủ đọc chúng một lần lúc khởi động (`server/snapshots.js`) và chỉ dùng khi instance không có gói quốc gia đã giữ: tra mã trả `source: 'snapshot'`, `locked: false`, và trang gắn nhãn «chưa thẩm định». `seed` không xuất bản chúng.

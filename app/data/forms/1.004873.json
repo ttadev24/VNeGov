@@ -1,18 +1,134 @@
 {
   "code": "1.004873",
-  "draft": true,
   "source": {
-    "note": "Bố cục chưa phải mẫu chính thức của Thông tư 04/2020/TT-BTP: không tìm được bản đăng của tờ khai trên nguồn chính thống (vbpl.vn trả trang chặn truy cập, caselaw.vn yêu cầu đăng nhập, luatvietnam.vn không thuộc nguồn ưu tiên). Nhãn lấy từ dữ liệu của kho: tên mẫu (app/data/services/1.004873.jsonld, documentsRequired, bỏ hậu tố «theo mẫu») và nhãn trường (x:fields cùng tệp). Quốc hiệu và tiêu ngữ là phần mở đầu chuẩn của văn bản hành chính Việt Nam, chưa đối chiếu với phụ lục chính thức. Riêng «Kính gửi» không có trong dữ liệu của kho: giữ như lời đề gửi thông thường và chưa được kiểm chứng. Khi có bản chính thức, thay bằng nhãn nguyên văn và bỏ draft.",
-    "checked": "2026-11-13"
+    "document": "Văn bản hợp nhất 3884/VBHN-BTP ngày 12/7/2024 của Bộ Tư pháp (Thông tư 04/2020/TT-BTP, sửa đổi bởi Thông tư 04/2024/TT-BTP), Phụ lục 5: Tờ khai đăng ký hộ tịch được đăng tải trên Cổng thông tin điện tử của Bộ Tư pháp, cơ quan đăng ký hộ tịch, người dân tự in, sử dụng",
+    "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2024/8/3884-vbhn-btp.pdf",
+    "sha256": "835213164fbc8ae545d19fe76ef6d23aacdd287dfc3ad244ccf6e6d27b3fe945",
+    "pages": [
+      69,
+      70
+    ],
+    "checked": "2026-12-05",
+    "note": "Tệp PDF là bản quét, không có lớp chữ: chữ được chép từ ảnh trang và đối chiếu bằng mắt, giữ nguyên cả lỗi của bản gốc. Số chú thích của văn bản hợp nhất (ở chân trang quét) không chép. Chưa kiểm được văn bản ban hành sau 12/7/2024 có sửa Phụ lục 5 hay không."
   },
   "nationalHeader": true,
-  "title": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân",
-  "rows": [
-    { "label": "Kính gửi", "field": "@provider" },
-    { "label": "Họ, chữ đệm và tên", "field": "holderName" },
-    { "label": "Ngày, tháng, năm sinh", "field": "holderBirthDate" },
-    { "label": "Số định danh cá nhân", "field": "id_number" },
-    { "label": "Mục đích sử dụng", "field": "purpose" },
-    { "label": "Ghi rõ mục đích khác", "field": "purpose_detail" }
+  "title": "TỜ KHAI CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN",
+  "blocks": [
+    {
+      "line": "Kính gửi:",
+      "note": "(1)",
+      "indent": 90
+    },
+    {
+      "line": "Họ, chữ đệm, tên người yêu cầu:",
+      "bold": true
+    },
+    {
+      "line": "Ngày, tháng, năm sinh:"
+    },
+    {
+      "line": "Nơi cư trú:",
+      "note": "(2)",
+      "more": 1
+    },
+    {
+      "line": "Giấy tờ tùy thân:",
+      "note": "(3)",
+      "more": 1
+    },
+    {
+      "line": "Quan hệ với người được cấp Giấy xác nhận tình trạng hôn nhân:"
+    },
+    {
+      "heading": "Đề nghị cấp Giấy xác nhận tình trạng hôn nhân cho người có tên dưới đây:"
+    },
+    {
+      "line": "Họ, chữ đệm, tên:",
+      "bold": true,
+      "fields": [
+        "holderName"
+      ]
+    },
+    {
+      "line": "Ngày, tháng, năm sinh:",
+      "fields": [
+        "holderBirthDate"
+      ]
+    },
+    {
+      "row": [
+        {
+          "line": "Giới tính:",
+          "note": "(2)"
+        },
+        {
+          "line": "Dân tộc:",
+          "note": "(2)"
+        },
+        {
+          "line": "Quốc tịch:",
+          "note": "(2)"
+        }
+      ]
+    },
+    {
+      "line": "Nơi cư trú:",
+      "note": "(2)",
+      "more": 1
+    },
+    {
+      "line": "Giấy tờ tùy thân:",
+      "note": "(3)",
+      "fields": [
+        "id_number"
+      ],
+      "more": 1
+    },
+    {
+      "line": "Tình trạng hôn nhân:",
+      "note": "(4)",
+      "more": 3
+    },
+    {
+      "line": "Mục đích sử dụng Giấy xác nhận tình trạng hôn nhân:",
+      "note": "(5)",
+      "fields": [
+        "purpose",
+        "purpose_detail"
+      ],
+      "more": 3
+    },
+    {
+      "text": "Tôi cam đoan những nội dung khai trên đây là đúng sự thật và chịu trách nhiệm trước pháp luật về cam đoan của mình."
+    },
+    {
+      "text": "Làm tại:.............................,ngày .......... tháng ......... năm ..............",
+      "align": "right"
+    },
+    {
+      "sign": [
+        {
+          "title": "Người yêu cầu",
+          "hint": "(Ký, ghi rõ họ, chữ đệm, tên)"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "(1) Ghi rõ tên cơ quan cấp giấy XNTTHN.",
+    "(2) Chỉ ghi trong trường hợp người có yêu cầu đăng ký hộ tịch chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/chứng minh nhân dân.",
+    "Trường hợp phải cung cấp thông tin “Nơi cư trú” thì ghi theo nơi đăng ký thường trú; nếu không có nơi đăng ký thường trú thì ghi theo nơi đăng ký tạm trú; trường hợp không có nơi đăng ký thường trú và nơi đăng ký tạm trú thì ghi theo nơi ở hiện tại.",
+    "(3) Ghi số định danh cá nhân/căn cước công dân/thẻ căn cước (ví dụ: Căn cước công dân số 025188001010 do Cục Cảnh sát QLHC về TTXH cấp ngày 20/11/2021). Trường hợp không có số định danh cá nhân/căn cước công dân/thẻ căn cước thì ghi giấy tờ hợp lệ thay thế (hộ chiếu, chứng minh nhân dân,...).",
+    "(4) Chỉ ghi trong trường hợp người phải cung cấp thông tin chưa có/không cung cấp số định danh cá nhân/căn cước công dân/thẻ căn cước/chứng minh nhân dân.",
+    "Trường hợp phải cung cấp thông tin thì ghi như sau:",
+    "- Nếu chưa bao giờ kết hôn thì ghi rõ là hiện tại chưa đăng ký kết hôn với ai.",
+    "- Nếu đang có vợ/chồng thì ghi rõ là hiện tại đang có vợ/chồng là bà/ông... (Giấy chứng nhận kết hôn số..., do... cấp ngày... tháng... năm...).",
+    "- Nếu chung sống với nhau như vợ chồng trước ngày 03/01/1987 và chưa ly hôn hoặc không có sự kiện vợ (chồng) chết hoặc bị tuyên bố là đã chết thì ghi rõ là hiện tại đang có vợ/chồng là bà/ông....",
+    "- Nếu có đăng ký kết hôn hoặc chung sống với nhau như vợ chồng trước ngày 03/01/1987, nhưng đã ly hôn và chưa kết hôn mới thì ghi rõ là đã đăng ký kết hôn hoặc đã có vợ/chồng, nhưng đã ly hôn theo Bản án/Quyết định ly hôn số... ngày... tháng... năm... của Tòa án nhân dân...; hiện tại chưa đăng ký kết hôn với ai.",
+    "- Nếu có đăng ký kết hôn hoặc chung sống với nhau như vợ chồng trước ngày 03/01/1987, nhưng vợ/chồng đã chết và chưa kết hôn mới thì ghi rõ là đã đăng ký kết hôn hoặc đã có vợ/chồng, nhưng vợ/chồng đã chết (Giấy chứng tử/Trích lục khai tử/Bản án số:... do... cấp ngày... tháng... năm...); hiện tại chưa đăng ký kết hôn với ai.",
+    "- Nếu người đang có vợ/chồng yêu cầu xác nhận tình trạng hôn nhân trong thời gian trước khi đăng ký kết hôn thì ghi rõ là trong thời gian từ ngày...tháng....năm....đến ngày....tháng.....năm....chưa đăng ký kết hôn với ai; hiện tại đang có vợ/chồng là bà/ông... (Giấy chứng nhận kết hôn số ..., do ... cấp ngày...tháng...năm).",
+    "- Đối với công dân Việt Nam cư trú ở nước ngoài có yêu cầu xác nhận tình trạng hôn nhân trong thời gian cư trú tại Việt Nam trước khi xuất cảnh; người đã qua nhiều nơi thường trú khác nhau đề nghị xác nhận tình trạng hôn nhân tại nơi thường trú trước đây thì khai về tình trạng hôn nhân của mình trong thời gian đã thường trú tại nơi đó (Ví dụ: Không đăng ký kết hôn với ai trong thời gian cư trú tại ............................................, từ ngày...... tháng ..... năm ......... đến ngày ........ tháng ....... năm ........).",
+    "- Đối với công dân Việt Nam đang cư trú ở nước ngoài, có yêu cầu xác nhận tình trạng hôn nhân trong thời gian cư trú ở nước ngoài, thì khai về tình trạng hôn nhân của mình trong thời gian cư trú tại nước đó (Ví dụ: trong thời gian cư trú tại CHLB Đức từ ngày ....... tháng ..... năm ....... đến ngày ........ tháng ....... năm ........ không đăng ký kết hôn với ai tại Đại sứ quán Việt Nam tại CHLB Đức).",
+    "(5) Ghi rõ mục đích sử dụng Giấy xác nhận tình trạng hôn nhân. Trường hợp sử dụng Giấy xác nhận tình trạng hôn nhân để kết hôn, thì phải ghi rõ kết hôn với ai (họ, chữ đệm, tên; ngày, tháng, năm sinh; quốc tịch; giấy tờ tùy thân; nơi cư trú); nơi dự định đăng ký kết hôn."
   ]
 }
