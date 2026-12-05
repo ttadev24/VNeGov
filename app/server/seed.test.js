@@ -62,6 +62,12 @@ test('every service has ≥1 required document and a sourceUrl', () => {
   }
 })
 
+test('every service links its own page on the new national portal, where the citizen picks the ward and submits', () => {
+  for (const s of data.services) {
+    assert.match(s['x:portalUrl'], /^https:\/\/dichvucong\.gov\.vn\/thu-tuc-hanh-chinh\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, s.identifier)
+  }
+})
+
 test('no service keeps the flow, branch or certificate keys the workshop dropped', () => {
   for (const s of data.services) {
     const dropped = Object.keys(s).filter((key) => /^x:(flow|xac|issues)/.test(key))

@@ -90,13 +90,13 @@ export function formButtonText({ prefilled = false, prefilling = false } = {}) {
 
 /**
  * The main button of the Next step card (DESIGN.md section 5): what it says and whether it opens a page (`link`) or does
- * something here (`button`). null when the step has no button, such as a procedure with no portal link at the last step.
+ * something here (`button`). null when the step has no button: a missing paper that can be photographed (the papers are
+ * photographed in Hỏi đáp), or a procedure with no portal link at the last step.
  */
 export function nextAction(next, { serviceCode = '', portalUrl = '', prefilled = false, prefilling = false } = {}) {
   const chat = `/hoi-dap?dinh-kem=1&thu-tuc=${encodeURIComponent(serviceCode)}`
   switch (next?.action) {
     case 'retake': return { label: 'Chụp lại giấy tờ', kind: 'link', href: chat }
-    case 'photo': return { label: 'Chụp giấy tờ', kind: 'link', href: chat }
     case 'tick': return { label: 'Tôi có sẵn', kind: 'button' }
     case 'form': return { label: formButtonText({ prefilled, prefilling }), kind: 'button' }
     case 'portal': return { label: 'Nộp trên Cổng Dịch vụ công', kind: 'link', href: portalUrl }
